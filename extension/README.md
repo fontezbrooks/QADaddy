@@ -17,23 +17,25 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
 
 ## Use it on the demo site
 
-1. Set up and start the demo site as the [root README's quick start](../README.md#quick-start-record-copy-run) says, then open http://localhost:3000. You get the sign-in page. Do not sign in yet.
+1. Set up and start the demo site as the [root README's quick start](../README.md#quick-start-record-copy-run) says, then open http://localhost:3000 and sign in as `demo@example.com` with the password `demo-password`. Stay signed in until the script has run.
 2. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **Chain Recorder** tab. It may be behind the `»` menu.
 3. Check **Origins to keep**. It is filled in with the page's origin, `http://localhost:3000`.
 4. Optional: enter a number of seconds in **Stop after** to stop automatically.
-5. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
-6. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
+5. Click **Start recording**. For now, start after the sign-in: the [root README's quick start](../README.md#quick-start-record-copy-run) says why.
+6. In the page: add a clock, add a room, then add the clock to the room.
 7. Click **Stop recording** (or wait for the timer).
 8. Read **Detected links**. You should see two:
    - `step N URL path ← step M response .data.id` (the room id)
    - `step N body .assetId ← step K response .data.id` (the clock id)
 9. Choose **TypeScript** or **bash**, click **Copy**, and save the script as `chain.mts` or `chain.sh`.
-10. Run it. The password is redacted, so pass it in. The script signs in by itself:
+10. Run it. The session cookie and the CSRF token are redacted, so pass them in. In the DevTools **Network** tab, click the `assets` request with the method POST and copy the values of its `Cookie` and `X-CSRF-Token` request headers:
 
 ```sh
-PASSWORD='demo-password' bash chain.sh
-PASSWORD='demo-password' node chain.mts             # Node 23.6 or newer runs it directly
+COOKIE='better-auth.session_token=...' X_CSRF_TOKEN='...' bash chain.sh
+COOKIE='better-auth.session_token=...' X_CSRF_TOKEN='...' node chain.mts   # Node 23.6 or newer runs it directly
 ```
+
+The panel shows a note that no sign-in call was recorded. That is expected here. Headers are not linked to earlier responses yet, so the script cannot take the CSRF token from the `GET /api/csrf` call it recorded.
 
 Run it again: you get a second clock and a second room with new ids.
 
@@ -88,7 +90,7 @@ node --test
 
 The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`.
 
-The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-signin-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
+The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-signin-chain.har.json` and `test/fixtures/demo-csrf-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
 
 ```sh
 cd demo && npm install && npm test
@@ -101,6 +103,6 @@ cd demo && npm install && npm test
 - `lib/har.js`: filters recorded entries and turns them into steps
 - `lib/correlate.js`: finds the links
 - `lib/codegen.js`: writes the TypeScript and bash scripts
-- `test/`: the tests and the two recorded fixtures: `demo-signin-chain` (the demo site, with sign-in) and `clock-room-chain` (a bearer token in a header, no sign-in)
+- `test/`: the tests and the three recorded fixtures: `demo-csrf-chain` (the demo site as it is now: sign-in, then a CSRF token sent in a header on each write), `demo-signin-chain` (the demo site before it asked for that token) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
 The three `lib/` modules are pure (no `chrome.*`), so they run under `node --test`.

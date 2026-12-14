@@ -42,6 +42,8 @@ R4=$(call -X POST "${BASE_URL}/api/rooms/${R3_DATA_ID}/assets" \
 
 The room id in the last URL and the asset id in its body come from the two responses before it. The password is left out and read from the `PASSWORD` environment variable, and the session cookie the sign-in sets is kept in `$JAR` and sent on the later steps.
 
+The screenshot and the script were made before the demo site asked for a CSRF token. A recording made today also holds a `GET /api/csrf` call, and each write sends `-H "X-CSRF-Token: $X_CSRF_TOKEN"`. The recorder does not yet take that token from the earlier response, so for now you pass it in yourself. The [quick start](#quick-start-record-copy-run) shows how.
+
 ## Install
 
 Needs Chrome 110 or newer. The extension asks for no permissions.
@@ -64,19 +66,21 @@ Needs Node 22 or newer for the demo site, and `curl` and `jq` for the bash scrip
    ```
 
    Set `BETTER_AUTH_SECRET` in `.env.local` to a random value (`openssl rand -base64 32` prints one).
-2. Start it with `npm run dev` and open http://localhost:3000. You get the sign-in page. Do not sign in yet.
+2. Start it with `npm run dev`, open http://localhost:3000 and sign in as `demo@example.com` with the password `demo-password`. Stay signed in until the script has run.
 3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **Chain Recorder** tab. It may be behind the `»` menu.
-4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
-5. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
+4. Click **Start recording**. For now, start after the sign-in: see the note below.
+5. In the page: add a clock, add a room, then add the clock to the room.
 6. Click **Stop recording**, choose **TypeScript** or **bash**, and click **Copy**.
-7. Save the script as `chain.mts` or `chain.sh` and run it with the password. It signs in by itself:
+7. Save the script as `chain.mts` or `chain.sh`. It needs two values from the page you are signed in on. In the DevTools **Network** tab, click the `assets` request with the method POST and copy the values of its `Cookie` and `X-CSRF-Token` request headers. Run the script with them:
 
 ```sh
-PASSWORD='demo-password' bash chain.sh
-PASSWORD='demo-password' node chain.mts             # Node 23.6 or newer runs it directly. .mts, so Node reads it as a module whatever package.json is nearby
+COOKIE='better-auth.session_token=...' X_CSRF_TOKEN='...' bash chain.sh
+COOKIE='better-auth.session_token=...' X_CSRF_TOKEN='...' node chain.mts   # Node 23.6 or newer runs it directly. .mts, so Node reads it as a module whatever package.json is nearby
 ```
 
 Run it again and you get a second clock and a second room with new ids.
+
+Why the token is passed by hand: the demo site refuses a write without the CSRF token of its session, which the page reads from `GET /api/csrf` and sends in the `X-CSRF-Token` header. The recorder does not link a request header to an earlier response yet (see the limits below), so the script reads the token from `X_CSRF_TOKEN`. A recording that starts on the sign-in page still gives a script that signs in by itself with `PASSWORD='demo-password'`, but on this site it then stops at its first write with a 403: its sign-in starts a new session, and that session has a new token. Both values stop working when you sign out.
 
 The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set it to exactly that. The production build (`npm run build`, then `npm start`) allows 3 sign-ins in 10 seconds; a fourth stops the script with a 429.
 
@@ -95,7 +99,7 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 
 ## What it doesn't handle yet
 
-- Request headers are not correlated. A CSRF token returned by one call and sent as a header on the next is replayed with its recorded value.
+- Request headers are not correlated. A CSRF token returned by one call and sent as a header on the next is not taken from that call: the script reads it from an environment variable (`X_CSRF_TOKEN`), or replays the recorded value when **Redact secrets** is off. The demo site has such a token.
 - Secrets are found by the name of the field, not by its value. A secret under a plain name (`key`, `pin`), in a URL path, inside an uploaded file, or in a body that is neither JSON nor a form (XML, plain text) is not redacted. Check the script before sharing it.
 - A login form that the browser submits itself, with a full page load, is not recorded: only `fetch` and XHR calls are. Its password never reaches the script, and the script cannot sign in that way.
 - Form values have no type, so every non-empty form field with a secret-looking name becomes a variable, `max_tokens=5` included. A value typed at run time is sent as UTF-8, whatever charset the form was recorded with.
@@ -116,7 +120,7 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 
 The [quick start](#quick-start-record-copy-run) sets it up and runs it. Settings, the API tables and the tests are in [demo/README.md](demo/README.md).
 
-If you start recording after signing in, the script cannot sign in. The panel shows a note, and the script asks for a live session cookie instead: copy the `Cookie` request header of an `/api/` request from the **Network** tab and pass it in `COOKIE`.
+If you start recording after signing in, the script cannot sign in. The panel shows a note, and the script asks for a live session cookie instead: copy the `Cookie` request header of an `/api/` request from the **Network** tab and pass it in `COOKIE`. Every write also needs the session's CSRF token in `X_CSRF_TOKEN`, as the quick start shows.
 
 ![The panel after a recording that started after the sign-in: a red note under the detected links says no sign-in call was recorded and the script will need COOKIE](docs/panel-cookie-note.png)
 

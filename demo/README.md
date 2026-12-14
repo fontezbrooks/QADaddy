@@ -33,7 +33,6 @@ These are local test credentials, not secrets. The demo user is created the firs
 | Port | `3000` | `npm run dev -- -p 4000`, and set `BETTER_AUTH_URL=http://localhost:4000` |
 | Database file | `demo.db` in this folder | `DATABASE_FILE=/tmp/demo.db` in `.env.local` |
 | Cookie-signing secret | none; required for `npm start` | `BETTER_AUTH_SECRET` in `.env.local` |
-| CSRF token check | on | `CSRF_CHECK=off` in the server's environment turns it off. For tests only |
 
 The tables are created when the server first opens the database. Delete `demo.db` to start empty. The server listens on `127.0.0.1` only. Use `localhost`, not `127.0.0.1`, in the browser: sign-in is refused from any origin other than `BETTER_AUTH_URL`.
 
@@ -45,12 +44,15 @@ The tables are created when the server first opens the database. Delete `demo.db
 npm test
 ```
 
-This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 45 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 43 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
 
-The replay takes two recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
+The replay takes the recording in `../extension/test/fixtures/demo-csrf-chain.har.json`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
-- `demo-csrf-chain.har.json` is a recording of the site as it is now. Its three writes run twice when the script is given a session cookie in `COOKIE` and that session's CSRF token in `X_CSRF_TOKEN`. With no token, another session's token or the recorded one, the script stops with a 403. Its whole chain, sign-in included, stops at the first write with a 403: the script's sign-in starts a new session, and the recorder cannot yet take the new token from the `GET /api/csrf` response.
-- `demo-signin-chain.har.json` was recorded before the site asked for a CSRF token, so its requests have none. It is replayed against a server started with `CSRF_CHECK=off`. The whole chain, sign-in included, runs with only `PASSWORD` set. The three writes alone, as if recording had started after the sign-in, run with a session cookie passed in `COOKIE`. This keeps the test of the script's own sign-in until the recorder links headers.
+- The whole chain, sign-in included, runs twice with only `PASSWORD` set. The script keeps the session cookie its sign-in sets and takes the CSRF token from its own `GET /api/csrf` call. A wrong password, a wrong address and the sign-in rate limit each stop it with the server's message.
+- Without the sign-in, as if recording had started after it, the chain runs twice with a session cookie passed in `COOKIE`, and stops with a 401 once that session is signed out.
+- The three writes alone, as if the token call had not been recorded, run twice when the script is given `COOKIE` and that session's token in `X_CSRF_TOKEN`. With no token, another session's token or the recorded one, the script stops with a 403.
+
+`demo-signin-chain.har.json`, next to it, was recorded before the site asked for a CSRF token. The site refuses its writes now, so it is not replayed; the extension's unit tests still read it.
 
 ### Re-record the fixture
 
@@ -110,7 +112,7 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms" -H "$JSON" -H "X-CSRF-Token: $CSRF" 
 # 201
 ```
 
-A script the recorder writes from this site reads the token from the `X_CSRF_TOKEN` environment variable. It does not yet take it from the `GET /api/csrf` response. So a replayed write works only with a session you signed in yourself: pass that session's cookie in `COOKIE` and its token in `X_CSRF_TOKEN`. The [root README's quick start](../README.md#quick-start-record-copy-run) shows where to copy them from.
+A script the recorder writes from this site takes the token from its own `GET /api/csrf` call, so it needs nothing but `PASSWORD`. Only when that call is not in the recording does it read the token from the `X_CSRF_TOKEN` environment variable.
 
 ## API
 
@@ -195,6 +197,6 @@ The refactor spec adds these in later steps: API keys, sharing a room (a second 
 - `lib/schema.ts`, `lib/db.ts`, `drizzle/`: tables, the connection and the SQL migrations. After changing `lib/schema.ts`, run `npm run db:generate`
 - `lib/auth.ts`, `instrumentation.ts`: Better Auth setup and the demo user, seeded at startup
 - `tests/api.spec.mjs`: the API tests
-- `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixtures against this site
+- `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixture against this site
 - `tests/site.mjs`: builds and starts the site for the tests
 - `tests/record-fixture.mjs`: records the fixture (`npm run record`)

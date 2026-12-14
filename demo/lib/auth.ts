@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import { apiKey } from '@better-auth/api-key';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { eq } from 'drizzle-orm';
@@ -7,6 +9,13 @@ import * as schema from './schema';
 // The seeded user. Local test credentials, printed in the README; not a secret.
 export const DEMO_USER = { name: 'Demo User', email: 'demo@example.com', password: 'demo-password' };
 
+/**
+ * An API key: 64 hex characters by default. The plugin's own keys are letters only, and the
+ * recorder links a value from a response to a later request only when it has a letter and a digit.
+ */
+const generateKey = ({ length, prefix }: { length: number; prefix: string | undefined }): string =>
+  `${prefix ?? ''}${randomBytes(Math.ceil(length / 2)).toString('hex').slice(0, length)}`;
+
 // The cookie-signing secret and the site URL come from BETTER_AUTH_SECRET and BETTER_AUTH_URL.
 // AUTH_RATE_LIMIT=off turns Better Auth's rate limit off, for tests that sign in many times.
 function createAuth() {
@@ -14,6 +23,9 @@ function createAuth() {
     database: drizzleAdapter(getDb(), { provider: 'sqlite', schema }),
     emailAndPassword: { enabled: true },
     ...(process.env.AUTH_RATE_LIMIT === 'off' ? { rateLimit: { enabled: false } } : {}),
+    // Keys are made, listed and deleted with the session cookie, under /api/auth/api-key. lib/http.ts checks them.
+    // The plugin's default of 10 requests a day for one key is off: this is a site to run scripts against.
+    plugins: [apiKey({ customKeyGenerator: generateKey, rateLimit: { enabled: false } })],
     telemetry: { enabled: false },
   });
 }

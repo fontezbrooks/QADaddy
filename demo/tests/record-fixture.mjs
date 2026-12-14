@@ -1,7 +1,11 @@
-// Records extension/test/fixtures/demo-signin-chain.har.json: starts this site on an empty
+// Records extension/test/fixtures/demo-csrf-chain.har.json: starts this site on an empty
 // database, opens Chromium with the extension loaded and DevTools open, and uses the page
 // (sign in -> create clock -> create room -> add clock to room) while the extension's own
 // DevTools page listens with the same chrome.devtools.network calls as extension/panel.js.
+// The page asks for its CSRF token before the first write, so that call is in the recording too.
+//
+// demo-signin-chain.har.json, next to it, was recorded by this script before the site asked
+// for a CSRF token. It is kept as it is: the page can no longer make that recording.
 //
 //   npm run build && npm run record
 //
@@ -17,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { freePort, start } from './site.mjs';
 
 const EXTENSION_DIR = fileURLToPath(new URL('../../extension', import.meta.url));
-const FIXTURE = fileURLToPath(new URL('../../extension/test/fixtures/demo-signin-chain.har.json', import.meta.url));
+const FIXTURE = fileURLToPath(new URL('../../extension/test/fixtures/demo-csrf-chain.har.json', import.meta.url));
 // The fixture is written as if recorded here, so it does not change with the port of the day.
 const FIXTURE_ORIGIN = 'http://localhost:3000';
 const API_RESOURCE_TYPES = ['fetch', 'xhr'];

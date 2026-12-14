@@ -34,8 +34,20 @@ async function request(base, method, path, body, headers) {
   return { status: response.status, json: parseJson(await response.text()), setCookie: response.headers.getSetCookie() };
 }
 
-const makeClient = (base, cookie) => (method, path, body, headers = cookie ? { Cookie: cookie } : {}) =>
-  request(base, method, path, body, headers);
+/** Sends the session cookie, and the CSRF token when one is given. Without the token only reads work. */
+const makeClient = (base, cookie, csrfToken) => {
+  const defaults = { ...(cookie ? { Cookie: cookie } : {}), ...(csrfToken === undefined ? {} : { 'X-CSRF-Token': csrfToken }) };
+  return (method, path, body, headers = defaults) => request(base, method, path, body, headers);
+};
+
+async function fetchCsrfToken(base, cookie) {
+  const { status, json } = await makeClient(base, cookie)('GET', '/api/csrf');
+  assert.equal(status, 200, `no CSRF token: ${JSON.stringify(json)}`);
+  return json.data.csrfToken;
+}
+
+/** A client that can write: it sends the session's own CSRF token. */
+const clientFor = async (base, cookie) => makeClient(base, cookie, await fetchCsrfToken(base, cookie));
 
 /** Calls a Better Auth endpoint and returns the cookies it set as a Cookie header value. */
 async function auth(base, path, body, headers = {}) {
@@ -57,9 +69,10 @@ let api;
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'apidaddy-demo-'));
   if (!process.env.SKIP_BUILD) build(join(dir, 'build.db'));
-  app = await start(join(dir, 'test.db'));
+  // The rate limit is off: these tests sign up and sign in more often than 3 times in 10 seconds.
+  app = await start(join(dir, 'test.db'), { AUTH_RATE_LIMIT: 'off' });
   cookie = await signUp(app.base, 'alice@example.com');
-  api = makeClient(app.base, cookie);
+  api = await clientFor(app.base, cookie);
 });
 
 after(async () => {
@@ -131,6 +144,73 @@ test('signing out ends the session', async () => {
 
   assert.equal((await auth(app.base, '/sign-out', {}, { Cookie: carol })).status, 200);
   assert.equal((await client('GET', '/api/assets')).status, 401);
+});
+
+// ---------- CSRF token ----------
+
+test('a write without the CSRF token is 403; reads need no token', async () => {
+  const noToken = makeClient(app.base, cookie);
+  const asset = await createAsset();
+  const room = await createRoom('Guarded');
+  assert.equal((await noToken('GET', '/api/assets')).status, 200);
+  assert.equal((await noToken('GET', `/api/rooms/${room.id}`)).status, 200);
+
+  const writes = [
+    ['POST', '/api/assets', CLOCK],
+    ['POST', '/api/rooms', { name: 'No token' }],
+    ['POST', `/api/rooms/${room.id}/assets`, { assetId: asset.id }],
+    ['DELETE', `/api/rooms/${room.id}/assets/${asset.id}`],
+    ['DELETE', `/api/assets/${asset.id}`],
+    ['DELETE', `/api/rooms/${room.id}`],
+  ];
+  for (const [method, path, body] of writes) {
+    const refused = await noToken(method, path, body);
+    assert.equal(refused.status, 403, `expected 403 for ${method} ${path}`);
+    assert.match(refused.json.error, /X-CSRF-Token/);
+  }
+  assert.deepEqual((await api('GET', `/api/rooms/${room.id}`)).json.data, room, 'nothing was changed');
+  assert.equal((await api('GET', `/api/assets/${asset.id}`)).status, 200);
+});
+
+test('the CSRF token is given to a signed-in user only and stays the same for the session', async () => {
+  assert.equal((await makeClient(app.base, null)('GET', '/api/csrf')).status, 401);
+
+  const token = await fetchCsrfToken(app.base, cookie);
+  assert.match(token, /^[0-9a-f]{64}$/);
+  assert.equal(await fetchCsrfToken(app.base, cookie), token);
+  assert.equal((await makeClient(app.base, cookie, token)('POST', '/api/rooms', { name: 'With token' })).status, 201);
+});
+
+test("another session's CSRF token, or one that is not a token, is refused", async () => {
+  const token = await fetchCsrfToken(app.base, cookie);
+  const erinToken = await fetchCsrfToken(app.base, await signUp(app.base, 'erin@example.com'));
+  assert.notEqual(erinToken, token);
+
+  for (const wrong of [erinToken, '', 'nope', token.slice(1), `${token}0`, token.toUpperCase()]) {
+    const refused = await makeClient(app.base, cookie, wrong)('POST', '/api/rooms', { name: 'Wrong token' });
+    assert.equal(refused.status, 403, `expected 403 for the token ${JSON.stringify(wrong)}`);
+  }
+  assert.ok(!(await api('GET', '/api/rooms')).json.data.some((room) => room.name === 'Wrong token'));
+});
+
+test('a stale CSRF token, from a session that has ended, is refused in the next session', async () => {
+  const email = 'frank@example.com';
+  const first = await signUp(app.base, email);
+  const stale = await fetchCsrfToken(app.base, first);
+  assert.equal((await makeClient(app.base, first, stale)('POST', '/api/rooms', { name: 'First session' })).status, 201);
+
+  assert.equal((await auth(app.base, '/sign-out', {}, { Cookie: first })).status, 200);
+  const second = (await auth(app.base, '/sign-in/email', { email, password: PASSWORD })).cookie;
+  assert.equal((await makeClient(app.base, second, stale)('POST', '/api/rooms', { name: 'Stale token' })).status, 403);
+
+  const current = await fetchCsrfToken(app.base, second);
+  assert.notEqual(current, stale);
+  assert.equal((await makeClient(app.base, second, current)('POST', '/api/rooms', { name: 'Second session' })).status, 201);
+});
+
+test("Better Auth's own routes ask for no CSRF token", async () => {
+  const grace = await signUp(app.base, 'grace@example.com');
+  assert.equal((await auth(app.base, '/sign-out', {}, { Cookie: grace })).status, 200);
 });
 
 // ---------- assets ----------
@@ -329,7 +409,7 @@ test("a user cannot see, change or use another user's assets and rooms", async (
   const room = await createRoom('Private room');
   await api('POST', `/api/rooms/${room.id}/assets`, { assetId: asset.id });
 
-  const bob = makeClient(app.base, await signUp(app.base, 'bob@example.com'));
+  const bob = await clientFor(app.base, await signUp(app.base, 'bob@example.com'));
   assert.deepEqual((await bob('GET', '/api/assets')).json.data, []);
   assert.deepEqual((await bob('GET', '/api/rooms')).json.data, []);
 
@@ -360,7 +440,7 @@ test('saves data and sessions to the SQLite file and loads them after a restart'
   let room;
   try {
     dave = await signUp(first.base, 'dave@example.com');
-    const firstApi = makeClient(first.base, dave);
+    const firstApi = await clientFor(first.base, dave);
     asset = (await firstApi('POST', '/api/assets', CLOCK)).json.data;
     room = (await firstApi('POST', '/api/rooms', { name: 'Persistent' })).json.data;
     await firstApi('POST', `/api/rooms/${room.id}/assets`, { assetId: asset.id });

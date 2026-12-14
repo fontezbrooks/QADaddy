@@ -313,6 +313,7 @@ const tsJar = (jars) => [
   "  const covers = (path: string) => url.pathname === path || url.pathname.startsWith(path.endsWith('/') ? path : `${path}/`);",
   '  return [...(jars.get(url.origin)?.values() ?? [])]',
   '    .filter(({ path, expires }) => expires > Date.now() && covers(path))',
+  '    .sort((a, b) => b.path.length - a.path.length) // the longest path first, as a browser sends them',
   '    .map(({ name, value }) => `${name}=${value}`)',
   "    .join('; ');",
   '}',
@@ -367,7 +368,8 @@ export function generateTypeScript(steps, links, { redact = true } = {}) {
         '  const target = new URL(url);',
         '  const cookie = cookiesFor(target);',
         "  const response = await fetch(url, { method, headers: cookie === '' ? headers : { ...headers, Cookie: cookie }, body: payload });",
-        '  keepCookies(target, response.headers.getSetCookie());',
+        '  // After a redirect the cookies belong to the URL that answered, which may be another origin.',
+        '  keepCookies(new URL(response.url || url), response.headers.getSetCookie());',
       ]
       : ['  const response = await fetch(url, { method, headers, body: payload });']),
     '  const text = await response.text();',

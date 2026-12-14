@@ -2,7 +2,7 @@
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
 import { entryToStep, isApiEntry, parseOrigins, selectEntries } from './lib/har.js';
 import { correlate } from './lib/correlate.js';
-import { generateBash, generateTypeScript } from './lib/codegen.js';
+import { generateBash, generateTypeScript, secretFields } from './lib/codegen.js';
 
 const TICK_MS = 1000;
 const MAX_VALUE_CHARS = 18;
@@ -119,7 +119,9 @@ function render() {
       el('input', { type: 'checkbox', checked: !state.disabledLinks.has(link.key), onchange: (event) => toggleLink(link.key, event.target.checked) }),
       el('span', {}, `${describeTarget(link, steps)} ← step ${link.fromStep + 1} response `, el('code', {}, jsonPath(link.fromPath)), ` (recorded value ${shorten(link.value)})`))))));
 
-  ui.unlinked.replaceChildren(...unlinked.map((target) =>
+  // A secret-named value is read from an environment variable, so it is not hard-coded even when unlinked.
+  const secretKeys = new Set(secretFields(steps, activeLinks).map(({ key }) => key));
+  ui.unlinked.replaceChildren(...unlinked.filter((target) => !secretKeys.has(target.key)).map((target) =>
     el('li', { className: 'error' }, `Stays hard-coded: ${describeTarget(target, steps)} = ${shorten(target.value)}. No earlier recorded response returned it, so a replay reuses the old record.`)));
 
   const language = document.querySelector('input[name="language"]:checked').value;

@@ -2,6 +2,10 @@
 // The end-to-end replay of this fixture is demo/tests/replay.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { correlate } from '../lib/correlate.js';
 import { generateBash, generateTypeScript } from '../lib/codegen.js';
 import { isSignIn, loadDemoEntries, loadDemoSteps, loadDemoWriteSteps, responseId } from './helpers.js';
@@ -9,6 +13,8 @@ import { isSignIn, loadDemoEntries, loadDemoSteps, loadDemoWriteSteps, responseI
 const SESSION_COOKIE = 'better-auth.session_token';
 // The seeded demo user's password. Local test credentials, printed in demo/README.md; not a secret.
 const DEMO_PASSWORD = 'demo-password';
+
+const hasBash = spawnSync('bash', ['--version']).status === 0;
 
 const headerValues = (headers, name) => headers.filter((header) => header.name.toLowerCase() === name).map(({ value }) => value);
 
@@ -90,11 +96,46 @@ test('unredacted scripts from the demo/ recording do hold the session cookie', (
   for (const script of scripts(loadDemoWriteSteps(), { redact: false })) assert.ok(script.includes(cookie));
 });
 
-// ---------- today's gaps: each turns on in the pull request named ----------
-
-test('redacted scripts do not hold the sign-in password', { todo: 'body redaction (PR C)' }, () => {
+test('redacted scripts do not hold the sign-in password', () => {
   for (const script of scripts(loadDemoSteps())) assert.ok(!script.includes(DEMO_PASSWORD));
 });
+
+test('unredacted scripts keep the sign-in password as the default of PASSWORD', () => {
+  const [bash, ts] = scripts(loadDemoSteps(), { redact: false });
+
+  assert.ok(bash.includes(`PASSWORD=\${PASSWORD:-'${DEMO_PASSWORD}'}`));
+  assert.ok(ts.includes(`const PASSWORD = process.env.PASSWORD ?? "${DEMO_PASSWORD}";`));
+});
+
+test('the ?_rsc= keys of the page fetches are not treated as secrets', () => {
+  for (const script of scripts(loadDemoSteps())) {
+    assert.match(script, /\?_rsc=[A-Za-z0-9]+/);
+    assert.doesNotMatch(script, /\bRSC\b/);
+  }
+});
+
+test('redacted scripts stop with a clear message when PASSWORD is not set', { skip: hasBash ? false : 'needs bash' }, () => {
+  const [bash, ts] = scripts(loadDemoSteps());
+  const dir = mkdtempSync(join(tmpdir(), 'chain-recorder-redact-'));
+  const { PASSWORD, ...env } = { ...process.env, COOKIE: 'not-a-real-cookie' };
+  // Both scripts check their variables before the first request, so no server is needed.
+  const stderrOf = (command, name, text) => {
+    writeFileSync(join(dir, name), text);
+    const { status, stderr } = spawnSync(command, [join(dir, name)], { env, encoding: 'utf8' });
+    assert.notEqual(status, 0);
+    return stderr;
+  };
+
+  try {
+    assert.match(stderrOf('bash', 'chain.sh', bash), /PASSWORD: Set PASSWORD \(its recorded value was redacted\)/);
+    // .mts, so Node reads it as an ES module whatever package.json is nearby.
+    assert.match(stderrOf(process.execPath, 'chain.mts', ts), /Set the PASSWORD environment variable \(its recorded value was redacted\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- today's gaps: each turns on in the pull request named ----------
 
 test('scripts that start with a sign-in do not ask for COOKIE', { todo: 'cookie jar (PR D)' }, () => {
   for (const script of scripts(loadDemoSteps())) assert.doesNotMatch(script, /\bCOOKIE\b/);

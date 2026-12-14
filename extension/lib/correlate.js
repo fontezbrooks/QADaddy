@@ -51,7 +51,8 @@ const MULTIPART_TYPE = /^\s*multipart\/form-data\s*;.*\bboundary=("([^"]+)"|[^;\
 
 // "a=1&b=two+words": each field with the place of its value in the text. Names and values are decoded.
 function urlencodedFields(text) {
-  const decode = (raw) => safeDecode(raw.replaceAll('+', ' '));
+  // Decoded as a form parser does it: "+" is a space and a malformed "%" is kept as it is.
+  const decode = (raw) => new URLSearchParams(`v=${raw}`).get('v');
   return text.split('&').reduce(({ fields, offset }, pair) => {
     const equals = pair.indexOf('=');
     const nameEnd = equals === -1 ? pair.length : equals;

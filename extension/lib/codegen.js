@@ -153,8 +153,9 @@ function buildPlan(steps, links) {
   });
   // A secret in a URL must be percent-encoded, and the URL must then stay out of error messages.
   const hasUrlSecret = planned.some((step) => step.url.some((part) => part.secret !== undefined));
-  const hasFormSecret = planned.some((step) => step.body?.encoded === true && step.body.parts.some((part) => part.secret !== undefined));
-  return { bases, secrets, steps: planned, hasUrlSecret, needsUrlencode: hasUrlSecret || hasFormSecret };
+  // Every value put into a form-encoded body is percent-encoded, a linked one too: the replay's value may hold "+" or "&".
+  const fillsForm = planned.some((step) => step.body?.encoded === true);
+  return { bases, secrets, steps: planned, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm };
 }
 
 const stepRefs = (step) => [...step.url, ...(step.body?.parts ?? []), ...(step.body?.refs?.values() ?? [])].filter((part) => part.path !== undefined);
@@ -191,8 +192,8 @@ const escapeTemplate = (text) => text.replace(/[\\`]|\$\{/g, '\\$&');
 function tsParts(body, plan) {
   const text = body.parts.map((part) => {
     if (typeof part === 'string') return JSON.stringify(part).slice(1, -1).replace(/`|\$\{/g, '\\$&');
-    if (part.secret === undefined) return `\${${tsRef(part, plan)}}`;
-    return `\${${body.encoded ? `encodeURIComponent(${part.secret})` : part.secret}}`;
+    const value = part.secret ?? tsRef(part, plan);
+    return `\${${body.encoded ? `encodeURIComponent(${value})` : value}}`;
   });
   return `\`${text.join('')}\``;
 }
@@ -290,8 +291,8 @@ function bashBody(body) {
   if (body.parts) {
     const text = body.parts.map((part) => {
       if (typeof part === 'string') return escapeDoubleQuoted(part);
-      if (part.secret === undefined) return `\${${bashVar(part)}}`;
-      return body.encoded ? `$(urlencode "\${${part.secret}}")` : `\${${part.secret}}`;
+      const variable = `\${${part.secret ?? bashVar(part)}}`;
+      return body.encoded ? `$(urlencode "${variable}")` : variable;
     });
     return { setup: [], arg: [`--data-raw "${text.join('')}"`] };
   }

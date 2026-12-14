@@ -59,6 +59,13 @@ test('redact: false keeps the decoded form secret as the default value', () => {
   for (const script of [ts, bash]) assert.doesNotMatch(script, /redacted/);
 });
 
+test('a malformed percent sequence is decoded the way a form parser reads it', () => {
+  const steps = [formStep('password=p%41%&token=%zz+%C3%A9&secret=%E9')];
+
+  assert.deepEqual(variables(steps), [['PASSWORD', 'pA%'], ['TOKEN', '%zz é'], ['SECRET', '\uFFFD']]);
+  assert.ok(generateBoth(steps, { redact: false }).ts.includes('const PASSWORD = process.env.PASSWORD ?? "pA%";'));
+});
+
 test('repeated and empty form fields: one variable per value, empty ones stay as recorded', () => {
   const steps = [formStep('password=first&token=&password=second&flag&password=first&secret')];
 
@@ -103,8 +110,10 @@ test('a linked form value is never treated as a secret: correlation wins', () =>
   assert.deepEqual(links.map(({ toStep, where, at, fromStep, fromPath }) => ({ toStep, where, at, fromStep, fromPath })), [
     { toStep: 1, where: 'form', at: 1, fromStep: 0, fromPath: ['refresh_token'] },
   ]);
-  assert.ok(linked[0].includes('`grant_type=refresh_token&refresh_token=${token1.refresh_token}`'));
-  assert.ok(linked[1].includes('--data-raw "grant_type=refresh_token&refresh_token=${R1_REFRESH_TOKEN}"'));
+  // The value the replay gets back may hold "+" or "&", so it is percent-encoded like a secret.
+  assert.ok(linked[0].includes('`grant_type=refresh_token&refresh_token=${encodeURIComponent(token1.refresh_token)}`'));
+  assert.ok(linked[1].includes('--data-raw "grant_type=refresh_token&refresh_token=$(urlencode "${R1_REFRESH_TOKEN}")"'));
+  assert.ok(linked[1].includes('urlencode() {'), 'a form with a link and no secret still gets the helper');
   assert.ok(linked[1].includes(`R1_REFRESH_TOKEN=$(jq -er '.refresh_token' <<<"$R1")`));
   for (const script of linked) assert.doesNotMatch(script, /\bREFRESH_TOKEN\b|rt_9f8e7d6c5b4a/);
   // With the link unticked the value is an ordinary secret again.

@@ -1,7 +1,11 @@
 // Pure: turns steps + links (from correlate.js) into a TypeScript or bash script.
-import { isIdLike, parseJson } from './correlate.js';
+import { isIdLike, leaves, parseJson } from './correlate.js';
 
 const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/i;
+// ponytail: a query parameter or JSON body field is a secret by its name alone. "tokenType" is
+// caught too, and a secret under a plain name ("key", "pin") is not. Score the value if this bites.
+const SECRET_FIELD = /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/i;
+const SHELL_VARIABLES = new Set(['PWD', 'OLDPWD']); // bash sets these itself, so they are never "not set"
 const KEPT_HEADER = /^(content-type|x-.+)$/i; // browser noise (user-agent, sec-*, referer...) is dropped
 const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -31,8 +35,8 @@ function mergeStrings(parts) {
 
 const joinParts = (groups, separator) => groups.flatMap((group, index) => (index === 0 ? group : [separator, ...group]));
 
-// The URL after the origin as a list of literal strings and refs.
-function urlParts(step, stepLinks) {
+// The URL after the origin as a list of literal strings, refs and secrets ({ secret: variable name }).
+function urlParts(step, stepLinks, secretAt) {
   const url = new URL(step.url);
   const refAt = (where, at) => {
     const link = stepLinks.find((candidate) => candidate.where === where && candidate.at === at);
@@ -41,17 +45,18 @@ function urlParts(step, stepLinks) {
   const segments = url.pathname.split('/').map((segment, index) => [refAt('path', index) ?? segment]);
   const params = [...url.searchParams].map(([name, value], index) => [
     `${encodeURIComponent(name)}=`,
-    refAt('query', index) ?? encodeURIComponent(value),
+    refAt('query', index) ?? (secretAt('query', index) ? { secret: secretAt('query', index) } : encodeURIComponent(value)),
   ]);
   return mergeStrings([...joinParts(segments, '/'), ...(params.length > 0 ? ['?', ...joinParts(params, '&')] : [])]);
 }
 
-function planBody(step, stepLinks) {
+function planBody(step, stepLinks, secretAt) {
   if (step.body === null || step.body === '') return null;
   const json = parseJson(step.body);
   if (json === null || typeof json !== 'object') return { raw: step.body };
   const refs = new Map(stepLinks.filter((link) => link.where === 'body').map((link) => [pathKey(link.at), toRef(link)]));
-  return { json, refs };
+  const secrets = new Map(leaves(json).flatMap(({ path }) => (secretAt('body', path) ? [[pathKey(path), secretAt('body', path)]] : [])));
+  return { json, refs, secrets };
 }
 
 function stepName(step, index, stepLinks) {
@@ -64,33 +69,77 @@ function stepName(step, index, stepLinks) {
 
 const secretName = (header) => header.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
 
+// ["user", "apiKey"] -> USER_API_KEY. Always a name both bash and TypeScript accept.
+function fieldVariable(keys) {
+  const name = secretName(keys.join('_').replace(/([a-z0-9])([A-Z])/g, '$1_$2')).replace(/^_+|_+$/g, '');
+  return /^[A-Z]/.test(name) && !SHELL_VARIABLES.has(name) ? name : `SECRET_${name}`;
+}
+
+const fieldKey = (stepIndex, where, at) => `${stepIndex}:${where}:${pathKey(at)}`;
+
+/**
+ * The query parameters and JSON body fields that hold a secret: a non-empty string under a
+ * secret-looking name. A linked value is never one, because it comes from an earlier response.
+ * `name` is built from the nearest secret-looking key outwards: { tokens: { access } } -> TOKENS_ACCESS.
+ */
+export function secretFields(steps, links) {
+  return steps.flatMap((step, index) => {
+    const isLinked = (where, at) => links.some((link) => link.toStep === index && link.where === where && pathKey(link.at) === pathKey(at));
+    const fromQuery = [...new URL(step.url).searchParams].map(([name, value], at) => ({ where: 'query', at, keys: [name], value }));
+    const fromBody = leaves(parseJson(step.body)).map(({ value, path }) => ({ where: 'body', at: path, keys: path.filter((key) => typeof key === 'string'), value }));
+    return [...fromQuery, ...fromBody].flatMap(({ where, at, keys, value }) => {
+      const from = keys.findLastIndex((key) => SECRET_FIELD.test(key));
+      if (from === -1 || typeof value !== 'string' || value === '' || isLinked(where, at)) return [];
+      return [{ key: fieldKey(index, where, at), name: fieldVariable(keys.slice(from)), value }];
+    });
+  });
+}
+
+// One variable per (name, value): the same secret sent twice shares a variable, and a different
+// value under a taken name gets NAME_2, NAME_3... so a replay never sends the wrong one.
+function nameSecrets(headerSecrets, fields) {
+  const values = new Map(headerSecrets.map(({ name, value }) => [name, value]));
+  const variables = new Map();
+  for (const { key, name, value } of fields) {
+    let variable = name;
+    for (let suffix = 2; values.has(variable) && values.get(variable) !== value; suffix += 1) variable = `${name}_${suffix}`;
+    values.set(variable, value);
+    variables.set(key, variable);
+  }
+  return { secrets: [...values].map(([name, value]) => ({ name, value })), variables };
+}
+
 function buildPlan(steps, links) {
   const origins = [...new Set(steps.map((step) => new URL(step.url).origin))];
   const bases = origins.map((origin, index) => ({ name: index === 0 ? 'BASE_URL' : `BASE_URL_${index + 1}`, origin }));
   const secretHeaders = steps.flatMap((step) => step.headers.filter(({ name }) => SECRET_HEADER.test(name)));
   // ponytail: one variable per secret header, holding the first recorded value. A token that
   // rotates between steps needs the step that issues it linked instead (header correlation).
-  const secrets = [...new Map(secretHeaders.toReversed().map(({ name, value }) => [secretName(name), value]))]
+  const headerSecrets = [...new Map(secretHeaders.toReversed().map(({ name, value }) => [secretName(name), value]))]
     .map(([name, value]) => ({ name, value }))
     .toReversed();
+  const { secrets, variables } = nameSecrets(headerSecrets, secretFields(steps, links));
 
   const planned = steps.map((step, index) => {
     const stepLinks = links.filter((link) => link.toStep === index);
+    const secretAt = (where, at) => variables.get(fieldKey(index, where, at));
     return {
       name: stepName(step, index, stepLinks),
       method: step.method,
       base: bases.find(({ origin }) => origin === new URL(step.url).origin).name,
-      url: urlParts(step, stepLinks),
+      url: urlParts(step, stepLinks, secretAt),
       headers: step.headers
         .filter(({ name }) => SECRET_HEADER.test(name) || KEPT_HEADER.test(name))
         .map(({ name, value }) => (SECRET_HEADER.test(name) ? { name, secret: secretName(name) } : { name, value })),
-      body: planBody(step, stepLinks),
+      body: planBody(step, stepLinks, secretAt),
     };
   });
-  return { bases, secrets, steps: planned };
+  // A secret in a URL must be percent-encoded, and the URL must then stay out of error messages.
+  const hasUrlSecret = planned.some((step) => step.url.some((part) => part.secret !== undefined));
+  return { bases, secrets, steps: planned, hasUrlSecret };
 }
 
-const stepRefs = (step) => [...step.url.filter((part) => typeof part !== 'string'), ...(step.body?.refs?.values() ?? [])];
+const stepRefs = (step) => [...step.url.filter((part) => part.path !== undefined), ...(step.body?.refs?.values() ?? [])];
 
 // ---------- TypeScript ----------
 
@@ -106,12 +155,13 @@ function tsRef(ref, plan) {
   return expression;
 }
 
-function tsValue(value, path, refs, plan) {
-  const ref = refs.get(pathKey(path));
+function tsValue(value, path, body, plan) {
+  const ref = body.refs.get(pathKey(path));
   if (ref) return tsRef(ref, plan);
-  if (Array.isArray(value)) return `[${value.map((item, index) => tsValue(item, [...path, index], refs, plan)).join(', ')}]`;
+  if (body.secrets.has(pathKey(path))) return body.secrets.get(pathKey(path));
+  if (Array.isArray(value)) return `[${value.map((item, index) => tsValue(item, [...path, index], body, plan)).join(', ')}]`;
   if (value !== null && typeof value === 'object') {
-    const fields = Object.entries(value).map(([key, item]) => `${jsKey(key)}: ${tsValue(item, [...path, key], refs, plan)}`);
+    const fields = Object.entries(value).map(([key, item]) => `${jsKey(key)}: ${tsValue(item, [...path, key], body, plan)}`);
     return fields.length > 0 ? `{ ${fields.join(', ')} }` : '{}';
   }
   return JSON.stringify(value);
@@ -120,19 +170,21 @@ function tsValue(value, path, refs, plan) {
 const escapeTemplate = (text) => text.replace(/[\\`]|\$\{/g, '\\$&');
 
 function label(step, plan) {
-  const path = step.url.map((part) => (typeof part === 'string' ? part : `{${plan.steps[part.step].name}${jsAccess(part.path)}}`));
+  const path = step.url.map((part) => (typeof part === 'string' ? part : `{${part.secret ?? `${plan.steps[part.step].name}${jsAccess(part.path)}`}}`));
   return `${step.method} ${path.join('')}`;
 }
 
 function tsStep(step, index, plan) {
-  const url = step.url.map((part) => (typeof part === 'string' ? escapeTemplate(part) : `\${${tsRef(part, plan)}}`)).join('');
+  const url = step.url
+    .map((part) => (typeof part === 'string' ? escapeTemplate(part) : `\${${part.secret ? `encodeURIComponent(${part.secret})` : tsRef(part, plan)}}`))
+    .join('');
   const headers = step.headers.map(({ name, value, secret }) => `${jsKey(name)}: ${secret ?? JSON.stringify(value)}`);
-  const body = step.body === null ? [] : [step.body.raw !== undefined ? JSON.stringify(step.body.raw) : tsValue(step.body.json, [], step.body.refs, plan)];
+  const body = step.body === null ? [] : [step.body.raw !== undefined ? JSON.stringify(step.body.raw) : tsValue(step.body.json, [], step.body, plan)];
   const args = [JSON.stringify(step.method), `\`\${${step.base}}${url}\``, headers.length > 0 ? `{ ${headers.join(', ')} }` : '{}', ...body];
   return [`  // ${index + 1}. ${label(step, plan)}`, `  const ${step.name} = await call(${args.join(', ')});`];
 }
 
-/** A TypeScript script exporting `runChain()`. With `redact` (the default) secret header values are left out. */
+/** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters and JSON body fields are left out. */
 export function generateTypeScript(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `// ${EMPTY}\n`;
   const plan = buildPlan(steps, links);
@@ -155,7 +207,7 @@ export function generateTypeScript(steps, links, { redact = true } = {}) {
     "  const payload = body === undefined || typeof body === 'string' ? body : JSON.stringify(body);",
     '  const response = await fetch(url, { method, headers, body: payload });',
     '  const text = await response.text();',
-    '  if (!response.ok) throw new Error(`${method} ${url} failed with ${response.status}: ${text}`);',
+    `  if (!response.ok) throw new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : 'url'}} failed with \${response.status}: \${text}\`);`,
     '  try {',
     '    return JSON.parse(text);',
     '  } catch {',
@@ -193,12 +245,12 @@ function jqPath(path) {
   return text.startsWith('.') ? text : `.${text}`;
 }
 
-// The body with every linked value blanked, so no recorded id is left in the script.
-function blankRefs(value, path, refs) {
-  if (refs.has(pathKey(path))) return null;
-  if (Array.isArray(value)) return value.map((item, index) => blankRefs(item, [...path, index], refs));
+// The body with every linked value and secret blanked, so no recorded id or secret is left in the script.
+function blank(value, path, filled) {
+  if (filled.has(pathKey(path))) return null;
+  if (Array.isArray(value)) return value.map((item, index) => blank(item, [...path, index], filled));
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, blankRefs(item, [...path, key], refs)]));
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, blank(item, [...path, key], filled)]));
   }
   return value;
 }
@@ -206,16 +258,23 @@ function blankRefs(value, path, refs) {
 function bashBody(body) {
   if (body === null) return { setup: [], arg: [] };
   if (body.raw !== undefined) return { setup: [], arg: [`--data-raw ${shellQuote(body.raw)}`] };
-  const template = shellQuote(JSON.stringify(blankRefs(body.json, [], body.refs)));
-  if (body.refs.size === 0) return { setup: [], arg: [`--data-raw ${template}`] };
-  const refs = [...body.refs];
-  const args = refs.map(([, ref], index) => `--arg v${index + 1} "$${bashVar(ref)}"`);
-  const filter = refs.map(([key, ref], index) => `setpath(${key}; ${ref.asNumber ? `($v${index + 1}|tonumber)` : `$v${index + 1}`})`);
+  // Each value jq puts into the body: linked values first, then secrets.
+  const filled = new Map([
+    ...[...body.refs].map(([key, ref]) => [key, { variable: bashVar(ref), asNumber: ref.asNumber }]),
+    ...[...body.secrets].map(([key, variable]) => [key, { variable, asNumber: false }]),
+  ]);
+  const template = shellQuote(JSON.stringify(blank(body.json, [], filled)));
+  if (filled.size === 0) return { setup: [], arg: [`--data-raw ${template}`] };
+  const values = [...filled];
+  const args = values.map(([, { variable }], index) => `--arg v${index + 1} "$${variable}"`);
+  const filter = values.map(([key, { asNumber }], index) => `setpath(${key}; ${asNumber ? `($v${index + 1}|tonumber)` : `$v${index + 1}`})`);
   return { setup: [`BODY=$(jq -c ${args.join(' ')} ${shellQuote(filter.join(' | '))} <<<${template})`], arg: ['--data-raw "$BODY"'] };
 }
 
 function bashStep(step, index, plan, extracted) {
-  const url = step.url.map((part) => (typeof part === 'string' ? escapeDoubleQuoted(part) : `\${${bashVar(part)}}`)).join('');
+  const url = step.url
+    .map((part) => (typeof part === 'string' ? escapeDoubleQuoted(part) : part.secret ? `$(urlencode "$${part.secret}")` : `\${${bashVar(part)}}`))
+    .join('');
   const headers = step.headers.map(({ name, value, secret }) =>
     secret ? `-H "${escapeDoubleQuoted(name)}: $${secret}"` : `-H ${shellQuote(`${name}: ${value}`)}`);
   const body = bashBody(step.body);
@@ -229,7 +288,7 @@ function bashStep(step, index, plan, extracted) {
   ];
 }
 
-/** A bash script using curl and jq. With `redact` (the default) secret header values are left out. */
+/** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters and JSON body fields are left out. */
 export function generateBash(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `# ${EMPTY}\n`;
   const plan = buildPlan(steps, links);
@@ -251,6 +310,7 @@ export function generateBash(steps, links, { redact = true } = {}) {
     '  out=$(curl -sS --fail-with-body "$@") || { echo "Request failed: $out" >&2; exit 1; }',
     "  printf '%s\\n' \"$out\"",
     '}',
+    ...(plan.hasUrlSecret ? ['', '# Percent-encodes a value for use in a URL.', "urlencode() { jq -rn --arg v \"$1\" '$v|@uri'; }"] : []),
     ...plan.steps.flatMap((step, index) => bashStep(step, index, plan, refs.filter((ref) => ref.step === index))),
     '',
     `printf '%s\\n' "$R${plan.steps.length}"`,

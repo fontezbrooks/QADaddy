@@ -1,19 +1,20 @@
-// Shared plumbing for the JSON route handlers: session check, CSRF token check, JSON bodies and the response envelope.
+// Shared plumbing for the JSON route handlers: API key or session check, CSRF token check, JSON bodies and the response envelope.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { getAuth } from './auth';
 import { HttpError, type JsonObject } from './validation';
 
 const MAX_BODY_BYTES = 100_000;
 const CSRF_HEADER = 'X-CSRF-Token';
+const API_KEY_HEADER = 'X-Api-Key';
 const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 
 type Params = Record<string, string>;
 
 interface RouteInput {
-  /** The signed-in user. Every query must be limited to this id. */
+  /** The signed-in user, or the owner of the API key. Every query must be limited to this id. */
   userId: string;
-  /** The token this session must send in X-CSRF-Token on every write. */
-  csrfToken: string;
+  /** The token this session must send in X-CSRF-Token on every write. Null for a request with an API key. */
+  csrfToken: string | null;
   params: Params;
   request: Request;
 }
@@ -59,20 +60,37 @@ function isSameToken(given: string | null, expected: string): boolean {
 }
 
 /**
- * Wraps a handler as a Next.js route: 401 without a session, 403 for a write without the
- * session's CSRF token, `{ data }` on success, `{ error }` for an HttpError, and a logged 500
- * for anything else.
+ * Who a request is from. A request that sends X-Api-Key is decided by the key alone: its owner when
+ * the key is good, 401 when it is not, and the cookie next to it is never looked at. A page on
+ * another site can make a browser send the cookie, but it cannot send a key it does not have, and
+ * with a key of its own it only reaches its own data. So a key needs no CSRF token.
+ * Without the header it is the session cookie, and a write must send that session's CSRF token.
+ */
+async function identify(request: Request): Promise<Pick<RouteInput, 'userId' | 'csrfToken'>> {
+  const key = request.headers.get(API_KEY_HEADER);
+  if (key !== null) {
+    const { valid, key: found } = await getAuth().api.verifyApiKey({ body: { key } });
+    if (!valid || !found) throw new HttpError(401, `The API key in ${API_KEY_HEADER} is unknown or revoked.`);
+    return { userId: found.referenceId, csrfToken: null };
+  }
+  const session = await getAuth().api.getSession({ headers: request.headers });
+  if (!session) throw new HttpError(401, `Not signed in. Sign in at /sign-in, or send the session cookie or an API key in ${API_KEY_HEADER}.`);
+  const csrfToken = await csrfTokenFor(session.session.token);
+  if (!SAFE_METHODS.includes(request.method) && !isSameToken(request.headers.get(CSRF_HEADER), csrfToken)) {
+    throw new HttpError(403, `Send this session's CSRF token in the ${CSRF_HEADER} header. GET /api/csrf returns it.`);
+  }
+  return { userId: session.user.id, csrfToken };
+}
+
+/**
+ * Wraps a handler as a Next.js route: 401 without a good API key or a session, 403 for a write
+ * with the cookie and without the session's CSRF token, `{ data }` on success, `{ error }` for an
+ * HttpError, and a logged 500 for anything else.
  */
 export function route(handler: RouteHandler) {
   return async (request: Request, context: { params: Promise<Params> }): Promise<Response> => {
     try {
-      const session = await getAuth().api.getSession({ headers: request.headers });
-      if (!session) throw new HttpError(401, 'Not signed in. Sign in at /sign-in, or send the session cookie.');
-      const csrfToken = await csrfTokenFor(session.session.token);
-      if (!SAFE_METHODS.includes(request.method) && !isSameToken(request.headers.get(CSRF_HEADER), csrfToken)) {
-        throw new HttpError(403, `Send this session's CSRF token in the ${CSRF_HEADER} header. GET /api/csrf returns it.`);
-      }
-      const [status, data] = await handler({ userId: session.user.id, csrfToken, params: await context.params, request });
+      const [status, data] = await handler({ ...(await identify(request)), params: await context.params, request });
       return json(status, { data });
     } catch (error) {
       if (error instanceof HttpError) return json(error.status, { error: error.message });

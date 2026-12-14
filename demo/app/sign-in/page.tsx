@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
 type Mode = 'sign-in' | 'sign-up';
@@ -10,6 +11,7 @@ const LABELS: Record<Mode, { title: string; submit: string; other: string }> = {
 };
 
 export default function SignInPage() {
+  const router = useRouter();
   const [mode, setMode] = useState<Mode>('sign-in');
   const [error, setError] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -28,7 +30,13 @@ export default function SignInPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (response.ok) return window.location.assign('/');
+      if (response.ok) {
+        // A client-side navigation, not a page load: Chrome drops a request that finishes while
+        // the page unloads, so the DevTools extension would never be given this sign-in call.
+        router.replace('/');
+        router.refresh();
+        return;
+      }
       const json = await response.json().catch(() => null);
       setError(json?.message ?? `Request failed (${response.status})`);
     } catch {

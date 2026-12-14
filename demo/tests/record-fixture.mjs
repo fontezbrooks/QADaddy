@@ -1,0 +1,175 @@
+// Records extension/test/fixtures/demo-signin-chain.har.json: starts this site on an empty
+// database, opens Chromium with the extension loaded and DevTools open, and uses the page
+// (sign in -> create clock -> create room -> add clock to room) while the extension's own
+// DevTools page listens with the same chrome.devtools.network calls as extension/panel.js.
+//
+//   npm run build && npm run record
+//
+// Needs a Chromium that still accepts --load-extension (Playwright's, not branded Chrome):
+//   npx playwright-core install chromium      or      CHROMIUM=/path/to/chromium npm run record
+// A browser window opens: an extension's DevTools page does not load in headless mode.
+import { chromium } from 'playwright-core';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { freePort, start } from './server.mjs';
+
+const EXTENSION_DIR = fileURLToPath(new URL('../../extension', import.meta.url));
+const FIXTURE = fileURLToPath(new URL('../../extension/test/fixtures/demo-signin-chain.har.json', import.meta.url));
+// The fixture is written as if recorded here, so it does not change with the port of the day.
+const FIXTURE_ORIGIN = 'http://localhost:3000';
+const API_RESOURCE_TYPES = ['fetch', 'xhr'];
+const NOISE_RESOURCE_TYPES = ['document', 'script', 'stylesheet'];
+// The seeded user's password. Local test credentials, printed in the README; not a secret.
+const DEMO_PASSWORD = 'demo-password';
+const DEVTOOLS_TIMEOUT_MS = 15_000;
+const SETTLE_MS = 2_000; // lets the last list refreshes finish and reach the extension
+const POLL_MS = 200;
+
+/** A minimal DevTools-protocol client over the browser's WebSocket. */
+async function connect(port) {
+  const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  const socket = new WebSocket(webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve);
+    socket.addEventListener('error', () => reject(new Error('Could not connect to the browser')));
+  });
+  const pending = new Map();
+  let lastId = 0;
+  socket.addEventListener('message', ({ data }) => {
+    const message = JSON.parse(data);
+    pending.get(message.id)?.(message);
+    pending.delete(message.id);
+  });
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    lastId += 1;
+    pending.set(lastId, ({ result, error }) => (error ? reject(new Error(`${method}: ${error.message}`)) : resolve(result)));
+    socket.send(JSON.stringify({ id: lastId, method, params, sessionId }));
+  });
+  return { send, close: () => socket.close() };
+}
+
+/** Attaches to the extension's devtools.html, the page that has chrome.devtools.network. */
+async function attachToExtension(browser) {
+  const deadline = Date.now() + DEVTOOLS_TIMEOUT_MS;
+  for (;;) {
+    const { targetInfos } = await browser.send('Target.getTargets', { filter: [{}] });
+    const target = targetInfos.find(({ url }) => url.startsWith('chrome-extension://') && url.endsWith('/devtools.html'));
+    if (target) {
+      const { sessionId } = await browser.send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+      return async (expression) => {
+        const { result, exceptionDetails } = await browser.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId);
+        if (exceptionDetails) throw new Error(`The extension page threw: ${exceptionDetails.text}`);
+        return result.value;
+      };
+    }
+    if (Date.now() > deadline) throw new Error('The extension did not load in DevTools. Is CHROMIUM a build that accepts --load-extension?');
+    await sleep(POLL_MS);
+  }
+}
+
+// The same listener as onRequestFinished in extension/panel.js, keeping every entry.
+const LISTEN = `
+  window.__entries = [];
+  chrome.devtools.network.onRequestFinished.addListener((request) => {
+    request.getContent((text, encoding) => {
+      window.__entries.push({
+        _resourceType: request._resourceType,
+        startedDateTime: request.startedDateTime,
+        time: request.time,
+        request: request.request,
+        response: { ...request.response, content: { ...request.response.content, text: text ?? undefined, encoding: encoding || undefined } },
+      });
+    });
+  });
+`;
+
+async function usePage(page, base) {
+  await page.goto(`${base}/`);
+  await page.waitForURL('**/sign-in');
+  await page.fill('input[name=password]', DEMO_PASSWORD);
+  await page.click('button:has-text("Sign in")');
+  await page.waitForSelector('h1:has-text("Assets and Rooms")');
+  await page.fill('input[placeholder="Lobby clock"]', 'Lobby clock');
+  await page.click('button:has-text("Create asset")');
+  await page.waitForSelector('.card:has-text("Lobby clock")');
+  await page.fill('input[placeholder="Boardroom"]', 'Boardroom');
+  await page.click('button:has-text("Create room")');
+  await page.waitForSelector('h3:has-text("Boardroom")');
+  await page.click('button:text-is("Add")');
+  await page.waitForSelector('text=Added to Boardroom');
+  await sleep(SETTLE_MS);
+}
+
+/** Ends the recorded session, so the cookie in the fixture opens nothing. Throws if it still does. */
+async function endSession(context, base) {
+  const cookie = (await context.cookies(base)).map(({ name, value }) => `${name}=${value}`).join('; ');
+  const signOut = await fetch(`${base}/api/auth/sign-out`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: base, Cookie: cookie },
+    body: '{}',
+  });
+  const check = await fetch(`${base}/api/assets`, { headers: { Cookie: cookie } });
+  if (!signOut.ok || check.status !== 401) throw new Error(`The recorded session is still live (sign-out ${signOut.status}, check ${check.status}); nothing written.`);
+}
+
+const withoutBody = (entry) => ({ ...entry, response: { ...entry.response, content: { ...entry.response.content, text: undefined, encoding: undefined } } });
+
+/** Every fetch/XHR entry with its body, plus one document, one script and one stylesheet as noise, without theirs. */
+function trim(entries) {
+  const noise = NOISE_RESOURCE_TYPES.flatMap((type) => entries.find((entry) => entry._resourceType === type) ?? []).map(withoutBody);
+  const api = entries.filter((entry) => API_RESOURCE_TYPES.includes(entry._resourceType));
+  return [...noise, ...api].toSorted((a, b) => Date.parse(a.startedDateTime) - Date.parse(b.startedDateTime));
+}
+
+/** Text replace: the origin is in URLs, its host in the Host header, its hostname in each cookie's domain. */
+const moveOrigin = (text, from, to) =>
+  text.replaceAll(from.origin, to.origin).replaceAll(from.host, to.host).replaceAll(from.hostname, to.hostname);
+
+async function record(base, executablePath) {
+  const debugPort = await freePort();
+  const profile = mkdtempSync(join(tmpdir(), 'apidaddy-profile-'));
+  const context = await chromium.launchPersistentContext(profile, {
+    headless: false,
+    executablePath,
+    args: [
+      `--disable-extensions-except=${EXTENSION_DIR}`,
+      `--load-extension=${EXTENSION_DIR}`,
+      '--auto-open-devtools-for-tabs',
+      `--remote-debugging-port=${debugPort}`,
+    ],
+  });
+  try {
+    const page = context.pages()[0] ?? await context.newPage();
+    await page.goto('about:blank');
+    const browser = await connect(debugPort);
+    const evaluate = await attachToExtension(browser);
+    await evaluate(LISTEN);
+    await usePage(page, base);
+    const entries = JSON.parse(await evaluate('JSON.stringify(window.__entries)'));
+    browser.close();
+    await endSession(context, base);
+    return entries;
+  } finally {
+    await context.close();
+    rmSync(profile, { recursive: true, force: true });
+  }
+}
+
+const executablePath = process.env.CHROMIUM ?? chromium.executablePath();
+if (!existsSync(executablePath)) {
+  throw new Error(`No Chromium at ${executablePath}. Run "npx playwright-core install chromium" or set CHROMIUM.`);
+}
+const dir = mkdtempSync(join(tmpdir(), 'apidaddy-record-'));
+const app = await start(join(dir, 'record.db'));
+try {
+  const entries = trim(await record(app.base, executablePath));
+  const har = JSON.stringify({ log: { version: '1.2', creator: { name: 'demo/tests/record-fixture.mjs', version: '1' }, entries } }, null, 2);
+  writeFileSync(FIXTURE, `${moveOrigin(har, new URL(app.base), new URL(FIXTURE_ORIGIN))}\n`);
+  console.log(`Wrote ${entries.length} entries to ${FIXTURE}. Check them with "node --test" at the repo root.`);
+} finally {
+  await app.stop();
+  rmSync(dir, { recursive: true, force: true });
+}

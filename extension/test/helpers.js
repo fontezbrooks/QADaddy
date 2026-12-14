@@ -3,12 +3,28 @@ import { toSteps } from '../lib/har.js';
 
 export const DEMO_ORIGIN = 'http://localhost:3000';
 
-const fixtureUrl = new URL('./fixtures/clock-room-chain.har.json', import.meta.url);
+const loadFixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')).log.entries;
 
 /** HAR entries recorded from the demo page: create clock -> create room -> add clock to room, plus noise. */
-export const loadEntries = () => JSON.parse(readFileSync(fixtureUrl, 'utf8')).log.entries;
+export const loadEntries = () => loadFixture('clock-room-chain.har.json');
 
 export const loadSteps = () => toSteps(loadEntries(), [DEMO_ORIGIN]);
+
+/**
+ * HAR entries recorded on demo/ (the Next.js site) by demo/tests/record-fixture.mjs:
+ * sign in -> create clock -> create room -> add clock to room, plus noise.
+ */
+export const loadDemoEntries = () => loadFixture('demo-signin-chain.har.json');
+
+export const loadDemoSteps = () => toSteps(loadDemoEntries(), [DEMO_ORIGIN]);
+
+const pathOf = (step) => new URL(step.url).pathname;
+
+export const isSignIn = (step) => step.method === 'POST' && pathOf(step) === '/api/auth/sign-in/email';
+
+/** The three writes of the demo/ recording, without the sign-in and the list refreshes. */
+export const loadDemoWriteSteps = () =>
+  loadDemoSteps().filter((step) => step.method === 'POST' && !pathOf(step).startsWith('/api/auth/'));
 
 /** The three writes only, without the page's list refreshes. */
 export const loadWriteSteps = () => loadSteps().filter((step) => step.method === 'POST');

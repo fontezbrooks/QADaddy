@@ -8,10 +8,12 @@ import * as schema from './schema';
 export const DEMO_USER = { name: 'Demo User', email: 'demo@example.com', password: 'demo-password' };
 
 // The cookie-signing secret and the site URL come from BETTER_AUTH_SECRET and BETTER_AUTH_URL.
+// AUTH_RATE_LIMIT=off turns Better Auth's rate limit off, for tests that sign in many times.
 function createAuth() {
   return betterAuth({
     database: drizzleAdapter(getDb(), { provider: 'sqlite', schema }),
     emailAndPassword: { enabled: true },
+    ...(process.env.AUTH_RATE_LIMIT === 'off' ? { rateLimit: { enabled: false } } : {}),
     telemetry: { enabled: false },
   });
 }

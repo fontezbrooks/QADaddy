@@ -1,13 +1,18 @@
-// Records extension/test/fixtures/demo-csrf-chain.har.json: starts this site on an empty
-// database, opens Chromium with the extension loaded and DevTools open, and uses the page
-// (sign in -> create clock -> create room -> add clock to room) while the extension's own
-// DevTools page listens with the same chrome.devtools.network calls as extension/panel.js.
-// The page asks for its CSRF token before the first write, so that call is in the recording too.
+// Records a fixture for the extension's tests: starts this site on an empty database, opens
+// Chromium with the extension loaded and DevTools open, and uses the page while the extension's
+// own DevTools page listens with the same chrome.devtools.network calls as extension/panel.js.
 //
-// demo-signin-chain.har.json, next to it, was recorded by this script before the site asked
+//   npm run build && npm run record              the chain with an API key (the default)
+//   npm run build && npm run record -- csrf      the chain with the session cookie and the CSRF token
+//
+// api-key -> demo-api-key-chain.har.json: sign in -> open the settings -> create a key -> tick "Use this key" ->
+//   create clock -> create room -> add clock to room. From the tick on, the page sends the key
+//   and no cookie.
+// csrf -> demo-csrf-chain.har.json: sign in -> create clock -> create room -> add clock to room.
+//   The page asks for its CSRF token before the first write, so that call is in the recording too.
+//
+// demo-signin-chain.har.json, next to them, was recorded by this script before the site asked
 // for a CSRF token. It is kept as it is: the page can no longer make that recording.
-//
-//   npm run build && npm run record
 //
 // Needs a Chromium that still accepts --load-extension (Playwright's, not branded Chrome):
 //   npx playwright-core install chromium      or      CHROMIUM=/path/to/chromium npm run record
@@ -21,7 +26,11 @@ import { fileURLToPath } from 'node:url';
 import { freePort, start } from './site.mjs';
 
 const EXTENSION_DIR = fileURLToPath(new URL('../../extension', import.meta.url));
-const FIXTURE = fileURLToPath(new URL('../../extension/test/fixtures/demo-csrf-chain.har.json', import.meta.url));
+const CHAINS = { 'api-key': 'demo-api-key-chain.har.json', csrf: 'demo-csrf-chain.har.json' };
+const KEY_CHAIN = 'api-key';
+const chain = process.argv[2] ?? KEY_CHAIN;
+if (!Object.hasOwn(CHAINS, chain)) throw new Error(`Unknown chain "${chain}". Use one of: ${Object.keys(CHAINS).join(', ')}.`);
+const FIXTURE = fileURLToPath(new URL(`../../extension/test/fixtures/${CHAINS[chain]}`, import.meta.url));
 // The fixture is written as if recorded here, so it does not change with the port of the day.
 const FIXTURE_ORIGIN = 'http://localhost:3000';
 const API_RESOURCE_TYPES = ['fetch', 'xhr'];
@@ -90,12 +99,25 @@ const LISTEN = `
   });
 `;
 
+/** Opens the settings, creates a key there and ticks "Use this key". Returns the key. */
+async function switchToKey(page) {
+  await page.click('summary:has-text("API keys")');
+  await page.fill('input[placeholder="Replay script"]', 'Replay script');
+  await page.click('button:has-text("Create key")');
+  const key = await page.textContent('code.key');
+  await page.check('label:has-text("Use this key") input');
+  await page.waitForSelector('text=This page now calls the API with the key');
+  return key;
+}
+
+/** Returns the API key the page made, or null for a chain without one. */
 async function usePage(page, base) {
   await page.goto(`${base}/`);
   await page.waitForURL('**/sign-in');
   await page.fill('input[name=password]', DEMO_PASSWORD);
   await page.click('button:has-text("Sign in")');
   await page.waitForSelector('h1:has-text("Assets and Rooms")');
+  const key = chain === KEY_CHAIN ? await switchToKey(page) : null;
   await page.fill('input[placeholder="Lobby clock"]', 'Lobby clock');
   await page.click('button:has-text("Create asset")');
   await page.waitForSelector('.card:has-text("Lobby clock")');
@@ -105,16 +127,27 @@ async function usePage(page, base) {
   await page.click('button:text-is("Add")');
   await page.waitForSelector('text=Added to Boardroom');
   await sleep(SETTLE_MS);
+  return key;
 }
 
-/** Ends the recorded session, so the cookie in the fixture opens nothing. Throws if it still does. */
-async function endSession(context, base) {
+/**
+ * Revokes the recorded API key and ends the recorded session, so the key and the cookie in the
+ * fixture open nothing. Throws if either still does.
+ */
+async function endAccess(context, base, key) {
   const cookie = (await context.cookies(base)).map(({ name, value }) => `${name}=${value}`).join('; ');
-  const signOut = await fetch(`${base}/api/auth/sign-out`, {
+  const post = (path, body) => fetch(`${base}/api/auth${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: base, Cookie: cookie },
-    body: '{}',
+    body: JSON.stringify(body),
   });
+  if (key !== null) {
+    const { apiKeys } = await (await fetch(`${base}/api/auth/api-key/list`, { headers: { Cookie: cookie } })).json();
+    for (const { id } of apiKeys) await post('/api-key/delete', { keyId: id });
+    const { status } = await fetch(`${base}/api/assets`, { headers: { 'X-Api-Key': key } });
+    if (status !== 401) throw new Error(`The recorded API key is still good (check ${status}); nothing written.`);
+  }
+  const signOut = await post('/sign-out', {});
   const check = await fetch(`${base}/api/assets`, { headers: { Cookie: cookie } });
   if (!signOut.ok || check.status !== 401) throw new Error(`The recorded session is still live (sign-out ${signOut.status}, check ${check.status}); nothing written.`);
 }
@@ -151,10 +184,10 @@ async function record(base, executablePath) {
     const browser = await connect(debugPort);
     const evaluate = await attachToExtension(browser);
     await evaluate(LISTEN);
-    await usePage(page, base);
+    const key = await usePage(page, base);
     const entries = JSON.parse(await evaluate('JSON.stringify(window.__entries)'));
     browser.close();
-    await endSession(context, base);
+    await endAccess(context, base, key);
     return entries;
   } finally {
     await context.close();

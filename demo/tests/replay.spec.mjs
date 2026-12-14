@@ -6,6 +6,11 @@
 //   sign-in sets and take the CSRF token from the response of GET /api/csrf;
 // - without the sign-in (a recording that starts after it), with a session cookie in COOKIE;
 // - its three writes alone (the token call was not recorded), with COOKIE and X_CSRF_TOKEN.
+// demo-api-key-chain is replayed two ways:
+// - whole, sign-in included, with only PASSWORD set: the scripts create a key and send it on the
+//   calls that follow;
+// - the calls made with the key alone (a recording that starts after the key was created), with
+//   a key in X_API_KEY and nothing else: no sign-in, no cookie, no CSRF token.
 // Run alone for the transcript:
 //   node --test tests/replay.spec.mjs
 import { test, before, after } from 'node:test';
@@ -17,7 +22,9 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { correlate } from '../../extension/lib/correlate.js';
 import { generateBash, generateTypeScript } from '../../extension/lib/codegen.js';
-import { isSignIn, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, responseId } from '../../extension/test/helpers.js';
+import {
+  isDemoWrite, isKeyCreate, isSignIn, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, loadKeyOnlySteps, responseId,
+} from '../../extension/test/helpers.js';
 import { build, start } from './site.mjs';
 
 // Async, so the test process can go on reading the server's output while a script runs.
@@ -84,11 +91,14 @@ async function serverState(cookie) {
 }
 
 // The scripts get nothing from the caller's shell that they could use in place of a value they should find themselves.
-const { COOKIE: ignoredCookie, EMAIL: ignoredEmail, X_CSRF_TOKEN: ignoredToken, ...cleanEnv } = process.env;
+const { COOKIE: ignoredCookie, EMAIL: ignoredEmail, PASSWORD: ignoredPassword, X_API_KEY: ignoredKey, X_CSRF_TOKEN: ignoredToken, ...cleanEnv } = process.env;
 const scriptEnv = (cookie) => ({ ...cleanEnv, BASE_URL: app.base, COOKIE: cookie });
 
-/** `env` gets the cookie of the session the server state is read with, for a script that uses that session. */
-async function checkTwoRuns(command, script, env = scriptEnv) {
+/**
+ * `env` gets the cookie of the session the server state is read with, for a script that uses that session.
+ * `recorded` holds the ids of the recording the script was made from.
+ */
+async function checkTwoRuns(command, script, env = scriptEnv, recorded = recordedIds) {
   const cookie = await signIn();
   const created = [];
   for (let attempt = 1; attempt <= RUNS; attempt += 1) {
@@ -104,7 +114,7 @@ async function checkTwoRuns(command, script, env = scriptEnv) {
     created.push(newAssets[0].id, newRooms[0].id);
   }
   assert.equal(new Set(created).size, RUNS * 2, 'every run got fresh ids');
-  for (const id of created) assert.ok(!recordedIds.includes(id), 'no recorded id was reused');
+  for (const id of created) assert.ok(!recorded.includes(id), 'no recorded id was reused');
 }
 
 function writeScript(name, text) {
@@ -253,6 +263,91 @@ for (const [language, command, file, generate, needs] of languages) {
     await assert.rejects(run(command, [writesScript()], { env: scriptEnv(cookie) }), /X_CSRF_TOKEN/);
     for (const stale of [otherSession, recordedToken]) {
       await assert.rejects(run(command, [writesScript()], { env: { ...scriptEnv(cookie), X_CSRF_TOKEN: stale } }), /403/);
+    }
+    assert.deepEqual(await serverState(cookie), beforeRun, 'nothing was created');
+  });
+}
+
+// ---------- API keys ----------
+//
+// The page creates a key, then makes its calls with the key in X-Api-Key and no cookie.
+
+const keyChain = loadApiKeySteps();
+const keyChainLinks = correlate(keyChain).links;
+const keyOnly = loadKeyOnlySteps();
+const keyOnlyLinks = correlate(keyOnly).links;
+const keyChainIds = keyChain.filter(isDemoWrite).slice(0, 2).map(responseId);
+const recordedKey = JSON.parse(keyChain.find(isKeyCreate).responseBody).key;
+const ANY_KEY = /[0-9a-f]{64}/;
+
+const listKeys = async (cookie) => (await (await fetch(`${app.base}/api/auth/api-key/list`, { headers: { Cookie: cookie } })).json()).apiKeys;
+
+async function createKey(cookie) {
+  const response = await post(app.base, '/api-key/create', { name: 'Replay test' }, { Cookie: cookie });
+  const text = await response.text();
+  assert.equal(response.status, 200, `no API key: ${text}`);
+  return JSON.parse(text);
+}
+
+// Only the key: no COOKIE, no PASSWORD, no X_CSRF_TOKEN.
+const keyEnv = (key) => ({ ...cleanEnv, BASE_URL: app.base, ...(key === undefined ? {} : { X_API_KEY: key }) });
+
+test('the recorded API key was revoked before the fixture was written', async () => {
+  const response = await fetch(`${app.base}/api/assets`, { headers: { 'X-Api-Key': recordedKey } });
+
+  assert.equal(response.status, 401);
+});
+
+for (const [language, command, file, generate, needs] of languages) {
+  const wholeScript = () => writeScript(`key-chain-${file}`, generate(keyChain, keyChainLinks));
+  const keyOnlyScript = () => writeScript(`key-only-${file}`, generate(keyOnly, keyOnlyLinks));
+
+  test(`${language}: the chain that creates an API key and then uses it runs twice with only PASSWORD set`, { skip: needs }, async () => {
+    const text = generate(keyChain, keyChainLinks);
+    const cookie = await signIn();
+    const keysBefore = await listKeys(cookie);
+
+    assert.doesNotMatch(text, /\bCOOKIE\b|X_API_KEY|X_CSRF_TOKEN|demo-password|session_token/);
+    assert.ok(!text.includes(recordedKey), 'the recorded key is not in the script');
+    await checkTwoRuns(command, wholeScript(), () => chainEnv(), keyChainIds);
+    const newKeys = (await listKeys(cookie)).filter(({ id }) => !keysBefore.some((key) => key.id === id));
+    assert.equal(newKeys.length, RUNS, 'each run created its own key');
+  });
+
+  test(`${language}: the chain that creates an API key prints neither the key nor the sign-in response`, { skip: needs }, async () => {
+    const { stdout, stderr } = await run(command, [wholeScript()], { env: chainEnv() });
+
+    assert.doesNotMatch(stdout + stderr, /"token"|session_token|"key"/);
+    assert.doesNotMatch(stdout + stderr, ANY_KEY);
+    assert.match(stdout, /Lobby clock|Boardroom/, 'the other responses are');
+  });
+
+  test(`${language}: the calls recorded with the key run twice with only X_API_KEY set, and keep no cookies`, { skip: needs }, async () => {
+    const text = generate(keyOnly, keyOnlyLinks);
+
+    assert.doesNotMatch(text, /\bCOOKIE\b|\bJAR|[Cc]ookie|PASSWORD|X_CSRF_TOKEN/);
+    assert.ok(!text.includes(recordedKey), 'the recorded key is not in the script');
+    await checkTwoRuns(command, keyOnlyScript(), async (cookie) => keyEnv((await createKey(cookie)).key), keyChainIds);
+  });
+
+  test(`${language}: the script that reads X_API_KEY does not print the key`, { skip: needs }, async () => {
+    const { key } = await createKey(await signIn());
+
+    const { stdout, stderr } = await run(command, [keyOnlyScript()], { env: keyEnv(key) });
+
+    assert.ok(!(stdout + stderr).includes(key));
+    assert.match(stdout, /Lobby clock|Boardroom/);
+  });
+
+  test(`${language}: without X_API_KEY the script asks for it; with a revoked, an unknown or the recorded key it stops with 401`, { skip: needs }, async () => {
+    const cookie = await signIn();
+    const revoked = await createKey(cookie);
+    assert.equal((await post(app.base, '/api-key/delete', { keyId: revoked.id }, { Cookie: cookie })).status, 200);
+    const beforeRun = await serverState(cookie);
+
+    await assert.rejects(run(command, [keyOnlyScript()], { env: keyEnv() }), /X_API_KEY/);
+    for (const key of [revoked.key, 'f'.repeat(64), recordedKey]) {
+      await assert.rejects(run(command, [keyOnlyScript()], { env: keyEnv(key) }), /401|unknown or revoked/);
     }
     assert.deepEqual(await serverState(cookie), beforeRun, 'nothing was created');
   });

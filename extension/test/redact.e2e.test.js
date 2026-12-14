@@ -175,3 +175,19 @@ for (const [language, command, file, generate] of [
     ]);
   });
 }
+
+const queryLinkSteps = [tokenSteps[0], { ...makeStep({ url: 'https://api.test/items?page=2&after=rt_9f8e7d6c5b4a' }) }];
+const queryLinks = [{ toStep: 1, where: 'query', at: 1, toType: 'string', fromStep: 0, fromPath: ['refresh_token'], fromType: 'string' }];
+
+for (const [language, command, file, generate] of [
+  ['bash', 'bash', 'linked-query.sh', generateBash],
+  ['TypeScript', process.execPath, 'linked-query.mts', generateTypeScript],
+]) {
+  test(`${language} percent-encodes a linked value put into a query string`, { skip: language === 'bash' ? skip : false }, async () => {
+    received = [];
+
+    await run(command, [writeScript(file, generate(queryLinkSteps, queryLinks))], { env: { ...process.env, BASE_URL: base } });
+
+    assert.deepEqual(received[1].query, { page: '2', after: AWKWARD_TOKEN });
+  });
+}

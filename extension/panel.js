@@ -2,7 +2,7 @@
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
 import { entryToStep, isApiEntry, parseOrigins, selectEntries } from './lib/har.js';
 import { correlate, formFields } from './lib/correlate.js';
-import { generateBash, generateTypeScript, secretFields } from './lib/codegen.js';
+import { cookieNote, generateBash, generateTypeScript, secretFields } from './lib/codegen.js';
 
 const TICK_MS = 1000;
 const MAX_VALUE_CHARS = 18;
@@ -11,7 +11,7 @@ const GENERATORS = { typescript: generateTypeScript, bash: generateBash };
 const $ = (id) => document.getElementById(id);
 const ui = {
   origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'),
-  steps: $('steps'), links: $('links'), unlinked: $('unlinked'), redact: $('redact'), copy: $('copy'), copied: $('copied'), output: $('output'),
+  steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), output: $('output'),
 };
 
 // All panel state. Replaced, never mutated in place.
@@ -124,6 +124,8 @@ function render() {
   const secretKeys = new Set(secretFields(steps, activeLinks).map(({ key }) => key));
   ui.unlinked.replaceChildren(...unlinked.filter((target) => !secretKeys.has(target.key)).map((target) =>
     el('li', { className: 'error' }, `Stays hard-coded: ${describeTarget(target, steps)} = ${shorten(target.value)}. No earlier recorded response returned it, so a replay reuses the old record.`)));
+
+  ui.note.textContent = cookieNote(steps);
 
   const language = document.querySelector('input[name="language"]:checked').value;
   ui.output.value = GENERATORS[language](steps, activeLinks, { redact: ui.redact.checked });

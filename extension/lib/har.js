@@ -23,12 +23,21 @@ export function parseOrigins(text) {
   };
 }
 
+// A Next.js page fetch (?_rsc=...) returns a rendered page for the router, not API data, and its
+// key changes with every build, so replaying it is useless.
+function isPageFetch(entry) {
+  if (!new URL(entry.request.url).searchParams.has('_rsc')) return false;
+  const hasRscHeader = (entry.request.headers ?? []).some(({ name }) => name.toLowerCase() === 'rsc');
+  return hasRscHeader || /^text\/x-component/i.test(entry.response?.content?.mimeType ?? '');
+}
+
 /** True for a fetch/XHR call to one of `origins`. An empty `origins` list means any origin. */
 export function isApiEntry(entry, origins = []) {
   const method = entry?.request?.method;
   if (!method || method.toUpperCase() === 'OPTIONS') return false;
   const origin = originOf(entry.request.url);
   if (origin === null || (origins.length > 0 && !origins.includes(origin))) return false;
+  if (isPageFetch(entry)) return false;
   // Chrome tags each entry with _resourceType. If it is ever missing, fall back to "the response is JSON".
   if (entry._resourceType) return API_RESOURCE_TYPES.includes(entry._resourceType);
   return /json/i.test(entry.response?.content?.mimeType ?? '');
@@ -65,6 +74,34 @@ function requestBody(postData) {
   return new URLSearchParams(params.map(({ name, value }) => [name ?? '', value ?? ''])).toString();
 }
 
+// One Set-Cookie line -> its cookie, with `expires` as a time in ms (NaN when the cookie has none).
+function parseSetCookie(line, now) {
+  const [pair, ...attributes] = line.split(';').map((part) => part.trim());
+  const attribute = (wanted) => attributes.find((item) => item.toLowerCase().startsWith(`${wanted}=`))?.slice(wanted.length + 1);
+  const maxAge = Number(attribute('max-age'));
+  const equals = pair.indexOf('=');
+  return {
+    name: equals === -1 ? '' : pair.slice(0, equals),
+    value: pair.slice(equals + 1),
+    expires: Number.isNaN(maxAge) ? Date.parse(attribute('expires') ?? '') : now + maxAge * 1000,
+  };
+}
+
+/** The names of the cookies a response set. A cookie it deleted (empty, or already expired) is not one. */
+function setCookieNames(entry) {
+  const started = Date.parse(entry.startedDateTime);
+  const now = Number.isNaN(started) ? Date.now() : started;
+  const recorded = entry.response?.cookies ?? [];
+  const cookies = recorded.length > 0
+    ? recorded.map(({ name, value, expires }) => ({ name, value, expires: Date.parse(expires ?? '') }))
+    : (entry.response?.headers ?? [])
+      .filter(({ name }) => name.toLowerCase() === 'set-cookie')
+      .flatMap(({ value }) => value.split('\n'))
+      .map((line) => parseSetCookie(line, now));
+  const live = cookies.filter(({ name, value, expires }) => name && value !== '' && !(expires <= now));
+  return [...new Set(live.map(({ name }) => name))];
+}
+
 export function entryToStep(entry) {
   const { request, response } = entry;
   return {
@@ -74,6 +111,7 @@ export function entryToStep(entry) {
     body: requestBody(request.postData),
     status: response?.status ?? 0,
     responseBody: decodeContent(response?.content),
+    setCookies: setCookieNames(entry),
   };
 }
 

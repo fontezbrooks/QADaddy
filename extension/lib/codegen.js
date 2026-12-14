@@ -7,7 +7,14 @@ const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*
 const SECRET_FIELD = /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/i;
 // Names a secret field must not take: bash sets PWD and OLDPWD itself, so they are never "not
 // set", and the bash script keeps responses and the values read from them in R1, R1_DATA_ID...
-const TAKEN_VARIABLE = /^(PWD|OLDPWD|R\d+(_.*)?)$/;
+// The script's own variables are out too: the cookie jar, the base URLs, the cookie and the address.
+const TAKEN_VARIABLE = /^(PWD|OLDPWD|R\d+(_.*)?|JAR(_\d+|_DIR)?|(BASE_URL|COOKIE|EMAIL)(_\d+)?)$/;
+// A step that sends one of these signs in: its address becomes EMAIL and its response is not printed.
+const PASSWORD_FIELD = /pass(word|wd|phrase|code)|pwd/i;
+const EMAIL_FIELD = /^e-?mail(_?address)?$/i;
+const COOKIE_HEADER = /^cookie$/i;
+const ORIGIN_HEADER = /^origin$/i;
+const HIDDEN_RESPONSE = 'it can hold a session token';
 const KEPT_HEADER = /^(content-type|x-.+)$/i; // browser noise (user-agent, sec-*, referer...) is dropped
 const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -47,7 +54,8 @@ function urlParts(step, stepLinks, secretAt) {
   const segments = url.pathname.split('/').map((segment, index) => [refAt('path', index) ?? segment]);
   const params = [...url.searchParams].map(([name, value], index) => [
     `${encodeURIComponent(name)}=`,
-    refAt('query', index) ?? (secretAt('query', index) ? { secret: secretAt('query', index) } : encodeURIComponent(value)),
+    // A linked value is percent-encoded like a secret: the value a replay gets back may hold "&" or "+".
+    (refAt('query', index) && { ...refAt('query', index), encoded: true }) ?? (secretAt('query', index) ? { secret: secretAt('query', index) } : encodeURIComponent(value)),
   ]);
   return mergeStrings([...joinParts(segments, '/'), ...(params.length > 0 ? ['?', ...joinParts(params, '&')] : [])]);
 }
@@ -97,6 +105,8 @@ const fieldKey = (stepIndex, where, at) => `${stepIndex}:${where}:${pathKey(at)}
  * under a secret-looking name. A linked value is never one, because it comes from an earlier response.
  * `name` is built from the nearest secret-looking key outwards: { tokens: { access } } -> TOKENS_ACCESS,
  * and the form field user[password] -> PASSWORD.
+ * In the body of a step that sends a password, the address (email) is listed too, as `optional`:
+ * it is not hidden, it is a variable whose default is the recorded address.
  */
 export function secretFields(steps, links) {
   return steps.flatMap((step, index) => {
@@ -104,10 +114,15 @@ export function secretFields(steps, links) {
     const fromQuery = [...new URL(step.url).searchParams].map(([name, value], at) => ({ where: 'query', at, keys: [name], value }));
     const fromBody = leaves(parseJson(step.body)).map(({ value, path }) => ({ where: 'body', at: path, keys: path.filter((key) => typeof key === 'string'), value }));
     const fromForm = (formFields(step)?.fields ?? []).map(({ name, value }, at) => ({ where: 'form', at, keys: name.split(/[[\]]+/).filter(Boolean), value }));
-    return [...fromQuery, ...fromBody, ...fromForm].flatMap(({ where, at, keys, value }) => {
-      const from = keys.findLastIndex((key) => SECRET_FIELD.test(key));
-      if (from === -1 || typeof value !== 'string' || value === '' || isLinked(where, at)) return [];
-      return [{ key: fieldKey(index, where, at), name: fieldVariable(keys.slice(from)), value }];
+    const usable = [...fromQuery, ...fromBody, ...fromForm].filter(({ where, at, value }) => typeof value === 'string' && value !== '' && !isLinked(where, at));
+    const isSecret = ({ keys }) => keys.some((key) => SECRET_FIELD.test(key));
+    const signsIn = usable.some((field) => field.where !== 'query' && isSecret(field) && field.keys.some((key) => PASSWORD_FIELD.test(key)));
+    return usable.flatMap((field) => {
+      const { where, at, keys, value } = field;
+      const key = fieldKey(index, where, at);
+      if (isSecret(field)) return [{ key, name: fieldVariable(keys.slice(keys.findLastIndex((name) => SECRET_FIELD.test(name)))), value }];
+      // Not a secret: the address a sign-in was recorded with, which a replay may want to change.
+      return signsIn && where !== 'query' && EMAIL_FIELD.test(keys.at(-1) ?? '') ? [{ key, name: 'EMAIL', value, optional: true }] : [];
     });
   });
 }
@@ -115,39 +130,105 @@ export function secretFields(steps, links) {
 // One variable per (name, value): the same secret sent twice shares a variable, and a different
 // value under a taken name gets NAME_2, NAME_3... so a replay never sends the wrong one.
 function nameSecrets(headerSecrets, fields) {
-  const values = new Map(headerSecrets.map(({ name, value }) => [name, value]));
+  const values = new Map(headerSecrets.map(({ name, value }) => [name, { value, optional: false }]));
   const variables = new Map();
-  for (const { key, name, value } of fields) {
+  for (const { key, name, value, optional = false } of fields) {
     let variable = name;
-    for (let suffix = 2; values.has(variable) && values.get(variable) !== value; suffix += 1) variable = `${name}_${suffix}`;
-    values.set(variable, value);
+    for (let suffix = 2; values.has(variable) && values.get(variable).value !== value; suffix += 1) variable = `${name}_${suffix}`;
+    values.set(variable, { value, optional });
     variables.set(key, variable);
   }
-  return { secrets: [...values].map(([name, value]) => ({ name, value })), variables };
+  return { secrets: [...values].map(([name, { value, optional }]) => ({ name, value, optional })), variables };
 }
 
+const cookieNames = (header) => header.split(';').map((pair) => pair.split('=')[0].trim()).filter(Boolean);
+const sentCookies = (step) => step.headers.filter(({ name }) => COOKIE_HEADER.test(name)).flatMap(({ value }) => cookieNames(value));
+const originOf = (step) => new URL(step.url).origin;
+
+/**
+ * How each origin's cookies are replayed, as a Map of origin -> 'jar' or 'variable':
+ * - 'jar': a response set the session's cookies during the recording, so the script keeps what the server sets.
+ * - 'variable': cookies were sent that the recording does not explain (it started after the sign-in), so
+ *   the script reads them from COOKIE. Also when a cookie that responses set was already sent before
+ *   the first response set it: the session is older than the recording.
+ * A cookie no response ever sets (set by the page's own JavaScript) decides nothing, and is not replayed by a jar.
+ */
+function cookieModes(steps) {
+  const origins = [...new Set(steps.map(originOf))];
+  return new Map(origins.flatMap((origin) => {
+    const own = steps.filter((step) => originOf(step) === origin);
+    const fromServer = new Set(own.flatMap((step) => step.setCookies ?? []));
+    if (fromServer.size === 0) return own.some((step) => sentCookies(step).length > 0) ? [[origin, 'variable']] : [];
+    const isOlder = own.some((step, index) => {
+      const setBefore = new Set(own.slice(0, index).flatMap((earlier) => earlier.setCookies ?? []));
+      return sentCookies(step).some((name) => fromServer.has(name) && !setBefore.has(name));
+    });
+    return [[origin, isOlder ? 'variable' : 'jar']];
+  }));
+}
+
+/** A note for the panel when the script will need COOKIE, or '' when it will not. */
+export function cookieNote(steps) {
+  return [...cookieModes(steps).values()].includes('variable')
+    ? 'No sign-in call was recorded before the session was used, so the script will need COOKIE. If you did sign in, the page navigated before Chrome delivered the request.'
+    : '';
+}
+
+// A response that can hold a session token: to a step that sends a password, or the first one to set a cookie.
+function hiddenResponses(steps, fields) {
+  return steps.map((step, index) => {
+    const inBody = new RegExp(`^${index}:(body|form):`);
+    const sendsPassword = fields.some(({ key, name, optional }) => !optional && inBody.test(key) && PASSWORD_FIELD.test(name));
+    const earlier = new Set(steps.slice(0, index).filter((other) => originOf(other) === originOf(step)).flatMap((other) => other.setCookies ?? []));
+    return sendsPassword || (step.setCookies ?? []).some((name) => !earlier.has(name));
+  });
+}
+
+const numbered = (name, index) => (index === 0 ? name : `${name}_${index + 1}`);
+
 function buildPlan(steps, links) {
-  const origins = [...new Set(steps.map((step) => new URL(step.url).origin))];
-  const bases = origins.map((origin, index) => ({ name: index === 0 ? 'BASE_URL' : `BASE_URL_${index + 1}`, origin }));
-  const secretHeaders = steps.flatMap((step) => step.headers.filter(({ name }) => SECRET_HEADER.test(name)));
+  const modes = cookieModes(steps);
+  const bases = [...new Set(steps.map(originOf))].map((origin, index) => ({
+    name: numbered('BASE_URL', index),
+    origin,
+    jar: modes.get(origin) === 'jar' ? { name: numbered('JAR', index), file: index + 1 } : null,
+    cookie: modes.get(origin) === 'variable' ? numbered('COOKIE', index) : null,
+  }));
+  const baseOf = (step) => bases.find(({ origin }) => origin === originOf(step));
+  // A Cookie header is a secret of its own origin (COOKIE, COOKIE_2...), and of no variable at all when that origin has a jar.
+  const headerVariable = (step, name) => (COOKIE_HEADER.test(name) ? baseOf(step).cookie : secretName(name));
+  const secretHeaders = steps.flatMap((step) =>
+    step.headers.filter(({ name }) => SECRET_HEADER.test(name) && headerVariable(step, name) !== null).map(({ name, value }) => ({ name: headerVariable(step, name), value })));
   // ponytail: one variable per secret header, holding the first recorded value. A token that
   // rotates between steps needs the step that issues it linked instead (header correlation).
-  const headerSecrets = [...new Map(secretHeaders.toReversed().map(({ name, value }) => [secretName(name), value]))]
+  const headerSecrets = [...new Map(secretHeaders.toReversed().map(({ name, value }) => [name, value]))]
     .map(([name, value]) => ({ name, value }))
     .toReversed();
-  const { secrets, variables } = nameSecrets(headerSecrets, secretFields(steps, links));
+  const fields = secretFields(steps, links);
+  const { secrets, variables } = nameSecrets(headerSecrets, fields);
 
+  const hidden = hiddenResponses(steps, fields);
   const planned = steps.map((step, index) => {
     const stepLinks = links.filter((link) => link.toStep === index);
     const secretAt = (where, at) => variables.get(fieldKey(index, where, at));
+    const base = baseOf(step);
+    const recorded = step.headers.flatMap(({ name, value }) => {
+      if (COOKIE_HEADER.test(name)) return base.cookie ? [{ name, secret: base.cookie }] : [];
+      // Origin follows the base URL it was recorded as, so it stays right when BASE_URL points elsewhere.
+      if (ORIGIN_HEADER.test(name)) return [{ name, base: bases.find(({ origin }) => origin === value)?.name, value }];
+      if (SECRET_HEADER.test(name)) return [{ name, secret: secretName(name) }];
+      return KEPT_HEADER.test(name) ? [{ name, value }] : [];
+    });
+    // COOKIE goes on every step to its origin: Chrome records some requests without their Cookie header.
+    const lacksCookie = base.cookie !== null && !recorded.some(({ name }) => COOKIE_HEADER.test(name));
     return {
       name: stepName(step, index, stepLinks),
       method: step.method,
-      base: bases.find(({ origin }) => origin === new URL(step.url).origin).name,
+      base: base.name,
+      jar: base.jar?.name ?? null,
+      isHidden: hidden[index],
       url: urlParts(step, stepLinks, secretAt),
-      headers: step.headers
-        .filter(({ name }) => SECRET_HEADER.test(name) || KEPT_HEADER.test(name))
-        .map(({ name, value }) => (SECRET_HEADER.test(name) ? { name, secret: secretName(name) } : { name, value })),
+      headers: lacksCookie ? [...recorded, { name: 'Cookie', secret: base.cookie }] : recorded,
       body: planBody(step, stepLinks, secretAt),
     };
   });
@@ -155,7 +236,8 @@ function buildPlan(steps, links) {
   const hasUrlSecret = planned.some((step) => step.url.some((part) => part.secret !== undefined));
   // Every value put into a form-encoded body is percent-encoded, a linked one too: the replay's value may hold "+" or "&".
   const fillsForm = planned.some((step) => step.body?.encoded === true);
-  return { bases, secrets, steps: planned, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm };
+  const fillsQuery = planned.some((step) => step.url.some((part) => part.encoded === true));
+  return { bases, secrets, steps: planned, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
 }
 
 const stepRefs = (step) => [...step.url, ...(step.body?.parts ?? []), ...(step.body?.refs?.values() ?? [])].filter((part) => part.path !== undefined);
@@ -205,21 +287,66 @@ function label(step, plan) {
 
 function tsStep(step, index, plan) {
   const url = step.url
-    .map((part) => (typeof part === 'string' ? escapeTemplate(part) : `\${${part.secret ? `encodeURIComponent(${part.secret})` : tsRef(part, plan)}}`))
+    .map((part) => {
+      if (typeof part === 'string') return escapeTemplate(part);
+      const value = part.secret ?? tsRef(part, plan);
+      return `\${${part.secret || part.encoded ? `encodeURIComponent(${value})` : value}}`;
+    })
     .join('');
-  const headers = step.headers.map(({ name, value, secret }) => `${jsKey(name)}: ${secret ?? JSON.stringify(value)}`);
+  const headers = step.headers.map(({ name, value, secret, base }) => `${jsKey(name)}: ${secret ?? base ?? JSON.stringify(value)}`);
   const bodyText = (body) => (body.raw !== undefined ? JSON.stringify(body.raw) : body.parts ? tsParts(body, plan) : tsValue(body.json, [], body, plan));
   const body = step.body === null ? [] : [bodyText(step.body)];
   const args = [JSON.stringify(step.method), `\`\${${step.base}}${url}\``, headers.length > 0 ? `{ ${headers.join(', ')} }` : '{}', ...body];
   return [`  // ${index + 1}. ${label(step, plan)}`, `  const ${step.name} = await call(${args.join(', ')});`];
 }
 
+// The cookie jar of the TypeScript script. ponytail: it knows name, value, Path, Expires and Max-Age.
+// Domain, Secure and SameSite are not read (a jar belongs to one origin), and a cookie set on a
+// redirect is not seen, because fetch follows the redirect itself.
+const tsJar = (jars) => [
+  '// Cookies the server sets are kept here for this run only, one jar per origin. A cookie is sent back only to the origin that set it.',
+  'type Cookie = { name: string; value: string; path: string; expires: number };',
+  `const jars = new Map<string, Map<string, Cookie>>([${jars.map(({ name }) => name).join(', ')}].map((base) => [new URL(base).origin, new Map()]));`,
+  '',
+  '// The Cookie header for a request: the cookies of its origin that have not expired and whose path covers the URL.',
+  'function cookiesFor(url: URL): string {',
+  "  const covers = (path: string) => url.pathname === path || url.pathname.startsWith(path.endsWith('/') ? path : `${path}/`);",
+  '  return [...(jars.get(url.origin)?.values() ?? [])]',
+  '    .filter(({ path, expires }) => expires > Date.now() && covers(path))',
+  '    .sort((a, b) => b.path.length - a.path.length) // the longest path first, as a browser sends them',
+  '    .map(({ name, value }) => `${name}=${value}`)',
+  "    .join('; ');",
+  '}',
+  '',
+  '// Stores the Set-Cookie lines of a response. A cookie with Max-Age=0 or a past Expires is deleted.',
+  'function keepCookies(url: URL, lines: string[]): void {',
+  '  const jar = jars.get(url.origin);',
+  '  if (jar === undefined) return;',
+  '  for (const line of lines) {',
+  "    const [pair, ...attributes] = line.split(';').map((part) => part.trim());",
+  "    const equals = pair.indexOf('=');",
+  '    if (equals < 1) continue;',
+  '    const attribute = (wanted: string) => attributes.find((item) => item.toLowerCase().startsWith(`${wanted}=`))?.slice(wanted.length + 1);',
+  "    const maxAge = Number(attribute('max-age'));",
+  "    const expires = Number.isNaN(maxAge) ? Date.parse(attribute('expires') ?? '') : Date.now() + maxAge * 1000;",
+  "    const given = attribute('path');",
+  "    const path = given?.startsWith('/') ? given : url.pathname.slice(0, url.pathname.lastIndexOf('/')) || '/';",
+  '    const name = pair.slice(0, equals);',
+  '    if (expires <= Date.now()) jar.delete(`${name} ${path}`);',
+  '    else jar.set(`${name} ${path}`, { name, value: pair.slice(equals + 1), path, expires: Number.isNaN(expires) ? Infinity : expires });',
+  '  }',
+  '}',
+  '',
+];
+
 /** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
 export function generateTypeScript(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `// ${EMPTY}\n`;
   const plan = buildPlan(steps, links);
-  const secretNames = plan.secrets.map(({ name }) => name);
-  const usage = `${redact ? secretNames.map((name) => `${name}='...' `).join('') : ''}node chain.ts`;
+  const required = redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : [];
+  const usage = `${required.map((name) => `${name}='...' `).join('')}node chain.ts`;
+  const jars = plan.bases.filter(({ jar }) => jar !== null);
+  const hidden = plan.steps.filter(({ isHidden }) => isHidden).map(({ name }) => `${name}: 'Not printed: ${HIDDEN_RESPONSE}.'`);
   return [
     `// Generated by Network Chain Recorder: replays ${steps.length} recorded request${steps.length === 1 ? '' : 's'}.`,
     '// Values returned by earlier steps are passed to later steps instead of being hard-coded.',
@@ -227,15 +354,24 @@ export function generateTypeScript(steps, links, { redact = true } = {}) {
     'declare const process: { env: Record<string, string | undefined>; exitCode?: number };',
     '',
     ...plan.bases.map(({ name, origin }) => `const ${name} = process.env.${name} ?? ${JSON.stringify(origin)};`),
-    ...plan.secrets.map(({ name, value }) => `const ${name} = process.env.${name} ?? ${redact ? `missing(${JSON.stringify(name)})` : JSON.stringify(value)};`),
+    ...plan.secrets.map(({ name, value, optional }) => `const ${name} = process.env.${name} ?? ${redact && !optional ? `missing(${JSON.stringify(name)})` : JSON.stringify(value)};`),
     '',
-    ...(redact && plan.secrets.length > 0
+    ...(required.length > 0
       ? ['function missing(name: string): never {', '  throw new Error(`Set the ${name} environment variable (its recorded value was redacted).`);', '}', '']
       : []),
+    ...(jars.length > 0 ? tsJar(jars) : []),
     '// Sends one request and returns the parsed response. Throws on an HTTP error so the chain stops there.',
     'async function call(method: string, url: string, headers: Record<string, string>, body?: unknown): Promise<any> {',
     "  const payload = body === undefined || typeof body === 'string' ? body : JSON.stringify(body);",
-    '  const response = await fetch(url, { method, headers, body: payload });',
+    ...(jars.length > 0
+      ? [
+        '  const target = new URL(url);',
+        '  const cookie = cookiesFor(target);',
+        "  const response = await fetch(url, { method, headers: cookie === '' ? headers : { ...headers, Cookie: cookie }, body: payload });",
+        '  // After a redirect the cookies belong to the URL that answered, which may be another origin.',
+        '  keepCookies(new URL(response.url || url), response.headers.getSetCookie());',
+      ]
+      : ['  const response = await fetch(url, { method, headers, body: payload });']),
     '  const text = await response.text();',
     `  if (!response.ok) throw new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : 'url'}} failed with \${response.status}: \${text}\`);`,
     '  try {',
@@ -252,7 +388,7 @@ export function generateTypeScript(steps, links, { redact = true } = {}) {
     '',
     '// Runs the chain when this file is executed. Delete this block to import runChain() from other code.',
     'runChain().then(',
-    '  (results) => console.log(JSON.stringify(results, null, 2)),',
+    `  (results) => console.log(JSON.stringify(${hidden.length > 0 ? `{ ...results, ${hidden.join(', ')} }` : 'results'}, null, 2)),`,
     '  (error) => {',
     '    console.error(error);',
     '    process.exitCode = 1;',
@@ -311,12 +447,17 @@ function bashBody(body) {
 
 function bashStep(step, index, plan, extracted) {
   const url = step.url
-    .map((part) => (typeof part === 'string' ? escapeDoubleQuoted(part) : part.secret ? `$(urlencode "$${part.secret}")` : `\${${bashVar(part)}}`))
+    .map((part) => {
+      if (typeof part === 'string') return escapeDoubleQuoted(part);
+      if (part.secret) return `$(urlencode "$${part.secret}")`;
+      return part.encoded ? `$(urlencode "\${${bashVar(part)}}")` : `\${${bashVar(part)}}`;
+    })
     .join('');
-  const headers = step.headers.map(({ name, value, secret }) =>
-    secret ? `-H "${escapeDoubleQuoted(name)}: $${secret}"` : `-H ${shellQuote(`${name}: ${value}`)}`);
+  const headers = step.headers.map(({ name, value, secret, base }) =>
+    secret || base ? `-H "${escapeDoubleQuoted(name)}: ${secret ? `$${secret}` : `\${${base}}`}"` : `-H ${shellQuote(`${name}: ${value}`)}`);
   const body = bashBody(step.body);
-  const curlArgs = [`-X ${step.method} "\${${step.base}}${url}"`, ...headers, ...body.arg];
+  const jar = step.jar ? [`-b "$${step.jar}" -c "$${step.jar}"`] : [];
+  const curlArgs = [`-X ${step.method} "\${${step.base}}${url}"`, ...jar, ...headers, ...body.arg];
   return [
     '',
     `echo ${shellQuote(`${index + 1}. ${label(step, plan)}`)} >&2`,
@@ -331,6 +472,8 @@ export function generateBash(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `# ${EMPTY}\n`;
   const plan = buildPlan(steps, links);
   const refs = [...new Map(plan.steps.flatMap(stepRefs).map((ref) => [bashVar(ref), ref])).values()];
+  const jars = plan.bases.filter(({ jar }) => jar !== null);
+  const last = plan.steps.length;
   return [
     '#!/usr/bin/env bash',
     `# Generated by Network Chain Recorder: replays ${steps.length} recorded request${steps.length === 1 ? '' : 's'}.`,
@@ -339,9 +482,18 @@ export function generateBash(steps, links, { redact = true } = {}) {
     'set -euo pipefail',
     '',
     ...plan.bases.map(({ name, origin }) => `${name}=\${${name}:-${shellQuote(origin)}}`),
-    ...plan.secrets.map(({ name, value }) =>
-      redact ? `${name}=\${${name}:?Set ${name} (its recorded value was redacted)}` : `${name}=\${${name}:-${shellQuote(value)}}`),
+    ...plan.secrets.map(({ name, value, optional }) =>
+      redact && !optional ? `${name}=\${${name}:?Set ${name} (its recorded value was redacted)}` : `${name}=\${${name}:-${shellQuote(value)}}`),
     '',
+    ...(jars.length > 0
+      ? [
+        '# Cookies the server sets are kept in a private folder, one file per origin, and deleted when the script ends.',
+        'JAR_DIR=$(mktemp -d)',
+        `trap 'rm -rf "$JAR_DIR"' EXIT`,
+        ...jars.map(({ jar }) => `${jar.name}="$JAR_DIR/${jar.file}"`),
+        '',
+      ]
+      : []),
     '# Sends one request and prints the response body. Stops the script on an HTTP error.',
     'call() {',
     '  local out',
@@ -351,7 +503,7 @@ export function generateBash(steps, links, { redact = true } = {}) {
     ...(plan.needsUrlencode ? ['', '# Percent-encodes a value for use in a URL.', "urlencode() { jq -rn --arg v \"$1\" '$v|@uri'; }"] : []),
     ...plan.steps.flatMap((step, index) => bashStep(step, index, plan, refs.filter((ref) => ref.step === index))),
     '',
-    `printf '%s\\n' "$R${plan.steps.length}"`,
+    plan.steps.at(-1).isHidden ? `echo ${shellQuote(`The response of step ${last} is not printed: ${HIDDEN_RESPONSE}.`)} >&2` : `printf '%s\\n' "$R${last}"`,
     '',
   ].join('\n');
 }

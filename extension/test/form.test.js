@@ -82,8 +82,8 @@ test('bracketed form names are named after the nearest secret-looking key', () =
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.deepEqual(variables(steps), [['PASSWORD', 'one'], ['PASSWORD_CONFIRMATION', 'two'], ['SECRET_PWD', 'three'], ['TOKENS', 'four']]);
-  assert.ok(ts.includes('`user%5Bemail%5D=sam%40example.com&user%5Bpassword%5D=${encodeURIComponent(PASSWORD)}&user[password_confirmation]=${encodeURIComponent(PASSWORD_CONFIRMATION)}&pwd=${encodeURIComponent(SECRET_PWD)}&tokens%5B%5D=${encodeURIComponent(TOKENS)}`'));
+  assert.deepEqual(variables(steps), [['EMAIL', 'sam@example.com'], ['PASSWORD', 'one'], ['PASSWORD_CONFIRMATION', 'two'], ['SECRET_PWD', 'three'], ['TOKENS', 'four']]);
+  assert.ok(ts.includes('`user%5Bemail%5D=${encodeURIComponent(EMAIL)}&user%5Bpassword%5D=${encodeURIComponent(PASSWORD)}&user[password_confirmation]=${encodeURIComponent(PASSWORD_CONFIRMATION)}&pwd=${encodeURIComponent(SECRET_PWD)}&tokens%5B%5D=${encodeURIComponent(TOKENS)}`'));
   for (const script of [ts, bash]) assert.doesNotMatch(script, /=one|=two|=three|=four/);
 });
 

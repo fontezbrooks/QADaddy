@@ -66,7 +66,9 @@ This uses the older demo, which has no sign-in. To record on the Next.js demo wi
 - Ids passed from one call to the next in a URL path, a query parameter, a JSON body or a form field. UUIDs, numbers with 6 or more digits and opaque tokens are matched.
 - Secret headers (`Authorization`, `Cookie`, and `X-...` headers named like a token or key). They are left out of the script and read from environment variables.
 - Secrets in a query string, a JSON body, a form-encoded body or the text fields of a multipart body, found by name (`password`, `token`, `api_key`, `secret`...). A recorded sign-in gives a script that reads `PASSWORD` from the environment.
-- More than one origin in one chain.
+- Sign-in. When the recording holds the call that signs in, the script signs in itself: it keeps the cookies the server sets and sends them on the later steps, reads `PASSWORD` from the environment, and takes the address from `EMAIL` (optional; the recorded address is the default).
+- The `Origin` header, which many sites check on a sign-in or a write. It follows `BASE_URL`.
+- More than one origin in one chain. A cookie set by one origin is never sent to another.
 - Values no earlier response returned. The panel marks them in red, so you know the replay would reuse an old record.
 
 ## What it doesn't handle yet
@@ -75,8 +77,12 @@ This uses the older demo, which has no sign-in. To record on the Next.js demo wi
 - Secrets are found by the name of the field, not by its value. A secret under a plain name (`key`, `pin`), in a URL path, inside an uploaded file, or in a body that is neither JSON nor a form (XML, plain text) is not redacted. Check the script before sharing it.
 - A login form that the browser submits itself, with a full page load, is not recorded: only `fetch` and XHR calls are. Its password never reaches the script, and the script cannot sign in that way.
 - Form values have no type, so every non-empty form field with a secret-looking name becomes a variable, `max_tokens=5` included. A value typed at run time is sent as UTF-8, whatever charset the form was recorded with.
-- Cookies set by the server during the chain are not carried between steps, so a script cannot sign in and then use the new session. Pass a live session cookie in `COOKIE` instead.
-- HttpOnly cookies are recorded like any other cookie. With **Redact tokens** off, the script contains the session cookie.
+- A recording that starts after the sign-in, or whose sign-in Chrome never delivered (the page loaded a new page right after it), cannot sign in. The panel says so, and the script reads a live session cookie from `COOKIE`. With **Redact tokens** off that script contains the recorded session cookie.
+- The cookie jar is small. It keeps what recorded calls set, per origin, and follows `Path`, `Expires`, `Max-Age` and deletion. It does not send cookies the page had before the first recorded call or that the page's own JavaScript set (a CSRF cookie from the page load, an analytics cookie), it does not share a cookie between subdomains or ports (`Domain` is not read), and the TypeScript script misses a cookie set on a redirect.
+- `BASE_URL` must be an origin the site trusts, written without a trailing slash, because `Origin` is sent as `BASE_URL`. A site may accept `http://localhost:3000` and refuse `http://127.0.0.1:3000`.
+- A sign-in that is rate limited stops the script with the server's 429 answer. Wait and run it again.
+- Next.js page fetches (`?_rsc=...`) are left out of the chain. A Server Action is not recognised and is replayed as recorded.
+- `EMAIL` is a common shell variable. If yours is set, the script signs in with that address.
 - Values typed by the user (names, titles) are replayed as recorded. A field that must be unique will fail on the second run.
 - No support for file uploads (a multipart body is replayed as text, which breaks a binary file), WebSockets, or values that change on every run (nonces, timestamps).
 - Response bodies that are not JSON are not searched.
@@ -96,7 +102,7 @@ node server.mjs
 
 Open http://localhost:3000. Needs Node 20 or newer and has no dependencies. Settings, the API tables and a `curl` example are in [docs/demo-api.md](docs/demo-api.md).
 
-The quick start and the extension's tests still use this one, because the generated scripts cannot sign in yet.
+The quick start and the extension's tests still use this one.
 
 ### `demo/`: Next.js with real sign-in
 
@@ -116,17 +122,19 @@ npm run dev
 
 Open http://localhost:3000 and sign in as `demo@example.com` with the password `demo-password`. Needs Node 22 or newer. Settings, the API tables and the tests are in [demo/README.md](demo/README.md).
 
-What does not work on it yet: the generated script cannot sign in by itself. To record and replay on `demo/`:
+To record and replay on `demo/`:
 
-1. Sign in first, then click **Start recording** and do the three actions from the quick start.
-2. In the DevTools **Network** tab, click one of the `/api/` requests and copy the value of its `Cookie` request header.
-3. Pass that value in `COOKIE` when you run the script:
+1. Open the sign-in page, click **Start recording**, then sign in and do the three actions from the quick start.
+2. Run the script with the password. It signs in by itself:
 
 ```sh
-COOKIE='better-auth.session_token=...' bash chain.sh
+PASSWORD='demo-password' bash chain.sh
+PASSWORD='demo-password' node chain.mts             # .mts, so Node reads it as a module whatever package.json is nearby
 ```
 
-The script works until that session ends, for example when you sign out.
+The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set it to exactly that. The production build allows 3 sign-ins in 10 seconds; a fourth stops the script with a 429.
+
+If you start recording after signing in, the script cannot sign in. The panel shows a note, and the script asks for a live session cookie instead: copy the `Cookie` request header of an `/api/` request from the **Network** tab and pass it in `COOKIE`.
 
 ## Repo layout
 

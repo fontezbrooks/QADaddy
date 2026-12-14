@@ -46,7 +46,7 @@ npm test
 
 This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 28 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
 
-The replay takes the recording in `../extension/test/fixtures/demo-signin-chain.har.json`, generates the bash and TypeScript scripts for its three writes with the extension's own code, and runs each twice against this site. It needs `bash`, `curl` and `jq`. The generated scripts cannot sign in by themselves yet, so the test signs in and passes the session cookie in `COOKIE`. The recorded sign-in is replayed alone, in bash, with the password passed in `PASSWORD`.
+The replay takes the recording in `../extension/test/fixtures/demo-signin-chain.har.json`, generates the bash and TypeScript scripts with the extension's own code, and runs each twice against this site. It needs `bash`, `curl` and `jq`. The whole chain, sign-in included, runs with only `PASSWORD` set. The three writes alone, as if recording had started after the sign-in, run with a session cookie passed in `COOKIE`.
 
 ### Re-record the fixture
 

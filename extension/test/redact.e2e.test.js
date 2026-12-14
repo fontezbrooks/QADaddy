@@ -41,7 +41,8 @@ before(async () => {
     let body = '';
     for await (const chunk of request) body += chunk;
     received = [...received, { path: url.pathname, query: Object.fromEntries(url.searchParams), body }];
-    response.writeHead(url.pathname === '/fail' ? HTTP_ERROR : 200, { 'Content-Type': 'application/json' }).end('{"ok":true}');
+    const reply = url.pathname === '/token' ? JSON.stringify({ refresh_token: AWKWARD_TOKEN }) : '{"ok":true}';
+    response.writeHead(url.pathname === '/fail' ? HTTP_ERROR : 200, { 'Content-Type': 'application/json' }).end(reply);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -148,5 +149,29 @@ for (const [language, command, file, generate] of [
     await run(command, [writeScript(`form-unredacted-${file}`, generate([formStep], [], { redact: false }))], { env: { ...process.env, BASE_URL: base } });
 
     assert.deepEqual(received.map(({ body }) => [...new URLSearchParams(body)]), [[['user', 'sam smith'], ['user[password]', 'recorded-pw'], ['remember', '1']]]);
+  });
+}
+
+// A value the server returns on replay need not look like the recorded one.
+const AWKWARD_TOKEN = 'rt_new+token&scope=admin%41 é';
+const tokenSteps = [
+  { ...bodyStep('application/x-www-form-urlencoded', 'grant_type=client'), url: 'https://api.test/token', responseBody: '{"refresh_token":"rt_9f8e7d6c5b4a"}' },
+  { ...bodyStep('application/x-www-form-urlencoded', 'grant_type=refresh_token&refresh_token=rt_9f8e7d6c5b4a'), url: 'https://api.test/token' },
+];
+const tokenLinks = [{ toStep: 1, where: 'form', at: 1, toType: 'string', fromStep: 0, fromPath: ['refresh_token'], fromType: 'string' }];
+
+for (const [language, command, file, generate] of [
+  ['bash', 'bash', 'linked.sh', generateBash],
+  ['TypeScript', process.execPath, 'linked.mts', generateTypeScript],
+]) {
+  test(`${language} percent-encodes a linked value put into a form`, { skip: language === 'bash' ? skip : false }, async () => {
+    received = [];
+
+    await run(command, [writeScript(file, generate(tokenSteps, tokenLinks))], { env: { ...process.env, BASE_URL: base } });
+
+    assert.deepEqual(received.map(({ body }) => [...new URLSearchParams(body)]), [
+      [['grant_type', 'client']],
+      [['grant_type', 'refresh_token'], ['refresh_token', AWKWARD_TOKEN]],
+    ]);
   });
 }

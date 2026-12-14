@@ -533,6 +533,22 @@ test("a user cannot list or revoke another user's key", async () => {
   assert.equal((await keyClient(created.key)('GET', '/api/assets')).status, 200, 'the key still works');
 });
 
+test('the calls that manage keys take the session cookie from this origin only, never a key', async () => {
+  const created = await createKey();
+  const fromElsewhere = { Cookie: cookie, Origin: 'https://other.example' };
+
+  // Better Auth refuses a POST with a cookie from another origin: that is what stands in for the CSRF token here.
+  assert.equal((await auth(app.base, '/api-key/create', { name: 'Forged' }, fromElsewhere)).status, 403);
+  assert.equal((await auth(app.base, '/api-key/delete', { keyId: created.id }, fromElsewhere)).status, 403);
+  // A key cannot make or list keys.
+  assert.equal((await auth(app.base, '/api-key/create', { name: 'By key' }, { 'X-Api-Key': created.key })).status, 401);
+  assert.equal((await request(app.base, 'GET', '/api/auth/api-key/list', undefined, { 'X-Api-Key': created.key })).status, 401);
+
+  const list = await request(app.base, 'GET', '/api/auth/api-key/list', undefined, { Cookie: cookie });
+  assert.ok(list.json.apiKeys.some((item) => item.id === created.id), 'the key was not deleted');
+  assert.ok(!list.json.apiKeys.some((item) => ['Forged', 'By key'].includes(item.name)), 'no key was made');
+});
+
 test('a write with the cookie and no key still needs the CSRF token, also for a user who has a key', async () => {
   await createKey();
   const noToken = makeClient(app.base, cookie);

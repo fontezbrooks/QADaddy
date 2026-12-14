@@ -1,0 +1,150 @@
+// End-to-end: run generated scripts against two local servers on different ports (two origins)
+// and check which cookies each request carried, that the jar is gone afterwards, and that the
+// sign-in response is not printed.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile, execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { generateBash, generateTypeScript } from '../lib/codegen.js';
+import { makeStep } from './helpers.js';
+
+// The servers run in this process, so child processes must be async or they would deadlock them.
+const run = promisify(execFile);
+const SESSION_TOKEN = 'token-that-must-not-be-printed';
+const HTTP_ERROR = 500;
+
+const hasTool = (tool) => {
+  try {
+    execFileSync(tool, ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+};
+const missingTools = ['bash', 'curl', 'jq'].filter((tool) => !hasTool(tool));
+const skip = missingTools.length > 0 ? `needs ${missingTools.join(', ')}` : false;
+
+// What the first server sets, by path. A cookie with no Path belongs to the folder of the URL that set it.
+const SET_COOKIES = {
+  '/auth/login': ['sid=s1; Path=/; HttpOnly', 'scoped=yes; Path=/only', 'tmp=1; Path=/', 'folder=auth', 'stale=1; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT'],
+  '/drop': ['tmp=; Path=/; Max-Age=0', 'sid=s2; Path=/; Max-Age=600'],
+};
+
+let servers = [];
+let dir;
+let received = [];
+
+const cookiesOf = (request) =>
+  Object.fromEntries((request.headers.cookie ?? '').split(';').map((pair) => pair.trim()).filter(Boolean).map((pair) => pair.split('=')));
+
+function listen(name) {
+  const server = createServer(async (request, response) => {
+    for await (const chunk of request) void chunk;
+    received = [...received, { server: name, path: request.url, cookies: cookiesOf(request), origin: request.headers.origin }];
+    const body = request.url === '/auth/login' ? { token: SESSION_TOKEN } : { ok: true };
+    response.writeHead(request.url === '/fail' ? HTTP_ERROR : 200, { 'Content-Type': 'application/json', 'Set-Cookie': (name === 'A' && SET_COOKIES[request.url]) || [] });
+    response.end(JSON.stringify(body));
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+before(async () => {
+  servers = [await listen('A'), await listen('B')];
+  dir = mkdtempSync(join(tmpdir(), 'chain-recorder-cookies-e2e-'));
+});
+
+after(() => {
+  rmSync(dir, { recursive: true, force: true });
+  for (const server of servers) {
+    server.close();
+    server.closeAllConnections();
+  }
+});
+
+const A = 'https://a.test';
+const B = 'https://b.test';
+const step = (url, { sets = [], ...rest } = {}) => ({ ...makeStep({ url, ...rest }), setCookies: sets });
+const login = step(`${A}/auth/login`, { method: 'POST', headers: [{ name: 'Origin', value: A }], body: { email: 'sam@example.com', password: 'recorded-pw' }, sets: ['sid', 'scoped', 'tmp', 'folder'] });
+const chain = [
+  login,
+  step(`${A}/items`),
+  step(`${A}/only/x`),
+  step(`${A}/auth/me`),
+  step(`${A}/drop`, { method: 'POST', sets: ['sid'] }),
+  step(`${A}/items`),
+  step(`${B}/items`),
+];
+
+const scripts = [
+  ['bash', 'bash', 'chain.sh', generateBash, skip],
+  ['TypeScript', process.execPath, 'chain.mts', generateTypeScript, false],
+];
+
+function environment(name) {
+  const tmp = join(dir, `tmp-${name}`);
+  mkdirSync(tmp, { recursive: true });
+  const [a, b] = servers.map((server) => `http://127.0.0.1:${server.address().port}`);
+  return { tmp, env: { ...process.env, TMPDIR: tmp, BASE_URL: a, BASE_URL_2: b, PASSWORD: 'pw' } };
+}
+
+function writeScript(name, text) {
+  const script = join(dir, name);
+  writeFileSync(script, text);
+  return script;
+}
+
+for (const [language, command, file, generate, needs] of scripts) {
+  test(`${language} carries cookies between steps by origin, path, expiry and deletion`, { skip: needs }, async () => {
+    const { tmp, env } = environment(file);
+    received = [];
+
+    const { stdout, stderr } = await run(command, [writeScript(file, generate(chain, []))], { env });
+
+    assert.deepEqual(received.map(({ server, path, cookies }) => [server, path, cookies]), [
+      ['A', '/auth/login', {}],
+      ['A', '/items', { sid: 's1', tmp: '1' }],
+      ['A', '/only/x', { sid: 's1', tmp: '1', scoped: 'yes' }],
+      ['A', '/auth/me', { sid: 's1', tmp: '1', folder: 'auth' }],
+      ['A', '/drop', { sid: 's1', tmp: '1' }],
+      ['A', '/items', { sid: 's2' }],
+      ['B', '/items', {}],
+    ]);
+    assert.equal(received[0].origin, env.BASE_URL, 'Origin follows BASE_URL');
+    assert.ok(!`${stdout}${stderr}`.includes(SESSION_TOKEN), 'the sign-in response is not printed');
+    assert.deepEqual(readdirSync(tmp), [], 'no cookie file is left behind');
+  });
+
+  test(`${language} leaves no cookie file behind when a step fails, and still does not print the sign-in response`, { skip: needs }, async () => {
+    const { tmp, env } = environment(`fail-${file}`);
+    const failing = [login, step(`${A}/fail`), step(`${A}/items`)];
+
+    const error = await run(command, [writeScript(`fail-${file}`, generate(failing, []))], { env }).then(() => null, (failure) => failure);
+
+    assert.ok(error, 'the script stops on the HTTP error');
+    assert.match(error.stderr, /500/);
+    assert.ok(!`${error.stdout}${error.stderr}`.includes(SESSION_TOKEN));
+    assert.deepEqual(readdirSync(tmp), []);
+  });
+
+  test(`${language} prints nothing of a chain that ends with the sign-in`, { skip: needs }, async () => {
+    const { env } = environment(`only-${file}`);
+
+    const { stdout, stderr } = await run(command, [writeScript(`only-${file}`, generate([login], []))], { env });
+
+    assert.ok(!`${stdout}${stderr}`.includes(SESSION_TOKEN));
+  });
+}
+
+test('the bash jar is a folder only its owner can open', { skip }, async () => {
+  const { tmp, env } = environment('mode');
+  const script = generateBash([login], []).replace(/\nprintf|\necho 'The response/, `\nstat -f '%Lp' "$JAR_DIR" 2>/dev/null || stat -c '%a' "$JAR_DIR"$&`);
+
+  const { stdout } = await run('bash', [writeScript('mode.sh', script)], { env });
+
+  assert.match(stdout, /^700$/m);
+  assert.deepEqual(readdirSync(tmp), []);
+});

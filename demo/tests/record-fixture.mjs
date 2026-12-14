@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { freePort, start } from './server.mjs';
+import { freePort, start } from './site.mjs';
 
 const EXTENSION_DIR = fileURLToPath(new URL('../../extension', import.meta.url));
 const FIXTURE = fileURLToPath(new URL('../../extension/test/fixtures/demo-signin-chain.har.json', import.meta.url));

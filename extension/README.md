@@ -89,7 +89,7 @@ node --test
 
 The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`.
 
-The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-csrf-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
+The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-csrf-chain.har.json` and `test/fixtures/demo-api-key-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
 
 ```sh
 cd demo && npm install && npm test
@@ -102,6 +102,6 @@ cd demo && npm install && npm test
 - `lib/har.js`: filters recorded entries and turns them into steps
 - `lib/correlate.js`: finds the links
 - `lib/codegen.js`: writes the TypeScript and bash scripts
-- `test/`: the tests and the three recorded fixtures: `demo-csrf-chain` (the demo site as it is now: sign-in, then a CSRF token sent in a header on each write), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
+- `test/`: the tests and the four recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
 The three `lib/` modules are pure (no `chrome.*`), so they run under `node --test`.

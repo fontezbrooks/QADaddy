@@ -1,8 +1,8 @@
 # Assets and Rooms demo (Next.js)
 
-The demo site for the Network Chain Recorder, rebuilt to behave like a real web app: you sign in with an email and a password, the session is an HttpOnly cookie, every write needs the session's CSRF token in a header, and every asset and room belongs to the user who made it.
+The demo site for the Network Chain Recorder, rebuilt to behave like a real web app: you sign in with an email and a password, the session is an HttpOnly cookie, every write needs the session's CSRF token in a header, and every asset and room belongs to the user who made it. A signed-in user can also make an API key and call the API with the key alone.
 
-It is a Next.js app (App Router, TypeScript) with SQLite through Drizzle and sign-in through Better Auth.
+It is a Next.js app (App Router, TypeScript) with SQLite through Drizzle, and sign-in and API keys through Better Auth.
 
 ## Run it
 
@@ -44,33 +44,46 @@ The tables are created when the server first opens the database. Delete `demo.db
 npm test
 ```
 
-This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 43 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 63 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
 
-The replay takes the recording in `../extension/test/fixtures/demo-csrf-chain.har.json`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
+The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
+
+`demo-csrf-chain.har.json` is the chain with the session cookie and the CSRF token:
 
 - The whole chain, sign-in included, runs twice with only `PASSWORD` set. The script keeps the session cookie its sign-in sets and takes the CSRF token from its own `GET /api/csrf` call. A wrong password, a wrong address and the sign-in rate limit each stop it with the server's message.
 - Without the sign-in, as if recording had started after it, the chain runs twice with a session cookie passed in `COOKIE`, and stops with a 401 once that session is signed out.
 - The three writes alone, as if the token call had not been recorded, run twice when the script is given `COOKIE` and that session's token in `X_CSRF_TOKEN`. With no token, another session's token or the recorded one, the script stops with a 403.
 
-`demo-signin-chain.har.json`, next to it, was recorded before the site asked for a CSRF token. The site refuses its writes now, so it is not replayed; the extension's unit tests still read it.
+`demo-api-key-chain.har.json` is the chain with an API key: sign in, create a key, then make the three writes with the key and no cookie.
 
-### Re-record the fixture
+- The whole chain runs twice with only `PASSWORD` set. Each run creates its own key and sends it on the calls that follow. The script holds no key, and it prints neither the key nor the response that returned it.
+- The calls made with the key alone, as if recording had started after the key was created, run twice with a key passed in `X_API_KEY` and nothing else: no sign-in, no cookie jar, no CSRF token. Without `X_API_KEY` the script asks for it. With a revoked key, an unknown key or the recorded key it stops with a 401.
 
-After a change to the page or the API, record the fixture again:
+`demo-signin-chain.har.json`, next to them, was recorded before the site asked for a CSRF token. The site refuses its writes now, so it is not replayed; the extension's unit tests still read it.
+
+### Re-record the fixtures
+
+After a change to the page or the API, record the fixtures again:
 
 ```sh
 npx playwright-core install chromium   # once
 npm run build
-npm run record
+npm run record            # demo-api-key-chain.har.json
+npm run record -- csrf    # demo-csrf-chain.har.json
 ```
 
-`tests/record-fixture.mjs` writes `demo-csrf-chain.har.json`. It starts the site on an empty temporary database, opens Chromium with `../extension` loaded and DevTools open, and uses the page: sign in as the demo user, create a clock, create a room, add the clock to the room. The page asks for its CSRF token before the first write, so that call is recorded too. `demo-signin-chain.har.json` is not written again: the page can no longer make a recording without the token. The extension's own DevTools page collects the requests with the same `chrome.devtools.network` calls as the panel. A browser window opens while it runs. To use a Chromium you already have, set `CHROMIUM` to its executable; it must be a build that accepts `--load-extension`, which branded Chrome no longer does.
+`tests/record-fixture.mjs` starts the site on an empty temporary database, opens Chromium with `../extension` loaded and DevTools open, and uses the page.
+
+- `csrf`: sign in as the demo user, create a clock, create a room, add the clock to the room. The page asks for its CSRF token before the first write, so that call is recorded too.
+- `api-key` (the default): sign in, open **Settings: API keys**, create a key, tick **Use this key**, then the same three writes. From the tick on, the page sends the key in `X-Api-Key` and no cookie.
+
+`demo-signin-chain.har.json` is not written again: the page can no longer make a recording without the token. The extension's own DevTools page collects the requests with the same `chrome.devtools.network` calls as the panel. A browser window opens while it runs. To use a Chromium you already have, set `CHROMIUM` to its executable; it must be a build that accepts `--load-extension`, which branded Chrome no longer does.
 
 What is written:
 
 - every `fetch`/XHR entry with its response body, and one document, one script and one stylesheet without theirs, as noise
 - `http://localhost:3000` in place of the address the site ran on
-- the session cookie and the CSRF token of the recording, which open nothing: the script signs that session out and checks it is refused before it writes the file, the database is deleted, and both were made with a secret only the tests use
+- the session cookie, the CSRF token and the API key of the recording, which open nothing: the script revokes the key, signs that session out and checks both are refused before it writes the file, the database is deleted, and the cookie and the token were made with a secret only the tests use
 
 Then run `node --test` at the repo root and `npm test` here.
 
@@ -114,9 +127,56 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms" -H "$JSON" -H "X-CSRF-Token: $CSRF" 
 
 A script the recorder writes from this site takes the token from its own `GET /api/csrf` call, so it needs nothing but `PASSWORD`. Only when that call is not in the recording does it read the token from the `X_CSRF_TOKEN` environment variable.
 
+## API keys
+
+An API key stands in for the sign-in. Send it in the `X-Api-Key` header of any call in the [API](#api) below, with no cookie and no CSRF token. It reaches the data of the user who made it, and nothing else.
+
+On the page, open **Settings: API keys**. **Create key** shows the key once; the server keeps only a hash of it. **Use this key** makes the page send the key, and no cookie, on its calls to the API, so you can record a chain that uses a key. **Revoke** deletes a key at once.
+
+Better Auth's API key plugin (`@better-auth/api-key`) serves the calls that manage keys. They take the session cookie, never a key, and like the other routes under `/api/auth` they answer without the `{ "data" }` envelope:
+
+| Method | Path | Body | Success |
+|---|---|---|---|
+| POST | `/api/auth/api-key/create` | `{ "name" }` (optional, up to 32 characters) | 200, the key's record with the key itself in `key`. Only this answer holds it |
+| GET | `/api/auth/api-key/list` | | 200, `{ "apiKeys": [...], "total" }`, your keys without `key` |
+| POST | `/api/auth/api-key/delete` | `{ "keyId" }` | 200, `{ "success": true }`. 404 for a key that is not yours |
+
+### A key and the CSRF token
+
+A request that sends `X-Api-Key` is decided by the key alone.
+
+- A good key: the request is its owner's. No CSRF token is asked for, on writes too. A cookie sent next to the key is not looked at.
+- A key that is unknown, revoked or empty: 401, also when a good cookie is sent next to it.
+- No `X-Api-Key` header: the session cookie decides, and a write needs that session's CSRF token, as before.
+
+The CSRF token is there because a browser sends the cookie by itself, so a page on another site can make it send a write the user never asked for. A key is not sent by itself. A page on another site does not have the user's key, and with a key of its own it only reaches its own data, because the cookie is ignored when a key is sent. So there is no session to forge, and nothing for a token to protect. `GET /api/csrf` with a key answers 400: a key has no token.
+
+A script the recorder writes sends its cookie jar on every step. That is why a good key must win over the cookie: in a recording that signs in, creates a key and then writes with it, those writes arrive with both, and with no token.
+
+### What a key looks like
+
+A key is 64 hex characters. The plugin's own default is 64 letters with no digit, and the recorder would not link such a key: it passes a value from a response to a later request only when the value looks like an id, which for a token means 12 or more characters from `A-Z a-z 0-9 _ . -` with at least one letter and one digit. A key with `+` or `/` in it (plain base64) would not link either. `lib/auth.ts` sets the generator. A key that does not link is not lost: the script then reads it from `X_API_KEY`.
+
+The recorder looks for the key in JSON response bodies only, not in response headers. The key comes back in the body of `POST /api/auth/api-key/create`, so a recording that includes that call needs no `X_API_KEY`.
+
+The plugin's limit of 10 requests a day for one key is turned off.
+
+Try it, signed in with a cookie jar as in the [example chain](#example-chain):
+
+```sh
+KEY=$(curl -s -b "$JAR" -X POST "$BASE/api/auth/api-key/create" -H "$JSON" -H "Origin: $BASE" \
+  -d '{"name":"From curl"}' | jq -r .key)
+
+curl -s -X POST "$BASE/api/rooms" -H "$JSON" -H "X-Api-Key: $KEY" -d '{"name":"Made with a key"}'
+# 201, with no cookie and no CSRF token
+
+curl -s "$BASE/api/rooms" -H "X-Api-Key: not-a-key"
+# 401 {"error":"The API key in X-Api-Key is unknown or revoked."}
+```
+
 ## API
 
-Every call below needs the session cookie. Without it the answer is 401. Every POST and DELETE also needs the CSRF token in `X-CSRF-Token`. Without it the answer is 403.
+Every call below needs the session cookie or an API key in `X-Api-Key`. Without either the answer is 401. With the cookie, every POST and DELETE also needs the CSRF token in `X-CSRF-Token`. Without it the answer is 403. With a key, no token is needed.
 
 Success responses are `{ "data": ... }`. Errors are `{ "error": "message" }` with a 4xx status.
 
@@ -149,8 +209,8 @@ Errors:
 | Status | When |
 |---|---|
 | 400 | Invalid JSON, a missing or invalid field, or an unknown `type` |
-| 401 | No session cookie, or one that is not valid |
-| 403 | A write without the `X-CSRF-Token` header, or with a token that is not this session's |
+| 401 | No session cookie and no API key, a cookie that is not valid, or a key that is unknown or revoked |
+| 403 | A write with the session cookie and without the `X-CSRF-Token` header, or with a token that is not this session's |
 | 404 | Unknown asset id, room id or route; an asset or room that belongs to another user; or removing an asset that is not in the room |
 | 405 | Method not supported on that path (no JSON body) |
 | 409 | The asset is already in the room |
@@ -182,7 +242,7 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 
 ## Not here yet
 
-The refactor spec adds these in later steps: API keys, sharing a room (a second id hop), a Server Action path, and GitHub sign-in.
+The refactor spec adds these in later steps: sharing a room (a second id hop), a Server Action path, and GitHub sign-in.
 
 ## Files
 
@@ -191,12 +251,12 @@ The refactor spec adds these in later steps: API keys, sharing a room (a second 
 - `app/api/auth/[...all]/route.ts`: Better Auth's endpoints
 - `app/api/assets/`, `app/api/rooms/`: the JSON route handlers
 - `app/api/csrf/route.ts`: returns the session's CSRF token
-- `lib/http.ts`: session check, CSRF token check, JSON bodies and the `{ data }` / `{ error }` envelope
+- `lib/http.ts`: API key or session check, CSRF token check, JSON bodies and the `{ data }` / `{ error }` envelope
 - `lib/store.ts`: the queries, each limited to the signed-in user
 - `lib/validation.ts`: input checks
 - `lib/schema.ts`, `lib/db.ts`, `drizzle/`: tables, the connection and the SQL migrations. After changing `lib/schema.ts`, run `npm run db:generate`
-- `lib/auth.ts`, `instrumentation.ts`: Better Auth setup and the demo user, seeded at startup
+- `lib/auth.ts`, `instrumentation.ts`: Better Auth setup with the API key plugin, and the demo user, seeded at startup
 - `tests/api.spec.mjs`: the API tests
-- `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixture against this site
+- `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixtures against this site
 - `tests/site.mjs`: builds and starts the site for the tests
-- `tests/record-fixture.mjs`: records the fixture (`npm run record`)
+- `tests/record-fixture.mjs`: records a fixture (`npm run record`)

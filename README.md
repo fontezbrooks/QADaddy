@@ -94,7 +94,7 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 
 - `fetch` and XHR calls to the origins you choose, in the order they happened.
 - Ids passed from one call to the next in a URL path, a query parameter, a JSON body or a form field. UUIDs, numbers with 6 or more digits and opaque tokens are matched.
-- Tokens passed from one call to the next in a request header: a CSRF token one call returns and the next sends in `X-CSRF-Token`, or an access token sent as `Authorization: Bearer ...`. The script takes the value from the earlier response when it runs.
+- Tokens passed from one call to the next in a request header: a CSRF token one call returns and the next sends in `X-CSRF-Token`, an access token sent as `Authorization: Bearer ...`, or an API key one call creates and later calls send in `X-Api-Key`. The script takes the value from the earlier response when it runs.
 - Secret headers (`Authorization`, `Cookie`, and `X-...` headers named like a token or key) whose value no recorded response returned. They are left out of the script and read from environment variables.
 - Secrets in a query string, a JSON body, a form-encoded body or the text fields of a multipart body, found by name (`password`, `token`, `api_key`, `secret`...). A recorded sign-in gives a script that reads `PASSWORD` from the environment.
 - Sign-in. When the recording holds the call that signs in, the script signs in itself: it keeps the cookies the server sets and sends them on the later steps, reads `PASSWORD` from the environment, and takes the address from `EMAIL` (optional; the recorded address is the default).
@@ -121,7 +121,7 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 
 ## The demo site
 
-`demo/` is a small Next.js site to record against. You sign in with an email and a password, the session is an HttpOnly cookie, and every asset and room belongs to the user who made it. You create assets (clocks, IP streams, videos), create rooms, and add assets to rooms. Every action is a JSON API call and the server makes every id, so later calls must reuse ids from earlier ones.
+`demo/` is a small Next.js site to record against. You sign in with an email and a password, the session is an HttpOnly cookie, and every asset and room belongs to the user who made it. You can also create an API key there and call the API with the key in place of the cookie. You create assets (clocks, IP streams, videos), create rooms, and add assets to rooms. Every action is a JSON API call and the server makes every id, so later calls must reuse ids from earlier ones.
 
 The [quick start](#quick-start-record-copy-run) sets it up and runs it. Settings, the API tables and the tests are in [demo/README.md](demo/README.md).
 

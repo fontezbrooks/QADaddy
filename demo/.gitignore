@@ -1,0 +1,6 @@
+# SQLite data
+*.db
+*.db-*
+
+# written by Next.js
+next-env.d.ts

@@ -1,0 +1,666 @@
+{
+  "log": {
+    "version": "1.2",
+    "creator": {
+      "name": "Network Chain Recorder fixture",
+      "version": "0.1.0"
+    },
+    "entries": [
+      {
+        "_resourceType": "document",
+        "startedDateTime": "2026-12-10T15:00:00.100Z",
+        "request": {
+          "method": "GET",
+          "url": "http://localhost:3000/",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "headers": [],
+          "content": {
+            "size": 46,
+            "mimeType": "text/html",
+            "text": "<!doctype html><title>Assets and Rooms</title>"
+          }
+        }
+      },
+      {
+        "_resourceType": "font",
+        "startedDateTime": "2026-12-10T15:00:00.200Z",
+        "request": {
+          "method": "GET",
+          "url": "https://fonts.example.com/inter.woff2",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "headers": [],
+          "content": {
+            "size": 0,
+            "mimeType": "font/woff2",
+            "text": ""
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:01.700Z",
+        "request": {
+          "method": "GET",
+          "url": "http://localhost:3000/api/assets",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 11,
+            "mimeType": "application/json",
+            "text": "{\"data\":[]}"
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:03.200Z",
+        "request": {
+          "method": "GET",
+          "url": "http://localhost:3000/api/rooms",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 11,
+            "mimeType": "application/json",
+            "text": "{\"data\":[]}"
+          }
+        }
+      },
+      {
+        "_resourceType": "xhr",
+        "startedDateTime": "2026-12-10T15:00:03.300Z",
+        "request": {
+          "method": "GET",
+          "url": "https://analytics.example.com/collect?sid=8f14e45fceea167a5a36dedd4bea2543",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "headers": [],
+          "content": {
+            "size": 11,
+            "mimeType": "application/json",
+            "text": "{\"ok\":true}"
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:04.800Z",
+        "request": {
+          "method": "POST",
+          "url": "http://localhost:3000/api/assets",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": [],
+          "postData": {
+            "mimeType": "application/json",
+            "text": "{\"type\":\"clock\",\"name\":\"Lobby clock\",\"timezone\":\"America/Chicago\"}"
+          }
+        },
+        "response": {
+          "status": 201,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 158,
+            "mimeType": "application/json",
+            "text": "{\"data\":{\"id\":\"c2441d58-23fc-4d05-a92c-e9d5e6dbe374\",\"type\":\"clock\",\"name\":\"Lobby clock\",\"timezone\":\"America/Chicago\",\"createdAt\":\"2026-12-13T06:08:52.511Z\"}}"
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:06.300Z",
+        "request": {
+          "method": "GET",
+          "url": "http://localhost:3000/api/assets",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 160,
+            "mimeType": "application/json",
+            "text": "{\"data\":[{\"id\":\"c2441d58-23fc-4d05-a92c-e9d5e6dbe374\",\"type\":\"clock\",\"name\":\"Lobby clock\",\"timezone\":\"America/Chicago\",\"createdAt\":\"2026-12-13T06:08:52.511Z\"}]}"
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:07.800Z",
+        "request": {
+          "method": "GET",
+          "url": "http://localhost:3000/api/rooms",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 11,
+            "mimeType": "application/json",
+            "text": "{\"data\":[]}"
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:09.300Z",
+        "request": {
+          "method": "POST",
+          "url": "http://localhost:3000/api/rooms",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": [],
+          "postData": {
+            "mimeType": "application/json",
+            "text": "{\"name\":\"Boardroom\"}"
+          }
+        },
+        "response": {
+          "status": 201,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 126,
+            "mimeType": "application/json",
+            "text": "{\"data\":{\"id\":\"409f1706-90b3-4e46-a27b-cfdd67742ed5\",\"name\":\"Boardroom\",\"assetIds\":[],\"createdAt\":\"2026-12-13T06:08:52.513Z\"}}"
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:10.800Z",
+        "request": {
+          "method": "GET",
+          "url": "http://localhost:3000/api/assets",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 160,
+            "mimeType": "application/json",
+            "text": "{\"data\":[{\"id\":\"c2441d58-23fc-4d05-a92c-e9d5e6dbe374\",\"type\":\"clock\",\"name\":\"Lobby clock\",\"timezone\":\"America/Chicago\",\"createdAt\":\"2026-12-13T06:08:52.511Z\"}]}"
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:12.300Z",
+        "request": {
+          "method": "GET",
+          "url": "http://localhost:3000/api/rooms",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 128,
+            "mimeType": "application/json",
+            "text": "{\"data\":[{\"id\":\"409f1706-90b3-4e46-a27b-cfdd67742ed5\",\"name\":\"Boardroom\",\"assetIds\":[],\"createdAt\":\"2026-12-13T06:08:52.513Z\"}]}"
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:13.800Z",
+        "request": {
+          "method": "POST",
+          "url": "http://localhost:3000/api/rooms/409f1706-90b3-4e46-a27b-cfdd67742ed5/assets",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": [],
+          "postData": {
+            "mimeType": "application/json",
+            "text": "{\"assetId\":\"c2441d58-23fc-4d05-a92c-e9d5e6dbe374\"}"
+          }
+        },
+        "response": {
+          "status": 201,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 164,
+            "mimeType": "application/json",
+            "text": "{\"data\":{\"id\":\"409f1706-90b3-4e46-a27b-cfdd67742ed5\",\"name\":\"Boardroom\",\"assetIds\":[\"c2441d58-23fc-4d05-a92c-e9d5e6dbe374\"],\"createdAt\":\"2026-12-13T06:08:52.513Z\"}}"
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:15.300Z",
+        "request": {
+          "method": "GET",
+          "url": "http://localhost:3000/api/assets",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 160,
+            "mimeType": "application/json",
+            "text": "{\"data\":[{\"id\":\"c2441d58-23fc-4d05-a92c-e9d5e6dbe374\",\"type\":\"clock\",\"name\":\"Lobby clock\",\"timezone\":\"America/Chicago\",\"createdAt\":\"2026-12-13T06:08:52.511Z\"}]}"
+          }
+        }
+      },
+      {
+        "_resourceType": "fetch",
+        "startedDateTime": "2026-12-10T15:00:16.800Z",
+        "request": {
+          "method": "GET",
+          "url": "http://localhost:3000/api/rooms",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer demo-token"
+            },
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Referer",
+              "value": "http://localhost:3000/"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Macintosh) Chrome/143.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"macOS\""
+            }
+          ],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "content": {
+            "size": 166,
+            "mimeType": "application/json",
+            "text": "{\"data\":[{\"id\":\"409f1706-90b3-4e46-a27b-cfdd67742ed5\",\"name\":\"Boardroom\",\"assetIds\":[\"c2441d58-23fc-4d05-a92c-e9d5e6dbe374\"],\"createdAt\":\"2026-12-13T06:08:52.513Z\"}]}"
+          }
+        }
+      }
+    ]
+  }
+}

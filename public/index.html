@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assets and Rooms demo</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --line: color-mix(in srgb, CanvasText 18%, Canvas); --soft: color-mix(in srgb, CanvasText 5%, Canvas); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0 auto; padding: 24px 16px 64px; max-width: 1040px; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  h2 { margin: 0 0 12px; font-size: 1.1rem; }
+  h3 { margin: 0; font-size: 1rem; }
+  .lede { margin: 4px 0 16px; opacity: .75; }
+  .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; align-items: start; }
+  form, .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  form { display: grid; gap: 10px; background: var(--soft); margin-bottom: 16px; }
+  label { display: grid; gap: 2px; font-size: .85rem; font-weight: 600; }
+  input, select, button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
+  button { cursor: pointer; font-weight: 600; }
+  button.danger { color: #c0392b; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .row > :first-child { min-width: 0; flex: 1; }
+  .card:not(.row) { display: grid; gap: 10px; }
+  .card ul { gap: 4px; }
+  .card li { padding: 4px 8px; background: var(--soft); border-radius: 6px; }
+  .tag { font-size: .75rem; font-weight: 700; padding: 1px 6px; border: 1px solid var(--line); border-radius: 99px; }
+  .id, .detail { display: block; font-size: .78rem; opacity: .7; overflow-wrap: anywhere; }
+  .id { font-family: ui-monospace, monospace; }
+  .empty { opacity: .6; font-style: italic; }
+  #message { min-height: 1.5em; margin: 0 0 12px; font-weight: 600; }
+  #message.error { color: #c0392b; }
+</style>
+</head>
+<body>
+<h1>Assets and Rooms</h1>
+<p class="lede">Demo target for the network chain recorder. Every action below is a JSON API call; ids come from the server.</p>
+<p id="message" role="status" aria-live="polite"></p>
+
+<div class="columns">
+  <section aria-labelledby="assets-heading">
+    <h2 id="assets-heading">Assets</h2>
+    <form id="asset-form">
+      <label>Type
+        <select name="type">
+          <option value="clock">Clock</option>
+          <option value="ip_stream">IP stream</option>
+          <option value="video">Video</option>
+        </select>
+      </label>
+      <label>Name <input name="name" required maxlength="100" placeholder="Lobby clock"></label>
+      <label data-types="clock">Time zone <input name="timezone" required value="America/Chicago"></label>
+      <label data-types="ip_stream video">URL <input name="url" type="url" required placeholder="rtsp://10.0.0.5/stream1"></label>
+      <label data-types="video">Duration in seconds (optional) <input name="durationSeconds" type="number" min="1" step="any"></label>
+      <button>Create asset</button>
+    </form>
+    <ul id="asset-list"></ul>
+  </section>
+
+  <section aria-labelledby="rooms-heading">
+    <h2 id="rooms-heading">Rooms</h2>
+    <form id="room-form">
+      <label>Name <input name="name" required maxlength="100" placeholder="Boardroom"></label>
+      <button>Create room</button>
+    </form>
+    <ul id="room-list"></ul>
+  </section>
+</div>
+
+<script>
+const API_TOKEN = 'demo-token';
+const TYPE_LABELS = { clock: 'Clock', ip_stream: 'IP stream', video: 'Video' };
+
+const message = document.getElementById('message');
+const assetForm = document.getElementById('asset-form');
+const roomForm = document.getElementById('room-form');
+const assetList = document.getElementById('asset-list');
+const roomList = document.getElementById('room-list');
+
+let assets = [];
+let rooms = [];
+
+async function api(method, path, body) {
+  const response = await fetch(path, {
+    method,
+    headers: { Authorization: `Bearer ${API_TOKEN}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await response.json();
+  if (!response.ok) throw new Error(json.error ?? `Request failed (${response.status})`);
+  return json.data;
+}
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function showMessage(text, isError = false) {
+  message.textContent = text;
+  message.classList.toggle('error', isError);
+}
+
+async function refresh() {
+  [assets, rooms] = await Promise.all([api('GET', '/api/assets'), api('GET', '/api/rooms')]);
+  render();
+}
+
+// Runs one UI action, then reloads the lists. Errors from the API are shown, never swallowed.
+async function run(successText, action) {
+  try {
+    await action();
+    showMessage(successText);
+  } catch (error) {
+    showMessage(error.message, true);
+  }
+  await refresh().catch((error) => showMessage(error.message, true));
+}
+
+function assetDetail(asset) {
+  if (asset.type === 'clock') return asset.timezone;
+  return asset.durationSeconds ? `${asset.url} (${asset.durationSeconds}s)` : asset.url;
+}
+
+function assetLabel(asset) {
+  return el('span', {},
+    el('span', { className: 'tag', textContent: TYPE_LABELS[asset.type] }), ` ${asset.name}`,
+    el('span', { className: 'detail', textContent: assetDetail(asset) }),
+    el('span', { className: 'id', textContent: asset.id }));
+}
+
+function button(text, onclick, className = '') {
+  return el('button', { type: 'button', textContent: text, onclick, className });
+}
+
+function renderAsset(asset) {
+  return el('li', { className: 'card row' }, assetLabel(asset),
+    button('Delete', () => run(`Deleted ${asset.name}`, () => api('DELETE', `/api/assets/${asset.id}`)), 'danger'));
+}
+
+function renderRoom(room) {
+  const inRoom = room.assetIds.map((id) => assets.find((asset) => asset.id === id)).filter(Boolean);
+  const available = assets.filter((asset) => !room.assetIds.includes(asset.id));
+  const addToRoom = (asset) => api('POST', `/api/rooms/${room.id}/assets`, { assetId: asset.id });
+
+  const picker = el('select', { ariaLabel: `Asset to add to ${room.name}` },
+    ...available.map((asset) => el('option', { value: asset.id, textContent: `${TYPE_LABELS[asset.type]}: ${asset.name}` })));
+  const addOne = button('Add', () => run(`Added to ${room.name}`, () => addToRoom(available.find((asset) => asset.id === picker.value))));
+  const addAll = button('Add all', () => run(`Added ${available.length} assets to ${room.name}`, async () => {
+    for (const asset of available) await addToRoom(asset);
+  }));
+
+  return el('li', { className: 'card' },
+    el('div', { className: 'row' },
+      el('span', {}, el('h3', { textContent: room.name }), el('span', { className: 'id', textContent: room.id })),
+      button('Delete room', () => run(`Deleted ${room.name}`, () => api('DELETE', `/api/rooms/${room.id}`)), 'danger')),
+    inRoom.length
+      ? el('ul', {}, ...inRoom.map((asset) => el('li', { className: 'row' }, assetLabel(asset),
+          button('Remove', () => run(`Removed ${asset.name} from ${room.name}`, () => api('DELETE', `/api/rooms/${room.id}/assets/${asset.id}`))))))
+      : el('p', { className: 'empty', textContent: 'No assets in this room yet.' }),
+    available.length
+      ? el('div', { className: 'row' }, picker, addOne, addAll)
+      : el('p', { className: 'empty', textContent: assets.length ? 'Every asset is in this room.' : 'Create an asset to add it here.' }));
+}
+
+function render() {
+  assetList.replaceChildren(...(assets.length ? assets.map(renderAsset) : [el('li', { className: 'empty', textContent: 'No assets yet.' })]));
+  roomList.replaceChildren(...(rooms.length ? rooms.map(renderRoom) : [el('li', { className: 'empty', textContent: 'No rooms yet.' })]));
+}
+
+// Show only the fields for the chosen asset type; hidden fields are disabled so they are not validated or sent.
+function syncAssetFields() {
+  for (const label of assetForm.querySelectorAll('[data-types]')) {
+    const isActive = label.dataset.types.split(' ').includes(assetForm.elements.type.value);
+    label.hidden = !isActive;
+    label.querySelector('input').disabled = !isActive;
+  }
+}
+
+assetForm.elements.type.addEventListener('change', syncAssetFields);
+
+assetForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const { durationSeconds, ...fields } = Object.fromEntries(new FormData(assetForm));
+  const body = durationSeconds ? { ...fields, durationSeconds: Number(durationSeconds) } : fields;
+  run(`Created ${fields.name}`, async () => {
+    await api('POST', '/api/assets', body);
+    assetForm.elements.name.value = '';
+  });
+});
+
+roomForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const body = Object.fromEntries(new FormData(roomForm));
+  run(`Created ${body.name}`, async () => {
+    await api('POST', '/api/rooms', body);
+    roomForm.reset();
+  });
+});
+
+syncAssetFields();
+refresh().catch((error) => showMessage(error.message, true));
+</script>
+</body>
+</html>

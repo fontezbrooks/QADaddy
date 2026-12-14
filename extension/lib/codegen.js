@@ -5,7 +5,9 @@ const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*
 // ponytail: a query parameter or JSON body field is a secret by its name alone. "tokenType" is
 // caught too, and a secret under a plain name ("key", "pin") is not. Score the value if this bites.
 const SECRET_FIELD = /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/i;
-const SHELL_VARIABLES = new Set(['PWD', 'OLDPWD']); // bash sets these itself, so they are never "not set"
+// Names a secret field must not take: bash sets PWD and OLDPWD itself, so they are never "not
+// set", and the bash script keeps responses and the values read from them in R1, R1_DATA_ID...
+const TAKEN_VARIABLE = /^(PWD|OLDPWD|R\d+(_.*)?)$/;
 const KEPT_HEADER = /^(content-type|x-.+)$/i; // browser noise (user-agent, sec-*, referer...) is dropped
 const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -72,7 +74,7 @@ const secretName = (header) => header.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
 // ["user", "apiKey"] -> USER_API_KEY. Always a name both bash and TypeScript accept.
 function fieldVariable(keys) {
   const name = secretName(keys.join('_').replace(/([a-z0-9])([A-Z])/g, '$1_$2')).replace(/^_+|_+$/g, '');
-  return /^[A-Z]/.test(name) && !SHELL_VARIABLES.has(name) ? name : `SECRET_${name}`;
+  return /^[A-Z]/.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`;
 }
 
 const fieldKey = (stepIndex, where, at) => `${stepIndex}:${where}:${pathKey(at)}`;

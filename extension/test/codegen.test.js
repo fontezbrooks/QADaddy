@@ -233,3 +233,17 @@ test('scripts without body or query secrets are unchanged: no urlencode helper, 
   assert.ok(!bash.includes('urlencode'));
   assert.ok(ts.includes('throw new Error(`${method} ${url} failed with ${response.status}: ${text}`);'));
 });
+
+test('a secret field never takes the name of a variable the bash script uses for a response value', () => {
+  const steps = [
+    makeStep({ method: 'POST', url: `${API}/session`, response: { token: 'server_token_12345' } }),
+    makeStep({ method: 'POST', url: `${API}/orders`, body: { token: 'server_token_12345', r1_token: 'my-own-secret', r2Secret: 's-2' } }),
+  ];
+
+  const { ts, bash } = generateBoth(steps);
+
+  assert.ok(bash.includes(`R1_TOKEN=$(jq -er '.token' <<<"$R1")`));
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['SECRET_R1_TOKEN', 'SECRET_R2_SECRET']);
+  assert.ok(bash.includes('--arg v1 "$R1_TOKEN" --arg v2 "$SECRET_R1_TOKEN" --arg v3 "$SECRET_R2_SECRET"'));
+  assert.ok(ts.includes('{ token: session1.token, r1_token: SECRET_R1_TOKEN, r2Secret: SECRET_R2_SECRET }'));
+});

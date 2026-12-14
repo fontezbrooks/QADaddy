@@ -56,6 +56,8 @@ AUTHORIZATION='Bearer demo-token' node chain.ts     # Node 23.6 or newer runs .t
 
 Run it again and you get a second clock and a second room with new ids.
 
+This uses the older demo, which has no sign-in. To record on the Next.js demo with real sign-in, see [The demo sites](#the-demo-sites).
+
 [extension/README.md](extension/README.md) is the full reference: every panel control, what the script contains, and the rules for finding links.
 
 ## What it handles
@@ -70,15 +72,20 @@ Run it again and you get a second clock and a second room with new ids.
 
 - Request headers are not correlated. A CSRF token returned by one call and sent as a header on the next is replayed with its recorded value.
 - Tokens inside a request body or a query string are not redacted. Check the script before sharing it.
-- Cookies set by the server during the chain are not carried between steps. HttpOnly cookies may not appear in the recording at all.
+- Cookies set by the server during the chain are not carried between steps, so a script cannot sign in and then use the new session. Pass a live session cookie in `COOKIE` instead.
+- HttpOnly cookies are recorded like any other cookie. With **Redact tokens** off, the script contains the session cookie.
 - Values typed by the user (names, titles) are replayed as recorded. A field that must be unique will fail on the second run.
 - No support for multipart uploads, WebSockets, or values that change on every run (nonces, timestamps).
 - Response bodies that are not JSON are not searched.
 - A replay creates real data. Point `BASE_URL` at a sandbox.
 
-## The demo site
+## The demo sites
 
-A small site to record against. You create assets (clocks, IP streams, videos), create rooms, and add assets to rooms. Every action is a JSON API call and the server makes every id, so later calls must reuse ids from earlier ones.
+Two small sites to record against. On both you create assets (clocks, IP streams, videos), create rooms, and add assets to rooms. Every action is a JSON API call and the server makes every id, so later calls must reuse ids from earlier ones.
+
+Both use port 3000 by default, so run one at a time.
+
+### `server.mjs`: no sign-in
 
 ```sh
 node server.mjs
@@ -86,22 +93,61 @@ node server.mjs
 
 Open http://localhost:3000. Needs Node 20 or newer and has no dependencies. Settings, the API tables and a `curl` example are in [docs/demo-api.md](docs/demo-api.md).
 
+The quick start and the extension's tests still use this one, because the generated scripts cannot sign in yet.
+
+### `demo/`: Next.js with real sign-in
+
+The same site as a Next.js app. You sign in with an email and a password, the session is an HttpOnly cookie, and every asset and room belongs to the user who made it.
+
+```sh
+cd demo
+npm install
+cp .env.example .env.local
+```
+
+Set `BETTER_AUTH_SECRET` in `.env.local` to a random value (`openssl rand -base64 32` prints one). Then:
+
+```sh
+npm run dev
+```
+
+Open http://localhost:3000 and sign in as `demo@example.com` with the password `demo-password`. Needs Node 22 or newer. Settings, the API tables and the tests are in [demo/README.md](demo/README.md).
+
+What does not work on it yet: the generated script cannot sign in by itself. To record and replay on `demo/`:
+
+1. Sign in first, then click **Start recording** and do the three actions from the quick start.
+2. In the DevTools **Network** tab, click one of the `/api/` requests and copy the value of its `Cookie` request header.
+3. Pass that value in `COOKIE` when you run the script:
+
+```sh
+COOKIE='better-auth.session_token=...' bash chain.sh
+```
+
+The script works until that session ends, for example when you sign out.
+
 ## Repo layout
 
 - `extension/`: the Chrome extension. `lib/` holds the pure logic (filtering, link detection, script writing); `panel.js` is the only code that calls `chrome.*`.
-- `server.mjs`, `public/index.html`: the demo site.
-- `test/`: the demo site's API tests. The extension's tests are in `extension/test/`.
-- `docs/`: the demo API reference and the screenshot above.
+- `server.mjs`, `public/index.html`: the older demo site, with no sign-in.
+- `test/`: the older demo site's API tests. The extension's tests are in `extension/test/`.
+- `demo/`: the Next.js demo site with real sign-in. It has its own dependencies and its own tests in `demo/tests/`.
+- `docs/`: the older demo's API reference and the screenshot above.
 
 ## Tests
 
-No dependencies. From the repo root, this runs the demo site's tests and the extension's tests:
+No dependencies. From the repo root, this runs the older demo site's tests and the extension's tests:
 
 ```sh
 node --test
 ```
 
 The extension's end-to-end check needs `bash`, `curl` and `jq`, and is skipped without them.
+
+The tests for `demo/` need an install and are run separately:
+
+```sh
+cd demo && npm install && npm test
+```
 
 ## Licence
 

@@ -47,11 +47,12 @@ Run it again: you get a second clock and a second room with new ids.
 | `×` next to a request | Leaves that request out of the script, for example the page's list refreshes. |
 | Detected links | Each ticked link replaces a recorded value with the value from an earlier response. Untick a link that is wrong and that value stays as recorded. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
-| Redact tokens | On by default. Secret header values are left out of the script and must be supplied as environment variables. |
+| Redact tokens | On by default. Secret values (headers, query parameters and JSON body fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults. |
 
 ## What the script contains
 
 - **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded) and one variable per secret header: `AUTHORIZATION`, `COOKIE`, and `X-...` headers whose name contains `token`, `key`, `secret`, `auth` or `csrf`. Each can be overridden with an environment variable of the same name.
+- **Secrets in a query string or a JSON body.** A query parameter or JSON body field whose name contains `password`, `passwd`, `passphrase`, `passcode`, `pwd`, `secret`, `token`, `credential`, `api_key`, `access_key` or `private_key` (any case, `apiKey` too) becomes a variable named after it: `password` gives `PASSWORD`, `newPassword` gives `NEW_PASSWORD`, `{ "tokens": { "access": ... } }` gives `TOKENS_ACCESS`. Two different values under one name give `PASSWORD` and `PASSWORD_2`. A linked value is never treated as a secret, and only non-empty strings are, so `max_tokens: 1024` stays as recorded. The match is on the name alone: a secret under a plain name such as `key` or `pin` is not caught.
 - **Headers.** Only secret headers, `Content-Type` and other `X-...` headers are replayed. Browser headers such as `User-Agent` are dropped.
 - **Errors.** Both scripts stop at the first request that returns an HTTP error and print the response.
 - **TypeScript.** Exports `async function runChain()`, which uses `fetch` and returns every response. The last lines run it and print the result; delete them to import `runChain` from other code.

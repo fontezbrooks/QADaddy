@@ -3,7 +3,8 @@
 // The same assertions as extension/test/e2e.test.js, which does this for the old server.mjs site.
 //
 // Today the generated scripts cannot sign in by themselves (no cookie jar, no Origin header), so
-// this replays the three writes with a session cookie passed in COOKIE. Run alone for the transcript:
+// this replays the three writes with a session cookie passed in COOKIE. The recorded sign-in is
+// replayed alone, in bash, with the password passed in PASSWORD. Run alone for the transcript:
 //   node --test tests/replay.spec.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { correlate } from '../../extension/lib/correlate.js';
 import { generateBash, generateTypeScript } from '../../extension/lib/codegen.js';
-import { loadDemoWriteSteps, responseId } from '../../extension/test/helpers.js';
+import { isSignIn, loadDemoSteps, loadDemoWriteSteps, responseId } from '../../extension/test/helpers.js';
 import { build, start } from './server.mjs';
 
 // Async, so the test process can go on reading the server's output while a script runs.
@@ -137,6 +138,24 @@ test('with the session signed out, both scripts stop at the first call with 401'
     /failed with 401/,
   );
   assert.deepEqual(await serverState(live), beforeRun, 'nothing was created');
+});
+
+// The password is redacted out of the script and comes back in through PASSWORD. Only bash here:
+// Better Auth refuses a sign-in from Node's fetch without an Origin header, which the scripts do not send yet.
+const signInScript = () => writeScript('sign-in.sh', generateBash(loadDemoSteps().filter(isSignIn), []));
+const signInEnv = (password) => ({ ...process.env, BASE_URL: app.base, PASSWORD: password });
+
+test('the recorded sign-in replays in bash with the password from PASSWORD', { skip }, async () => {
+  const { stdout } = await run('bash', [signInScript()], { env: signInEnv(DEMO_USER.password) });
+
+  assert.equal(JSON.parse(stdout).user.email, DEMO_USER.email);
+});
+
+test('the sign-in script stops with the server\'s message on a wrong PASSWORD, and asks for a missing one', { skip }, async () => {
+  const { PASSWORD, ...withoutPassword } = signInEnv('');
+
+  await assert.rejects(run('bash', [signInScript()], { env: signInEnv('wrong-password') }), /Invalid email or password/);
+  await assert.rejects(run('bash', [signInScript()], { env: withoutPassword }), /Set PASSWORD/);
 });
 
 test('the sign-in rate limit is on by default and off with AUTH_RATE_LIMIT=off', async () => {

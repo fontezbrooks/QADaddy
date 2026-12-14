@@ -1,5 +1,5 @@
-// End-to-end: run generated scripts whose secrets sit in a query string and a JSON body against a
-// server that records what it was sent. Checks that awkward values arrive intact in both
+// End-to-end: run generated scripts whose secrets sit in a query string, a JSON body, a form body
+// or a multipart body against a server that records what it was sent. Checks that awkward values arrive intact in both
 // languages and that a failing request does not print a query-string secret.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -98,3 +98,55 @@ test('a failing request does not print the query-string secret', { skip }, async
     assert.doesNotMatch(error.stderr + error.stdout, leaked);
   }
 });
+
+// ---------- form-encoded and multipart bodies ----------
+
+// Everything a form encoder can get wrong: separators, "+", "%", quotes, spaces, shell and template syntax, non-ASCII.
+const FORM_SECRET = `p w+d&x=y%41%'"\\ $(id) \`x\` \${y} é日本`;
+const BOUNDARY = '----WebKitFormBoundaryNrp7LWDDNDLuz8GN';
+const multipartBody = (password) =>
+  [['user', 'sam'], ['password', password]].map(([name, value]) => `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + `--${BOUNDARY}--\r\n`;
+
+const bodyStep = (type, body) => ({ ...makeStep({ method: 'POST', url: 'https://api.test/login', headers: [{ name: 'Content-Type', value: type }] }), body });
+const formStep = bodyStep('application/x-www-form-urlencoded; charset=UTF-8', 'user=sam+smith&user%5Bpassword%5D=recorded-pw&remember=1');
+const multipartStep = bodyStep(`multipart/form-data; boundary=${BOUNDARY}`, multipartBody('recorded-pw'));
+
+const runWithPassword = (command, script) => {
+  received = [];
+  return run(command, [script], { env: { ...process.env, BASE_URL: base, PASSWORD: FORM_SECRET } });
+};
+
+for (const [language, command, file, generate] of [
+  ['bash', 'bash', 'chain.sh', generateBash],
+  ['TypeScript', process.execPath, 'chain.mts', generateTypeScript],
+]) {
+  const needs = language === 'bash' ? skip : false;
+
+  test(`${language} sends a form password typed at run time unchanged`, { skip: needs }, async () => {
+    const script = generate([formStep], []);
+
+    await runWithPassword(command, writeScript(`form-${file}`, script));
+
+    assert.ok(!script.includes('recorded-pw'));
+    assert.equal(received.length, 1);
+    assert.deepEqual([...new URLSearchParams(received[0].body)], [['user', 'sam smith'], ['user[password]', FORM_SECRET], ['remember', '1']]);
+    assert.ok(received[0].body.startsWith('user=sam+smith&user%5Bpassword%5D='), 'the other fields are sent as recorded');
+  });
+
+  test(`${language} sends a multipart password typed at run time unchanged`, { skip: needs }, async () => {
+    const script = generate([multipartStep], []);
+
+    await runWithPassword(command, writeScript(`multipart-${file}`, script));
+
+    assert.ok(!script.includes('recorded-pw'));
+    assert.deepEqual(received.map(({ body }) => body), [multipartBody(FORM_SECRET)]);
+  });
+
+  test(`${language} replays a form recorded with redaction off exactly as the browser sent it`, { skip: needs }, async () => {
+    received = [];
+
+    await run(command, [writeScript(`form-unredacted-${file}`, generate([formStep], [], { redact: false }))], { env: { ...process.env, BASE_URL: base } });
+
+    assert.deepEqual(received.map(({ body }) => [...new URLSearchParams(body)]), [[['user', 'sam smith'], ['user[password]', 'recorded-pw'], ['remember', '1']]]);
+  });
+}

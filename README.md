@@ -63,20 +63,22 @@ This uses the older demo, which has no sign-in. To record on the Next.js demo wi
 ## What it handles
 
 - `fetch` and XHR calls to the origins you choose, in the order they happened.
-- Ids passed from one call to the next in a URL path, a query parameter or a JSON body. UUIDs, numbers with 6 or more digits and opaque tokens are matched.
+- Ids passed from one call to the next in a URL path, a query parameter, a JSON body or a form field. UUIDs, numbers with 6 or more digits and opaque tokens are matched.
 - Secret headers (`Authorization`, `Cookie`, and `X-...` headers named like a token or key). They are left out of the script and read from environment variables.
-- Secrets in a query string or a JSON body, found by name (`password`, `token`, `api_key`, `secret`...). A recorded sign-in gives a script that reads `PASSWORD` from the environment.
+- Secrets in a query string, a JSON body, a form-encoded body or the text fields of a multipart body, found by name (`password`, `token`, `api_key`, `secret`...). A recorded sign-in gives a script that reads `PASSWORD` from the environment.
 - More than one origin in one chain.
 - Values no earlier response returned. The panel marks them in red, so you know the replay would reuse an old record.
 
 ## What it doesn't handle yet
 
 - Request headers are not correlated. A CSRF token returned by one call and sent as a header on the next is replayed with its recorded value.
-- Secrets are found by the name of the field, not by its value. A secret under a plain name (`key`, `pin`), in a form-encoded or multipart body, or in a URL path is not redacted. Check the script before sharing it.
+- Secrets are found by the name of the field, not by its value. A secret under a plain name (`key`, `pin`), in a URL path, inside an uploaded file, or in a body that is neither JSON nor a form (XML, plain text) is not redacted. Check the script before sharing it.
+- A login form that the browser submits itself, with a full page load, is not recorded: only `fetch` and XHR calls are. Its password never reaches the script, and the script cannot sign in that way.
+- Form values have no type, so every non-empty form field with a secret-looking name becomes a variable, `max_tokens=5` included. A value typed at run time is sent as UTF-8, whatever charset the form was recorded with.
 - Cookies set by the server during the chain are not carried between steps, so a script cannot sign in and then use the new session. Pass a live session cookie in `COOKIE` instead.
 - HttpOnly cookies are recorded like any other cookie. With **Redact tokens** off, the script contains the session cookie.
 - Values typed by the user (names, titles) are replayed as recorded. A field that must be unique will fail on the second run.
-- No support for multipart uploads, WebSockets, or values that change on every run (nonces, timestamps).
+- No support for file uploads (a multipart body is replayed as text, which breaks a binary file), WebSockets, or values that change on every run (nonces, timestamps).
 - Response bodies that are not JSON are not searched.
 - A replay creates real data. Point `BASE_URL` at a sandbox.
 

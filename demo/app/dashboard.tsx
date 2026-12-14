@@ -20,13 +20,32 @@ type Run = (successText: string, action: () => Promise<unknown>) => Promise<void
 
 const TYPE_LABELS: Record<AssetType, string> = { clock: 'Clock', ip_stream: 'IP stream', video: 'Video' };
 
-// Same-origin fetch: the browser sends the HttpOnly session cookie by itself.
+const FORBIDDEN = 403;
+
+// The session's CSRF token, asked for before the first write and kept while the page is open.
+let csrfToken: Promise<string> | undefined;
+
+function getCsrfToken(): Promise<string> {
+  csrfToken ??= api<{ csrfToken: string }>('GET', '/api/csrf').then((data) => data.csrfToken);
+  // A failed request is not kept: the next write asks again.
+  csrfToken.catch(() => { csrfToken = undefined; });
+  return csrfToken;
+}
+
+// Same-origin fetch: the browser sends the HttpOnly session cookie by itself. Every write to the
+// demo's own API also sends the CSRF token; Better Auth's routes check the Origin header instead.
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const isWrite = method !== 'GET' && !path.startsWith('/api/auth/');
   const response = await fetch(path, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : {},
+    headers: {
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(isWrite ? { 'X-CSRF-Token': await getCsrfToken() } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
+  // The token went stale (signed in again in another tab): the next write asks for the new one.
+  if (isWrite && response.status === FORBIDDEN) csrfToken = undefined;
   const json = await response.json().catch(() => null);
   if (!response.ok) throw new Error(json?.error ?? json?.message ?? `Request failed (${response.status})`);
   return json?.data;

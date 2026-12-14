@@ -18,13 +18,25 @@ export const loadDemoEntries = () => loadFixture('demo-signin-chain.har.json');
 
 export const loadDemoSteps = () => toSteps(loadDemoEntries(), [DEMO_ORIGIN]);
 
+/**
+ * HAR entries recorded on demo/ after it began asking for a CSRF token on writes: the same chain,
+ * plus GET /api/csrf, whose token each write sends back in the X-CSRF-Token header.
+ */
+export const loadCsrfEntries = () => loadFixture('demo-csrf-chain.har.json');
+
+export const loadCsrfSteps = () => toSteps(loadCsrfEntries(), [DEMO_ORIGIN]);
+
 const pathOf = (step) => new URL(step.url).pathname;
 
 export const isSignIn = (step) => step.method === 'POST' && pathOf(step) === '/api/auth/sign-in/email';
 
 /** The three writes of the demo/ recording, without the sign-in and the list refreshes. */
-export const loadDemoWriteSteps = () =>
-  loadDemoSteps().filter((step) => step.method === 'POST' && !pathOf(step).startsWith('/api/auth/'));
+const isDemoWrite = (step) => step.method === 'POST' && !pathOf(step).startsWith('/api/auth/');
+
+export const loadDemoWriteSteps = () => loadDemoSteps().filter(isDemoWrite);
+
+/** The three writes of the recording with the CSRF token, without the sign-in, the token call and the list refreshes. */
+export const loadCsrfWriteSteps = () => loadCsrfSteps().filter(isDemoWrite);
 
 /** The three writes only, without the page's list refreshes. */
 export const loadWriteSteps = () => loadSteps().filter((step) => step.method === 'POST');

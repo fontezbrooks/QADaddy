@@ -30,7 +30,8 @@ const skip = missingTools.length > 0 ? `needs ${missingTools.join(', ')}` : fals
 
 // What the first server sets, by path. A cookie with no Path belongs to the folder of the URL that set it.
 const SET_COOKIES = {
-  '/auth/login': ['sid=s1; Path=/; HttpOnly', 'scoped=yes; Path=/only', 'tmp=1; Path=/', 'folder=auth', 'stale=1; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT'],
+  '/auth/login': ['sid=s1; Path=/; HttpOnly', 'scoped=yes; Path=/only', 'tmp=1; Path=/', 'folder=auth', 'stale=1; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT', 'dup=root; Path=/', 'dup=scoped; Path=/only'],
+  '/setter': ['foreign=from-b; Path=/'],
   '/drop': ['tmp=; Path=/; Max-Age=0', 'sid=s2; Path=/; Max-Age=600'],
 };
 
@@ -44,9 +45,15 @@ const cookiesOf = (request) =>
 function listen(name) {
   const server = createServer(async (request, response) => {
     for await (const chunk of request) void chunk;
-    received = [...received, { server: name, path: request.url, cookies: cookiesOf(request), origin: request.headers.origin }];
+    received = [...received, { server: name, path: request.url, cookies: cookiesOf(request), header: request.headers.cookie ?? '', origin: request.headers.origin }];
     const body = request.url === '/auth/login' ? { token: SESSION_TOKEN } : { ok: true };
-    response.writeHead(request.url === '/fail' ? HTTP_ERROR : 200, { 'Content-Type': 'application/json', 'Set-Cookie': (name === 'A' && SET_COOKIES[request.url]) || [] });
+    if (request.url === '/hop') {
+      // Sends the client to the other server, which sets a cookie of its own.
+      response.writeHead(302, { Location: `http://127.0.0.1:${servers[1].address().port}/setter` }).end('{}');
+      return;
+    }
+    const sets = (name === 'A') === (request.url !== '/setter') ? SET_COOKIES[request.url] : undefined;
+    response.writeHead(request.url === '/fail' ? HTTP_ERROR : 200, { 'Content-Type': 'application/json', 'Set-Cookie': sets ?? [] });
     response.end(JSON.stringify(body));
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
@@ -106,13 +113,14 @@ for (const [language, command, file, generate, needs] of scripts) {
 
     assert.deepEqual(received.map(({ server, path, cookies }) => [server, path, cookies]), [
       ['A', '/auth/login', {}],
-      ['A', '/items', { sid: 's1', tmp: '1' }],
-      ['A', '/only/x', { sid: 's1', tmp: '1', scoped: 'yes' }],
-      ['A', '/auth/me', { sid: 's1', tmp: '1', folder: 'auth' }],
-      ['A', '/drop', { sid: 's1', tmp: '1' }],
-      ['A', '/items', { sid: 's2' }],
+      ['A', '/items', { sid: 's1', tmp: '1', dup: 'root' }],
+      ['A', '/only/x', { sid: 's1', tmp: '1', scoped: 'yes', dup: 'root' }],
+      ['A', '/auth/me', { sid: 's1', tmp: '1', folder: 'auth', dup: 'root' }],
+      ['A', '/drop', { sid: 's1', tmp: '1', dup: 'root' }],
+      ['A', '/items', { sid: 's2', dup: 'root' }],
       ['B', '/items', {}],
     ]);
+    assert.match(received[2].header, /dup=scoped.*dup=root/, 'of two cookies with one name, the one with the longer path comes first');
     assert.equal(received[0].origin, env.BASE_URL, 'Origin follows BASE_URL');
     assert.ok(!`${stdout}${stderr}`.includes(SESSION_TOKEN), 'the sign-in response is not printed');
     assert.deepEqual(readdirSync(tmp), [], 'no cookie file is left behind');
@@ -128,6 +136,15 @@ for (const [language, command, file, generate, needs] of scripts) {
     assert.match(error.stderr, /500/);
     assert.ok(!`${error.stdout}${error.stderr}`.includes(SESSION_TOKEN));
     assert.deepEqual(readdirSync(tmp), []);
+  });
+
+  test(`${language} does not take a cookie from another origin it was redirected to`, { skip: needs }, async () => {
+    const { env } = environment(`hop-${file}`);
+    received = [];
+
+    await run(command, [writeScript(`hop-${file}`, generate([login, step(`${A}/hop`), step(`${A}/items`), step(`${B}/items`)], []))], { env });
+
+    assert.deepEqual(received.filter(({ path }) => path === '/items').map(({ server, cookies }) => [server, 'foreign' in cookies]), [['A', false], ['B', false]]);
   });
 
   test(`${language} prints nothing of a chain that ends with the sign-in`, { skip: needs }, async () => {

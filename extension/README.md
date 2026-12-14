@@ -17,25 +17,24 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
 
 ## Use it on the demo site
 
-1. Set up and start the demo site as the [root README's quick start](../README.md#quick-start-record-copy-run) says, then open http://localhost:3000 and sign in as `demo@example.com` with the password `demo-password`. Stay signed in until the script has run.
+1. Set up and start the demo site as the [root README's quick start](../README.md#quick-start-record-copy-run) says, then open http://localhost:3000. You get the sign-in page. Do not sign in yet.
 2. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **Chain Recorder** tab. It may be behind the `»` menu.
 3. Check **Origins to keep**. It is filled in with the page's origin, `http://localhost:3000`.
 4. Optional: enter a number of seconds in **Stop after** to stop automatically.
-5. Click **Start recording**. For now, start after the sign-in: the [root README's quick start](../README.md#quick-start-record-copy-run) says why.
-6. In the page: add a clock, add a room, then add the clock to the room.
+5. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
+6. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
 7. Click **Stop recording** (or wait for the timer).
-8. Read **Detected links**. You should see two:
+8. Read **Detected links**. You should see five:
    - `step N URL path ← step M response .data.id` (the room id)
    - `step N body .assetId ← step K response .data.id` (the clock id)
+   - `step N header "X-CSRF-Token" ← step J response .data.csrfToken`, once for each of the three writes
 9. Choose **TypeScript** or **bash**, click **Copy**, and save the script as `chain.mts` or `chain.sh`.
-10. Run it. The session cookie and the CSRF token are redacted, so pass them in. In the DevTools **Network** tab, click the `assets` request with the method POST and copy the values of its `Cookie` and `X-CSRF-Token` request headers:
+10. Run it. The password is redacted, so pass it in. The script signs in by itself and takes the CSRF token from its own `GET /api/csrf` call:
 
 ```sh
-COOKIE='better-auth.session_token=...' X_CSRF_TOKEN='...' bash chain.sh
-COOKIE='better-auth.session_token=...' X_CSRF_TOKEN='...' node chain.mts   # Node 23.6 or newer runs it directly
+PASSWORD='demo-password' bash chain.sh
+PASSWORD='demo-password' node chain.mts             # Node 23.6 or newer runs it directly
 ```
-
-The panel shows a note that no sign-in call was recorded. That is expected here. Headers are not linked to earlier responses yet, so the script cannot take the CSRF token from the `GET /api/csrf` call it recorded.
 
 Run it again: you get a second clock and a second room with new ids.
 
@@ -53,12 +52,12 @@ Run it again: you get a second clock and a second room with new ids.
 
 ## What the script contains
 
-- **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded) and one variable per secret header: `AUTHORIZATION`, `COOKIE`, and `X-...` headers whose name contains `token`, `key`, `secret`, `auth` or `csrf`. Each can be overridden with an environment variable of the same name.
+- **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded) and one variable per secret header: `AUTHORIZATION`, `COOKIE`, and `X-...` headers whose name contains `token`, `key`, `secret`, `auth` or `csrf`. Each can be overridden with an environment variable of the same name. A header that is linked to an earlier response gets no variable.
 - **Secrets in a query string, a JSON body or a form.** A query parameter, a JSON body field, or a field of a form-encoded (`application/x-www-form-urlencoded`) or multipart body whose name contains `password`, `passwd`, `passphrase`, `passcode`, `pwd`, `secret`, `token`, `credential`, `api_key`, `access_key` or `private_key` (any case, `apiKey` too) becomes a variable named after it: `password` gives `PASSWORD`, `newPassword` gives `NEW_PASSWORD`, `{ "tokens": { "access": ... } }` gives `TOKENS_ACCESS`, the form field `user[password]` gives `PASSWORD`. Two different values under one name give `PASSWORD` and `PASSWORD_2`. A linked value is never treated as a secret, and only non-empty strings are, so `max_tokens: 1024` stays as recorded in JSON (a form has no numbers, so there `max_tokens=5` becomes a variable). In a form-encoded body the value you supply is percent-encoded for you; in a multipart body it is sent as typed. Uploaded files are not searched. The match is on the name alone: a secret under a plain name such as `key` or `pin` is not caught.
 - **Sign-in and cookies.** When a recorded response set a cookie, the script keeps a cookie jar and no `COOKIE` variable: bash gives `curl` one file per origin in a private temporary folder that is deleted when the script ends, also after an error; TypeScript keeps the cookies in memory. A cookie goes back only to the origin that set it, and `Path`, `Expires`, `Max-Age` and deletion are followed. When cookies were sent that no recorded response set first, the session is older than the recording: the script then has `COOKIE` (`COOKIE_2`... for a second origin) and sends it on every step to that origin, and the panel shows a note.
 - **`EMAIL`.** In the body of a step that sends a password (JSON or form), a field named `email` becomes the variable `EMAIL`. It is optional: the recorded address is its default, with **Redact secrets** on or off.
-- **Headers.** Only secret headers, `Content-Type`, `Origin` and other `X-...` headers are replayed. `Origin` is sent on the steps recorded with one, as the `BASE_URL` it was recorded for. Browser headers such as `User-Agent` are dropped.
-- **What is not printed.** The response to a step that sends a password, and the first response to set a cookie, can hold a session token. `runChain()` still returns them, but neither script prints them.
+- **Headers.** Only linked headers, secret headers, `Content-Type`, `Origin` and other `X-...` headers are replayed. A linked header is sent with the value the earlier response returns in this run, after its scheme word if it had one (`Bearer`). `Origin` is sent on the steps recorded with one, as the `BASE_URL` it was recorded for. Browser headers such as `User-Agent` are dropped.
+- **What is not printed.** The response to a step that sends a password, and the first response to set a cookie, can hold a session token. With **Redact secrets** on, a response that holds the value of a linked secret header (a CSRF token, an access token) is left out too. `runChain()` still returns them, but neither script prints them.
 - **Left out.** Next.js page fetches (`?_rsc=...`) are not steps.
 - **Errors.** Both scripts stop at the first request that returns an HTTP error and print the response.
 - **TypeScript.** Exports `async function runChain()`, which uses `fetch` and returns every response. The last lines run it and print the result; delete them to import `runChain` from other code.
@@ -66,7 +65,7 @@ Run it again: you get a second clock and a second room with new ids.
 
 ## How links are found
 
-For every request, the recorder looks at each URL path segment, each query parameter value, each field of a JSON body and each field of a form-encoded or multipart body. If an earlier response's JSON holds exactly the same value, that is a link. When several earlier responses hold it, the earliest one wins, because that is the step that created it.
+For every request, the recorder looks at each URL path segment, each query parameter value, each field of a JSON body, each field of a form-encoded or multipart body, and each request header except `Cookie` and `Content-Length`. If an earlier response's JSON holds exactly the same value, that is a link. For a header such as `Authorization: Bearer abc123def456`, the part after the scheme word is compared, and the script puts the word back. When several earlier responses hold it, the earliest one wins, because that is the step that created it.
 
 Only id-like values are matched, so common values never link by chance:
 
@@ -90,7 +89,7 @@ node --test
 
 The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`.
 
-The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-signin-chain.har.json` and `test/fixtures/demo-csrf-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
+The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-csrf-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
 
 ```sh
 cd demo && npm install && npm test
@@ -103,6 +102,6 @@ cd demo && npm install && npm test
 - `lib/har.js`: filters recorded entries and turns them into steps
 - `lib/correlate.js`: finds the links
 - `lib/codegen.js`: writes the TypeScript and bash scripts
-- `test/`: the tests and the three recorded fixtures: `demo-csrf-chain` (the demo site as it is now: sign-in, then a CSRF token sent in a header on each write), `demo-signin-chain` (the demo site before it asked for that token) and `clock-room-chain` (a bearer token in a header, no sign-in)
+- `test/`: the tests and the three recorded fixtures: `demo-csrf-chain` (the demo site as it is now: sign-in, then a CSRF token sent in a header on each write), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
 The three `lib/` modules are pure (no `chrome.*`), so they run under `node --test`.

@@ -15,9 +15,14 @@ const EMAIL_FIELD = /^e-?mail(_?address)?$/i;
 const COOKIE_HEADER = /^cookie$/i;
 const ORIGIN_HEADER = /^origin$/i;
 const HIDDEN_RESPONSE = 'it can hold a session token';
+const HIDDEN_SOURCE = 'a later step sends a value from it in a secret header';
 const KEPT_HEADER = /^(content-type|x-.+)$/i; // browser noise (user-agent, sec-*, referer...) is dropped
 const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** True for a header the script sends exactly as recorded: kept, and not read from an environment variable. */
+export const isHardCodedHeader = (name) => KEPT_HEADER.test(name) && !SECRET_HEADER.test(name);
+
 const EMPTY = 'No requests to replay: record some fetch/XHR calls first.';
 
 // ---------- plan: the language-neutral shape both generators render ----------
@@ -174,19 +179,24 @@ export function cookieNote(steps) {
     : '';
 }
 
-// A response that can hold a session token: to a step that sends a password, or the first one to set a cookie.
-function hiddenResponses(steps, fields) {
+// Why each response is not printed, or null when it is. One can hold a session token: to a step that sends a
+// password, or the first one to set a cookie. And when secrets are redacted, one that holds a value a later
+// step sends in a secret header (a CSRF token, a bearer token), whether it is the linked response or repeats it.
+function hiddenResponses(steps, fields, links, redact) {
+  const isSecret = (link) => link.where === 'header' && SECRET_HEADER.test(steps[link.toStep].headers[link.at].name);
+  const sent = new Set(redact ? links.filter(isSecret).map(({ value }) => value) : []);
   return steps.map((step, index) => {
     const inBody = new RegExp(`^${index}:(body|form):`);
     const sendsPassword = fields.some(({ key, name, optional }) => !optional && inBody.test(key) && PASSWORD_FIELD.test(name));
     const earlier = new Set(steps.slice(0, index).filter((other) => originOf(other) === originOf(step)).flatMap((other) => other.setCookies ?? []));
-    return sendsPassword || (step.setCookies ?? []).some((name) => !earlier.has(name));
+    if (sendsPassword || (step.setCookies ?? []).some((name) => !earlier.has(name))) return HIDDEN_RESPONSE;
+    return sent.size > 0 && leaves(parseJson(step.responseBody)).some(({ value }) => sent.has(String(value))) ? HIDDEN_SOURCE : null;
   });
 }
 
 const numbered = (name, index) => (index === 0 ? name : `${name}_${index + 1}`);
 
-function buildPlan(steps, links) {
+function buildPlan(steps, links, redact) {
   const modes = cookieModes(steps);
   const bases = [...new Set(steps.map(originOf))].map((origin, index) => ({
     name: numbered('BASE_URL', index),
@@ -197,23 +207,29 @@ function buildPlan(steps, links) {
   const baseOf = (step) => bases.find(({ origin }) => origin === originOf(step));
   // A Cookie header is a secret of its own origin (COOKIE, COOKIE_2...), and of no variable at all when that origin has a jar.
   const headerVariable = (step, name) => (COOKIE_HEADER.test(name) ? baseOf(step).cookie : secretName(name));
-  const secretHeaders = steps.flatMap((step) =>
-    step.headers.filter(({ name }) => SECRET_HEADER.test(name) && headerVariable(step, name) !== null).map(({ name, value }) => ({ name: headerVariable(step, name), value })));
-  // ponytail: one variable per secret header, holding the first recorded value. A token that
-  // rotates between steps needs the step that issues it linked instead (header correlation).
+  const headerLink = (stepIndex, at) => links.find((link) => link.toStep === stepIndex && link.where === 'header' && link.at === at);
+  // A linked header takes its value from an earlier response, so it needs no variable.
+  const secretHeaders = steps.flatMap((step, stepIndex) =>
+    step.headers.filter(({ name }, at) => SECRET_HEADER.test(name) && headerVariable(step, name) !== null && !headerLink(stepIndex, at))
+      .map(({ name, value }) => ({ name: headerVariable(step, name), value })));
+  // ponytail: one variable per unlinked secret header, holding the first recorded value. A token that
+  // rotates between steps and that no recorded response returned is sent as that one value.
   const headerSecrets = [...new Map(secretHeaders.toReversed().map(({ name, value }) => [name, value]))]
     .map(([name, value]) => ({ name, value }))
     .toReversed();
   const fields = secretFields(steps, links);
   const { secrets, variables } = nameSecrets(headerSecrets, fields);
 
-  const hidden = hiddenResponses(steps, fields);
+  const hidden = hiddenResponses(steps, fields, links, redact);
   const planned = steps.map((step, index) => {
     const stepLinks = links.filter((link) => link.toStep === index);
     const secretAt = (where, at) => variables.get(fieldKey(index, where, at));
     const base = baseOf(step);
-    const recorded = step.headers.flatMap(({ name, value }) => {
+    const recorded = step.headers.flatMap(({ name, value }, at) => {
       if (COOKIE_HEADER.test(name)) return base.cookie ? [{ name, secret: base.cookie }] : [];
+      // A linked header is sent whatever its name: the server gave the value out to get it back.
+      const link = headerLink(index, at);
+      if (link) return [{ name, ref: toRef(link), prefix: link.prefix }];
       // Origin follows the base URL it was recorded as, so it stays right when BASE_URL points elsewhere.
       if (ORIGIN_HEADER.test(name)) return [{ name, base: bases.find(({ origin }) => origin === value)?.name, value }];
       if (SECRET_HEADER.test(name)) return [{ name, secret: secretName(name) }];
@@ -226,7 +242,7 @@ function buildPlan(steps, links) {
       method: step.method,
       base: base.name,
       jar: base.jar?.name ?? null,
-      isHidden: hidden[index],
+      hidden: hidden[index],
       url: urlParts(step, stepLinks, secretAt),
       headers: lacksCookie ? [...recorded, { name: 'Cookie', secret: base.cookie }] : recorded,
       body: planBody(step, stepLinks, secretAt),
@@ -240,7 +256,8 @@ function buildPlan(steps, links) {
   return { bases, secrets, steps: planned, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
 }
 
-const stepRefs = (step) => [...step.url, ...(step.body?.parts ?? []), ...(step.body?.refs?.values() ?? [])].filter((part) => part.path !== undefined);
+const stepRefs = (step) =>
+  [...step.url, ...step.headers.flatMap(({ ref }) => ref ?? []), ...(step.body?.parts ?? []), ...(step.body?.refs?.values() ?? [])].filter((part) => part.path !== undefined);
 
 // ---------- TypeScript ----------
 
@@ -293,7 +310,8 @@ function tsStep(step, index, plan) {
       return `\${${part.secret || part.encoded ? `encodeURIComponent(${value})` : value}}`;
     })
     .join('');
-  const headers = step.headers.map(({ name, value, secret, base }) => `${jsKey(name)}: ${secret ?? base ?? JSON.stringify(value)}`);
+  const linked = ({ ref, prefix }) => (prefix === '' ? tsRef(ref, plan) : `\`${escapeTemplate(prefix)}\${${tsRef(ref, plan)}}\``);
+  const headers = step.headers.map((header) => `${jsKey(header.name)}: ${header.ref ? linked(header) : header.secret ?? header.base ?? JSON.stringify(header.value)}`);
   const bodyText = (body) => (body.raw !== undefined ? JSON.stringify(body.raw) : body.parts ? tsParts(body, plan) : tsValue(body.json, [], body, plan));
   const body = step.body === null ? [] : [bodyText(step.body)];
   const args = [JSON.stringify(step.method), `\`\${${step.base}}${url}\``, headers.length > 0 ? `{ ${headers.join(', ')} }` : '{}', ...body];
@@ -342,11 +360,11 @@ const tsJar = (jars) => [
 /** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
 export function generateTypeScript(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `// ${EMPTY}\n`;
-  const plan = buildPlan(steps, links);
+  const plan = buildPlan(steps, links, redact);
   const required = redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : [];
   const usage = `${required.map((name) => `${name}='...' `).join('')}node chain.ts`;
   const jars = plan.bases.filter(({ jar }) => jar !== null);
-  const hidden = plan.steps.filter(({ isHidden }) => isHidden).map(({ name }) => `${name}: 'Not printed: ${HIDDEN_RESPONSE}.'`);
+  const hidden = plan.steps.filter((step) => step.hidden !== null).map((step) => `${step.name}: 'Not printed: ${step.hidden}.'`);
   return [
     `// Generated by Network Chain Recorder: replays ${steps.length} recorded request${steps.length === 1 ? '' : 's'}.`,
     '// Values returned by earlier steps are passed to later steps instead of being hard-coded.',
@@ -453,8 +471,10 @@ function bashStep(step, index, plan, extracted) {
       return part.encoded ? `$(urlencode "\${${bashVar(part)}}")` : `\${${bashVar(part)}}`;
     })
     .join('');
-  const headers = step.headers.map(({ name, value, secret, base }) =>
-    secret || base ? `-H "${escapeDoubleQuoted(name)}: ${secret ? `$${secret}` : `\${${base}}`}"` : `-H ${shellQuote(`${name}: ${value}`)}`);
+  const headers = step.headers.map(({ name, value, secret, base, ref, prefix }) => {
+    if (ref) return `-H "${escapeDoubleQuoted(`${name}: ${prefix}`)}\${${bashVar(ref)}}"`;
+    return secret || base ? `-H "${escapeDoubleQuoted(name)}: ${secret ? `$${secret}` : `\${${base}}`}"` : `-H ${shellQuote(`${name}: ${value}`)}`;
+  });
   const body = bashBody(step.body);
   const jar = step.jar ? [`-b "$${step.jar}" -c "$${step.jar}"`] : [];
   const curlArgs = [`-X ${step.method} "\${${step.base}}${url}"`, ...jar, ...headers, ...body.arg];
@@ -470,7 +490,7 @@ function bashStep(step, index, plan, extracted) {
 /** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
 export function generateBash(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `# ${EMPTY}\n`;
-  const plan = buildPlan(steps, links);
+  const plan = buildPlan(steps, links, redact);
   const refs = [...new Map(plan.steps.flatMap(stepRefs).map((ref) => [bashVar(ref), ref])).values()];
   const jars = plan.bases.filter(({ jar }) => jar !== null);
   const last = plan.steps.length;
@@ -503,7 +523,7 @@ export function generateBash(steps, links, { redact = true } = {}) {
     ...(plan.needsUrlencode ? ['', '# Percent-encodes a value for use in a URL.', "urlencode() { jq -rn --arg v \"$1\" '$v|@uri'; }"] : []),
     ...plan.steps.flatMap((step, index) => bashStep(step, index, plan, refs.filter((ref) => ref.step === index))),
     '',
-    plan.steps.at(-1).isHidden ? `echo ${shellQuote(`The response of step ${last} is not printed: ${HIDDEN_RESPONSE}.`)} >&2` : `printf '%s\\n' "$R${last}"`,
+    plan.steps.at(-1).hidden !== null ? `echo ${shellQuote(`The response of step ${last} is not printed: ${plan.steps.at(-1).hidden}.`)} >&2` : `printf '%s\\n' "$R${last}"`,
     '',
   ].join('\n');
 }

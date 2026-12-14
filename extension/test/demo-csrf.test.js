@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.js';
 import { generateBash, generateTypeScript } from '../lib/codegen.js';
-import { isSignIn, loadCsrfSteps, loadCsrfWriteSteps, responseId } from './helpers.js';
+import { isSignIn, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, responseId } from './helpers.js';
 
 const CSRF_HEADER = 'x-csrf-token';
 
@@ -39,19 +39,51 @@ test('only the writes of the CSRF recording carry the token header', () => {
   }
 });
 
-test('correlation on the CSRF recording still links the room id and the asset id, and not yet the token header', () => {
-  const writes = loadCsrfWriteSteps();
-  const [assetId, roomId] = writes.map(responseId);
+test('correlation on the CSRF recording links the two ids and the token header of each write to the token call', () => {
+  const steps = loadCsrfSteps();
+  const [assetId, roomId] = loadCsrfWriteSteps().map(responseId);
+  const tokenCall = steps.findIndex(isTokenCall);
 
-  const { links } = correlate(loadCsrfSteps());
+  const { links, unlinked } = correlate(steps);
+  const headerLinks = links.filter(({ where }) => where === 'header');
 
-  assert.deepEqual(links.map(({ value }) => value).toSorted(), [assetId, roomId].toSorted());
+  assert.deepEqual(unlinked, []);
+  assert.deepEqual(links.filter(({ where }) => where !== 'header').map(({ value }) => value).toSorted(), [assetId, roomId].toSorted());
+  assert.equal(headerLinks.length, 3);
+  for (const link of headerLinks) {
+    assert.equal(steps[link.toStep].headers[link.at].name.toLowerCase(), CSRF_HEADER);
+    assert.deepEqual([link.fromStep, link.fromPath, link.prefix, link.value], [tokenCall, ['data', 'csrfToken'], '', recordedToken()]);
+  }
 });
 
-test('scripts from the CSRF recording read the token from X_CSRF_TOKEN and leave its recorded value out', () => {
+test('scripts from the CSRF recording take the token from the token call: only PASSWORD is asked for', () => {
   const token = recordedToken();
 
-  for (const script of [...scripts(loadCsrfWriteSteps()), ...scripts(loadCsrfSteps())]) {
+  const [bash, ts] = scripts(loadCsrfSteps());
+
+  for (const script of [bash, ts]) {
+    assert.doesNotMatch(script, /X_CSRF_TOKEN|\bCOOKIE\b|demo-password|session_token/);
+    assert.ok(!script.includes(token), 'the recorded token is not in the script');
+  }
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['PASSWORD']);
+  assert.deepEqual(ts.match(/missing\("[^"]+"\)/g), ['missing("PASSWORD")']);
+  assert.equal(bash.match(/-H "X-CSRF-Token: \$\{R4_DATA_CSRFTOKEN\}"/g).length, 3);
+  assert.equal(ts.match(/"X-CSRF-Token": csrf4\.data\.csrfToken/g).length, 3);
+  assert.ok(ts.includes("csrf4: 'Not printed: a later step sends a value from it in a secret header.'"));
+  for (const script of scripts(loadCsrfSteps(), { redact: false })) assert.ok(!script.includes(token), 'a linked token is never in the script');
+});
+
+test('a CSRF recording that starts after the sign-in asks for COOKIE and still takes the token from the token call', () => {
+  for (const script of scripts(loadCsrfSessionSteps())) {
+    assert.match(script, /\bCOOKIE\b/);
+    assert.doesNotMatch(script, /X_CSRF_TOKEN/);
+  }
+});
+
+test('with the token call left out of the recording, the scripts read the token from X_CSRF_TOKEN', () => {
+  const token = recordedToken();
+
+  for (const script of scripts(loadCsrfWriteSteps())) {
     assert.match(script, /X_CSRF_TOKEN/);
     assert.ok(!script.includes(token), 'the recorded token is not in a redacted script');
   }

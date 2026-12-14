@@ -35,6 +35,9 @@ const isDemoWrite = (step) => step.method === 'POST' && !pathOf(step).startsWith
 
 export const loadDemoWriteSteps = () => loadDemoSteps().filter(isDemoWrite);
 
+/** The recording with the CSRF token as if it had started after the sign-in: the token call is in it, the sign-in is not. */
+export const loadCsrfSessionSteps = () => loadCsrfSteps().filter((step) => !isSignIn(step));
+
 /** The three writes of the recording with the CSRF token, without the sign-in, the token call and the list refreshes. */
 export const loadCsrfWriteSteps = () => loadCsrfSteps().filter(isDemoWrite);
 

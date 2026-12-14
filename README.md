@@ -2,7 +2,7 @@
 
 A Chrome DevTools panel that records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`) or bash (`curl` and `jq`).
 
-![The Chain Recorder panel after recording on the demo site: 12 requests starting with the sign-in, two detected links and the generated bash script](docs/panel.png)
+![The Chain Recorder panel after recording on the demo site: 14 requests starting with the sign-in, two detected links and the generated bash script](docs/panel.png)
 
 The panel above shows a recording made on the demo site: sign in, create a clock, create a room, add the clock to the room. With the list refreshes removed, the script it writes is:
 

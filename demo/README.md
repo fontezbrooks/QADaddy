@@ -44,7 +44,7 @@ The tables are created when the server first opens the database. Delete `demo.db
 npm test
 ```
 
-This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 28 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 34 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
 
 The replay takes the recording in `../extension/test/fixtures/demo-signin-chain.har.json`, generates the bash and TypeScript scripts with the extension's own code, and runs each twice against this site. It needs `bash`, `curl` and `jq`. The whole chain, sign-in included, runs with only `PASSWORD` set. The three writes alone, as if recording had started after the sign-in, run with a session cookie passed in `COOKIE`.
 

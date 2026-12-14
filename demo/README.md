@@ -2,7 +2,7 @@
 
 The demo site for the Network Chain Recorder, rebuilt to behave like a real web app: you sign in with an email and a password, the session is an HttpOnly cookie, and every asset and room belongs to the user who made it.
 
-It is a Next.js app (App Router, TypeScript) with SQLite through Drizzle and sign-in through Better Auth. The older demo (`server.mjs` at the repo root) is still there and the extension's tests still use it.
+It is a Next.js app (App Router, TypeScript) with SQLite through Drizzle and sign-in through Better Auth.
 
 ## Run it
 
@@ -163,5 +163,5 @@ The refactor spec adds these in later steps: a CSRF token header, API keys, shar
 - `lib/auth.ts`, `instrumentation.ts`: Better Auth setup and the demo user, seeded at startup
 - `tests/api.spec.mjs`: the API tests
 - `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixture against this site
-- `tests/server.mjs`: builds and starts the site for the tests
+- `tests/site.mjs`: builds and starts the site for the tests
 - `tests/record-fixture.mjs`: records the fixture (`npm run record`)

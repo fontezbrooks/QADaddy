@@ -1,6 +1,5 @@
 // End-to-end: the fixture recorded on this site -> correlate -> generate -> run the bash and
 // TypeScript scripts twice each against `next start`, then check the server state.
-// The same assertions as extension/test/e2e.test.js, which does this for the old server.mjs site.
 //
 // The whole recorded chain, sign-in included, runs with only PASSWORD set: the scripts keep the
 // session cookie the sign-in sets. The three writes alone (a recording that starts after the
@@ -16,7 +15,7 @@ import { promisify } from 'node:util';
 import { correlate } from '../../extension/lib/correlate.js';
 import { generateBash, generateTypeScript } from '../../extension/lib/codegen.js';
 import { isSignIn, loadDemoSteps, loadDemoWriteSteps, responseId } from '../../extension/test/helpers.js';
-import { build, start } from './server.mjs';
+import { build, start } from './site.mjs';
 
 // Async, so the test process can go on reading the server's output while a script runs.
 const run = promisify(execFile);

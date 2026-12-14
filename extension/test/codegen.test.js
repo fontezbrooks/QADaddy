@@ -88,13 +88,13 @@ test('query links, numeric casts, awkward keys, array paths and a second origin'
   assert.match(ts, /^const BASE_URL_2 = process\.env\.BASE_URL_2 \?\? "https:\/\/files\.test";$/m);
   assert.match(ts, /^const X_API_KEY = process\.env\.X_API_KEY \?\? missing\("X_API_KEY"\);$/m);
   assert.ok(ts.includes('{ note: "it\'s `new` ${x}" }'));
-  assert.ok(ts.includes('const exports2 = await call("GET", `${BASE_URL_2}/v1/exports?order=${orders1.items[0]["order-ref"]}&format=csv%20v2`, { "X-Api-Key": X_API_KEY, "X-Trace": "on" });'));
+  assert.ok(ts.includes('const exports2 = await call("GET", `${BASE_URL_2}/v1/exports?order=${encodeURIComponent(orders1.items[0]["order-ref"])}&format=csv%20v2`, { "X-Api-Key": X_API_KEY, "X-Trace": "on" });'));
   assert.ok(ts.includes('{ lines: [{ orderNumber: Number(orders1.items[0].number) }] }'));
   assert.ok(!ts.includes('k-123'));
 
   assert.ok(bash.includes(`--data-raw '{"note":"it'\\''s \`new\` \${x}"}'`));
   assert.ok(bash.includes(`R1_ITEMS_0_ORDER_REF=$(jq -er '.items[0]["order-ref"]' <<<"$R1")`));
-  assert.ok(bash.includes('R2=$(call -X GET "${BASE_URL_2}/v1/exports?order=${R1_ITEMS_0_ORDER_REF}&format=csv%20v2" \\\n  -H "X-Api-Key: $X_API_KEY" \\\n  -H \'X-Trace: on\')'));
+  assert.ok(bash.includes('R2=$(call -X GET "${BASE_URL_2}/v1/exports?order=$(urlencode "${R1_ITEMS_0_ORDER_REF}")&format=csv%20v2" \\\n  -H "X-Api-Key: $X_API_KEY" \\\n  -H \'X-Trace: on\')'));
   assert.ok(bash.includes(`'setpath(["lines",0,"orderNumber"]; ($v1|tonumber))' <<<'{"lines":[{"orderNumber":null}]}'`));
 });
 
@@ -122,10 +122,10 @@ test('a secret-named JSON body field becomes an environment variable in both lan
   const { ts, bash } = generateBoth(steps);
 
   assert.match(ts, /^const PASSWORD = process\.env\.PASSWORD \?\? missing\("PASSWORD"\);$/m);
-  assert.ok(ts.includes('await call("POST", `${BASE_URL}/login`, { "Content-Type": "application/json" }, { email: "sam@example.com", password: PASSWORD });'));
+  assert.ok(ts.includes('await call("POST", `${BASE_URL}/login`, { "Content-Type": "application/json" }, { email: EMAIL, password: PASSWORD });'));
   assert.ok(ts.includes("PASSWORD='...' node chain.ts"));
   assert.ok(bash.includes(`PASSWORD=\${PASSWORD:?Set PASSWORD (${REDACTED})}`));
-  assert.ok(bash.includes(`BODY=$(jq -c --arg v1 "$PASSWORD" 'setpath(["password"]; $v1)' <<<'{"email":"sam@example.com","password":null}')`));
+  assert.ok(bash.includes(`BODY=$(jq -c --arg v1 "$EMAIL" --arg v2 "$PASSWORD" 'setpath(["email"]; $v1) | setpath(["password"]; $v2)' <<<'{"email":null,"password":null}')`));
   for (const script of [ts, bash]) assert.ok(!script.includes('hunter2'), 'the password is not in the script');
 });
 
@@ -182,8 +182,9 @@ test('a linked value is never treated as a secret: correlation wins', () => {
   const unticked = [generateTypeScript(steps, []), generateBash(steps, [])];
 
   assert.equal(links.length, 2);
-  assert.ok(linked[0].includes('`${BASE_URL}/orders?token=${session1.csrfToken}`, {}, { csrfToken: session1.csrfToken });'));
-  assert.ok(linked[1].includes('"${BASE_URL}/orders?token=${R1_CSRFTOKEN}"'));
+  assert.ok(linked[0].includes('`${BASE_URL}/orders?token=${encodeURIComponent(session1.csrfToken)}`, {}, { csrfToken: session1.csrfToken });'));
+  assert.ok(linked[1].includes('"${BASE_URL}/orders?token=$(urlencode "${R1_CSRFTOKEN}")"'));
+  assert.ok(linked[1].includes('urlencode() {'), 'a linked query value alone still gets the helper');
   for (const script of linked) assert.doesNotMatch(script, /redacted|CSRF_TOKEN|\bTOKEN\b/);
   // With the links unticked the values are ordinary secrets again.
   for (const script of unticked) {

@@ -73,12 +73,8 @@ test('correlation on the demo/ recording links the room id and the asset id, and
     { where: 'body', value: assetId },
   ]);
   assert.equal(new Set(links.map(({ toStep }) => toStep)).size, 1, 'both links are in the add-to-room call');
-  // After sign-in the page moves to / without a page load, so Next.js fetches it with a ?_rsc=
-  // key. Today those fetches are recorded as steps and their keys are reported as unlinked.
-  for (const { where, toStep } of unlinked) {
-    assert.equal(where, 'query');
-    assert.ok(new URL(steps[toStep].url).searchParams.has('_rsc'), `unexpected unlinked value in ${steps[toStep].url}`);
-  }
+  // The ?_rsc= page fetches Next.js makes after sign-in are not steps, so their keys are not reported.
+  assert.deepEqual(unlinked, []);
 });
 
 test('redacted scripts from the demo/ recording hold no session token', () => {
@@ -107,13 +103,6 @@ test('unredacted scripts keep the sign-in password as the default of PASSWORD', 
   assert.ok(ts.includes(`const PASSWORD = process.env.PASSWORD ?? "${DEMO_PASSWORD}";`));
 });
 
-test('the ?_rsc= keys of the page fetches are not treated as secrets', () => {
-  for (const script of scripts(loadDemoSteps())) {
-    assert.match(script, /\?_rsc=[A-Za-z0-9]+/);
-    assert.doesNotMatch(script, /\bRSC\b/);
-  }
-});
-
 test('redacted scripts stop with a clear message when PASSWORD is not set', { skip: hasBash ? false : 'needs bash' }, () => {
   const [bash, ts] = scripts(loadDemoSteps());
   const dir = mkdtempSync(join(tmpdir(), 'chain-recorder-redact-'));
@@ -135,8 +124,6 @@ test('redacted scripts stop with a clear message when PASSWORD is not set', { sk
   }
 });
 
-// ---------- today's gaps: each turns on in the pull request named ----------
-
-test('scripts that start with a sign-in do not ask for COOKIE', { todo: 'cookie jar (PR D)' }, () => {
+test('scripts that start with a sign-in do not ask for COOKIE', () => {
   for (const script of scripts(loadDemoSteps())) assert.doesNotMatch(script, /\bCOOKIE\b/);
 });

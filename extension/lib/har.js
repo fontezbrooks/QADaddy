@@ -54,13 +54,24 @@ function decodeContent(content) {
   }
 }
 
+const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/i;
+
+// ponytail: a form body with no text is rebuilt from params taken as decoded values, as the HAR
+// spec has them. Chrome's params are still percent-encoded, but Chrome always sends the text too.
+function requestBody(postData) {
+  if (typeof postData?.text === 'string') return postData.text;
+  const params = Array.isArray(postData?.params) ? postData.params : [];
+  if (params.length === 0 || !FORM_TYPE.test(postData.mimeType ?? '')) return null;
+  return new URLSearchParams(params.map(({ name, value }) => [name ?? '', value ?? ''])).toString();
+}
+
 export function entryToStep(entry) {
   const { request, response } = entry;
   return {
     method: request.method.toUpperCase(),
     url: request.url,
     headers: (request.headers ?? []).map(({ name, value }) => ({ name, value })),
-    body: request.postData?.text ?? null,
+    body: requestBody(request.postData),
     status: response?.status ?? 0,
     responseBody: decodeContent(response?.content),
   };

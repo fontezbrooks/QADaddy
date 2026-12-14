@@ -2,7 +2,7 @@
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
 import { entryToStep, isApiEntry, parseOrigins, selectEntries } from './lib/har.js';
 import { correlate, formFields } from './lib/correlate.js';
-import { cookieNote, generateBash, generateTypeScript, secretFields } from './lib/codegen.js';
+import { cookieNote, generateBash, generateTypeScript, isHardCodedHeader, secretFields } from './lib/codegen.js';
 
 const TICK_MS = 1000;
 const MAX_VALUE_CHARS = 18;
@@ -34,6 +34,7 @@ const jsonPath = (path) => path.map((key) => (typeof key === 'number' ? `[${key}
 function describeTarget({ toStep, where, at }, steps) {
   if (where === 'path') return `step ${toStep + 1} URL path`;
   if (where === 'query') return `step ${toStep + 1} query "${[...new URL(steps[toStep].url).searchParams.keys()][at]}"`;
+  if (where === 'header') return `step ${toStep + 1} header "${steps[toStep].headers[at].name}"`;
   if (where === 'form') return `step ${toStep + 1} form field "${formFields(steps[toStep]).fields[at].name}"`;
   return `step ${toStep + 1} body ${jsonPath(at)}`;
 }
@@ -121,8 +122,10 @@ function render() {
       el('span', {}, `${describeTarget(link, steps)} ← step ${link.fromStep + 1} response `, el('code', {}, jsonPath(link.fromPath)), ` (recorded value ${shorten(link.value)})`))))));
 
   // A secret-named value is read from an environment variable, so it is not hard-coded even when unlinked.
+  // An unlinked header is hard-coded only when the script sends it as recorded: not a secret, and not dropped.
   const secretKeys = new Set(secretFields(steps, activeLinks).map(({ key }) => key));
-  ui.unlinked.replaceChildren(...unlinked.filter((target) => !secretKeys.has(target.key)).map((target) =>
+  const isHardCoded = (target) => (target.where === 'header' ? isHardCodedHeader(steps[target.toStep].headers[target.at].name) : !secretKeys.has(target.key));
+  ui.unlinked.replaceChildren(...unlinked.filter(isHardCoded).map((target) =>
     el('li', { className: 'error' }, `Stays hard-coded: ${describeTarget(target, steps)} = ${shorten(target.value)}. No earlier recorded response returned it, so a replay reuses the old record.`)));
 
   ui.note.textContent = cookieNote(steps);

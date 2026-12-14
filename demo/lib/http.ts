@@ -61,8 +61,7 @@ function isSameToken(given: string | null, expected: string): boolean {
 /**
  * Wraps a handler as a Next.js route: 401 without a session, 403 for a write without the
  * session's CSRF token, `{ data }` on success, `{ error }` for an HttpError, and a logged 500
- * for anything else. CSRF_CHECK=off turns the token check off, for the replay of a recording
- * made before the site asked for the token.
+ * for anything else.
  */
 export function route(handler: RouteHandler) {
   return async (request: Request, context: { params: Promise<Params> }): Promise<Response> => {
@@ -70,8 +69,7 @@ export function route(handler: RouteHandler) {
       const session = await getAuth().api.getSession({ headers: request.headers });
       if (!session) throw new HttpError(401, 'Not signed in. Sign in at /sign-in, or send the session cookie.');
       const csrfToken = await csrfTokenFor(session.session.token);
-      const mustCheck = !SAFE_METHODS.includes(request.method) && process.env.CSRF_CHECK !== 'off';
-      if (mustCheck && !isSameToken(request.headers.get(CSRF_HEADER), csrfToken)) {
+      if (!SAFE_METHODS.includes(request.method) && !isSameToken(request.headers.get(CSRF_HEADER), csrfToken)) {
         throw new HttpError(403, `Send this session's CSRF token in the ${CSRF_HEADER} header. GET /api/csrf returns it.`);
       }
       const [status, data] = await handler({ userId: session.user.id, csrfToken, params: await context.params, request });

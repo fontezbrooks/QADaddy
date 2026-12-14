@@ -1,0 +1,57 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+
+type Mode = 'sign-in' | 'sign-up';
+
+const LABELS: Record<Mode, { title: string; submit: string; other: string }> = {
+  'sign-in': { title: 'Sign in', submit: 'Sign in', other: 'Create an account instead' },
+  'sign-up': { title: 'Create an account', submit: 'Create account', other: 'Sign in instead' },
+};
+
+export default function SignInPage() {
+  const [mode, setMode] = useState<Mode>('sign-in');
+  const [error, setError] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const labels = LABELS[mode];
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const { name, email, password } = Object.fromEntries(new FormData(event.currentTarget));
+    const body = mode === 'sign-up' ? { name, email, password } : { email, password };
+    setIsSending(true);
+    setError('');
+    try {
+      // Better Auth sets the session as an HttpOnly cookie on this response.
+      const response = await fetch(`/api/auth/${mode}/email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (response.ok) return window.location.assign('/');
+      const json = await response.json().catch(() => null);
+      setError(json?.message ?? `Request failed (${response.status})`);
+    } catch {
+      setError('Could not reach the server.');
+    }
+    setIsSending(false);
+  }
+
+  return (
+    <main className="narrow">
+      <h1>{labels.title}</h1>
+      <p className="lede">Assets and Rooms, the demo site for the Network Chain Recorder.</p>
+      <p className={error ? 'message error' : 'message'} role="status" aria-live="polite">{error}</p>
+      <form onSubmit={handleSubmit}>
+        {mode === 'sign-up' && <label>Name <input name="name" required maxLength={100} autoComplete="name" /></label>}
+        <label>Email <input name="email" type="email" required autoComplete="email" defaultValue={mode === 'sign-in' ? 'demo@example.com' : ''} key={mode} /></label>
+        <label>Password <input name="password" type="password" required minLength={8} autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} /></label>
+        <button disabled={isSending}>{labels.submit}</button>
+      </form>
+      <p>
+        <button type="button" className="link" onClick={() => { setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setError(''); }}>{labels.other}</button>
+      </p>
+      <p className="detail">Demo user: demo@example.com, password demo-password. Local test credentials.</p>
+    </main>
+  );
+}

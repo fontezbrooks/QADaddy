@@ -69,15 +69,9 @@ Only id-like values are matched, so common values never link by chance:
 
 Booleans, short numbers and ordinary words are skipped. This means a short numeric id such as `/users/42` is not linked.
 
-## Limits of this version
+## Limits
 
-- Request headers are not correlated. A CSRF token returned by one call and sent as a header on the next is replayed with its recorded value.
-- Tokens inside a request body or a query string are not redacted. Check the script before sharing it.
-- Cookies set by the server during the chain are not carried between steps. HttpOnly cookies may not appear in the recording at all.
-- Values typed by the user (names, titles) are replayed as recorded. A field that must be unique will fail on the second run.
-- No support for multipart uploads, WebSockets, or values that change on every run (nonces, timestamps).
-- Response bodies that are not JSON are not searched.
-- A replay creates real data. Point `BASE_URL` at a sandbox.
+What this version does not handle is listed in the [root README](../README.md#what-it-doesnt-handle-yet).
 
 ## Tests
 

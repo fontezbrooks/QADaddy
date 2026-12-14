@@ -2,7 +2,7 @@
 
 A Chrome DevTools panel that records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`) or bash (`curl` and `jq`).
 
-![The Chain Recorder panel after recording on the demo site: 14 requests starting with the sign-in, two detected links and the generated bash script](docs/panel.png)
+![The Chain Recorder panel after recording on the demo site: 13 requests starting with the sign-in, five detected links (two ids and the CSRF token header of each write) and the generated bash script](docs/panel.png)
 
 The panel above shows a recording made on the demo site: sign in, create a clock, create a room, add the clock to the room. With the list refreshes removed, the script it writes is:
 
@@ -15,34 +15,40 @@ R1=$(call -X POST "${BASE_URL}/api/auth/sign-in/email" \
   -H "Origin: ${BASE_URL}" \
   --data-raw "$BODY")
 
-echo '2. POST /api/assets' >&2
-R2=$(call -X POST "${BASE_URL}/api/assets" \
-  -b "$JAR" -c "$JAR" \
-  -H 'Content-Type: application/json' \
-  -H "Origin: ${BASE_URL}" \
-  --data-raw '{"type":"clock","name":"Lobby clock","timezone":"America/Chicago"}')
-R2_DATA_ID=$(jq -er '.data.id' <<<"$R2")
+echo '2. GET /api/csrf' >&2
+R2=$(call -X GET "${BASE_URL}/api/csrf" \
+  -b "$JAR" -c "$JAR")
+R2_DATA_CSRFTOKEN=$(jq -er '.data.csrfToken' <<<"$R2")
 
-echo '3. POST /api/rooms' >&2
-R3=$(call -X POST "${BASE_URL}/api/rooms" \
+echo '3. POST /api/assets' >&2
+R3=$(call -X POST "${BASE_URL}/api/assets" \
   -b "$JAR" -c "$JAR" \
   -H 'Content-Type: application/json' \
   -H "Origin: ${BASE_URL}" \
-  --data-raw '{"name":"Boardroom"}')
+  -H "X-CSRF-Token: ${R2_DATA_CSRFTOKEN}" \
+  --data-raw '{"type":"clock","name":"Lobby clock","timezone":"America/Chicago"}')
 R3_DATA_ID=$(jq -er '.data.id' <<<"$R3")
 
-echo '4. POST /api/rooms/{rooms3.data.id}/assets' >&2
-BODY=$(jq -c --arg v1 "$R2_DATA_ID" 'setpath(["assetId"]; $v1)' <<<'{"assetId":null}')
-R4=$(call -X POST "${BASE_URL}/api/rooms/${R3_DATA_ID}/assets" \
+echo '4. POST /api/rooms' >&2
+R4=$(call -X POST "${BASE_URL}/api/rooms" \
   -b "$JAR" -c "$JAR" \
   -H 'Content-Type: application/json' \
   -H "Origin: ${BASE_URL}" \
+  -H "X-CSRF-Token: ${R2_DATA_CSRFTOKEN}" \
+  --data-raw '{"name":"Boardroom"}')
+R4_DATA_ID=$(jq -er '.data.id' <<<"$R4")
+
+echo '5. POST /api/rooms/{rooms4.data.id}/assets' >&2
+BODY=$(jq -c --arg v1 "$R3_DATA_ID" 'setpath(["assetId"]; $v1)' <<<'{"assetId":null}')
+R5=$(call -X POST "${BASE_URL}/api/rooms/${R4_DATA_ID}/assets" \
+  -b "$JAR" -c "$JAR" \
+  -H 'Content-Type: application/json' \
+  -H "Origin: ${BASE_URL}" \
+  -H "X-CSRF-Token: ${R2_DATA_CSRFTOKEN}" \
   --data-raw "$BODY")
 ```
 
-The room id in the last URL and the asset id in its body come from the two responses before it. The password is left out and read from the `PASSWORD` environment variable, and the session cookie the sign-in sets is kept in `$JAR` and sent on the later steps.
-
-The screenshot and the script were made before the demo site asked for a CSRF token. A recording made today also holds a `GET /api/csrf` call, and each write sends `-H "X-CSRF-Token: $X_CSRF_TOKEN"`. The recorder does not yet take that token from the earlier response, so for now you pass it in yourself. The [quick start](#quick-start-record-copy-run) shows how.
+The room id in the last URL and the asset id in its body come from the two responses before it, and the CSRF token each write sends in a header comes from the `GET /api/csrf` response. The password is left out and read from the `PASSWORD` environment variable, and the session cookie the sign-in sets is kept in `$JAR` and sent on the later steps.
 
 ## Install
 
@@ -66,21 +72,19 @@ Needs Node 22 or newer for the demo site, and `curl` and `jq` for the bash scrip
    ```
 
    Set `BETTER_AUTH_SECRET` in `.env.local` to a random value (`openssl rand -base64 32` prints one).
-2. Start it with `npm run dev`, open http://localhost:3000 and sign in as `demo@example.com` with the password `demo-password`. Stay signed in until the script has run.
+2. Start it with `npm run dev` and open http://localhost:3000. You get the sign-in page. Do not sign in yet.
 3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **Chain Recorder** tab. It may be behind the `»` menu.
-4. Click **Start recording**. For now, start after the sign-in: see the note below.
-5. In the page: add a clock, add a room, then add the clock to the room.
+4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
+5. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
 6. Click **Stop recording**, choose **TypeScript** or **bash**, and click **Copy**.
-7. Save the script as `chain.mts` or `chain.sh`. It needs two values from the page you are signed in on. In the DevTools **Network** tab, click the `assets` request with the method POST and copy the values of its `Cookie` and `X-CSRF-Token` request headers. Run the script with them:
+7. Save the script as `chain.mts` or `chain.sh` and run it with the password. It signs in by itself and asks the site for the CSRF token of its new session:
 
 ```sh
-COOKIE='better-auth.session_token=...' X_CSRF_TOKEN='...' bash chain.sh
-COOKIE='better-auth.session_token=...' X_CSRF_TOKEN='...' node chain.mts   # Node 23.6 or newer runs it directly. .mts, so Node reads it as a module whatever package.json is nearby
+PASSWORD='demo-password' bash chain.sh
+PASSWORD='demo-password' node chain.mts             # Node 23.6 or newer runs it directly. .mts, so Node reads it as a module whatever package.json is nearby
 ```
 
 Run it again and you get a second clock and a second room with new ids.
-
-Why the token is passed by hand: the demo site refuses a write without the CSRF token of its session, which the page reads from `GET /api/csrf` and sends in the `X-CSRF-Token` header. The recorder does not link a request header to an earlier response yet (see the limits below), so the script reads the token from `X_CSRF_TOKEN`. A recording that starts on the sign-in page still gives a script that signs in by itself with `PASSWORD='demo-password'`, but on this site it then stops at its first write with a 403: its sign-in starts a new session, and that session has a new token. Both values stop working when you sign out.
 
 The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set it to exactly that. The production build (`npm run build`, then `npm start`) allows 3 sign-ins in 10 seconds; a fourth stops the script with a 429.
 
@@ -90,7 +94,8 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 
 - `fetch` and XHR calls to the origins you choose, in the order they happened.
 - Ids passed from one call to the next in a URL path, a query parameter, a JSON body or a form field. UUIDs, numbers with 6 or more digits and opaque tokens are matched.
-- Secret headers (`Authorization`, `Cookie`, and `X-...` headers named like a token or key). They are left out of the script and read from environment variables.
+- Tokens passed from one call to the next in a request header: a CSRF token one call returns and the next sends in `X-CSRF-Token`, or an access token sent as `Authorization: Bearer ...`. The script takes the value from the earlier response when it runs.
+- Secret headers (`Authorization`, `Cookie`, and `X-...` headers named like a token or key) whose value no recorded response returned. They are left out of the script and read from environment variables.
 - Secrets in a query string, a JSON body, a form-encoded body or the text fields of a multipart body, found by name (`password`, `token`, `api_key`, `secret`...). A recorded sign-in gives a script that reads `PASSWORD` from the environment.
 - Sign-in. When the recording holds the call that signs in, the script signs in itself: it keeps the cookies the server sets and sends them on the later steps, reads `PASSWORD` from the environment, and takes the address from `EMAIL` (optional; the recorded address is the default).
 - The `Origin` header, which many sites check on a sign-in or a write. It follows `BASE_URL`.
@@ -99,7 +104,7 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 
 ## What it doesn't handle yet
 
-- Request headers are not correlated. A CSRF token returned by one call and sent as a header on the next is not taken from that call: the script reads it from an environment variable (`X_CSRF_TOKEN`), or replays the recorded value when **Redact secrets** is off. The demo site has such a token.
+- A header value is linked only when a JSON response returned exactly that value, or that value after one scheme word (`Bearer ...`). A token returned in a response header, set by the page's own JavaScript, or built from several parts (`Basic` credentials, a signed request) is not: a secret header then becomes an environment variable, and any other header is sent as recorded.
 - Secrets are found by the name of the field, not by its value. A secret under a plain name (`key`, `pin`), in a URL path, inside an uploaded file, or in a body that is neither JSON nor a form (XML, plain text) is not redacted. Check the script before sharing it.
 - A login form that the browser submits itself, with a full page load, is not recorded: only `fetch` and XHR calls are. Its password never reaches the script, and the script cannot sign in that way.
 - Form values have no type, so every non-empty form field with a secret-looking name becomes a variable, `max_tokens=5` included. A value typed at run time is sent as UTF-8, whatever charset the form was recorded with.
@@ -120,7 +125,7 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 
 The [quick start](#quick-start-record-copy-run) sets it up and runs it. Settings, the API tables and the tests are in [demo/README.md](demo/README.md).
 
-If you start recording after signing in, the script cannot sign in. The panel shows a note, and the script asks for a live session cookie instead: copy the `Cookie` request header of an `/api/` request from the **Network** tab and pass it in `COOKIE`. Every write also needs the session's CSRF token in `X_CSRF_TOKEN`, as the quick start shows.
+If you start recording after signing in, the script cannot sign in. The panel shows a note, and the script asks for a live session cookie instead: copy the `Cookie` request header of an `/api/` request from the **Network** tab and pass it in `COOKIE`.
 
 ![The panel after a recording that started after the sign-in: a red note under the detected links says no sign-in call was recorded and the script will need COOKIE](docs/panel-cookie-note.png)
 

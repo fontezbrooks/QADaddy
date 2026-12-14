@@ -1,12 +1,12 @@
 // API tests for the demo site, run over real HTTP against `next start`.
-// Ported from test/api.test.mjs (the old server.mjs site). The fixed bearer token is now a
+// Ported from the tests of the first demo site, which had no sign-in. Its fixed bearer token is now a
 // session cookie, and every asset and room belongs to the user who made it.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { build, start } from './server.mjs';
+import { build, start } from './site.mjs';
 
 // The seeded user. Local test credentials, printed in the README; not a secret.
 const DEMO_USER = { email: 'demo@example.com', password: 'demo-password' };

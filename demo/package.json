@@ -10,7 +10,7 @@
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
-    "test": "node tests/server.mjs && SKIP_BUILD=1 node --test tests/*.spec.mjs",
+    "test": "node tests/site.mjs && SKIP_BUILD=1 node --test tests/*.spec.mjs",
     "record": "node tests/record-fixture.mjs",
     "db:generate": "drizzle-kit generate"
   },

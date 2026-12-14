@@ -17,22 +17,22 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
 
 ## Use it on the demo site
 
-1. Start the demo site from the project root: `node server.mjs`, then open http://localhost:3000.
+1. Set up and start the demo site as the [root README's quick start](../README.md#quick-start-record-copy-run) says, then open http://localhost:3000. You get the sign-in page. Do not sign in yet.
 2. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **Chain Recorder** tab. It may be behind the `»` menu.
 3. Check **Origins to keep**. It is filled in with the page's origin, `http://localhost:3000`.
 4. Optional: enter a number of seconds in **Stop after** to stop automatically.
-5. Click **Start recording**.
-6. In the page: add a clock, add a room, then add the clock to the room.
+5. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
+6. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
 7. Click **Stop recording** (or wait for the timer).
 8. Read **Detected links**. You should see two:
    - `step N URL path ← step M response .data.id` (the room id)
    - `step N body .assetId ← step K response .data.id` (the clock id)
-9. Choose **TypeScript** or **bash**, click **Copy**, and save the script as `chain.ts` or `chain.sh`.
-10. Run it. The token is redacted, so pass it in:
+9. Choose **TypeScript** or **bash**, click **Copy**, and save the script as `chain.mts` or `chain.sh`.
+10. Run it. The password is redacted, so pass it in. The script signs in by itself:
 
 ```sh
-AUTHORIZATION='Bearer demo-token' bash chain.sh
-AUTHORIZATION='Bearer demo-token' node chain.ts     # Node 23.6 or newer runs .ts files directly
+PASSWORD='demo-password' bash chain.sh
+PASSWORD='demo-password' node chain.mts             # Node 23.6 or newer runs it directly
 ```
 
 Run it again: you get a second clock and a second room with new ids.
@@ -47,14 +47,14 @@ Run it again: you get a second clock and a second room with new ids.
 | `×` next to a request | Leaves that request out of the script, for example the page's list refreshes. |
 | Detected links | Each ticked link replaces a recorded value with the value from an earlier response. Untick a link that is wrong and that value stays as recorded. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
-| Redact tokens | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults. |
+| Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults. |
 
 ## What the script contains
 
 - **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded) and one variable per secret header: `AUTHORIZATION`, `COOKIE`, and `X-...` headers whose name contains `token`, `key`, `secret`, `auth` or `csrf`. Each can be overridden with an environment variable of the same name.
 - **Secrets in a query string, a JSON body or a form.** A query parameter, a JSON body field, or a field of a form-encoded (`application/x-www-form-urlencoded`) or multipart body whose name contains `password`, `passwd`, `passphrase`, `passcode`, `pwd`, `secret`, `token`, `credential`, `api_key`, `access_key` or `private_key` (any case, `apiKey` too) becomes a variable named after it: `password` gives `PASSWORD`, `newPassword` gives `NEW_PASSWORD`, `{ "tokens": { "access": ... } }` gives `TOKENS_ACCESS`, the form field `user[password]` gives `PASSWORD`. Two different values under one name give `PASSWORD` and `PASSWORD_2`. A linked value is never treated as a secret, and only non-empty strings are, so `max_tokens: 1024` stays as recorded in JSON (a form has no numbers, so there `max_tokens=5` becomes a variable). In a form-encoded body the value you supply is percent-encoded for you; in a multipart body it is sent as typed. Uploaded files are not searched. The match is on the name alone: a secret under a plain name such as `key` or `pin` is not caught.
 - **Sign-in and cookies.** When a recorded response set a cookie, the script keeps a cookie jar and no `COOKIE` variable: bash gives `curl` one file per origin in a private temporary folder that is deleted when the script ends, also after an error; TypeScript keeps the cookies in memory. A cookie goes back only to the origin that set it, and `Path`, `Expires`, `Max-Age` and deletion are followed. When cookies were sent that no recorded response set first, the session is older than the recording: the script then has `COOKIE` (`COOKIE_2`... for a second origin) and sends it on every step to that origin, and the panel shows a note.
-- **`EMAIL`.** In the body of a step that sends a password (JSON or form), a field named `email` becomes the variable `EMAIL`. It is optional: the recorded address is its default, with **Redact tokens** on or off.
+- **`EMAIL`.** In the body of a step that sends a password (JSON or form), a field named `email` becomes the variable `EMAIL`. It is optional: the recorded address is its default, with **Redact secrets** on or off.
 - **Headers.** Only secret headers, `Content-Type`, `Origin` and other `X-...` headers are replayed. `Origin` is sent on the steps recorded with one, as the `BASE_URL` it was recorded for. Browser headers such as `User-Agent` are dropped.
 - **What is not printed.** The response to a step that sends a password, and the first response to set a cookie, can hold a session token. `runChain()` still returns them, but neither script prints them.
 - **Left out.** Next.js page fetches (`?_rsc=...`) are not steps.
@@ -80,16 +80,18 @@ What this version does not handle is listed in the [root README](../README.md#wh
 
 ## Tests
 
-No dependencies. From the project root, this runs the demo site's tests and the extension's tests:
+No dependencies. From the project root, this runs the extension's tests:
 
 ```sh
 node --test
 ```
 
-The end-to-end check starts the demo server on a free port, generates both scripts from `test/fixtures/clock-room-chain.har.json`, runs each twice and checks the server for new ids. It needs `bash`, `curl` and `jq`. To see its full transcript:
+The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`.
+
+The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-signin-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
 
 ```sh
-node extension/test/e2e.test.js
+cd demo && npm install && npm test
 ```
 
 ## Files
@@ -99,6 +101,6 @@ node extension/test/e2e.test.js
 - `lib/har.js`: filters recorded entries and turns them into steps
 - `lib/correlate.js`: finds the links
 - `lib/codegen.js`: writes the TypeScript and bash scripts
-- `test/`: unit tests, the end-to-end check and the recorded fixture
+- `test/`: the tests and the two recorded fixtures: `demo-signin-chain` (the demo site, with sign-in) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
 The three `lib/` modules are pure (no `chrome.*`), so they run under `node --test`.

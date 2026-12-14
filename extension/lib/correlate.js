@@ -89,8 +89,23 @@ export function formFields(step) {
   return boundary === null ? null : { encoded: false, fields: multipartFields(step.body, boundary[2] ?? boundary[1]) };
 }
 
+// Headers that are never linked: the cookie jar or COOKIE replays cookies, and the client works out the length.
+const UNLINKED_HEADER = /^(cookie|content-length)$/i;
+// "Bearer abc123": one scheme word, one space, then the value. The scheme is kept as the link's `prefix`.
+const SCHEME = /^([A-Za-z][A-Za-z0-9_-]* )(\S+)$/;
+
+// Each header with the part of its value that can come from a response: all of it, or what follows a scheme word.
+function headerValues(step) {
+  return step.headers.flatMap(({ name, value }, index) => {
+    if (UNLINKED_HEADER.test(name)) return [];
+    const [, prefix = '', token = value] = SCHEME.exec(value) ?? [];
+    return [{ where: 'header', at: index, value: token, prefix }];
+  });
+}
+
 // The places in a request where a value from an earlier response can show up.
-// `at` is the path-segment index, the query-parameter index, the JSON path in the body, or the form-field index.
+// `at` is the path-segment index, the query-parameter index, the JSON path in the body, the form-field index,
+// or the index of the header in `step.headers`.
 function requestValues(step) {
   const url = new URL(step.url);
   const fromPath = url.pathname.split('/').map((segment, index) => ({ where: 'path', at: index, value: safeDecode(segment) }));
@@ -98,10 +113,11 @@ function requestValues(step) {
   const body = parseJson(step.body);
   const fromBody = body === undefined ? [] : leaves(body).map(({ value, path }) => ({ where: 'body', at: path, value }));
   const fromForm = (formFields(step)?.fields ?? []).map(({ value }, index) => ({ where: 'form', at: index, value }));
-  return [...fromPath, ...fromQuery, ...fromBody, ...fromForm].filter(({ value }) => isIdLike(value));
+  return [...fromPath, ...fromQuery, ...fromBody, ...fromForm, ...headerValues(step)].filter(({ value }) => isIdLike(value));
 }
 
 /**
+ * Looks at the URL path, the query, the body and the headers of each request.
  * Returns `links` (an id-like request value that an earlier response returned) and
  * `unlinked` (an id-like request value no earlier response returned, so it stays hard-coded).
  * When several earlier responses hold the value, the earliest wins: that is the step that created it.
@@ -111,8 +127,9 @@ export function correlate(steps) {
   const links = [];
   const unlinked = [];
   steps.forEach((step, index) => {
-    for (const { where, at, value } of requestValues(step)) {
-      const target = { key: `${index}:${where}:${JSON.stringify(at)}`, toStep: index, where, at, toType: typeof value, value: String(value) };
+    for (const { where, at, value, prefix } of requestValues(step)) {
+      // `prefix` is set for a header only: the scheme word before the value ("Bearer "), or ''.
+      const target = { key: `${index}:${where}:${JSON.stringify(at)}`, toStep: index, where, at, ...(prefix === undefined ? {} : { prefix }), toType: typeof value, value: String(value) };
       const source = firstSeen.get(target.value);
       if (source) links.push({ ...target, ...source });
       else unlinked.push(target);

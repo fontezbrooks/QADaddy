@@ -10,7 +10,8 @@
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
-    "test": "node --test tests/*.spec.mjs",
+    "test": "node tests/server.mjs && SKIP_BUILD=1 node --test tests/*.spec.mjs",
+    "record": "node tests/record-fixture.mjs",
     "db:generate": "drizzle-kit generate"
   },
   "devDependencies": {
@@ -19,6 +20,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "drizzle-kit": "^0.31.11",
+    "playwright-core": "^1.66.0",
     "typescript": "^7.0.2"
   },
   "dependencies": {

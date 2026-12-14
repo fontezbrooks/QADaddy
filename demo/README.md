@@ -44,7 +44,29 @@ The tables are created when the server first opens the database. Delete `demo.db
 npm test
 ```
 
-This builds the app, starts it with `next start` on a free port with a temporary database, and runs 20 tests over HTTP. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 26 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+
+The replay takes the recording in `../extension/test/fixtures/demo-signin-chain.har.json`, generates the bash and TypeScript scripts for its three writes with the extension's own code, and runs each twice against this site. It needs `bash`, `curl` and `jq`. The generated scripts cannot sign in by themselves yet, so the test signs in and passes the session cookie in `COOKIE`.
+
+### Re-record the fixture
+
+After a change to the page or the API, record the fixture again:
+
+```sh
+npx playwright-core install chromium   # once
+npm run build
+npm run record
+```
+
+`tests/record-fixture.mjs` starts the site on an empty temporary database, opens Chromium with `../extension` loaded and DevTools open, and uses the page: sign in as the demo user, create a clock, create a room, add the clock to the room. The extension's own DevTools page collects the requests with the same `chrome.devtools.network` calls as the panel. A browser window opens while it runs. To use a Chromium you already have, set `CHROMIUM` to its executable; it must be a build that accepts `--load-extension`, which branded Chrome no longer does.
+
+What is written:
+
+- every `fetch`/XHR entry with its response body, and one document, one script and one stylesheet without theirs, as noise
+- `http://localhost:3000` in place of the address the site ran on
+- the session cookie of the recording, which opens nothing: the script signs that session out and checks it is refused before it writes the file, the database is deleted, and the cookie was signed with a secret only the tests use
+
+Then run `node --test` at the repo root and `npm test` here.
 
 ## Sign-in
 
@@ -57,7 +79,9 @@ Better Auth serves these under `/api/auth`. Bodies and responses are JSON.
 | POST | `/api/auth/sign-out` | `{}` | 200, ends the session |
 | GET | `/api/auth/get-session` | | 200, the session and user, or `null` |
 
-The cookie is `better-auth.session_token`, HttpOnly and `SameSite=Lax`. A POST needs an `Origin` header that matches `BETTER_AUTH_URL`; browsers send it for you. A wrong password is a 401. In the production build Better Auth allows 3 sign-in attempts per 10 seconds from one address, then answers 429.
+The cookie is `better-auth.session_token`, HttpOnly and `SameSite=Lax`. A POST needs an `Origin` header that matches `BETTER_AUTH_URL`; browsers send it for you. A wrong password is a 401. In the production build Better Auth allows 3 sign-in attempts per 10 seconds from one address, then answers 429. `AUTH_RATE_LIMIT=off` in the server's environment turns the limit off; the replay test sets it.
+
+After a successful sign-in the page moves to `/` with a client-side navigation, not a page load. Chrome does not give a DevTools extension a request that finishes while the page unloads, so with a page load the recorder would never see the sign-in call.
 
 ## API
 
@@ -137,4 +161,7 @@ The refactor spec adds these in later steps: a CSRF token header, API keys, shar
 - `lib/validation.ts`: input checks
 - `lib/schema.ts`, `lib/db.ts`, `drizzle/`: tables, the connection and the SQL migrations. After changing `lib/schema.ts`, run `npm run db:generate`
 - `lib/auth.ts`, `instrumentation.ts`: Better Auth setup and the demo user, seeded at startup
-- `tests/api.spec.mjs`: the tests
+- `tests/api.spec.mjs`: the API tests
+- `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixture against this site
+- `tests/server.mjs`: builds and starts the site for the tests
+- `tests/record-fixture.mjs`: records the fixture (`npm run record`)

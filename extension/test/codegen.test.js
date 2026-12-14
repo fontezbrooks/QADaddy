@@ -122,10 +122,10 @@ test('a secret-named JSON body field becomes an environment variable in both lan
   const { ts, bash } = generateBoth(steps);
 
   assert.match(ts, /^const PASSWORD = process\.env\.PASSWORD \?\? missing\("PASSWORD"\);$/m);
-  assert.ok(ts.includes('await call("POST", `${BASE_URL}/login`, { "Content-Type": "application/json" }, { email: "sam@example.com", password: PASSWORD });'));
+  assert.ok(ts.includes('await call("POST", `${BASE_URL}/login`, { "Content-Type": "application/json" }, { email: EMAIL, password: PASSWORD });'));
   assert.ok(ts.includes("PASSWORD='...' node chain.ts"));
   assert.ok(bash.includes(`PASSWORD=\${PASSWORD:?Set PASSWORD (${REDACTED})}`));
-  assert.ok(bash.includes(`BODY=$(jq -c --arg v1 "$PASSWORD" 'setpath(["password"]; $v1)' <<<'{"email":"sam@example.com","password":null}')`));
+  assert.ok(bash.includes(`BODY=$(jq -c --arg v1 "$EMAIL" --arg v2 "$PASSWORD" 'setpath(["email"]; $v1) | setpath(["password"]; $v2)' <<<'{"email":null,"password":null}')`));
   for (const script of [ts, bash]) assert.ok(!script.includes('hunter2'), 'the password is not in the script');
 });
 

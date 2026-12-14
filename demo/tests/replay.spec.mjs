@@ -2,9 +2,9 @@
 // TypeScript scripts twice each against `next start`, then check the server state.
 // The same assertions as extension/test/e2e.test.js, which does this for the old server.mjs site.
 //
-// Today the generated scripts cannot sign in by themselves (no cookie jar, no Origin header), so
-// this replays the three writes with a session cookie passed in COOKIE. The recorded sign-in is
-// replayed alone, in bash, with the password passed in PASSWORD. Run alone for the transcript:
+// The whole recorded chain, sign-in included, runs with only PASSWORD set: the scripts keep the
+// session cookie the sign-in sets. The three writes alone (a recording that starts after the
+// sign-in) run with a session cookie passed in COOKIE. Run alone for the transcript:
 //   node --test tests/replay.spec.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -80,12 +80,12 @@ async function serverState(cookie) {
 
 const scriptEnv = (cookie) => ({ ...process.env, BASE_URL: app.base, COOKIE: cookie });
 
-async function checkTwoRuns(command, script) {
+async function checkTwoRuns(command, script, env) {
   const cookie = await signIn();
   const created = [];
   for (let attempt = 1; attempt <= RUNS; attempt += 1) {
     const beforeRun = await serverState(cookie);
-    await run(command, [script], { env: scriptEnv(cookie) });
+    await run(command, [script], { env: env ?? scriptEnv(cookie) });
 
     const afterRun = await serverState(cookie);
     const newAssets = afterRun.assets.slice(beforeRun.assets.length);
@@ -140,23 +140,62 @@ test('with the session signed out, both scripts stop at the first call with 401'
   assert.deepEqual(await serverState(live), beforeRun, 'nothing was created');
 });
 
-// The password is redacted out of the script and comes back in through PASSWORD. Only bash here:
-// Better Auth refuses a sign-in from Node's fetch without an Origin header, which the scripts do not send yet.
-const signInScript = () => writeScript('sign-in.sh', generateBash(loadDemoSteps().filter(isSignIn), []));
-const signInEnv = (password) => ({ ...process.env, BASE_URL: app.base, PASSWORD: password });
+// ---------- the whole chain, sign-in included ----------
 
-test('the recorded sign-in replays in bash with the password from PASSWORD', { skip }, async () => {
-  const { stdout } = await run('bash', [signInScript()], { env: signInEnv(DEMO_USER.password) });
+const wholeChain = loadDemoSteps();
+const wholeLinks = correlate(wholeChain).links;
+// Only PASSWORD: no COOKIE, no EMAIL. The recorded session was signed out before the fixture was written.
+const { COOKIE: ignoredCookie, EMAIL: ignoredEmail, ...cleanEnv } = process.env;
+const chainEnv = (extra = { PASSWORD: DEMO_USER.password }, base = app.base) => ({ ...cleanEnv, BASE_URL: base, ...extra });
+const languages = [
+  ['bash', 'bash', 'whole.sh', generateBash, skip],
+  ['TypeScript', process.execPath, 'whole.mts', generateTypeScript, false],
+];
 
-  assert.equal(JSON.parse(stdout).user.email, DEMO_USER.email);
-});
+for (const [language, command, file, generate, needs] of languages) {
+  const script = () => writeScript(file, generate(wholeChain, wholeLinks));
 
-test('the sign-in script stops with the server\'s message on a wrong PASSWORD, and asks for a missing one', { skip }, async () => {
-  const { PASSWORD, ...withoutPassword } = signInEnv('');
+  test(`${language}: the whole recorded chain, sign-in included, runs twice with only PASSWORD set`, { skip: needs }, async () => {
+    const text = generate(wholeChain, wholeLinks);
 
-  await assert.rejects(run('bash', [signInScript()], { env: signInEnv('wrong-password') }), /Invalid email or password/);
-  await assert.rejects(run('bash', [signInScript()], { env: withoutPassword }), /Set PASSWORD/);
-});
+    assert.ok(isSignIn(wholeChain[0]), 'the chain starts with the sign-in');
+    assert.doesNotMatch(text, /\bCOOKIE\b|demo-password|session_token/);
+    await checkTwoRuns(command, script(), chainEnv());
+  });
+
+  test(`${language}: the sign-in response, which holds the session token, is not printed`, { skip: needs }, async () => {
+    const { stdout, stderr } = await run(command, [script()], { env: chainEnv() });
+
+    assert.doesNotMatch(stdout + stderr, /"token"|session_token/);
+    assert.match(stdout, /Boardroom/, 'the other responses are');
+  });
+
+  test(`${language}: a wrong PASSWORD or EMAIL stops at step 1 with the server's message, and a missing PASSWORD is asked for`, { skip: needs }, async () => {
+    const live = await signIn();
+    const beforeRun = await serverState(live);
+
+    await assert.rejects(run(command, [script()], { env: chainEnv({ PASSWORD: 'wrong-password' }) }), /Invalid email or password/);
+    await assert.rejects(run(command, [script()], { env: chainEnv({ PASSWORD: DEMO_USER.password, EMAIL: 'nobody@example.com' }) }), /Invalid email or password/);
+    await assert.rejects(run(command, [script()], { env: chainEnv({}) }), /PASSWORD/);
+    assert.deepEqual(await serverState(live), beforeRun, 'nothing was created');
+  });
+
+  test(`${language}: with the rate limit on, a 429 stops the script with a readable message`, { skip: needs }, async () => {
+    const limited = await start(join(dir, `limited-${file}.db`));
+    try {
+      const signInOnly = writeScript(`sign-in-${file}`, generate(wholeChain.filter(isSignIn), []));
+      const runs = [];
+      for (let attempt = 0; attempt < SIGN_INS_IN_A_ROW; attempt += 1) {
+        runs.push(await run(command, [signInOnly], { env: chainEnv(undefined, limited.base) }).then(() => '', (failure) => failure.stderr));
+      }
+
+      assert.equal(runs[0], '', 'the first sign-in works');
+      assert.match(runs.join('\n'), /429|Too many requests/i);
+    } finally {
+      await limited.stop();
+    }
+  });
+}
 
 test('the sign-in rate limit is on by default and off with AUTH_RATE_LIMIT=off', async () => {
   const statuses = async (base) => {

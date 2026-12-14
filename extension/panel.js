@@ -1,7 +1,7 @@
 // The DevTools panel: the only file (with devtools.js) that touches chrome.*.
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
 import { entryToStep, isApiEntry, parseOrigins, selectEntries } from './lib/har.js';
-import { correlate } from './lib/correlate.js';
+import { correlate, formFields } from './lib/correlate.js';
 import { generateBash, generateTypeScript, secretFields } from './lib/codegen.js';
 
 const TICK_MS = 1000;
@@ -34,6 +34,7 @@ const jsonPath = (path) => path.map((key) => (typeof key === 'number' ? `[${key}
 function describeTarget({ toStep, where, at }, steps) {
   if (where === 'path') return `step ${toStep + 1} URL path`;
   if (where === 'query') return `step ${toStep + 1} query "${[...new URL(steps[toStep].url).searchParams.keys()][at]}"`;
+  if (where === 'form') return `step ${toStep + 1} form field "${formFields(steps[toStep]).fields[at].name}"`;
   return `step ${toStep + 1} body ${jsonPath(at)}`;
 }
 

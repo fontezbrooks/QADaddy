@@ -1,8 +1,8 @@
 // Pure: turns steps + links (from correlate.js) into a TypeScript or bash script.
-import { isIdLike, leaves, parseJson } from './correlate.js';
+import { formFields, isIdLike, leaves, parseJson } from './correlate.js';
 
 const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/i;
-// ponytail: a query parameter or JSON body field is a secret by its name alone. "tokenType" is
+// ponytail: a query parameter, JSON body field or form field is a secret by its name alone. "tokenType" is
 // caught too, and a secret under a plain name ("key", "pin") is not. Score the value if this bites.
 const SECRET_FIELD = /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/i;
 // Names a secret field must not take: bash sets PWD and OLDPWD itself, so they are never "not
@@ -55,10 +55,23 @@ function urlParts(step, stepLinks, secretAt) {
 function planBody(step, stepLinks, secretAt) {
   if (step.body === null || step.body === '') return null;
   const json = parseJson(step.body);
-  if (json === null || typeof json !== 'object') return { raw: step.body };
+  if (json === null || typeof json !== 'object') return planForm(step, stepLinks, secretAt);
   const refs = new Map(stepLinks.filter((link) => link.where === 'body').map((link) => [pathKey(link.at), toRef(link)]));
   const secrets = new Map(leaves(json).flatMap(({ path }) => (secretAt('body', path) ? [[pathKey(path), secretAt('body', path)]] : [])));
   return { json, refs, secrets };
+}
+
+// A form or multipart body as literal text, refs and secrets. Text that is not replaced stays as recorded.
+function planForm(step, stepLinks, secretAt) {
+  const form = formFields(step);
+  const replaced = (form?.fields ?? []).flatMap(({ start, end }, at) => {
+    const link = stepLinks.find((candidate) => candidate.where === 'form' && candidate.at === at);
+    const value = link ? toRef(link) : secretAt('form', at) ? { secret: secretAt('form', at) } : null;
+    return value === null ? [] : [{ start, end, value }];
+  });
+  if (replaced.length === 0) return { raw: step.body };
+  const parts = replaced.flatMap(({ start, value }, index) => [step.body.slice(index === 0 ? 0 : replaced[index - 1].end, start), value]);
+  return { parts: mergeStrings([...parts, step.body.slice(replaced.at(-1).end)]), encoded: form.encoded };
 }
 
 function stepName(step, index, stepLinks) {
@@ -80,16 +93,18 @@ function fieldVariable(keys) {
 const fieldKey = (stepIndex, where, at) => `${stepIndex}:${where}:${pathKey(at)}`;
 
 /**
- * The query parameters and JSON body fields that hold a secret: a non-empty string under a
- * secret-looking name. A linked value is never one, because it comes from an earlier response.
- * `name` is built from the nearest secret-looking key outwards: { tokens: { access } } -> TOKENS_ACCESS.
+ * The query parameters, JSON body fields and form fields that hold a secret: a non-empty string
+ * under a secret-looking name. A linked value is never one, because it comes from an earlier response.
+ * `name` is built from the nearest secret-looking key outwards: { tokens: { access } } -> TOKENS_ACCESS,
+ * and the form field user[password] -> PASSWORD.
  */
 export function secretFields(steps, links) {
   return steps.flatMap((step, index) => {
     const isLinked = (where, at) => links.some((link) => link.toStep === index && link.where === where && pathKey(link.at) === pathKey(at));
     const fromQuery = [...new URL(step.url).searchParams].map(([name, value], at) => ({ where: 'query', at, keys: [name], value }));
     const fromBody = leaves(parseJson(step.body)).map(({ value, path }) => ({ where: 'body', at: path, keys: path.filter((key) => typeof key === 'string'), value }));
-    return [...fromQuery, ...fromBody].flatMap(({ where, at, keys, value }) => {
+    const fromForm = (formFields(step)?.fields ?? []).map(({ name, value }, at) => ({ where: 'form', at, keys: name.split(/[[\]]+/).filter(Boolean), value }));
+    return [...fromQuery, ...fromBody, ...fromForm].flatMap(({ where, at, keys, value }) => {
       const from = keys.findLastIndex((key) => SECRET_FIELD.test(key));
       if (from === -1 || typeof value !== 'string' || value === '' || isLinked(where, at)) return [];
       return [{ key: fieldKey(index, where, at), name: fieldVariable(keys.slice(from)), value }];
@@ -138,10 +153,12 @@ function buildPlan(steps, links) {
   });
   // A secret in a URL must be percent-encoded, and the URL must then stay out of error messages.
   const hasUrlSecret = planned.some((step) => step.url.some((part) => part.secret !== undefined));
-  return { bases, secrets, steps: planned, hasUrlSecret };
+  // Every value put into a form-encoded body is percent-encoded, a linked one too: the replay's value may hold "+" or "&".
+  const fillsForm = planned.some((step) => step.body?.encoded === true);
+  return { bases, secrets, steps: planned, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm };
 }
 
-const stepRefs = (step) => [...step.url.filter((part) => part.path !== undefined), ...(step.body?.refs?.values() ?? [])];
+const stepRefs = (step) => [...step.url, ...(step.body?.parts ?? []), ...(step.body?.refs?.values() ?? [])].filter((part) => part.path !== undefined);
 
 // ---------- TypeScript ----------
 
@@ -171,6 +188,16 @@ function tsValue(value, path, body, plan) {
 
 const escapeTemplate = (text) => text.replace(/[\\`]|\$\{/g, '\\$&');
 
+// A form or multipart body as a template literal. Line ends are written as \r\n: a real one in a template literal becomes \n.
+function tsParts(body, plan) {
+  const text = body.parts.map((part) => {
+    if (typeof part === 'string') return JSON.stringify(part).slice(1, -1).replace(/`|\$\{/g, '\\$&');
+    const value = part.secret ?? tsRef(part, plan);
+    return `\${${body.encoded ? `encodeURIComponent(${value})` : value}}`;
+  });
+  return `\`${text.join('')}\``;
+}
+
 function label(step, plan) {
   const path = step.url.map((part) => (typeof part === 'string' ? part : `{${part.secret ?? `${plan.steps[part.step].name}${jsAccess(part.path)}`}}`));
   return `${step.method} ${path.join('')}`;
@@ -181,12 +208,13 @@ function tsStep(step, index, plan) {
     .map((part) => (typeof part === 'string' ? escapeTemplate(part) : `\${${part.secret ? `encodeURIComponent(${part.secret})` : tsRef(part, plan)}}`))
     .join('');
   const headers = step.headers.map(({ name, value, secret }) => `${jsKey(name)}: ${secret ?? JSON.stringify(value)}`);
-  const body = step.body === null ? [] : [step.body.raw !== undefined ? JSON.stringify(step.body.raw) : tsValue(step.body.json, [], step.body, plan)];
+  const bodyText = (body) => (body.raw !== undefined ? JSON.stringify(body.raw) : body.parts ? tsParts(body, plan) : tsValue(body.json, [], body, plan));
+  const body = step.body === null ? [] : [bodyText(step.body)];
   const args = [JSON.stringify(step.method), `\`\${${step.base}}${url}\``, headers.length > 0 ? `{ ${headers.join(', ')} }` : '{}', ...body];
   return [`  // ${index + 1}. ${label(step, plan)}`, `  const ${step.name} = await call(${args.join(', ')});`];
 }
 
-/** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters and JSON body fields are left out. */
+/** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
 export function generateTypeScript(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `// ${EMPTY}\n`;
   const plan = buildPlan(steps, links);
@@ -260,6 +288,14 @@ function blank(value, path, filled) {
 function bashBody(body) {
   if (body === null) return { setup: [], arg: [] };
   if (body.raw !== undefined) return { setup: [], arg: [`--data-raw ${shellQuote(body.raw)}`] };
+  if (body.parts) {
+    const text = body.parts.map((part) => {
+      if (typeof part === 'string') return escapeDoubleQuoted(part);
+      const variable = `\${${part.secret ?? bashVar(part)}}`;
+      return body.encoded ? `$(urlencode "${variable}")` : variable;
+    });
+    return { setup: [], arg: [`--data-raw "${text.join('')}"`] };
+  }
   // Each value jq puts into the body: linked values first, then secrets.
   const filled = new Map([
     ...[...body.refs].map(([key, ref]) => [key, { variable: bashVar(ref), asNumber: ref.asNumber }]),
@@ -290,7 +326,7 @@ function bashStep(step, index, plan, extracted) {
   ];
 }
 
-/** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters and JSON body fields are left out. */
+/** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
 export function generateBash(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `# ${EMPTY}\n`;
   const plan = buildPlan(steps, links);
@@ -312,7 +348,7 @@ export function generateBash(steps, links, { redact = true } = {}) {
     '  out=$(curl -sS --fail-with-body "$@") || { echo "Request failed: $out" >&2; exit 1; }',
     "  printf '%s\\n' \"$out\"",
     '}',
-    ...(plan.hasUrlSecret ? ['', '# Percent-encodes a value for use in a URL.', "urlencode() { jq -rn --arg v \"$1\" '$v|@uri'; }"] : []),
+    ...(plan.needsUrlencode ? ['', '# Percent-encodes a value for use in a URL.', "urlencode() { jq -rn --arg v \"$1\" '$v|@uri'; }"] : []),
     ...plan.steps.flatMap((step, index) => bashStep(step, index, plan, refs.filter((ref) => ref.step === index))),
     '',
     `printf '%s\\n' "$R${plan.steps.length}"`,

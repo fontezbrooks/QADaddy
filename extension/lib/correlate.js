@@ -46,15 +46,59 @@ function safeDecode(text) {
   }
 }
 
+const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/i;
+const MULTIPART_TYPE = /^\s*multipart\/form-data\s*;.*\bboundary=("([^"]+)"|[^;\s]+)/i;
+
+// "a=1&b=two+words": each field with the place of its value in the text. Names and values are decoded.
+function urlencodedFields(text) {
+  // Decoded as a form parser does it: "+" is a space and a malformed "%" is kept as it is.
+  const decode = (raw) => new URLSearchParams(`v=${raw}`).get('v');
+  return text.split('&').reduce(({ fields, offset }, pair) => {
+    const equals = pair.indexOf('=');
+    const nameEnd = equals === -1 ? pair.length : equals;
+    const start = offset + Math.min(nameEnd + 1, pair.length);
+    const field = { name: decode(pair.slice(0, nameEnd)), value: decode(pair.slice(nameEnd + 1)), start, end: offset + pair.length };
+    return { fields: [...fields, field], offset: offset + pair.length + 1 };
+  }, { fields: [], offset: 0 }).fields;
+}
+
+// The text fields of a multipart body, each with the place of its value. Uploaded files are skipped.
+function multipartFields(text, boundary) {
+  const delimiter = `--${boundary}`;
+  const partStarts = [...text.matchAll(new RegExp(`(?<=^|\\r\\n)${delimiter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r\\n`, 'g'))].map((match) => match.index);
+  return partStarts.flatMap((partStart) => {
+    const headEnd = text.indexOf('\r\n\r\n', partStart);
+    const end = headEnd === -1 ? -1 : text.indexOf(`\r\n${delimiter}`, headEnd + 2);
+    if (end < headEnd + 4) return []; // also when either search found nothing
+    const head = text.slice(partStart, headEnd);
+    const name = /\bname="([^"]*)"/i.exec(head);
+    return name === null || /\bfilename\*?=/i.test(head) ? [] : [{ name: name[1], value: text.slice(headEnd + 4, end), start: headEnd + 4, end }];
+  });
+}
+
+/**
+ * The fields of a form-encoded or multipart body, chosen by the request's Content-Type:
+ * `{ encoded, fields: [{ name, value, start, end }] }`, where the value sits at body.slice(start, end)
+ * and `encoded` says it is percent-encoded there. Null for any other body.
+ */
+export function formFields(step) {
+  if (typeof step.body !== 'string' || step.body === '') return null;
+  const type = step.headers.find(({ name }) => name.toLowerCase() === 'content-type')?.value ?? '';
+  if (FORM_TYPE.test(type)) return { encoded: true, fields: urlencodedFields(step.body) };
+  const boundary = MULTIPART_TYPE.exec(type);
+  return boundary === null ? null : { encoded: false, fields: multipartFields(step.body, boundary[2] ?? boundary[1]) };
+}
+
 // The places in a request where a value from an earlier response can show up.
-// `at` is the path-segment index, the query-parameter index, or the JSON path in the body.
+// `at` is the path-segment index, the query-parameter index, the JSON path in the body, or the form-field index.
 function requestValues(step) {
   const url = new URL(step.url);
   const fromPath = url.pathname.split('/').map((segment, index) => ({ where: 'path', at: index, value: safeDecode(segment) }));
   const fromQuery = [...url.searchParams].map(([, value], index) => ({ where: 'query', at: index, value }));
   const body = parseJson(step.body);
   const fromBody = body === undefined ? [] : leaves(body).map(({ value, path }) => ({ where: 'body', at: path, value }));
-  return [...fromPath, ...fromQuery, ...fromBody].filter(({ value }) => isIdLike(value));
+  const fromForm = (formFields(step)?.fields ?? []).map(({ value }, index) => ({ where: 'form', at: index, value }));
+  return [...fromPath, ...fromQuery, ...fromBody, ...fromForm].filter(({ value }) => isIdLike(value));
 }
 
 /**

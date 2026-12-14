@@ -47,7 +47,8 @@ function urlParts(step, stepLinks, secretAt) {
   const segments = url.pathname.split('/').map((segment, index) => [refAt('path', index) ?? segment]);
   const params = [...url.searchParams].map(([name, value], index) => [
     `${encodeURIComponent(name)}=`,
-    refAt('query', index) ?? (secretAt('query', index) ? { secret: secretAt('query', index) } : encodeURIComponent(value)),
+    // A linked value is percent-encoded like a secret: the value a replay gets back may hold "&" or "+".
+    (refAt('query', index) && { ...refAt('query', index), encoded: true }) ?? (secretAt('query', index) ? { secret: secretAt('query', index) } : encodeURIComponent(value)),
   ]);
   return mergeStrings([...joinParts(segments, '/'), ...(params.length > 0 ? ['?', ...joinParts(params, '&')] : [])]);
 }
@@ -155,7 +156,8 @@ function buildPlan(steps, links) {
   const hasUrlSecret = planned.some((step) => step.url.some((part) => part.secret !== undefined));
   // Every value put into a form-encoded body is percent-encoded, a linked one too: the replay's value may hold "+" or "&".
   const fillsForm = planned.some((step) => step.body?.encoded === true);
-  return { bases, secrets, steps: planned, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm };
+  const fillsQuery = planned.some((step) => step.url.some((part) => part.encoded === true));
+  return { bases, secrets, steps: planned, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
 }
 
 const stepRefs = (step) => [...step.url, ...(step.body?.parts ?? []), ...(step.body?.refs?.values() ?? [])].filter((part) => part.path !== undefined);
@@ -205,7 +207,11 @@ function label(step, plan) {
 
 function tsStep(step, index, plan) {
   const url = step.url
-    .map((part) => (typeof part === 'string' ? escapeTemplate(part) : `\${${part.secret ? `encodeURIComponent(${part.secret})` : tsRef(part, plan)}}`))
+    .map((part) => {
+      if (typeof part === 'string') return escapeTemplate(part);
+      const value = part.secret ?? tsRef(part, plan);
+      return `\${${part.secret || part.encoded ? `encodeURIComponent(${value})` : value}}`;
+    })
     .join('');
   const headers = step.headers.map(({ name, value, secret }) => `${jsKey(name)}: ${secret ?? JSON.stringify(value)}`);
   const bodyText = (body) => (body.raw !== undefined ? JSON.stringify(body.raw) : body.parts ? tsParts(body, plan) : tsValue(body.json, [], body, plan));
@@ -311,7 +317,11 @@ function bashBody(body) {
 
 function bashStep(step, index, plan, extracted) {
   const url = step.url
-    .map((part) => (typeof part === 'string' ? escapeDoubleQuoted(part) : part.secret ? `$(urlencode "$${part.secret}")` : `\${${bashVar(part)}}`))
+    .map((part) => {
+      if (typeof part === 'string') return escapeDoubleQuoted(part);
+      if (part.secret) return `$(urlencode "$${part.secret}")`;
+      return part.encoded ? `$(urlencode "\${${bashVar(part)}}")` : `\${${bashVar(part)}}`;
+    })
     .join('');
   const headers = step.headers.map(({ name, value, secret }) =>
     secret ? `-H "${escapeDoubleQuoted(name)}: $${secret}"` : `-H ${shellQuote(`${name}: ${value}`)}`);

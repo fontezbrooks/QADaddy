@@ -35,6 +35,15 @@ export const loadApiKeyEntries = () => loadFixture('demo-api-key-chain.har.json'
 
 export const loadApiKeySteps = () => toSteps(loadApiKeyEntries(), [DEMO_ORIGIN]);
 
+/**
+ * HAR entries recorded on demo/ after a room could be shared: sign in -> create clock -> create room
+ * -> add clock to room -> create an invite to the room -> read the invite by its id -> revoke it.
+ * Four ids deep: the invite's id comes from a call that itself needed the room's id.
+ */
+export const loadShareEntries = () => loadFixture('demo-share-chain.har.json');
+
+export const loadShareSteps = () => toSteps(loadShareEntries(), [DEMO_ORIGIN]);
+
 export const sendsApiKey = (step) => step.headers.some(({ name }) => name.toLowerCase() === 'x-api-key');
 
 /** Only the calls made with the key, as if recording had started after the key was created. */

@@ -110,3 +110,13 @@ export const roomAssets = sqliteTable(
   },
   (table) => [unique().on(table.roomId, table.assetId)],
 );
+
+// An invite to one room, made by the room's owner. Once another user accepts it, that user can read
+// the room for as long as the row is there. The row goes when the invite is revoked, or with the room or that user.
+export const invites = sqliteTable('invites', {
+  id: text('id').primaryKey(),
+  roomId: text('room_id').notNull().references(() => rooms.id, { onDelete: 'cascade' }),
+  acceptedBy: text('accepted_by').references(() => user.id, { onDelete: 'cascade' }),
+  acceptedAt: text('accepted_at'),
+  createdAt: text('created_at').notNull(),
+});

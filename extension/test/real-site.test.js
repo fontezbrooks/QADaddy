@@ -79,6 +79,18 @@ test('a like call that did not go through the worker at that moment is not merge
   assert.equal([answeredFromCache, laterCall].reduce(addEntry, []).length, 2);
 });
 
+test('an unrelated like call at the same moment stays a step: another answer, or the page was answered from a cache', () => {
+  const page = entry(`${API}/me`, { viaWorker: true, time: 50, text: '{"id":"user-77aa01bc9"}' });
+  const fromCache = { ...page, response: { ...page.response, _serviceWorkerResponseSource: 'cache-storage' } };
+  const otherUser = entry(`${API}/me`, { at: 10, text: '{"id":"user-4f9a2c7e11"}', headers: [bearer('other')] });
+
+  assert.equal([page, otherUser].reduce(addEntry, []).length, 2);
+  assert.equal([otherUser, page].reduce(addEntry, []).length, 2);
+  assert.equal([fromCache, entry(`${API}/me`, { at: 10, text: '' })].reduce(addEntry, []).length, 2);
+  // A worker that also puts the answer into its cache reads it, so its copy has the same body.
+  assert.equal([page, entry(`${API}/me`, { at: 10, text: '{"id":"user-77aa01bc9"}' })].reduce(addEntry, []).length, 1);
+});
+
 // ---------- a response body Chrome did not deliver ----------
 
 test('a step says when Chrome did not deliver its response body, and not when there was none', () => {
@@ -194,6 +206,23 @@ test('a token goes only to the address it was recorded for', () => {
   assert.ok(ts.includes('`${BASE_URL_2}/events`, { authorization: AUTHORIZATION_2 }'));
   assert.ok(open.bash.includes("AUTHORIZATION_2=${AUTHORIZATION_2:-'Bearer stats-token-2'}"));
   for (const script of [bash, ts]) assert.doesNotMatch(script, /member-token|stats-token/);
+});
+
+test('the variable for a second address never takes the name of another header', () => {
+  const key = (name, value) => ({ name, value });
+  for (const last of [API, STATS, APP]) {
+    const steps = [
+      makeStep({ url: `${API}/a`, headers: [key('x-api-key', 'member-1')] }),
+      makeStep({ url: `${STATS}/b`, headers: [key('x-api-key', 'stats-2')] }),
+      makeStep({ url: `${last}/c`, headers: [key('x-api-key-2', 'other-3')] }),
+    ];
+
+    const { bash } = generateBoth(steps, { redact: false });
+
+    assert.ok(bash.includes("X_API_KEY=${X_API_KEY:-'member-1'}"));
+    assert.ok(bash.includes('/b" \\\n  -H "x-api-key: $X_API_KEY_3"') && bash.includes("X_API_KEY_3=${X_API_KEY_3:-'stats-2'}"));
+    assert.ok(bash.includes('/c" \\\n  -H "x-api-key-2: $X_API_KEY_2"') && bash.includes("X_API_KEY_2=${X_API_KEY_2:-'other-3'}"));
+  }
 });
 
 test('with several addresses the note says which cookie is needed and for which address', () => {

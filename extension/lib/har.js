@@ -83,12 +83,16 @@ export function hiddenOrigins(entries, origins) {
 // The two clocks are rounded to a millisecond, each by itself.
 const CLOCK_SLACK_MS = 2;
 const isViaWorker = (entry) => entry.response?._fetchedViaServiceWorker === true;
+const bodyText = (entry) => entry.response?.content?.text ?? '';
 
-// True when `sent` is the request a service worker sent to answer the page's call `asked`.
+// True when `sent` is the request a service worker sent to answer the page's call `asked`. The worker's
+// copy has no body, or the same one when the worker read it too (to put it into its cache). Another body
+// is another call, and an answer from the cache needed no request.
 function isWorkerCopy(sent, asked) {
   const same = (read) => read(sent) === read(asked);
   const delay = startedAt(sent) - startedAt(asked);
-  return isViaWorker(asked) && !isViaWorker(sent) && !sent.isMerged && !asked.isMerged
+  return isViaWorker(asked) && asked.response._serviceWorkerResponseSource !== 'cache-storage' && ['', bodyText(asked)].includes(bodyText(sent))
+    && !isViaWorker(sent) && !sent.isMerged && !asked.isMerged
     && same(({ request }) => request.method) && same(({ request }) => request.url) && same(({ request }) => request.postData?.text)
     && delay >= -CLOCK_SLACK_MS && delay <= (asked.time ?? 0) + CLOCK_SLACK_MS;
 }

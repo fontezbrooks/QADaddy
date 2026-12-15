@@ -16,7 +16,10 @@ type Asset = {
 type Room = { id: string; name: string; assetIds: string[] };
 /** A key as the list shows it: `start` is its first characters. The key itself is only in the answer that creates it. */
 type ApiKey = { id: string; name: string | null; start: string | null };
+/** An invite to one room. `acceptedAt` is set once another user has accepted it. */
+type Invite = { id: string; acceptedAt: string | null };
 type Message = { text: string; isError: boolean };
+type OnError = (error: unknown) => void;
 /** Runs one UI action, shows the result, then reloads the lists. */
 type Run = (successText: string, action: () => Promise<unknown>) => Promise<void>;
 
@@ -131,7 +134,53 @@ function RoomForm({ run }: { run: Run }) {
   );
 }
 
-function RoomCard({ room, assets, run }: { room: Room; assets: Asset[]; run: Run }) {
+/** Sharing one room: make an invite, check whether it was accepted, and revoke it. */
+function RoomInvites({ room, run, onError }: { room: Room; run: Run; onError: OnError }) {
+  const [invites, setInvites] = useState<Invite[]>([]);
+  const path = `/api/rooms/${room.id}/invites`;
+
+  const create = () => run(`Created an invite to ${room.name}`, async () => {
+    const created = await api<Invite>('POST', path);
+    setInvites((current) => [...current, created]);
+  });
+
+  // Reads the one invite by its id: the owner sees here that it was accepted.
+  const check = (invite: Invite) => run(`Checked an invite to ${room.name}`, async () => {
+    const fresh = await api<Invite>('GET', `${path}/${invite.id}`);
+    setInvites((current) => current.map((item) => (item.id === fresh.id ? fresh : item)));
+  });
+
+  const revoke = (invite: Invite) => run(`Revoked an invite to ${room.name}`, async () => {
+    await api('DELETE', `${path}/${invite.id}`);
+    setInvites((current) => current.filter((item) => item.id !== invite.id));
+  });
+
+  // Closed until asked for, and the list is loaded when it opens: the page makes no invite call by itself.
+  return (
+    <details className="invites" onToggle={(event) => { if (event.currentTarget.open) api<Invite[]>('GET', path).then(setInvites, onError); }}>
+      <summary>Share this room</summary>
+      <p className="detail">An invite lets one other user read this room. Give them the room id and the invite id.</p>
+      <button type="button" onClick={create}>Create invite</button>
+      <ul>
+        {invites.length === 0 && <li className="empty">No invites yet.</li>}
+        {invites.map((invite) => (
+          <li key={invite.id} className="row">
+            <span>
+              {invite.acceptedAt ? `Accepted ${invite.acceptedAt}` : 'Not accepted yet'}
+              <span className="id">{invite.id}</span>
+            </span>
+            <span>
+              <button type="button" onClick={() => check(invite)}>Check</button>{' '}
+              <button type="button" className="danger" onClick={() => revoke(invite)}>Revoke</button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function RoomCard({ room, assets, run, onError }: { room: Room; assets: Asset[]; run: Run; onError: OnError }) {
   const [pickedId, setPickedId] = useState('');
   const inRoom = room.assetIds.flatMap((id) => assets.find((asset) => asset.id === id) ?? []);
   const available = assets.filter((asset) => !room.assetIds.includes(asset.id));
@@ -176,12 +225,13 @@ function RoomCard({ room, assets, run }: { room: Room; assets: Asset[]; run: Run
           </button>
         </div>
       )}
+      <RoomInvites room={room} run={run} onError={onError} />
     </li>
   );
 }
 
 /** Settings: make a key, see it once, use it for this page's calls, and revoke it. */
-function ApiKeys({ run, onError }: { run: Run; onError: (error: unknown) => void }) {
+function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [created, setCreated] = useState<{ id: string; key: string } | null>(null);
   const [isUsingKey, setIsUsingKey] = useState(false);
@@ -254,13 +304,15 @@ export function Dashboard({ email }: { email: string }) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [message, setMessage] = useState<Message>({ text: '', isError: false });
 
+  const showError: OnError = (error) => setMessage({ text: errorText(error), isError: true });
+
   async function refresh() {
     try {
       const [nextAssets, nextRooms] = await Promise.all([api<Asset[]>('GET', '/api/assets'), api<Room[]>('GET', '/api/rooms')]);
       setAssets(nextAssets);
       setRooms(nextRooms);
     } catch (error) {
-      setMessage({ text: errorText(error), isError: true });
+      showError(error);
     }
   }
 
@@ -270,7 +322,7 @@ export function Dashboard({ email }: { email: string }) {
       await action();
       setMessage({ text: successText, isError: false });
     } catch (error) {
-      setMessage({ text: errorText(error), isError: true });
+      showError(error);
     }
     await refresh();
   };
@@ -280,7 +332,7 @@ export function Dashboard({ email }: { email: string }) {
       await api('POST', '/api/auth/sign-out', {});
       window.location.assign('/sign-in');
     } catch (error) {
-      setMessage({ text: errorText(error), isError: true });
+      showError(error);
     }
   }
 
@@ -318,12 +370,12 @@ export function Dashboard({ email }: { email: string }) {
           <RoomForm run={run} />
           <ul>
             {rooms.length === 0 && <li className="empty">No rooms yet.</li>}
-            {rooms.map((room) => <RoomCard key={room.id} room={room} assets={assets} run={run} />)}
+            {rooms.map((room) => <RoomCard key={room.id} room={room} assets={assets} run={run} onError={showError} />)}
           </ul>
         </section>
       </div>
 
-      <ApiKeys run={run} onError={(error) => setMessage({ text: errorText(error), isError: true })} />
+      <ApiKeys run={run} onError={showError} />
     </main>
   );
 }

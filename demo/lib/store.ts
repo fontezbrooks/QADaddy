@@ -1,13 +1,15 @@
 // Data access. Every function takes the signed-in user's id and only sees that user's rows,
-// so another user's asset or room is "not found".
+// so another user's asset or room is "not found". The one exception is reading a room, which a
+// user who accepted an invite to it can also do.
 import { randomUUID } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { getDb } from './db';
-import { assets, roomAssets, rooms, type AssetType } from './schema';
+import { assets, invites, roomAssets, rooms, type AssetType } from './schema';
 import { HttpError, type AssetInput } from './validation';
 
 type AssetRow = typeof assets.$inferSelect;
 type RoomRow = typeof rooms.$inferSelect;
+type InviteRow = typeof invites.$inferSelect;
 
 export interface Room {
   id: string;
@@ -49,6 +51,22 @@ function findRoomRow(userId: string, id: string): RoomRow {
   return row;
 }
 
+/** The room for a read: the owner's, or that of a user who accepted an invite to it that is still there. */
+function findReadableRoomRow(userId: string, id: string): RoomRow {
+  const row = getDb().select().from(rooms).where(eq(rooms.id, id)).get();
+  const isGuest = () =>
+    getDb().select({ id: invites.id }).from(invites).where(and(eq(invites.roomId, id), eq(invites.acceptedBy, userId))).get() !== undefined;
+  if (!row || (row.userId !== userId && !isGuest())) throw new HttpError(404, `Room not found: ${id}`);
+  return row;
+}
+
+/** An invite is found under its own room only. */
+function findInviteRow(roomId: string, id: string): InviteRow {
+  const row = getDb().select().from(invites).where(and(eq(invites.id, id), eq(invites.roomId, roomId))).get();
+  if (!row) throw new HttpError(404, `Invite not found: ${id}`);
+  return row;
+}
+
 // ---------- assets ----------
 
 export function listAssets(userId: string, type?: AssetType): Asset[] {
@@ -85,7 +103,11 @@ export function createRoom(userId: string, name: string): Room {
   return { id: row.id, name, assetIds: [], createdAt: row.createdAt };
 }
 
+/** The owner's own room. Every write starts here. */
 export const getRoom = (userId: string, id: string): Room => toRoom(findRoomRow(userId, id));
+
+/** The room for its owner or a guest. */
+export const readRoom = (userId: string, id: string): Room => toRoom(findReadableRoomRow(userId, id));
 
 /** The assets themselves are kept. */
 export function deleteRoom(userId: string, id: string): { id: string } {
@@ -94,8 +116,9 @@ export function deleteRoom(userId: string, id: string): { id: string } {
   return { id: row.id };
 }
 
+/** For the owner or a guest. */
 export function listRoomAssets(userId: string, roomId: string): Asset[] {
-  const room = findRoomRow(userId, roomId);
+  const room = findReadableRoomRow(userId, roomId);
   return getDb()
     .select({ asset: assets })
     .from(roomAssets)
@@ -123,4 +146,45 @@ export function removeAssetFromRoom(userId: string, roomId: string, assetId: str
   }
   getDb().delete(roomAssets).where(and(eq(roomAssets.roomId, room.id), eq(roomAssets.assetId, assetId))).run();
   return { ...room, assetIds: room.assetIds.filter((id) => id !== assetId) };
+}
+
+// ---------- invites: sharing a room ----------
+
+/** Who accepted an invite stays on the server: the owner sees only when. */
+const toInvite = ({ id, roomId, acceptedAt, createdAt }: InviteRow) => ({ id, roomId, acceptedAt, createdAt });
+
+export type Invite = ReturnType<typeof toInvite>;
+
+export function listInvites(userId: string, roomId: string): Invite[] {
+  const room = findRoomRow(userId, roomId);
+  return getDb().select().from(invites).where(eq(invites.roomId, room.id)).orderBy(INSERT_ORDER).all().map(toInvite);
+}
+
+export function createInvite(userId: string, roomId: string): Invite {
+  const room = findRoomRow(userId, roomId);
+  const row = { id: randomUUID(), roomId: room.id, acceptedBy: null, acceptedAt: null, createdAt: new Date().toISOString() };
+  getDb().insert(invites).values(row).run();
+  return toInvite(row);
+}
+
+export const getInvite = (userId: string, roomId: string, id: string): Invite =>
+  toInvite(findInviteRow(findRoomRow(userId, roomId).id, id));
+
+/** Also ends the access of the user who accepted it. */
+export function revokeInvite(userId: string, roomId: string, id: string): { id: string } {
+  const row = findInviteRow(findRoomRow(userId, roomId).id, id);
+  getDb().delete(invites).where(eq(invites.id, row.id)).run();
+  return { id: row.id };
+}
+
+/** For a user who is not the owner and has the invite's id. An invite is accepted once. */
+export function acceptInvite(userId: string, roomId: string, id: string): Invite {
+  const row = findInviteRow(roomId, id);
+  const room = getDb().select().from(rooms).where(eq(rooms.id, row.roomId)).get();
+  if (room?.userId === userId) throw new HttpError(409, `You own room ${row.roomId}. An invite is for another user.`);
+  const acceptedAt = new Date().toISOString();
+  // Only an invite nobody has accepted is changed, so a second accept changes no row.
+  const { changes } = getDb().update(invites).set({ acceptedBy: userId, acceptedAt }).where(and(eq(invites.id, row.id), isNull(invites.acceptedBy))).run();
+  if (changes === 0) throw new HttpError(409, `Invite ${row.id} was already accepted`);
+  return toInvite({ ...row, acceptedAt });
 }

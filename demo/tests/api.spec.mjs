@@ -584,6 +584,157 @@ test('there is no CSRF token for a key', async () => {
   assert.match(answer.json.error, /API key/);
 });
 
+// ---------- sharing a room ----------
+//
+// The owner of a room makes an invite, reads it by id and revokes it. Another signed-in user who
+// has the invite's id accepts it, and can then read the room until the invite is revoked.
+
+async function createInvite(roomId, client = api) {
+  const { status, json } = await client('POST', `/api/rooms/${roomId}/invites`);
+  assert.equal(status, 201, `no invite: ${JSON.stringify(json)}`);
+  return json.data;
+}
+
+test('the owner creates an invite for a room, lists it, reads it by id and revokes it', async () => {
+  const room = await createRoom('Shared room');
+  const other = await createRoom('Other room');
+
+  const invite = await createInvite(room.id);
+
+  assert.match(invite.id, UUID_PATTERN);
+  assert.notEqual(invite.id, room.id);
+  assert.deepEqual(invite, { id: invite.id, roomId: room.id, acceptedAt: null, createdAt: invite.createdAt });
+  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).json.data, invite);
+  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites`)).json.data, [invite]);
+  assert.deepEqual((await api('GET', `/api/rooms/${other.id}/invites`)).json.data, []);
+  // The invite is found under its own room only.
+  assert.equal((await api('GET', `/api/rooms/${other.id}/invites/${invite.id}`)).status, 404);
+  assert.equal((await api('DELETE', `/api/rooms/${other.id}/invites/${invite.id}`)).status, 404);
+
+  const revoked = await api('DELETE', `/api/rooms/${room.id}/invites/${invite.id}`);
+
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(revoked.json.data, { id: invite.id });
+  assert.equal((await api('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 404);
+  assert.equal((await api('DELETE', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 404);
+  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites`)).json.data, []);
+});
+
+test('a room can have several invites, each with its own id, and they go when the room goes', async () => {
+  const room = await createRoom('Busy room');
+
+  const [first, second] = [await createInvite(room.id), await createInvite(room.id)];
+
+  assert.notEqual(first.id, second.id);
+  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites`)).json.data.map(({ id }) => id), [first.id, second.id]);
+  await api('DELETE', `/api/rooms/${room.id}`);
+  assert.equal((await api('GET', `/api/rooms/${room.id}/invites/${first.id}`)).status, 404);
+});
+
+test('invites fail clearly for unknown ids, and writes with the cookie need the CSRF token', async () => {
+  const room = await createRoom('Careful room');
+  const invite = await createInvite(room.id);
+  const withoutToken = makeClient(app.base, cookie);
+
+  assert.equal((await api('POST', `/api/rooms/${UNKNOWN_ID}/invites`)).status, 404);
+  assert.equal((await api('GET', `/api/rooms/${UNKNOWN_ID}/invites`)).status, 404);
+  const unknown = await api('GET', `/api/rooms/${room.id}/invites/${UNKNOWN_ID}`);
+  assert.equal(unknown.status, 404);
+  assert.match(unknown.json.error, /Invite not found/);
+  assert.equal((await api('POST', `/api/rooms/${room.id}/invites/${UNKNOWN_ID}/accept`)).status, 404);
+  assert.equal((await withoutToken('POST', `/api/rooms/${room.id}/invites`)).status, 403);
+  assert.equal((await withoutToken('DELETE', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 403);
+  assert.equal((await withoutToken('POST', `/api/rooms/${room.id}/invites/${invite.id}/accept`)).status, 403);
+  assert.equal((await makeClient(app.base, null)('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 401);
+  assert.equal((await api('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 200, 'the invite is still there');
+});
+
+test("a user cannot create, list, read or revoke invites of another user's room", async () => {
+  const room = await createRoom('Guarded room');
+  const invite = await createInvite(room.id);
+  const heidi = await clientFor(app.base, await signUp(app.base, 'heidi@example.com'));
+  const heidiRoom = await createRoom("Heidi's room", heidi);
+
+  assert.equal((await heidi('POST', `/api/rooms/${room.id}/invites`)).status, 404);
+  assert.equal((await heidi('GET', `/api/rooms/${room.id}/invites`)).status, 404);
+  assert.equal((await heidi('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 404);
+  assert.equal((await heidi('DELETE', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 404);
+  // Alice's invite under Heidi's own room.
+  assert.equal((await heidi('GET', `/api/rooms/${heidiRoom.id}/invites/${invite.id}`)).status, 404);
+  assert.equal((await heidi('DELETE', `/api/rooms/${heidiRoom.id}/invites/${invite.id}`)).status, 404);
+  assert.equal((await heidi('POST', `/api/rooms/${heidiRoom.id}/invites/${invite.id}/accept`)).status, 404);
+
+  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites`)).json.data, [invite]);
+});
+
+test('a second user accepts an invite and can then read the room, and nothing more', async () => {
+  const asset = await createAsset(CLOCK);
+  const room = await createRoom('Open room');
+  await api('POST', `/api/rooms/${room.id}/assets`, { assetId: asset.id });
+  const invite = await createInvite(room.id);
+  const ivan = await clientFor(app.base, await signUp(app.base, 'ivan@example.com'));
+  const ivanAsset = await createAsset(STREAM, ivan);
+
+  const accepted = await ivan('POST', `/api/rooms/${room.id}/invites/${invite.id}/accept`);
+
+  assert.equal(accepted.status, 200);
+  assert.deepEqual(accepted.json.data, { ...invite, acceptedAt: accepted.json.data.acceptedAt });
+  assert.ok(!Number.isNaN(Date.parse(accepted.json.data.acceptedAt)));
+  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).json.data, accepted.json.data, 'the owner sees it was accepted');
+  assert.deepEqual((await ivan('GET', `/api/rooms/${room.id}`)).json.data.assetIds, [asset.id]);
+  assert.deepEqual((await ivan('GET', `/api/rooms/${room.id}/assets`)).json.data, [asset]);
+
+  // A guest reads the room. The room is not in the guest's list, and every write is still the owner's.
+  assert.deepEqual((await ivan('GET', '/api/rooms')).json.data, []);
+  assert.equal((await ivan('GET', `/api/assets/${asset.id}`)).status, 404);
+  assert.equal((await ivan('DELETE', `/api/rooms/${room.id}`)).status, 404);
+  assert.equal((await ivan('POST', `/api/rooms/${room.id}/assets`, { assetId: ivanAsset.id })).status, 404);
+  assert.equal((await ivan('DELETE', `/api/rooms/${room.id}/assets/${asset.id}`)).status, 404);
+  assert.equal((await ivan('POST', `/api/rooms/${room.id}/invites`)).status, 404);
+  assert.equal((await ivan('GET', `/api/rooms/${room.id}/invites`)).status, 404);
+  assert.equal((await ivan('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 404);
+  assert.equal((await ivan('DELETE', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 404);
+  assert.deepEqual((await api('GET', `/api/rooms/${room.id}`)).json.data.assetIds, [asset.id]);
+});
+
+test('an invite is accepted once, never by the owner, and revoking it ends the access it gave', async () => {
+  const room = await createRoom('One-time room');
+  const invite = await createInvite(room.id);
+  const judy = await clientFor(app.base, await signUp(app.base, 'judy@example.com'));
+  const mallory = await clientFor(app.base, await signUp(app.base, 'mallory@example.com'));
+  const acceptPath = `/api/rooms/${room.id}/invites/${invite.id}/accept`;
+
+  const own = await api('POST', acceptPath);
+  assert.equal(own.status, 409);
+  assert.match(own.json.error, /own/);
+  assert.equal((await judy('GET', `/api/rooms/${room.id}`)).status, 404, 'knowing the ids is not enough: the invite must be accepted');
+  assert.equal((await judy('POST', acceptPath)).status, 200);
+  for (const client of [judy, mallory]) {
+    const again = await client('POST', acceptPath);
+    assert.equal(again.status, 409);
+    assert.match(again.json.error, /already/);
+  }
+  assert.equal((await mallory('GET', `/api/rooms/${room.id}`)).status, 404);
+  assert.equal((await judy('GET', `/api/rooms/${room.id}`)).status, 200);
+
+  assert.equal((await api('DELETE', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 200);
+
+  assert.equal((await judy('GET', `/api/rooms/${room.id}`)).status, 404);
+  assert.equal((await judy('GET', `/api/rooms/${room.id}/assets`)).status, 404);
+  assert.equal((await judy('POST', acceptPath)).status, 404, 'a revoked invite cannot be accepted');
+});
+
+test('an API key manages the invites of its owner\'s rooms, with no CSRF token', async () => {
+  const withKey = keyClient((await createKey()).key);
+  const room = await createRoom('Key room');
+
+  const created = await withKey('POST', `/api/rooms/${room.id}/invites`);
+
+  assert.equal(created.status, 201);
+  assert.equal((await withKey('GET', `/api/rooms/${room.id}/invites/${created.json.data.id}`)).status, 200);
+  assert.equal((await withKey('DELETE', `/api/rooms/${room.id}/invites/${created.json.data.id}`)).status, 200);
+});
+
 // ---------- storage ----------
 
 test('saves data, sessions and API keys to the SQLite file and loads them after a restart', async () => {

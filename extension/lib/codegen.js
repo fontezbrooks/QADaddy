@@ -1,5 +1,5 @@
 // Pure: turns steps + links (from correlate.js) into a TypeScript or bash script.
-import { formFields, isIdLike, leaves, parseJson } from './correlate.js';
+import { correlate, formFields, isIdLike, leaves, parseJson } from './correlate.js';
 
 const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/i;
 // ponytail: a query parameter, JSON body field or form field is a secret by its name alone. "tokenType" is
@@ -24,6 +24,10 @@ const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const isHardCodedHeader = (name) => KEPT_HEADER.test(name) && !SECRET_HEADER.test(name);
 
 const EMPTY = 'No requests to replay: record some fetch/XHR calls first.';
+const ALL_LEFT_OUT = 'No requests to replay: every recorded request was left out.';
+const BLOCKED = 'This chain cannot be replayed as recorded.';
+// Where a request holds a value, in words.
+const PLACES = { path: 'URL path', query: 'query string', body: 'body', form: 'body', header: 'headers' };
 
 // ---------- plan: the language-neutral shape both generators render ----------
 
@@ -146,9 +150,38 @@ function nameSecrets(headerSecrets, fields) {
   return { secrets: [...values].map(([name, { value, optional }]) => ({ name, value, optional })), variables };
 }
 
+const originOf = (step) => new URL(step.url).origin;
+const isLeftOut = (step) => Boolean(step.leftOut);
+
+// A left-out step sends nothing. It keeps its place and its number, and none of its URL, headers,
+// body, cookies or response reaches the plan: no variable, no cookie jar and no link comes from it.
+// The names of the cookies it set are kept apart as `lostCookies`: a replay never gets those cookies.
+const withoutLeftOut = (steps) =>
+  steps.map((step) => (isLeftOut(step)
+    ? { ...step, url: `${originOf(step)}/`, headers: [], body: null, responseBody: null, setCookies: [], lostCookies: step.setCookies ?? [] }
+    : step));
+
+// A step in words, for a comment or a message: the method and the path as recorded. Query values are
+// not shown (one may be a secret), and the path segment `hiddenSegment` is shown as a placeholder.
+function plainLabel(step, hiddenSegment = -1) {
+  const url = new URL(step.url);
+  const path = url.pathname.split('/').map((segment, index) => (index === hiddenSegment ? '{recorded value}' : segment)).join('/');
+  const query = [...url.searchParams.keys()].map((name) => `${encodeURIComponent(name)}=…`).join('&');
+  return `${step.method} ${path}${query === '' ? '' : `?${query}`}`;
+}
+
+const leftOutLine = (step, index) => `${index + 1}. Left out: ${plainLabel(step)} (${step.leftOut})`;
+
 const cookieNames = (header) => header.split(';').map((pair) => pair.split('=')[0].trim()).filter(Boolean);
 const sentCookies = (step) => step.headers.filter(({ name }) => COOKIE_HEADER.test(name)).flatMap(({ value }) => cookieNames(value));
-const originOf = (step) => new URL(step.url).origin;
+// The first left-out step that set a cookie which a later step to its origin sends, and which no step
+// that is sent had set by then. -1 when there is none. `steps` come from withoutLeftOut.
+function lostCookieSetter(steps) {
+  const sameOrigin = (a, b) => originOf(a) === originOf(b);
+  return steps.findIndex((setter, at) => (setter.lostCookies ?? []).some((name) =>
+    steps.some((step, index) => index > at && sameOrigin(step, setter) && sentCookies(step).includes(name)
+      && !steps.slice(0, index).some((earlier) => sameOrigin(earlier, setter) && (earlier.setCookies ?? []).includes(name)))));
+}
 
 /**
  * How each origin's cookies are replayed, as a Map of origin -> 'jar' or 'variable':
@@ -156,12 +189,14 @@ const originOf = (step) => new URL(step.url).origin;
  * - 'variable': cookies were sent that the recording does not explain (it started after the sign-in), so
  *   the script reads them from COOKIE. Also when a cookie that responses set was already sent before
  *   the first response set it: the session is older than the recording.
+ *   And when a step needs a cookie that only a left-out step set: a jar would never hold it.
  * A cookie no response ever sets (set by the page's own JavaScript) decides nothing, and is not replayed by a jar.
  */
 function cookieModes(steps) {
   const origins = [...new Set(steps.map(originOf))];
   return new Map(origins.flatMap((origin) => {
     const own = steps.filter((step) => originOf(step) === origin);
+    if (lostCookieSetter(own) !== -1) return [[origin, 'variable']];
     const fromServer = new Set(own.flatMap((step) => step.setCookies ?? []));
     if (fromServer.size === 0) return own.some((step) => sentCookies(step).length > 0) ? [[origin, 'variable']] : [];
     const isOlder = own.some((step, index) => {
@@ -174,9 +209,13 @@ function cookieModes(steps) {
 
 /** A note for the panel when the script will need COOKIE, or '' when it will not. */
 export function cookieNote(steps) {
-  return [...cookieModes(steps).values()].includes('variable')
+  const sent = withoutLeftOut(steps);
+  if (![...cookieModes(sent).values()].includes('variable')) return '';
+  // A sign-in that is a Server Action sets the cookie in a step the script cannot send.
+  const setter = lostCookieSetter(sent);
+  return setter === -1
     ? 'No sign-in call was recorded before the session was used, so the script will need COOKIE. If you did sign in, the page navigated before Chrome delivered the request.'
-    : '';
+    : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script will need COOKIE. Copy a live session cookie from the browser.`;
 }
 
 // Why each response is not printed, or null when it is. One can hold a session token: to a step that sends a
@@ -196,9 +235,43 @@ function hiddenResponses(steps, fields, links, redact) {
 
 const numbered = (name, index) => (index === 0 ? name : `${name}_${index + 1}`);
 
-function buildPlan(steps, links, redact) {
+/**
+ * The targets among `targets` (from correlate's `unlinked` or `blocked`) whose recorded value the script
+ * sends as it is. A secret-named value is read from an environment variable, and a header is sent as
+ * recorded only when it is kept and is not a secret.
+ */
+export function hardCoded(targets, steps, links) {
+  const secretKeys = new Set(secretFields(steps, links).map(({ key }) => key));
+  return targets.filter((target) => (target.where === 'header' ? isHardCodedHeader(steps[target.toStep].headers[target.at].name) : !secretKeys.has(target.key)));
+}
+
+/**
+ * Why the chain cannot be replayed, one entry per value: a step that is sent needs a value that only
+ * the response of a left-out step returned. Each is correlate's `blocked` target plus `message`.
+ * Empty when the script can run. The scripts stop before their first request when it is not.
+ */
+export function blockers(steps, links) {
+  return hardCoded(correlate(steps).blocked, steps, links).map((target) => {
+    const { toStep, fromStep, where, at } = target;
+    const label = plainLabel(steps[toStep], where === 'path' ? at : -1);
+    return {
+      ...target,
+      message: `Step ${toStep + 1} (${label}) sends a value in its ${PLACES[where]} that only the response of step ${fromStep + 1} returned, and step ${fromStep + 1} is left out (${steps[fromStep].leftOut}).`,
+    };
+  });
+}
+
+/** What to do about `blockers`, in one sentence. */
+export function blockerAdvice(found) {
+  const numbers = [...new Set(found.map(({ toStep }) => toStep + 1))];
+  return `Remove step${numbers.length === 1 ? '' : 's'} ${numbers.join(', ')} in the panel to get a script that runs the rest.`;
+}
+
+function buildPlan(allSteps, allLinks, redact) {
+  const steps = withoutLeftOut(allSteps);
+  const links = allLinks.filter(({ toStep, fromStep }) => !isLeftOut(steps[toStep]) && !isLeftOut(steps[fromStep]));
   const modes = cookieModes(steps);
-  const bases = [...new Set(steps.map(originOf))].map((origin, index) => ({
+  const bases = [...new Set(steps.filter((step) => !isLeftOut(step)).map(originOf))].map((origin, index) => ({
     name: numbered('BASE_URL', index),
     origin,
     jar: modes.get(origin) === 'jar' ? { name: numbered('JAR', index), file: index + 1 } : null,
@@ -223,6 +296,7 @@ function buildPlan(steps, links, redact) {
   const hidden = hiddenResponses(steps, fields, links, redact);
   const planned = steps.map((step, index) => {
     const stepLinks = links.filter((link) => link.toStep === index);
+    if (isLeftOut(step)) return { name: stepName(step, index, []), leftOut: leftOutLine(allSteps[index], index), hidden: null, url: [], headers: [], body: null };
     const secretAt = (where, at) => variables.get(fieldKey(index, where, at));
     const base = baseOf(step);
     const recorded = step.headers.flatMap(({ name, value }, at) => {
@@ -253,11 +327,26 @@ function buildPlan(steps, links, redact) {
   // Every value put into a form-encoded body is percent-encoded, a linked one too: the replay's value may hold "+" or "&".
   const fillsForm = planned.some((step) => step.body?.encoded === true);
   const fillsQuery = planned.some((step) => step.url.some((part) => part.encoded === true));
-  return { bases, secrets, steps: planned, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
+  const found = blockers(allSteps, allLinks);
+  const blocked = found.length === 0 ? [] : [BLOCKED, ...found.map(({ message }) => message), blockerAdvice(found)];
+  return { bases, secrets, steps: planned, sent: planned.filter((step) => !step.leftOut), blocked, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
 }
 
 const stepRefs = (step) =>
   [...step.url, ...step.headers.flatMap(({ ref }) => ref ?? []), ...(step.body?.parts ?? []), ...(step.body?.refs?.values() ?? [])].filter((part) => part.path !== undefined);
+
+// The first lines of a script, without the comment sign.
+function intro(plan) {
+  const leftOut = plan.steps.length - plan.sent.length;
+  return [
+    `Generated by Network Chain Recorder: replays ${plan.sent.length} recorded request${plan.sent.length === 1 ? '' : 's'}.`,
+    ...(leftOut > 0 ? [`${leftOut} more ${leftOut === 1 ? 'was' : 'were'} left out, because a script cannot replay ${leftOut === 1 ? 'it' : 'them'}. Each is named below, at its place in the chain.`] : []),
+    'Values returned by earlier steps are passed to later steps instead of being hard-coded.',
+  ];
+}
+
+// For a recording with nothing a script can send.
+const nothingToReplay = (plan, comment) => `${[ALL_LEFT_OUT, ...plan.steps.map((step) => step.leftOut)].map((line) => `${comment} ${line}`).join('\n')}\n`;
 
 // ---------- TypeScript ----------
 
@@ -303,6 +392,7 @@ function label(step, plan) {
 }
 
 function tsStep(step, index, plan) {
+  if (step.leftOut) return [`  // ${step.leftOut}`, `  console.error(${JSON.stringify(step.leftOut)});`];
   const url = step.url
     .map((part) => {
       if (typeof part === 'string') return escapeTemplate(part);
@@ -361,16 +451,17 @@ const tsJar = (jars) => [
 export function generateTypeScript(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `// ${EMPTY}\n`;
   const plan = buildPlan(steps, links, redact);
+  if (plan.sent.length === 0) return nothingToReplay(plan, '//');
   const required = redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : [];
   const usage = `${required.map((name) => `${name}='...' `).join('')}node chain.ts`;
   const jars = plan.bases.filter(({ jar }) => jar !== null);
   const hidden = plan.steps.filter((step) => step.hidden !== null).map((step) => `${step.name}: 'Not printed: ${step.hidden}.'`);
   return [
-    `// Generated by Network Chain Recorder: replays ${steps.length} recorded request${steps.length === 1 ? '' : 's'}.`,
-    '// Values returned by earlier steps are passed to later steps instead of being hard-coded.',
+    ...intro(plan).map((line) => `// ${line}`),
     `// Run with Node 23.6 or newer:  ${usage}`,
     'declare const process: { env: Record<string, string | undefined>; exitCode?: number };',
     '',
+    ...(plan.blocked.length > 0 ? ['// The script stops here, before it sends anything.', `throw new Error(${JSON.stringify(plan.blocked.join('\n'))});`, ''] : []),
     ...plan.bases.map(({ name, origin }) => `const ${name} = process.env.${name} ?? ${JSON.stringify(origin)};`),
     ...plan.secrets.map(({ name, value, optional }) => `const ${name} = process.env.${name} ?? ${redact && !optional ? `missing(${JSON.stringify(name)})` : JSON.stringify(value)};`),
     '',
@@ -401,7 +492,7 @@ export function generateTypeScript(steps, links, { redact = true } = {}) {
     '',
     'export async function runChain() {',
     ...plan.steps.flatMap((step, index) => tsStep(step, index, plan)),
-    `  return { ${plan.steps.map(({ name }) => name).join(', ')} };`,
+    `  return { ${plan.sent.map(({ name }) => name).join(', ')} };`,
     '}',
     '',
     '// Runs the chain when this file is executed. Delete this block to import runChain() from other code.',
@@ -464,6 +555,7 @@ function bashBody(body) {
 }
 
 function bashStep(step, index, plan, extracted) {
+  if (step.leftOut) return ['', `# ${step.leftOut}`, `echo ${shellQuote(step.leftOut)} >&2`];
   const url = step.url
     .map((part) => {
       if (typeof part === 'string') return escapeDoubleQuoted(part);
@@ -491,16 +583,17 @@ function bashStep(step, index, plan, extracted) {
 export function generateBash(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `# ${EMPTY}\n`;
   const plan = buildPlan(steps, links, redact);
+  if (plan.sent.length === 0) return nothingToReplay(plan, '#');
   const refs = [...new Map(plan.steps.flatMap(stepRefs).map((ref) => [bashVar(ref), ref])).values()];
   const jars = plan.bases.filter(({ jar }) => jar !== null);
-  const last = plan.steps.length;
+  const last = plan.steps.indexOf(plan.sent.at(-1)) + 1;
   return [
     '#!/usr/bin/env bash',
-    `# Generated by Network Chain Recorder: replays ${steps.length} recorded request${steps.length === 1 ? '' : 's'}.`,
-    '# Values returned by earlier steps are passed to later steps instead of being hard-coded.',
+    ...intro(plan).map((line) => `# ${line}`),
     '# Needs curl 7.76 or newer and jq.',
     'set -euo pipefail',
     '',
+    ...(plan.blocked.length > 0 ? ['# The script stops here, before it sends anything.', ...plan.blocked.map((line) => `echo ${shellQuote(line)} >&2`), 'exit 1', ''] : []),
     ...plan.bases.map(({ name, origin }) => `${name}=\${${name}:-${shellQuote(origin)}}`),
     ...plan.secrets.map(({ name, value, optional }) =>
       redact && !optional ? `${name}=\${${name}:?Set ${name} (its recorded value was redacted)}` : `${name}=\${${name}:-${shellQuote(value)}}`),
@@ -523,7 +616,7 @@ export function generateBash(steps, links, { redact = true } = {}) {
     ...(plan.needsUrlencode ? ['', '# Percent-encodes a value for use in a URL.', "urlencode() { jq -rn --arg v \"$1\" '$v|@uri'; }"] : []),
     ...plan.steps.flatMap((step, index) => bashStep(step, index, plan, refs.filter((ref) => ref.step === index))),
     '',
-    plan.steps.at(-1).hidden !== null ? `echo ${shellQuote(`The response of step ${last} is not printed: ${plan.steps.at(-1).hidden}.`)} >&2` : `printf '%s\\n' "$R${last}"`,
+    plan.sent.at(-1).hidden !== null ? `echo ${shellQuote(`The response of step ${last} is not printed: ${plan.sent.at(-1).hidden}.`)} >&2` : `printf '%s\\n' "$R${last}"`,
     '',
   ].join('\n');
 }

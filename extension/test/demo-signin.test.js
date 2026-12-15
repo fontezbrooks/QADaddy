@@ -73,7 +73,7 @@ test('correlation on the demo/ recording links the room id and the asset id, and
     { where: 'body', value: assetId },
   ]);
   assert.equal(new Set(links.map(({ toStep }) => toStep)).size, 1, 'both links are in the add-to-room call');
-  // The ?_rsc= page fetches Next.js makes after sign-in are not steps, so their keys are not reported.
+  // The ?_rsc= page fetches Next.js makes after sign-in are left out of the script, so their keys are not reported.
   assert.deepEqual(unlinked, []);
 });
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { renameRoom } from './actions';
 
 type AssetType = 'clock' | 'ip_stream' | 'video';
 
@@ -180,6 +181,28 @@ function RoomInvites({ room, run, onError }: { room: Room; run: Run; onError: On
   );
 }
 
+/**
+ * Renaming one room. The only thing on the page that is not a JSON API call: the form calls a
+ * Next.js Server Action, which the browser sends as a POST to the page's own URL.
+ */
+function RoomRename({ room, run }: { room: Room; run: Run }) {
+  const rename = (formData: FormData) => run(`Renamed ${room.name}`, async () => {
+    const result = await renameRoom(room.id, formData);
+    if ('error' in result) throw new Error(result.error);
+  });
+
+  // Closed until asked for, like the share block.
+  return (
+    <details className="rename">
+      <summary>Rename this room</summary>
+      <form action={rename}>
+        <label>New name <input name="name" required maxLength={100} defaultValue={room.name} /></label>
+        <button>Rename room</button>
+      </form>
+    </details>
+  );
+}
+
 function RoomCard({ room, assets, run, onError }: { room: Room; assets: Asset[]; run: Run; onError: OnError }) {
   const [pickedId, setPickedId] = useState('');
   const inRoom = room.assetIds.flatMap((id) => assets.find((asset) => asset.id === id) ?? []);
@@ -225,6 +248,7 @@ function RoomCard({ room, assets, run, onError }: { room: Room; assets: Asset[];
           </button>
         </div>
       )}
+      <RoomRename room={room} run={run} />
       <RoomInvites room={room} run={run} onError={onError} />
     </li>
   );
@@ -347,7 +371,7 @@ export function Dashboard({ email }: { email: string }) {
         <h1>Assets and Rooms</h1>
         <span>{email} <button type="button" onClick={signOut}>Sign out</button></span>
       </div>
-      <p className="lede">Demo target for the Network Chain Recorder. Every action below is a JSON API call; ids come from the server.</p>
+      <p className="lede">Demo target for the Network Chain Recorder. Every action below is a JSON API call, except renaming a room, which is a Server Action; ids come from the server.</p>
       <p className={message.isError ? 'message error' : 'message'} role="status" aria-live="polite">{message.text}</p>
 
       <div className="columns">

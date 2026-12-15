@@ -57,7 +57,7 @@ test('ordinary header values never link, even when an earlier response holds the
     ] }),
   ];
 
-  assert.deepEqual(correlate(steps), { links: [], unlinked: [] });
+  assert.deepEqual(correlate(steps), { links: [], unlinked: [], blocked: [] });
 });
 
 test('a Cookie header is never linked: the jar or COOKIE replays it', () => {
@@ -66,7 +66,7 @@ test('a Cookie header is never linked: the jar or COOKIE replays it', () => {
     makeStep({ url: `${API}/things`, headers: [{ name: 'Cookie', value: TOKEN }, { name: 'Cookie', value: `session ${TOKEN}` }] }),
   ];
 
-  assert.deepEqual(correlate(steps), { links: [], unlinked: [] });
+  assert.deepEqual(correlate(steps), { links: [], unlinked: [], blocked: [] });
 });
 
 test('an id-like header value no earlier response returned is reported as unlinked', () => {

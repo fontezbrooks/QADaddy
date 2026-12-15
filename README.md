@@ -112,7 +112,7 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 - The cookie jar is small. It keeps what recorded calls set, per origin, and follows `Path`, `Expires`, `Max-Age` and deletion. It does not send cookies the page had before the first recorded call or that the page's own JavaScript set (a CSRF cookie from the page load, an analytics cookie), it does not share a cookie between subdomains or ports (`Domain` is not read), and the TypeScript script misses a cookie set on a redirect.
 - `BASE_URL` must be an origin the site trusts, written without a trailing slash, because `Origin` is sent as `BASE_URL`. A site may accept `http://localhost:3000` and refuse `http://127.0.0.1:3000`.
 - A sign-in that is rate limited stops the script with the server's 429 answer. Wait and run it again.
-- Next.js page fetches (`?_rsc=...`) are left out of the chain. A Server Action is not recognised and is replayed as recorded.
+- A Next.js Server Action, a Next.js page fetch (`?_rsc=...`) and any other call answered with `text/x-component` cannot be replayed: the action's id and the page key change with every build, and the bodies are in a format private to React. The panel shows such a step struck through with the reason, and the script leaves it out and says so. What the action did on the server (a rename, a new record) does not happen in a replay. When a later step needs a value that only such a step returned, the script stops before its first request and the panel says which step to remove. When such a step signed you in, the script needs `COOKIE`.
 - `EMAIL` is a common shell variable. If yours is set, the script signs in with that address.
 - Values typed by the user (names, titles) are replayed as recorded. A field that must be unique will fail on the second run.
 - No support for file uploads (a multipart body is replayed as text, which breaks a binary file), WebSockets, or values that change on every run (nonces, timestamps).
@@ -121,7 +121,7 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 
 ## The demo site
 
-`demo/` is a small Next.js site to record against. You sign in with an email and a password, the session is an HttpOnly cookie, and every asset and room belongs to the user who made it. You can also create an API key there and call the API with the key in place of the cookie. You create assets (clocks, IP streams, videos), create rooms, and add assets to rooms. Every action is a JSON API call and the server makes every id, so later calls must reuse ids from earlier ones.
+`demo/` is a small Next.js site to record against. You sign in with an email and a password, the session is an HttpOnly cookie, and every asset and room belongs to the user who made it. You can also create an API key there and call the API with the key in place of the cookie. You create assets (clocks, IP streams, videos), create rooms, and add assets to rooms. Every action is a JSON API call and the server makes every id, so later calls must reuse ids from earlier ones. The one exception is renaming a room, which is a Server Action: it is there to show a step that cannot be replayed.
 
 The [quick start](#quick-start-record-copy-run) sets it up and runs it. Settings, the API tables and the tests are in [demo/README.md](demo/README.md).
 

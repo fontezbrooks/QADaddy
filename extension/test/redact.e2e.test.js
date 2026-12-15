@@ -46,7 +46,7 @@ before(async () => {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
-  dir = mkdtempSync(join(tmpdir(), 'chain-recorder-redact-e2e-'));
+  dir = mkdtempSync(join(tmpdir(), 'apidaddy-redact-e2e-'));
 });
 
 after(() => {

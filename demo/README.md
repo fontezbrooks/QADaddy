@@ -1,6 +1,6 @@
 # Assets and Rooms demo (Next.js)
 
-The demo site for the Network Chain Recorder, rebuilt to behave like a real web app: you sign in with an email and a password, the session is an HttpOnly cookie, every write needs the session's CSRF token in a header, and every asset and room belongs to the user who made it. A signed-in user can also make an API key and call the API with the key alone, and can share a room with another user through an invite. One action, renaming a room, is a Next.js Server Action and not a JSON API call.
+The demo site for apiDaddy, rebuilt to behave like a real web app: you sign in with an email and a password, the session is an HttpOnly cookie, every write needs the session's CSRF token in a header, and every asset and room belongs to the user who made it. A signed-in user can also make an API key and call the API with the key alone, and can share a room with another user through an invite. One action, renaming a room, is a Next.js Server Action and not a JSON API call.
 
 It is a Next.js app (App Router, TypeScript) with SQLite through Drizzle, and sign-in and API keys through Better Auth.
 

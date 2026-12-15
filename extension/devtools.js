@@ -1,1 +1,1 @@
-chrome.devtools.panels.create('Chain Recorder', '', 'panel.html');
+chrome.devtools.panels.create('apiDaddy', '', 'panel.html');

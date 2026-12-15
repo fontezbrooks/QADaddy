@@ -51,14 +51,19 @@ test('a cookie the response deletes does not count as set', () => {
 
 // ---------- ?_rsc= page fetches ----------
 
-test('Next.js ?_rsc= page fetches are left out of the chain', () => {
+test('Next.js ?_rsc= page fetches are steps the scripts leave out, with their keys', () => {
   const recorded = loadDemoEntries().filter(({ request }) => new URL(request.url).searchParams.has('_rsc'));
   const steps = loadDemoSteps();
+  const pageFetches = steps.filter(({ leftOut }) => leftOut);
 
   assert.equal(recorded.length, 2, 'the fixture holds two of them');
-  assert.equal(steps.length, 12);
-  for (const { url } of steps) assert.ok(!url.includes('_rsc'));
-  for (const script of Object.values(generateBoth(steps))) assert.ok(!script.includes('_rsc'));
+  assert.equal(steps.length, 14);
+  assert.deepEqual(pageFetches.map(({ url }) => url), recorded.map(({ request }) => request.url));
+  for (const script of Object.values(generateBoth(steps))) {
+    assert.equal(count(script, 'Left out: GET /?_rsc=… (Next.js page fetch'), 4, 'each is named in a comment and at run time');
+    for (const { url } of pageFetches) assert.ok(!script.includes(new URL(url).searchParams.get('_rsc')), 'its key is not in the script');
+    assert.ok(script.includes('replays 12 recorded requests'));
+  }
 });
 
 test('a JSON API that happens to take an _rsc parameter is kept', () => {
@@ -66,7 +71,7 @@ test('a JSON API that happens to take an _rsc parameter is kept', () => {
   const byHeader = { ...api, request: { ...api.request, headers: [{ name: 'rsc', value: '1' }] } };
   const byType = { ...api, response: { status: 200, content: { mimeType: 'text/x-component' } } };
 
-  assert.equal(toSteps([api, byHeader, byType]).length, 1);
+  assert.deepEqual(toSteps([api, byHeader, byType]).map(({ leftOut }) => leftOut === null), [true, false, false]);
 });
 
 // ---------- the cookie jar ----------
@@ -83,7 +88,7 @@ test('a chain that starts with a sign-in uses a cookie jar and never asks for CO
       assert.doesNotMatch(script, /Cookie: \$|Cookie: COOKIE/);
     }
     assert.ok(bash.includes(`JAR_DIR=$(mktemp -d)\ntrap 'rm -rf "$JAR_DIR"' EXIT\nJAR="$JAR_DIR/1"\n`));
-    assert.equal(count(bash, '-b "$JAR" -c "$JAR"'), steps.length, 'every step reads and writes the jar');
+    assert.equal(count(bash, '-b "$JAR" -c "$JAR"'), steps.filter(({ leftOut }) => !leftOut).length, 'every step that is sent reads and writes the jar');
     assert.ok(bash.includes('R1=$(call -X POST "${BASE_URL}/api/auth/sign-in/email" \\\n  -b "$JAR" -c "$JAR" \\\n  -H \'Content-Type: application/json\' \\\n  -H "Origin: ${BASE_URL}" \\\n  --data-raw "$BODY")'));
     assert.ok(ts.includes('const jars = new Map<string, Map<string, Cookie>>([BASE_URL].map((base) => [new URL(base).origin, new Map()]));'));
     assert.ok(ts.includes('response.headers.getSetCookie()'));
@@ -98,13 +103,14 @@ test('a chain with no cookie in it gets no jar: the old fixture is generated as 
 
 test('with no sign-in recorded, COOKIE is sent on every step to that origin, also one recorded without it', () => {
   const steps = loadDemoSteps().filter((candidate) => !isSignIn(candidate));
-  const recordedWithout = steps.filter(({ headers }) => !headers.some(({ name }) => name === 'Cookie')).length;
+  const recordedWithout = steps.filter(({ headers, leftOut }) => !leftOut && !headers.some(({ name }) => name === 'Cookie')).length;
 
   const { ts, bash } = generateBoth(steps);
 
   assert.equal(recordedWithout, 2, 'the first two list fetches were recorded with provisional headers');
-  assert.equal(count(bash, '-H "Cookie: $COOKIE"'), steps.length);
-  assert.equal(count(ts, 'Cookie: COOKIE'), steps.length);
+  const sent = steps.filter(({ leftOut }) => !leftOut).length;
+  assert.equal(count(bash, '-H "Cookie: $COOKIE"'), sent);
+  assert.equal(count(ts, 'Cookie: COOKIE'), sent);
   assert.ok(bash.includes('COOKIE=${COOKIE:?Set COOKIE (its recorded value was redacted)}'));
   for (const script of [ts, bash]) assert.doesNotMatch(script, /JAR|jars/);
 });
@@ -265,7 +271,7 @@ test('the response of a step that set a cookie is never printed', () => {
   const alone = generateBoth(signInOnly);
 
   assert.ok(ts.includes(`(results) => console.log(JSON.stringify({ ...results, email1: 'Not printed: it can hold a session token.' }, null, 2)),`));
-  assert.ok(bash.endsWith(`printf '%s\\n' "$R12"\n`), 'the last step set no cookie, so it is printed');
+  assert.ok(bash.endsWith(`printf '%s\\n' "$R14"\n`), 'the last step set no cookie, so it is printed');
   assert.doesNotMatch(alone.bash, /printf '%s\\n' "\$R1"/);
   assert.ok(alone.bash.endsWith(`echo 'The response of step 1 is not printed: it can hold a session token.' >&2\n`));
 });

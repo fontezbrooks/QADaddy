@@ -1,8 +1,8 @@
-# apiDaddy: Network Chain Recorder
+# apiDaddy
 
 A Chrome DevTools panel that records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`) or bash (`curl` and `jq`).
 
-![The Chain Recorder panel after recording on the demo site: 13 requests starting with the sign-in, five detected links (two ids and the CSRF token header of each write) and the generated bash script](docs/panel.png)
+![The apiDaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script](docs/panel.png)
 
 The panel above shows a recording made on the demo site: sign in, create a clock, create a room, add the clock to the room. With the list refreshes removed, the script it writes is:
 
@@ -73,7 +73,7 @@ Needs Node 22 or newer for the demo site, and `curl` and `jq` for the bash scrip
 
    Set `BETTER_AUTH_SECRET` in `.env.local` to a random value (`openssl rand -base64 32` prints one).
 2. Start it with `npm run dev` and open http://localhost:3000. You get the sign-in page. Do not sign in yet.
-3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **Chain Recorder** tab. It may be behind the `»` menu.
+3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **apiDaddy** tab. It may be behind the `»` menu.
 4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
 5. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
 6. Click **Stop recording**, choose **TypeScript** or **bash**, and click **Copy**.

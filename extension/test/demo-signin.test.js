@@ -105,7 +105,7 @@ test('unredacted scripts keep the sign-in password as the default of PASSWORD', 
 
 test('redacted scripts stop with a clear message when PASSWORD is not set', { skip: hasBash ? false : 'needs bash' }, () => {
   const [bash, ts] = scripts(loadDemoSteps());
-  const dir = mkdtempSync(join(tmpdir(), 'chain-recorder-redact-'));
+  const dir = mkdtempSync(join(tmpdir(), 'apidaddy-redact-'));
   const { PASSWORD, ...env } = { ...process.env, COOKIE: 'not-a-real-cookie' };
   // Both scripts check their variables before the first request, so no server is needed.
   const stderrOf = (command, name, text) => {

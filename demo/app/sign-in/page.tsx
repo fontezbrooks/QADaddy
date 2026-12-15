@@ -48,7 +48,7 @@ export default function SignInPage() {
   return (
     <main className="narrow">
       <h1>{labels.title}</h1>
-      <p className="lede">Assets and Rooms, the demo site for the Network Chain Recorder.</p>
+      <p className="lede">Assets and Rooms, the demo site for apiDaddy.</p>
       <p className={error ? 'message error' : 'message'} role="status" aria-live="polite">{error}</p>
       <form onSubmit={handleSubmit}>
         {mode === 'sign-up' && <label>Name <input name="name" required maxLength={100} autoComplete="name" /></label>}

@@ -67,9 +67,9 @@ test('scripts from the CSRF recording take the token from the token call: only P
   }
   assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['PASSWORD']);
   assert.deepEqual(ts.match(/missing\("[^"]+"\)/g), ['missing("PASSWORD")']);
-  assert.equal(bash.match(/-H "X-CSRF-Token: \$\{R4_DATA_CSRFTOKEN\}"/g).length, 3);
-  assert.equal(ts.match(/"X-CSRF-Token": csrf4\.data\.csrfToken/g).length, 3);
-  assert.ok(ts.includes("csrf4: 'Not printed: a later step sends a value from it in a secret header.'"));
+  assert.equal(bash.match(/-H "X-CSRF-Token: \$\{R6_DATA_CSRFTOKEN\}"/g).length, 3);
+  assert.equal(ts.match(/"X-CSRF-Token": csrf6\.data\.csrfToken/g).length, 3);
+  assert.ok(ts.includes("csrf6: 'Not printed: a later step sends a value from it in a secret header.'"));
   for (const script of scripts(loadCsrfSteps(), { redact: false })) assert.ok(!script.includes(token), 'a linked token is never in the script');
 });
 

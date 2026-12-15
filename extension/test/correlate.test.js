@@ -115,7 +115,7 @@ test('never links booleans, small numbers or common words even when an earlier r
     makeStep({ method: 'POST', url: `${API}/rooms/7/assets?active=true`, body: { roomId: 7, name: 'Boardroom', active: true, count: 1 } }),
   ];
 
-  assert.deepEqual(correlate(steps), { links: [], unlinked: [] });
+  assert.deepEqual(correlate(steps), { links: [], unlinked: [], blocked: [] });
 });
 
 test('does not link a value to its own step or to a later response', () => {
@@ -136,5 +136,5 @@ test('ignores response and request bodies that are not JSON', () => {
     { ...makeStep({ method: 'POST', url: `${API}/form` }), body: `id=${UUID_A}` },
   ];
 
-  assert.deepEqual(correlate(steps), { links: [], unlinked: [] });
+  assert.deepEqual(correlate(steps), { links: [], unlinked: [], blocked: [] });
 });

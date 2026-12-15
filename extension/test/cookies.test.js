@@ -215,9 +215,10 @@ test('Origin is sent on a step recorded with one, as the base URL it was recorde
   assert.ok(ts.includes('await call("POST", `${BASE_URL}/a`, { Origin: BASE_URL });'));
   assert.ok(ts.includes('await call("GET", `${BASE_URL}/b`, {});'));
   assert.ok(ts.includes('await call("POST", `${BASE_URL_2}/c`, { Origin: BASE_URL, "Content-Type": "application/json" });'));
-  assert.ok(ts.includes('await call("POST", `${BASE_URL_2}/d`, { Origin: "https://app.test" });'));
+  assert.ok(ts.includes('await call("POST", `${BASE_URL_2}/d`, { Origin: BASE_URL_3 });'));
+  assert.match(ts, /^const BASE_URL_3 = process\.env\.BASE_URL_3 \?\? "https:\/\/app\.test";$/m, 'a page that was sent no call gets a variable too');
   assert.ok(bash.includes('R1=$(call -X POST "${BASE_URL}/a" \\\n  -H "Origin: ${BASE_URL}")'));
-  assert.ok(bash.includes(`R4=$(call -X POST "\${BASE_URL_2}/d" \\\n  -H 'Origin: https://app.test')`));
+  assert.ok(bash.includes('R4=$(call -X POST "${BASE_URL_2}/d" \\\n  -H "Origin: ${BASE_URL_3}")'));
 });
 
 // ---------- EMAIL ----------

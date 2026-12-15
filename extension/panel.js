@@ -1,25 +1,35 @@
 // The DevTools panel: the only file (with devtools.js) that touches chrome.*.
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
-import { entryToStep, isApiEntry, parseOrigins, selectEntries } from './lib/har.js';
-import { correlate, formFields } from './lib/correlate.js';
+import { addEntry, entryToStep, hiddenOrigins, isApiEntry, originOf, parseOrigins, selectEntries } from './lib/har.js';
+import { correlate, formFields, parseJson } from './lib/correlate.js';
 import { blockerAdvice, blockers, cookieNote, generateBash, generateTypeScript, hardCoded } from './lib/codegen.js';
 
 const TICK_MS = 1000;
+const RENDER_DELAY_MS = 100;
 const MAX_VALUE_CHARS = 18;
 const GENERATORS = { typescript: generateTypeScript, bash: generateBash };
 
 const $ = (id) => document.getElementById(id);
 const ui = {
-  origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'),
+  origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'), hidden: $('hidden'),
   steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), output: $('output'),
 };
 
 // All panel state. Replaced, never mutated in place.
-let state = { entries: [], disabledLinks: new Set(), isRecording: false, stopAt: null, timer: null, error: '' };
+let state = { entries: [], disabledLinks: new Set(), isRecording: false, hasRecorded: false, stopAt: null, timer: null, error: '' };
 
 function setState(patch) {
   state = { ...state, ...patch };
   render();
+}
+
+// Calls arrive in bursts, and each render goes through the whole recording: one render serves a burst.
+let pendingRender = null;
+function renderSoon() {
+  pendingRender ??= setTimeout(() => {
+    pendingRender = null;
+    render();
+  }, RENDER_DELAY_MS);
 }
 
 function el(tag, props = {}, ...children) {
@@ -47,10 +57,12 @@ function onRequestFinished(request) {
     const entry = {
       _resourceType: request._resourceType,
       startedDateTime: request.startedDateTime,
+      time: request.time,
       request: request.request,
       response: { ...request.response, content: { ...request.response.content, text: text ?? undefined, encoding: encoding || undefined } },
     };
-    setState({ entries: [...state.entries, entry] });
+    state = { ...state, entries: addEntry(state.entries, entry) };
+    renderSoon();
   });
 }
 
@@ -71,16 +83,19 @@ function startRecording() {
   chrome.devtools.network.onRequestFinished.addListener(onRequestFinished);
   const stopAt = text === '' ? null : Date.now() + seconds * 1000;
   const timer = setInterval(() => (stopAt !== null && Date.now() >= stopAt ? stopRecording() : render()), TICK_MS);
-  setState({ entries: [], disabledLinks: new Set(), isRecording: true, stopAt, timer, error: '' });
+  setState({ entries: [], disabledLinks: new Set(), isRecording: true, hasRecorded: true, stopAt, timer, error: '' });
 }
 
 // ---------- rendering ----------
 
-function statusText(count, leftOut, invalidOrigins) {
+const requestCount = (count, word = '') => `${count} ${word}request${count === 1 ? '' : 's'}`;
+
+function statusText(count, leftOut, hiddenCount, invalidOrigins) {
   if (state.error) return state.error;
   if (invalidOrigins.length > 0) return `Not a valid origin: ${invalidOrigins.join(', ')}. Use the form https://example.com`;
-  const requests = `${count} request${count === 1 ? '' : 's'} kept${leftOut === 0 ? '' : `, ${leftOut} of them left out of the script`}`;
-  if (!state.isRecording) return count === 0 ? 'Not recording. Press Start, then use the page.' : `Stopped. ${requests}.`;
+  const requests = `${requestCount(count)} kept${leftOut === 0 ? '' : `, ${leftOut} of them left out of the script`}${hiddenCount === 0 ? '' : `, ${hiddenCount} hidden by "Origins to keep"`}`;
+  if (!state.isRecording && !state.hasRecorded) return 'Not recording. Press Start, then use the page.';
+  if (!state.isRecording) return `Stopped. ${requests}.${count + hiddenCount === 0 ? ' Only fetch and XHR calls are recorded.' : ''}`;
   const left = state.stopAt === null ? '' : ` ${Math.max(0, Math.ceil((state.stopAt - Date.now()) / 1000))} s left.`;
   return `Recording…${left} ${requests}.`;
 }
@@ -88,6 +103,20 @@ function statusText(count, leftOut, invalidOrigins) {
 function removeEntry(entry) {
   // Link keys hold step numbers, which shift when a step goes, so the unticked set is reset.
   setState({ entries: state.entries.filter((candidate) => candidate !== entry), disabledLinks: new Set() });
+}
+
+// Adds an address to the filter. The calls are already recorded, so they show at once.
+function keepOrigin(origin) {
+  ui.origins.value = [ui.origins.value.trim().replace(/,$/, ''), origin].join(', ');
+  render();
+}
+
+// What a request is, in words. With several addresses the path alone does not say where it went, and in
+// GraphQL every path is the same, so the operation is named.
+function requestText({ method, url, body }, isOneAddress) {
+  const { origin, pathname, search } = new URL(url);
+  const operation = parseJson(body)?.operationName;
+  return `${method} ${isOneAddress ? '' : origin}${pathname}${search}${typeof operation === 'string' ? ` ${operation}` : ''}`;
 }
 
 function toggleLink(key, isEnabled) {
@@ -104,16 +133,23 @@ function render() {
   const { links, unlinked } = correlate(steps);
   const activeLinks = links.filter((link) => !state.disabledLinks.has(link.key));
 
+  const hidden = hiddenOrigins(state.entries, origins);
+  const isOneAddress = new Set(steps.map(({ url }) => originOf(url))).size === 1;
+
   ui.toggle.textContent = state.isRecording ? 'Stop recording' : 'Start recording';
-  ui.status.textContent = statusText(steps.length, steps.filter(({ leftOut }) => leftOut).length, invalid);
+  ui.status.textContent = statusText(steps.length, steps.filter(({ leftOut }) => leftOut).length, hidden.reduce((sum, { count }) => sum + count, 0), invalid);
   ui.status.className = state.error || invalid.length > 0 ? 'error' : '';
 
+  ui.hidden.replaceChildren(...hidden.map(({ origin, count }) =>
+    el('li', {}, `${requestCount(count, 'hidden ')} to `, el('code', {}, origin), ' ',
+      el('button', { type: 'button', className: 'keep', title: 'Add this address to "Origins to keep"', ariaLabel: `Keep ${origin}`, onclick: () => keepOrigin(origin) }, 'Keep'))));
+
   ui.steps.replaceChildren(...steps.map((step, index) => {
-    const url = new URL(step.url);
-    const request = [el('code', {}, `${step.method} ${url.pathname}${url.search}`), el('span', { className: step.status >= 400 ? 'error' : 'muted' }, ` → ${step.status}`)];
+    const request = [el('code', {}, requestText(step, isOneAddress)), el('span', { className: step.status >= 400 ? 'error' : 'muted' }, ` → ${step.status}`)];
     // A step the script cannot replay is struck through, and the reason is written out: a strike-through alone is not read aloud.
     return el('li', { className: step.leftOut ? 'left-out' : '' },
       ...(step.leftOut ? [el('s', {}, ...request), el('span', {}, ` Left out of the script: ${step.leftOut}.`)] : request),
+      ...(step.bodyLost && !step.leftOut ? [el('span', {}, ' Chrome did not deliver its response body, so no later step can take a value from it.')] : []),
       el('button', { type: 'button', className: 'remove', title: 'Leave this request out of the script', ariaLabel: `Remove step ${index + 1}`, onclick: () => removeEntry(kept[index]) }, '×'));
   }));
 
@@ -143,7 +179,7 @@ function copyOutput() {
 }
 
 ui.toggle.addEventListener('click', () => (state.isRecording ? stopRecording() : startRecording()));
-ui.clear.addEventListener('click', () => setState({ entries: [], disabledLinks: new Set(), error: '' }));
+ui.clear.addEventListener('click', () => setState({ entries: [], disabledLinks: new Set(), hasRecorded: false, error: '' }));
 ui.copy.addEventListener('click', copyOutput);
 ui.origins.addEventListener('input', render);
 ui.redact.addEventListener('change', render);

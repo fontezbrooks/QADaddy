@@ -20,7 +20,7 @@
   li { margin: 2px 0; }
   code, textarea { font: 12px/1.45 ui-monospace, Menlo, monospace; }
   .muted { opacity: 0.7; }
-  .remove { padding: 0 6px; margin-left: 6px; }
+  .remove, .keep { padding: 0 6px; margin-left: 6px; }
   .left-out s { opacity: 0.7; }
   textarea { box-sizing: border-box; width: 100%; height: 340px; margin-top: 6px; white-space: pre; }
   .output-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -39,6 +39,8 @@
     <button id="clear" type="button">Clear</button>
   </div>
   <p id="status" role="status" aria-live="polite">Not recording. Press Start, then use the page.</p>
+
+  <ul id="hidden"></ul>
 
   <h2>Recorded requests</h2>
   <ol id="steps"></ol>

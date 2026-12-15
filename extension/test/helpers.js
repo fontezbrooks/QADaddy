@@ -44,6 +44,14 @@ export const loadShareEntries = () => loadFixture('demo-share-chain.har.json');
 
 export const loadShareSteps = () => toSteps(loadShareEntries(), [DEMO_ORIGIN]);
 
+/**
+ * HAR entries recorded on demo/ after a room could be renamed: sign in -> create clock -> create room
+ * -> rename the room -> add clock to room. The rename is a Next.js Server Action, not a JSON call.
+ */
+export const loadActionEntries = () => loadFixture('demo-action-chain.har.json');
+
+export const loadActionSteps = () => toSteps(loadActionEntries(), [DEMO_ORIGIN]);
+
 export const sendsApiKey = (step) => step.headers.some(({ name }) => name.toLowerCase() === 'x-api-key');
 
 /** Only the calls made with the key, as if recording had started after the key was created. */

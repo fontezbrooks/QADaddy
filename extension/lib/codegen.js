@@ -25,6 +25,14 @@ const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** True for a header the script sends exactly as recorded: kept, and not read from an environment variable. */
 export const isHardCodedHeader = (name) => KEPT_HEADER.test(name) && !SECRET_HEADER.test(name);
 
+/** The lowest Node that runs a .mts file without a flag. Node 23 does so from 23.6: https://nodejs.org/api/typescript.html */
+export const LOWEST_NODE = '22.18';
+// .mts, not .ts: Node then reads the script as a module whatever package.json is nearby.
+const RUN = {
+  typescript: { file: 'chain.mts', program: 'node', needs: `Node ${LOWEST_NODE} or newer (on Node 23: 23.6 or newer)` },
+  bash: { file: 'chain.sh', program: 'bash', needs: 'curl 7.76 or newer and jq' },
+};
+
 const EMPTY = 'No requests to replay: none was recorded, or "Origins to keep" hides them all.';
 const ALL_LEFT_OUT = 'No requests to replay: every recorded request was left out.';
 const BLOCKED = 'This chain cannot be replayed as recorded.';
@@ -277,6 +285,19 @@ export function blockerAdvice(found) {
   return `Remove step${numbers.length === 1 ? '' : 's'} ${numbers.join(', ')} in the panel to get a script that runs the rest.`;
 }
 
+// A JWT, after its scheme word if it has one ("Bearer ").
+const JWT = /^([A-Za-z]+ +)?[\w-]+\.([\w-]+)\.[\w-]*$/;
+
+// When the JWT in a header value expires, as 2026-12-15T17:30:00Z. null when it is not a JWT or does not say.
+function tokenExpiry(value) {
+  try {
+    const { exp } = JSON.parse(atob(JWT.exec(value)[2].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof exp === 'number' && exp > 0 ? new Date(exp * 1000).toISOString().replace(/\.\d+/, '') : null;
+  } catch {
+    return null; // not a JWT, or a time no date can hold
+  }
+}
+
 const tokenKey = (origin, name) => `${origin} ${name}`;
 
 /**
@@ -328,10 +349,14 @@ function buildPlan(allSteps, allLinks, redact) {
   const headerVariable = (step, name) => (COOKIE_HEADER.test(name) ? baseOf(step).cookie : tokens.get(tokenKey(originOf(step), secretName(name)))?.variable);
   const recordedSecrets = steps.flatMap((step, stepIndex) =>
     step.headers.filter(({ name }, at) => SECRET_HEADER.test(name) && headerVariable(step, name) && !headerLink(stepIndex, at))
-      .map(({ name, value }) => ({ name: headerVariable(step, name), value })));
+      .map(({ name, value }) => ({ name: headerVariable(step, name), header: name, value })));
   const headerSecrets = recordedSecrets.filter(({ name }, index) => recordedSecrets.findIndex((other) => other.name === name) === index);
   const fields = secretFields(steps, links);
   const { secrets, variables } = nameSecrets(headerSecrets, fields);
+  const expiring = headerSecrets.flatMap(({ name, header, value }) => {
+    const expires = tokenExpiry(value);
+    return expires === null ? [] : [{ name, header, expires, example: `${JWT.exec(value)[1] ?? ''}<new token>` }];
+  });
 
   const hidden = hiddenResponses(steps, fields, links, redact);
   const planned = steps.map((step, index) => {
@@ -369,7 +394,7 @@ function buildPlan(allSteps, allLinks, redact) {
   const fillsQuery = planned.some((step) => step.url.some((part) => part.encoded === true));
   const found = blockers(allSteps, allLinks);
   const blocked = found.length === 0 ? [] : [BLOCKED, ...found.map(({ message }) => message), blockerAdvice(found)];
-  return { bases, secrets, steps: planned, sent: planned.filter((step) => !step.leftOut), blocked, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
+  return { bases, secrets, expiring, steps: planned, sent: planned.filter((step) => !step.leftOut), blocked, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
 }
 
 const stepRefs = (step) =>
@@ -384,6 +409,32 @@ function intro(plan) {
     'Values returned by earlier steps are passed to later steps instead of being hard-coded.',
   ];
 }
+
+// The variables that must be set to run a script.
+const requiredNames = (plan, redact) => (redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : []);
+
+// The command that runs a script. `token` (an entry of plan.expiring) is shown as the one to replace.
+function runCommand(language, plan, redact, token = null) {
+  const names = new Set([...requiredNames(plan, redact), ...(token ? [token.name] : [])]);
+  const { program, file } = RUN[language];
+  return `${[...names].map((name) => `${name}='${name === token?.name ? token.example : '...'}' `).join('')}${program} ${file}`;
+}
+
+const runIntro = (language) => `Save as ${RUN[language].file} and run with ${RUN[language].needs}:`;
+
+/** How to run the script that the generator of `language` ('typescript' or 'bash') writes, or null when there is nothing to run. */
+export function howToRun(language, steps, links, { redact = true } = {}) {
+  if (steps.every(isLeftOut)) return null;
+  return { file: RUN[language].file, intro: runIntro(language), command: runCommand(language, buildPlan(steps, links, redact), redact) };
+}
+
+// The comment beside a variable: when its recorded token expires.
+function expiryComment(name, plan, comment) {
+  const token = plan.expiring.find((candidate) => candidate.name === name);
+  return token ? ` ${comment} The recorded token expires at ${token.expires}.` : '';
+}
+
+const renewal = (language, plan, redact, token) => `Copy the ${token.header} header of a new request from the browser's Network tab and run:  ${runCommand(language, plan, redact, token)}`;
 
 // For a recording with nothing a script can send.
 const nothingToReplay = (plan, comment) => `${[ALL_LEFT_OUT, ...plan.steps.map((step) => step.leftOut)].map((line) => `${comment} ${line}`).join('\n')}\n`;
@@ -487,28 +538,50 @@ const tsJar = (jars) => [
   '',
 ];
 
+// Reads the expiry of the token a request really sent: it may be a newer one than the recorded one.
+const tsExpiry = (plan, redact) => [
+  '// Why the server may have refused a request: a token it sent has expired. Empty when none has. The token itself is not shown.',
+  'function expiredToken(headers: Record<string, string>): string {',
+  '  const tokens = [',
+  ...plan.expiring.map((token) => `    { name: ${JSON.stringify(token.name)}, value: ${token.name}, renewal: ${JSON.stringify(renewal('typescript', plan, redact, token))} },`),
+  '  ];',
+  '  return tokens.filter(({ value }) => Object.values(headers).includes(value)).map(({ name, value, renewal }) => {',
+  '    try {',
+  "      const { exp } = JSON.parse(atob(value.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));",
+  "      if (typeof exp !== 'number' || exp <= 0 || exp * 1000 > Date.now()) return '';",
+  "      return `\\nThe token in ${name} expired at ${new Date(exp * 1000).toISOString().replace(/\\.\\d+/, '')}. ${renewal}`;",
+  '    } catch {',
+  "      return ''; // not a token that says when it expires",
+  '    }',
+  "  }).join('');",
+  '}',
+  '',
+];
+
 /** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
 export function generateTypeScript(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `// ${EMPTY}\n`;
   const plan = buildPlan(steps, links, redact);
   if (plan.sent.length === 0) return nothingToReplay(plan, '//');
-  const required = redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : [];
-  const usage = `${required.map((name) => `${name}='...' `).join('')}node chain.ts`;
+  const required = requiredNames(plan, redact);
+  const expires = plan.expiring.length > 0;
   const jars = plan.bases.filter(({ jar }) => jar !== null);
   const hidden = plan.steps.filter((step) => step.hidden !== null).map((step) => `${step.name}: 'Not printed: ${step.hidden}.'`);
   return [
     ...intro(plan).map((line) => `// ${line}`),
-    `// Run with Node 23.6 or newer:  ${usage}`,
+    `// ${runIntro('typescript')}  ${runCommand('typescript', plan, redact)}`,
+    '// Do not run it with npx ts-node: that fails with TypeScript 7 before the script starts.',
     'declare const process: { env: Record<string, string | undefined>; exitCode?: number };',
     '',
     ...(plan.blocked.length > 0 ? ['// The script stops here, before it sends anything.', `throw new Error(${JSON.stringify(plan.blocked.join('\n'))});`, ''] : []),
     ...plan.bases.map(({ name, origin }) => `const ${name} = process.env.${name} ?? ${JSON.stringify(origin)};`),
-    ...plan.secrets.map(({ name, value, optional }) => `const ${name} = process.env.${name} ?? ${redact && !optional ? `missing(${JSON.stringify(name)})` : JSON.stringify(value)};`),
+    ...plan.secrets.map(({ name, value, optional }) => `const ${name} = process.env.${name} ?? ${redact && !optional ? `missing(${JSON.stringify(name)})` : JSON.stringify(value)};${expiryComment(name, plan, '//')}`),
     '',
     ...(required.length > 0
       ? ['function missing(name: string): never {', '  throw new Error(`Set the ${name} environment variable (its recorded value was redacted).`);', '}', '']
       : []),
     ...(jars.length > 0 ? tsJar(jars) : []),
+    ...(expires ? tsExpiry(plan, redact) : []),
     '// Sends one request and returns the parsed response. Throws on an HTTP error so the chain stops there.',
     'async function call(method: string, url: string, headers: Record<string, string>, body?: unknown): Promise<any> {',
     "  const payload = body === undefined || typeof body === 'string' ? body : JSON.stringify(body);",
@@ -522,7 +595,7 @@ export function generateTypeScript(steps, links, { redact = true } = {}) {
       ]
       : ['  const response = await fetch(url, { method, headers, body: payload });']),
     '  const text = await response.text();',
-    `  if (!response.ok) throw new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : 'url'}} failed with \${response.status}: \${text}\`);`,
+    `  if (!response.ok) throw new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : 'url'}} failed with \${response.status}: \${text}${expires ? "${[401, 403].includes(response.status) ? expiredToken(headers) : ''}" : ''}\`);`,
     '  try {',
     '    return JSON.parse(text);',
     '  } catch {',
@@ -619,6 +692,32 @@ function bashStep(step, index, plan, extracted) {
   ];
 }
 
+// `call` of a bash script whose recorded token has an expiry: it needs the status, so curl writes that on a last line.
+const bashExpiringCall = (plan, redact) => [
+  'call() {',
+  '  local out status arg',
+  `  out=$(curl -sS --fail-with-body -w '\\n%{http_code}' "$@") || {`,
+  `    status=\${out##*$'\\n'}`,
+  `    echo "Request failed: \${out%$'\\n'*}" >&2`,
+  '    if [[ $status == 401 || $status == 403 ]]; then',
+  '      for arg in "$@"; do',
+  ...plan.expiring.map((token) => `        if [[ $arg == *": $${token.name}" ]]; then say_expired ${token.name} "$${token.name}" ${shellQuote(renewal('bash', plan, redact, token))}; fi`),
+  '      done',
+  '    fi',
+  '    exit 1',
+  '  }',
+  `  printf '%s\\n' "\${out%$'\\n'*}"`,
+  '}',
+  '',
+  '# Says that the token a refused request sent has expired. Silent when it has not. The token itself is not shown.',
+  'say_expired() {',
+  '  local at',
+  '  at=$(jq -rn --arg token "$2" \'$token | split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | . + "==="[:(4 - length % 4) % 4] | @base64d | fromjson | .exp',
+  '    | select(type == "number" and . > 0 and . <= now) | floor | todate\' 2>/dev/null) || return 0 # not a token that says when it expires',
+  '  if [[ -n $at ]]; then echo "The token in $1 expired at $at. $3" >&2; fi',
+  '}',
+];
+
 /** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
 export function generateBash(steps, links, { redact = true } = {}) {
   if (steps.length === 0) return `# ${EMPTY}\n`;
@@ -630,13 +729,13 @@ export function generateBash(steps, links, { redact = true } = {}) {
   return [
     '#!/usr/bin/env bash',
     ...intro(plan).map((line) => `# ${line}`),
-    '# Needs curl 7.76 or newer and jq.',
+    `# Needs ${RUN.bash.needs}.`,
     'set -euo pipefail',
     '',
     ...(plan.blocked.length > 0 ? ['# The script stops here, before it sends anything.', ...plan.blocked.map((line) => `echo ${shellQuote(line)} >&2`), 'exit 1', ''] : []),
     ...plan.bases.map(({ name, origin }) => `${name}=\${${name}:-${shellQuote(origin)}}`),
     ...plan.secrets.map(({ name, value, optional }) =>
-      redact && !optional ? `${name}=\${${name}:?Set ${name} (its recorded value was redacted)}` : `${name}=\${${name}:-${shellQuote(value)}}`),
+      redact && !optional ? `${name}=\${${name}:?Set ${name} (its recorded value was redacted)}${expiryComment(name, plan, '#')}` : `${name}=\${${name}:-${shellQuote(value)}}${expiryComment(name, plan, '#')}`),
     '',
     ...(jars.length > 0
       ? [
@@ -648,11 +747,15 @@ export function generateBash(steps, links, { redact = true } = {}) {
       ]
       : []),
     '# Sends one request and prints the response body. Stops the script on an HTTP error.',
-    'call() {',
-    '  local out',
-    '  out=$(curl -sS --fail-with-body "$@") || { echo "Request failed: $out" >&2; exit 1; }',
-    "  printf '%s\\n' \"$out\"",
-    '}',
+    ...(plan.expiring.length > 0
+      ? bashExpiringCall(plan, redact)
+      : [
+        'call() {',
+        '  local out',
+        '  out=$(curl -sS --fail-with-body "$@") || { echo "Request failed: $out" >&2; exit 1; }',
+        "  printf '%s\\n' \"$out\"",
+        '}',
+      ]),
     ...(plan.needsUrlencode ? ['', '# Percent-encodes a value for use in a URL.', "urlencode() { jq -rn --arg v \"$1\" '$v|@uri'; }"] : []),
     ...plan.steps.flatMap((step, index) => bashStep(step, index, plan, refs.filter((ref) => ref.step === index))),
     '',

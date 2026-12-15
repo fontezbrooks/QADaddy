@@ -116,22 +116,42 @@ function requestValues(step) {
   return [...fromPath, ...fromQuery, ...fromBody, ...fromForm, ...headerValues(step)].filter(({ value }) => isIdLike(value));
 }
 
+// Everything a request sends, as one text: a value found here was known to the client when it sent the request.
+const requestText = (step) => [step.url, step.body ?? '', ...step.headers.map(({ value }) => value)].join('\n');
+
 /**
  * Looks at the URL path, the query, the body and the headers of each request.
- * Returns `links` (an id-like request value that an earlier response returned) and
- * `unlinked` (an id-like request value no earlier response returned, so it stays hard-coded).
+ * Returns `links` (an id-like request value that an earlier response returned),
+ * `unlinked` (an id-like request value no earlier response returned, so it stays hard-coded) and
+ * `blocked` (an unlinked value that came from a step the script leaves out: see below).
  * When several earlier responses hold the value, the earliest wins: that is the step that created it.
+ *
+ * A step with `leftOut` set is not replayed, so it is neither the source nor the target of a link.
+ * A later value that its response held, and that no request had sent by then, is `blocked` with
+ * that step as `fromStep`: a replay has no way to get it.
+ * ponytail: "held" is a plain text search of the response, which is not JSON. A short number could
+ * match by chance; id-like values are long enough that this has not been seen.
  */
 export function correlate(steps) {
   const firstSeen = new Map(); // value as a string -> { fromStep, fromPath, fromType }
   const links = [];
   const unlinked = [];
+  const blocked = [];
+  const leftOut = []; // { fromStep, response, sentByThen }
+  let sent = '';
   steps.forEach((step, index) => {
+    sent = `${sent}\n${requestText(step)}`;
+    if (step.leftOut) {
+      leftOut.push({ fromStep: index, response: step.responseBody ?? '', sentByThen: sent });
+      return;
+    }
     for (const { where, at, value, prefix } of requestValues(step)) {
       // `prefix` is set for a header only: the scheme word before the value ("Bearer "), or ''.
       const target = { key: `${index}:${where}:${JSON.stringify(at)}`, toStep: index, where, at, ...(prefix === undefined ? {} : { prefix }), toType: typeof value, value: String(value) };
       const source = firstSeen.get(target.value);
+      const lost = source ? undefined : leftOut.find(({ response, sentByThen }) => response.includes(target.value) && !sentByThen.includes(target.value));
       if (source) links.push({ ...target, ...source });
+      else if (lost) blocked.push({ ...target, fromStep: lost.fromStep });
       else unlinked.push(target);
     }
     for (const { value, path } of leaves(parseJson(step.responseBody))) {
@@ -140,5 +160,5 @@ export function correlate(steps) {
       }
     }
   });
-  return { links, unlinked };
+  return { links, unlinked, blocked };
 }

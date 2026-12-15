@@ -2,7 +2,7 @@
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
 import { entryToStep, isApiEntry, parseOrigins, selectEntries } from './lib/har.js';
 import { correlate, formFields } from './lib/correlate.js';
-import { cookieNote, generateBash, generateTypeScript, isHardCodedHeader, secretFields } from './lib/codegen.js';
+import { blockerAdvice, blockers, cookieNote, generateBash, generateTypeScript, hardCoded } from './lib/codegen.js';
 
 const TICK_MS = 1000;
 const MAX_VALUE_CHARS = 18;
@@ -76,10 +76,10 @@ function startRecording() {
 
 // ---------- rendering ----------
 
-function statusText(count, invalidOrigins) {
+function statusText(count, leftOut, invalidOrigins) {
   if (state.error) return state.error;
   if (invalidOrigins.length > 0) return `Not a valid origin: ${invalidOrigins.join(', ')}. Use the form https://example.com`;
-  const requests = `${count} request${count === 1 ? '' : 's'} kept`;
+  const requests = `${count} request${count === 1 ? '' : 's'} kept${leftOut === 0 ? '' : `, ${leftOut} of them left out of the script`}`;
   if (!state.isRecording) return count === 0 ? 'Not recording. Press Start, then use the page.' : `Stopped. ${requests}.`;
   const left = state.stopAt === null ? '' : ` ${Math.max(0, Math.ceil((state.stopAt - Date.now()) / 1000))} s left.`;
   return `Recording…${left} ${requests}.`;
@@ -105,14 +105,15 @@ function render() {
   const activeLinks = links.filter((link) => !state.disabledLinks.has(link.key));
 
   ui.toggle.textContent = state.isRecording ? 'Stop recording' : 'Start recording';
-  ui.status.textContent = statusText(steps.length, invalid);
+  ui.status.textContent = statusText(steps.length, steps.filter(({ leftOut }) => leftOut).length, invalid);
   ui.status.className = state.error || invalid.length > 0 ? 'error' : '';
 
   ui.steps.replaceChildren(...steps.map((step, index) => {
     const url = new URL(step.url);
-    return el('li', {},
-      el('code', {}, `${step.method} ${url.pathname}${url.search}`),
-      el('span', { className: step.status >= 400 ? 'error' : 'muted' }, ` → ${step.status}`),
+    const request = [el('code', {}, `${step.method} ${url.pathname}${url.search}`), el('span', { className: step.status >= 400 ? 'error' : 'muted' }, ` → ${step.status}`)];
+    // A step the script cannot replay is struck through, and the reason is written out: a strike-through alone is not read aloud.
+    return el('li', { className: step.leftOut ? 'left-out' : '' },
+      ...(step.leftOut ? [el('s', {}, ...request), el('span', {}, ` Left out of the script: ${step.leftOut}.`)] : request),
       el('button', { type: 'button', className: 'remove', title: 'Leave this request out of the script', ariaLabel: `Remove step ${index + 1}`, onclick: () => removeEntry(kept[index]) }, '×'));
   }));
 
@@ -121,12 +122,13 @@ function render() {
       el('input', { type: 'checkbox', checked: !state.disabledLinks.has(link.key), onchange: (event) => toggleLink(link.key, event.target.checked) }),
       el('span', {}, `${describeTarget(link, steps)} ← step ${link.fromStep + 1} response `, el('code', {}, jsonPath(link.fromPath)), ` (recorded value ${shorten(link.value)})`))))));
 
-  // A secret-named value is read from an environment variable, so it is not hard-coded even when unlinked.
-  // An unlinked header is hard-coded only when the script sends it as recorded: not a secret, and not dropped.
-  const secretKeys = new Set(secretFields(steps, activeLinks).map(({ key }) => key));
-  const isHardCoded = (target) => (target.where === 'header' ? isHardCodedHeader(steps[target.toStep].headers[target.at].name) : !secretKeys.has(target.key));
-  ui.unlinked.replaceChildren(...unlinked.filter(isHardCoded).map((target) =>
-    el('li', { className: 'error' }, `Stays hard-coded: ${describeTarget(target, steps)} = ${shorten(target.value)}. No earlier recorded response returned it, so a replay reuses the old record.`)));
+  // A step that is sent needs a value only a left-out step returned: the script stops before its first request.
+  const blocking = blockers(steps, activeLinks);
+  ui.unlinked.replaceChildren(
+    ...blocking.map((target) =>
+      el('li', { className: 'error' }, `Cannot be replayed: ${describeTarget(target, steps)} = ${shorten(target.value)}. ${target.message} The script stops before it sends anything. ${blockerAdvice([target])}`)),
+    ...hardCoded(unlinked, steps, activeLinks).map((target) =>
+      el('li', { className: 'error' }, `Stays hard-coded: ${describeTarget(target, steps)} = ${shorten(target.value)}. No earlier recorded response returned it, so a replay reuses the old record.`)));
 
   ui.note.textContent = cookieNote(steps);
 

@@ -14,6 +14,9 @@
 // demo-share-chain goes four ids deep (clock -> room -> invite -> the calls that use the invite id):
 // - up to the read of the invite, with only PASSWORD set: each run leaves one new invite in its new room;
 // - whole, revoke included: each run leaves none.
+// demo-action-chain has a Next.js Server Action (rename the room) between its JSON calls:
+// - whole, with only PASSWORD set: the scripts leave the action out and say so, and the JSON calls
+//   before and after it still run. The room keeps its first name, because nothing renamed it.
 // Run alone for the transcript:
 //   node --test tests/replay.spec.mjs
 import { test, before, after } from 'node:test';
@@ -26,7 +29,7 @@ import { promisify } from 'node:util';
 import { correlate } from '../../extension/lib/correlate.js';
 import { generateBash, generateTypeScript } from '../../extension/lib/codegen.js';
 import {
-  isDemoWrite, isKeyCreate, isSignIn, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, loadKeyOnlySteps, loadShareSteps,
+  isDemoWrite, isKeyCreate, isSignIn, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, loadKeyOnlySteps, loadShareSteps,
   responseId,
 } from '../../extension/test/helpers.js';
 import { build, start } from './site.mjs';
@@ -405,5 +408,43 @@ for (const [language, command, file, generate, needs] of languages) {
       run(command, [writeScript(`share-unlinked-${file}`, generate(shareChain, withoutInviteLink))], { env: chainEnv() }),
       /404|Invite not found/,
     );
+  });
+}
+
+// ---------- a Server Action between the JSON calls ----------
+//
+// Renaming the room is a Server Action: a POST to the page with an id made by the build. The
+// scripts leave it out, so a run makes its clock and its room, and adds the clock, as recorded.
+
+const actionChain = loadActionSteps();
+const actionLinks = correlate(actionChain).links;
+const actionAt = actionChain.findIndex((step) => step.headers.some(({ name }) => name.toLowerCase() === 'next-action'));
+const actionIds = actionChain.filter((step) => isDemoWrite(step) && !step.leftOut).slice(0, 2).map(responseId);
+const LEFT_OUT = new RegExp(`${actionAt + 1}\\. Left out: POST / \\(Next\\.js Server Action`);
+
+for (const [language, command, file, generate, needs] of languages) {
+  const script = () => writeScript(`action-${file}`, generate(actionChain, actionLinks));
+
+  test(`${language}: the JSON calls around a Server Action run twice with only PASSWORD set, and the action is left out`, { skip: needs }, async () => {
+    const text = generate(actionChain, actionLinks);
+    const notRenamed = async (room) => {
+      assert.equal(room.name, 'Boardroom', 'no run renamed its room: the rename was the Server Action');
+      return [];
+    };
+
+    assert.ok(actionChain.findIndex((step) => step.method === 'POST' && step.url.endsWith('/api/rooms')) < actionAt, 'the room is made before the action');
+    assert.ok(actionChain.findLastIndex(isDemoWrite) > actionAt, 'and the clock is added to it after the action');
+    assert.match(text, LEFT_OUT);
+    assert.doesNotMatch(text, /\bCOOKIE\b|X_CSRF_TOKEN|demo-password|session_token|[Nn]ext-[Aa]ction|Main boardroom/);
+    await checkTwoRuns(command, script(), () => chainEnv(), actionIds, notRenamed);
+  });
+
+  test(`${language}: the script says which steps it left out while it runs, and still prints its result`, { skip: needs }, async () => {
+    const { stdout, stderr } = await run(command, [script()], { env: chainEnv() });
+
+    assert.match(stderr, LEFT_OUT);
+    assert.equal(stderr.match(/Left out: GET \/\?_rsc=/g).length, 2, 'the two page fetches after the sign-in are named too');
+    assert.match(stdout, /Boardroom/);
+    assert.doesNotMatch(stdout + stderr, /Main boardroom|"token"|session_token/);
   });
 }

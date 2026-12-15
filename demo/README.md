@@ -1,6 +1,6 @@
 # Assets and Rooms demo (Next.js)
 
-The demo site for the Network Chain Recorder, rebuilt to behave like a real web app: you sign in with an email and a password, the session is an HttpOnly cookie, every write needs the session's CSRF token in a header, and every asset and room belongs to the user who made it. A signed-in user can also make an API key and call the API with the key alone, and can share a room with another user through an invite.
+The demo site for the Network Chain Recorder, rebuilt to behave like a real web app: you sign in with an email and a password, the session is an HttpOnly cookie, every write needs the session's CSRF token in a header, and every asset and room belongs to the user who made it. A signed-in user can also make an API key and call the API with the key alone, and can share a room with another user through an invite. One action, renaming a room, is a Next.js Server Action and not a JSON API call.
 
 It is a Next.js app (App Router, TypeScript) with SQLite through Drizzle, and sign-in and API keys through Better Auth.
 
@@ -44,7 +44,7 @@ The tables are created when the server first opens the database. Delete `demo.db
 npm test
 ```
 
-This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 77 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 89 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`) and the replay (`tests/replay.spec.mjs`), and in a browser the 3 tests of the extension's panel (`tests/panel.spec.mjs`). The panel tests need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
 
 The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
@@ -65,6 +65,11 @@ The replay takes the recordings in `../extension/test/fixtures/`, generates the 
 - The whole chain, revoke included, runs twice. Each run revokes its own invite.
 - With the link for the invite's id taken out, the script sends the recorded id and stops with a 404. So the two runs above pass only because the id was linked.
 
+`demo-action-chain.har.json` is the chain with a Server Action in the middle: sign in, create a clock, create a room, rename the room, add the clock to the room. The rename cannot be replayed (see [Renaming a room](#renaming-a-room-a-server-action)).
+
+- The whole chain runs twice with only `PASSWORD` set. The scripts leave the rename out and send the JSON calls before and after it. Each run makes its own clock and room and adds the one to the other, and the room keeps the name it was created with, because nothing renamed it.
+- While it runs, each script says on stderr which steps it left out: the rename and the two page fetches after the sign-in.
+
 `demo-signin-chain.har.json`, next to them, was recorded before the site asked for a CSRF token. The site refuses its writes now, so it is not replayed; the extension's unit tests still read it.
 
 ### Re-record the fixtures
@@ -77,12 +82,14 @@ npm run build
 npm run record            # demo-api-key-chain.har.json
 npm run record -- csrf    # demo-csrf-chain.har.json
 npm run record -- share   # demo-share-chain.har.json
+npm run record -- action  # demo-action-chain.har.json
 ```
 
 `tests/record-fixture.mjs` starts the site on an empty temporary database, opens Chromium with `../extension` loaded and DevTools open, and uses the page.
 
 - `csrf`: sign in as the demo user, create a clock, create a room, add the clock to the room. The page asks for its CSRF token before the first write, so that call is recorded too.
 - `share`: the `csrf` chain, then open **Share this room**, create an invite, check it and revoke it.
+- `action`: sign in, create a clock, create a room, open **Rename this room** and rename it (a Server Action), then add the clock to the room.
 - `api-key` (the default): sign in, open **Settings: API keys**, create a key, tick **Use this key**, then the same three writes. From the tick on, the page sends the key in `X-Api-Key` and no cookie.
 
 `demo-signin-chain.har.json` is not written again: the page can no longer make a recording without the token. The extension's own DevTools page collects the requests with the same `chrome.devtools.network` calls as the panel. A browser window opens while it runs. To use a Chromium you already have, set `CHROMIUM` to its executable; it must be a build that accepts `--load-extension`, which branded Chrome no longer does.
@@ -216,6 +223,32 @@ curl -s -b "$JAR" -X DELETE "$BASE/api/rooms/$ROOM_ID/invites/$INVITE_ID" -H "X-
 # 200; the same call again is a 404
 ```
 
+## Renaming a room (a Server Action)
+
+On the page, open **Rename this room** in a room's card, type a name and press **Rename room**. This is the one thing on the page that is not a JSON API call. The form calls `renameRoom` in `app/actions.ts`, a Next.js Server Action, and there is no `/api` route for it.
+
+It is here because a script cannot replay it, and the recorder has to say so. What the browser sends, as recorded:
+
+| Part | Recorded |
+|---|---|
+| Request | `POST /`, the page's own URL. Chrome reports it as a `fetch`, like a JSON call |
+| `Next-Action` header | `60b8824684eafee0e3de6f1af24522fe52c038ae69`: the action's id, 42 hex characters, made by the build. Chrome records the name in lower case |
+| Other headers | `Accept: text/x-component`, `Next-Router-State-Tree`, `Origin`, the session cookie. No `X-CSRF-Token` |
+| Body | `multipart/form-data` in React's own encoding: a field `_1_name` with the new name, and a field `0` with `["<room id>","$K1"]` |
+| Response | 200, `Content-Type: text/x-component`, two rows: `0:{"a":"$@1",...,"b":"<build id>"}` and `1:{"name":"Main boardroom"}` |
+
+The id is different after every build, so a recorded one soon names nothing: the server then answers `409 Server Action unavailable.` and runs no action. The same body without the header is answered with `400 Invalid Server Action request.` The body and the response are formats private to React, with no promise that they stay as they are.
+
+The action does its own checks, because it can be reached by a plain POST:
+
+- It reads the session from the cookie. Without one it answers `{ "error": "Not signed in. ..." }`.
+- It renames only a room of the signed-in user. For anyone else, a guest who accepted an invite included, the answer is `{ "error": "Room not found: ..." }`.
+- The name is checked as `POST /api/rooms` checks it: a non-empty string of at most 100 characters, trimmed.
+- It takes the session cookie only. An API key does not reach it, also while **Use this key** is ticked.
+- It does not ask for the CSRF token of the JSON API. Next.js refuses a Server Action whose `Origin` header is not the site's own host, and the session cookie is `SameSite=Lax`.
+
+On success it returns `{ "name" }`. The page then reloads its lists with `GET /api/assets` and `GET /api/rooms`, as after every action.
+
 ## API
 
 Every call below, and every call under [Sharing a room](#sharing-a-room), needs the session cookie or an API key in `X-Api-Key`. Without either the answer is 401. With the cookie, every POST and DELETE also needs the CSRF token in `X-CSRF-Token`. Without it the answer is 403. With a key, no token is needed.
@@ -282,14 +315,11 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
   -d "{\"assetId\":\"$ASSET_ID\"}" | jq
 ```
 
-## Not here yet
-
-The refactor spec adds a Server Action path in a later step.
-
 ## Files
 
 - `app/page.tsx`, `app/dashboard.tsx`: the page, shown only with a session
 - `app/sign-in/page.tsx`: sign in or create an account
+- `app/actions.ts`: the one Server Action, `renameRoom`
 - `app/api/auth/[...all]/route.ts`: Better Auth's endpoints
 - `app/api/assets/`, `app/api/rooms/`: the JSON route handlers. Invites are under `app/api/rooms/[id]/invites/`
 - `app/api/csrf/route.ts`: returns the session's CSRF token
@@ -299,6 +329,8 @@ The refactor spec adds a Server Action path in a later step.
 - `lib/schema.ts`, `lib/db.ts`, `drizzle/`: tables, the connection and the SQL migrations. After changing `lib/schema.ts`, run `npm run db:generate`
 - `lib/auth.ts`, `instrumentation.ts`: Better Auth setup with the API key plugin, and the demo user, seeded at startup
 - `tests/api.spec.mjs`: the API tests
+- `tests/actions.spec.mjs`: the Server Action tests. They read the action's id from the build
+- `tests/panel.spec.mjs`: the extension's panel in a browser, fed with a recorded fixture
 - `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixtures against this site
 - `tests/site.mjs`: builds and starts the site for the tests
 - `tests/record-fixture.mjs`: records a fixture (`npm run record`)

@@ -23,12 +23,23 @@ export function parseOrigins(text) {
   };
 }
 
-// A Next.js page fetch (?_rsc=...) returns a rendered page for the router, not API data, and its
-// key changes with every build, so replaying it is useless.
-function isPageFetch(entry) {
-  if (!new URL(entry.request.url).searchParams.has('_rsc')) return false;
-  const hasRscHeader = (entry.request.headers ?? []).some(({ name }) => name.toLowerCase() === 'rsc');
-  return hasRscHeader || /^text\/x-component/i.test(entry.response?.content?.mimeType ?? '');
+const RSC_TYPE = /^\s*text\/x-component\s*(;|$)/i;
+const SERVER_ACTION = 'Next.js Server Action: its id changes with every build and its body is in a format private to React';
+// A page fetch returns a rendered page for the router, not API data.
+const PAGE_FETCH = 'Next.js page fetch (?_rsc=): it returns a rendered page, not API data, and its key changes with every build';
+const RSC_ANSWER = 'its answer is text/x-component, a format private to React, so no later step can use it';
+
+/**
+ * Why a script cannot replay this entry, or null when it can. Such an entry stays a step, so the
+ * panel can show it, and the generators leave it out.
+ */
+export function leftOutReason(entry) {
+  const headers = (entry.request.headers ?? []).map(({ name }) => name.toLowerCase());
+  if (headers.includes('next-action')) return SERVER_ACTION;
+  const isRsc = RSC_TYPE.test(entry.response?.content?.mimeType ?? '');
+  // A JSON API that happens to take an _rsc parameter is an ordinary call.
+  if (new URL(entry.request.url).searchParams.has('_rsc') && (isRsc || headers.includes('rsc'))) return PAGE_FETCH;
+  return isRsc ? RSC_ANSWER : null;
 }
 
 /** True for a fetch/XHR call to one of `origins`. An empty `origins` list means any origin. */
@@ -37,10 +48,10 @@ export function isApiEntry(entry, origins = []) {
   if (!method || method.toUpperCase() === 'OPTIONS') return false;
   const origin = originOf(entry.request.url);
   if (origin === null || (origins.length > 0 && !origins.includes(origin))) return false;
-  if (isPageFetch(entry)) return false;
-  // Chrome tags each entry with _resourceType. If it is ever missing, fall back to "the response is JSON".
+  // Chrome tags each entry with _resourceType. If it is ever missing, fall back to "the response is JSON",
+  // or the entry is one a script cannot replay, which the panel still has to show.
   if (entry._resourceType) return API_RESOURCE_TYPES.includes(entry._resourceType);
-  return /json/i.test(entry.response?.content?.mimeType ?? '');
+  return /json/i.test(entry.response?.content?.mimeType ?? '') || leftOutReason(entry) !== null;
 }
 
 function startedAt(entry) {
@@ -48,7 +59,7 @@ function startedAt(entry) {
   return Number.isNaN(time) ? 0 : time;
 }
 
-/** The entries worth replaying, in the order they were sent. */
+/** The entries that become steps, in the order they were sent. */
 export function selectEntries(entries, origins = []) {
   return entries.filter((entry) => isApiEntry(entry, origins)).toSorted((a, b) => startedAt(a) - startedAt(b));
 }
@@ -112,6 +123,7 @@ export function entryToStep(entry) {
     status: response?.status ?? 0,
     responseBody: decodeContent(response?.content),
     setCookies: setCookieNames(entry),
+    leftOut: leftOutReason(entry),
   };
 }
 

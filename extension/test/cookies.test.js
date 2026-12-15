@@ -240,7 +240,7 @@ test('the address of a sign-in is an optional EMAIL variable with the recorded a
     assert.ok(bash.includes('--data-raw "user%5Bemail%5D=$(urlencode "${EMAIL}")&user%5Bpassword%5D=$(urlencode "${PASSWORD}")"'));
     assert.equal(count(`${ts}${bash}`, 'sam@example.com'), 2, 'the address is only in the two defaults');
   }
-  assert.ok(generateBoth(steps).ts.includes("Run with Node 23.6 or newer:  PASSWORD='...' node chain.ts"), 'only what must be set is in the usage line');
+  assert.ok(generateBoth(steps).ts.includes("on Node 23: 23.6 or newer):  PASSWORD='...' node chain.mts"), 'only what must be set is in the usage line');
 });
 
 test('an address is left alone in a step that sends no password, and a second address gets EMAIL_2', () => {

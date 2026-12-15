@@ -61,7 +61,7 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
 
 ## Quick start: record, copy, run
 
-Needs Node 22 or newer for the demo site, and `curl` and `jq` for the bash script.
+Needs Node 22.18 or newer (on Node 23: 23.6 or newer), and `curl` and `jq` for the bash script.
 
 1. Set up the demo site, once:
 
@@ -77,12 +77,14 @@ Needs Node 22 or newer for the demo site, and `curl` and `jq` for the bash scrip
 4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
 5. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
 6. Click **Stop recording**, choose **TypeScript** or **bash**, and click **Copy**.
-7. Save the script as `chain.mts` or `chain.sh` and run it with the password. It signs in by itself and asks the site for the CSRF token of its new session:
+7. Save the script as `chain.mts` or `chain.sh` and run it with the password. The panel shows the command above the script. It signs in by itself and asks the site for the CSRF token of its new session:
 
 ```sh
 PASSWORD='demo-password' bash chain.sh
-PASSWORD='demo-password' node chain.mts             # Node 23.6 or newer runs it directly. .mts, so Node reads it as a module whatever package.json is nearby
+PASSWORD='demo-password' node chain.mts
 ```
+
+Plain `node` runs the TypeScript script: no flag and nothing to install. Keep the `.mts` ending. Node then reads the file as a module in every folder, while a `.ts` file fails next to a `package.json` that says `"type": "commonjs"`. Do not use `npx ts-node`: it fetches TypeScript 7, which ts-node 10 does not work with, and fails before the script starts (`Cannot read properties of undefined (reading 'fileExists')`).
 
 Run it again and you get a second clock and a second room with new ids.
 
@@ -126,6 +128,7 @@ Addresses you do not keep stay out of the script. That is on purpose: a real pag
 - `BASE_URL` must be an origin the site trusts, written without a trailing slash, because `Origin` is sent as `BASE_URL`. A site may accept `http://localhost:3000` and refuse `http://127.0.0.1:3000`.
 - A sign-in that is rate limited stops the script with the server's 429 answer. Wait and run it again.
 - A Next.js Server Action, a Next.js page fetch (`?_rsc=...`) and any other call answered with `text/x-component` cannot be replayed: the action's id and the page key change with every build, and the bodies are in a format private to React. The panel shows such a step struck through with the reason, and the script leaves it out and says so. What the action did on the server (a rename, a new record) does not happen in a replay. When a later step needs a value that only such a step returned, the script stops before its first request and the panel says which step to remove. When such a step signed you in, the script needs `COOKIE`.
+- An access token the script reads from `AUTHORIZATION` is not renewed. When the recorded one is a JWT that says when it expires, the script has that time in a comment, and a 401 or 403 says that the token expired and how to pass a new one. For any other token the script prints only the server's answer.
 - `EMAIL` is a common shell variable. If yours is set, the script signs in with that address.
 - Values typed by the user (names, titles) are replayed as recorded. A field that must be unique will fail on the second run.
 - No support for file uploads (a multipart body is replayed as text, which breaks a binary file), WebSockets, or values that change on every run (nonces, timestamps).
@@ -156,7 +159,7 @@ No dependencies. From the repo root, this runs the extension's tests:
 node --test
 ```
 
-The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them.
+The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them. One set starts the TypeScript script with the lowest Node version it names: it looks for Node 22.18.0 where nvm installs it (`nvm install 22.18.0`), or at `LOWEST_NODE_BIN`, and is skipped when it is not there.
 
 The tests for `demo/` need an install and are run separately. They include the end-to-end check: the scripts generated from a recording of the demo run against the built site.
 

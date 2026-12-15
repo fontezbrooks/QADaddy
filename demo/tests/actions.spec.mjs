@@ -44,12 +44,13 @@ async function signUp(email) {
  * form that is argument 1 has its fields under "_1_". Returns the status and what the action returned.
  */
 async function renameRoom(roomId, name, { cookie, origin = app.base, id = actionId } = {}) {
+  const action = id === null ? {} : { 'Next-Action': id };
   const body = new FormData();
   if (name !== undefined) body.set('_1_name', name);
   body.set('0', JSON.stringify([roomId, '$K1']));
   const response = await fetch(`${app.base}/`, {
     method: 'POST',
-    headers: { 'Next-Action': id, Accept: 'text/x-component', Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
+    headers: { ...action, Accept: 'text/x-component', Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
     body,
     redirect: 'manual',
   });
@@ -140,14 +141,17 @@ test('the action validates the name as the JSON API does, and the room id', asyn
   assert.equal(await nameOf(owner, room.id), 'Boardroom');
 });
 
-test('a POST from another origin, or with an action id of another build, renames nothing', async () => {
+test('a POST from another origin, with an action id of another build, or without the id, renames nothing', async () => {
   const room = await createRoom(owner);
 
   const crossSite = await renameRoom(room.id, 'Taken over', { cookie: owner, origin: 'https://evil.example' });
   const staleId = await renameRoom(room.id, 'Taken over', { cookie: owner, id: actionId.replace(/.$/, (last) => (last === '0' ? '1' : '0')) });
+  const noId = await renameRoom(room.id, 'Taken over', { cookie: owner, id: null });
 
-  assert.notEqual(crossSite.status, 200, 'Next.js compares Origin with Host');
+  assert.equal(crossSite.status, 500, 'Next.js compares Origin with Host');
   assert.equal(crossSite.result, undefined);
-  assert.equal(staleId.result, undefined, 'an id the build does not know runs no action');
+  // What a replay of the recorded request gets: after the next build its id names nothing.
+  assert.deepEqual([staleId.status, staleId.text], [409, 'Server Action unavailable.']);
+  assert.deepEqual([noId.status, noId.text], [400, 'Invalid Server Action request.']);
   assert.equal(await nameOf(owner, room.id), 'Boardroom');
 });

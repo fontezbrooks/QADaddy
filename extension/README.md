@@ -29,12 +29,14 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
    - `step N body .assetId ← step K response .data.id` (the clock id)
    - `step N header "X-CSRF-Token" ← step J response .data.csrfToken`, once for each of the three writes
 9. Choose **TypeScript** or **bash**, click **Copy**, and save the script as `chain.mts` or `chain.sh`.
-10. Run it. The password is redacted, so pass it in. The script signs in by itself and takes the CSRF token from its own `GET /api/csrf` call:
+10. Run it with the command shown above the script. The password is redacted, so pass it in. The script signs in by itself and takes the CSRF token from its own `GET /api/csrf` call:
 
 ```sh
 PASSWORD='demo-password' bash chain.sh
-PASSWORD='demo-password' node chain.mts             # Node 23.6 or newer runs it directly
+PASSWORD='demo-password' node chain.mts
 ```
+
+`node` needs to be 22.18 or newer (on Node 23: 23.6 or newer). `npx ts-node` does not work: it fails with TypeScript 7.
 
 Run it again: you get a second clock and a second room with new ids.
 
@@ -53,6 +55,7 @@ Run it again: you get a second clock and a second room with new ids.
 | "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
 | Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults. |
+| The line above the script | The name to save the script as, what it needs, and the command that runs it, with a place for each variable that must be set. |
 
 ## What the script contains
 
@@ -65,7 +68,8 @@ Run it again: you get a second clock and a second room with new ids.
 - **Left out.** A step is not replayable when its request has a `Next-Action` header (a Next.js Server Action), when it is a Next.js page fetch (`?_rsc=...`), or when its response is `text/x-component`. The script sends nothing for it: no request, no variable for a secret in it, no cookie it set. In its place is a comment with its number, method, path and the reason, for example `// 13. Left out: POST / (Next.js Server Action: ...)`, and both scripts print the same line to stderr when they reach it. Query values are not shown in that line. What the step did on the server does not happen in a replay.
 - **A chain that cannot be replayed.** When a step that is sent holds a value that only the response of a left-out step returned, and that no request had sent before, a replay has no way to get it. The script then starts with `This chain cannot be replayed as recorded`, names both steps and stops before it sends anything: bash with exit code 1, TypeScript with a thrown error. A value the script reads from an environment variable does not stop it.
 - **Errors.** Both scripts stop at the first request that returns an HTTP error and print the response.
-- **TypeScript.** Exports `async function runChain()`, which uses `fetch` and returns every response. The last lines run it and print the result; delete them to import `runChain` from other code.
+- **A token that expires.** When the recorded value of a secret header is a JWT with an expiry (`exp`), that time is in a comment beside its variable. On a 401 or 403 the script looks at the token it sent: when that has expired, the error says when, and gives the command to pass a new one. The token is never part of that message.
+- **TypeScript.** Runs with plain `node`, 22.18 or newer (on Node 23: 23.6 or newer), saved as `.mts`. Exports `async function runChain()`, which uses `fetch` and returns every response. The last lines run it and print the result; delete them to import `runChain` from other code.
 - **bash.** Needs `curl` 7.76 or newer and `jq`. It prints each step to stderr and the last response to stdout.
 
 ## How links are found
@@ -95,7 +99,7 @@ No dependencies. From the project root, this runs the extension's tests:
 node --test
 ```
 
-The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`. `real-site.e2e.test.js` is a web app with its page on one address and its API on another: a bearer token from the sign-in, REST and GraphQL.
+The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`. `run.e2e.test.js` starts each script with its own run command, the TypeScript one also with Node 22.18.0 when nvm has it or `LOWEST_NODE_BIN` points to it. `real-site.e2e.test.js` is a web app with its page on one address and its API on another: a bearer token from the sign-in, REST and GraphQL.
 
 The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-csrf-chain.har.json`, `test/fixtures/demo-api-key-chain.har.json`, `test/fixtures/demo-share-chain.har.json` and `test/fixtures/demo-action-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
 

@@ -90,3 +90,10 @@ export function makeStep({ method = 'GET', url, body = null, response = null, he
     responseBody: response === null ? null : JSON.stringify(response),
   };
 }
+
+/** An unsigned JWT with these claims. */
+export const jwt = (claims) => [{ alg: 'none', typ: 'JWT' }, claims].map((part) => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.') + '.c2lnbmF0dXJl';
+
+/** The steps with this value in their Authorization header. */
+export const withToken = (steps, value) =>
+  steps.map((step) => ({ ...step, headers: step.headers.map((header) => (/^authorization$/i.test(header.name) ? { ...header, value } : header)) }));

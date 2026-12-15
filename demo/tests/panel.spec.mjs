@@ -137,6 +137,28 @@ test('when a later step needs a value only a left-out step returned, the panel a
   }
 });
 
+test('the command that runs the script is shown between the copy button and the script, for the language and the secrets chosen', { skip }, async () => {
+  const page = await record([entry('GET', '/api/me', { headers: [{ name: 'Authorization', value: 'Bearer demo-token' }] })]);
+  try {
+    const text = () => page.locator('#run').innerText();
+    const nodeRun = "Save as chain.mts and run with Node 22.18 or newer (on Node 23: 23.6 or newer): AUTHORIZATION='...' node chain.mts";
+
+    assert.equal(await text(), nodeRun);
+    assert.ok((await page.locator('#output').inputValue()).replace(':  ', ': ').includes(nodeRun), 'the script has the same line');
+    const [copy, run, output] = await Promise.all(['#copy', '#run', '#output'].map((id) => page.locator(id).boundingBox()));
+    assert.ok(copy.y < run.y && run.y + run.height <= output.y);
+
+    await page.uncheck('#redact');
+    assert.match(await text(), /: node chain\.mts$/);
+    await page.check('input[name=language][value=bash]');
+    assert.match(await text(), /: bash chain\.sh$/);
+    await page.click('#clear');
+    assert.equal(await text(), '', 'no script, no command');
+  } finally {
+    await page.close();
+  }
+});
+
 // ---------- a page whose API is on another address ----------
 
 const API = 'https://member-api.example.com';

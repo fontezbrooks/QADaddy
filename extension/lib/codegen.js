@@ -155,8 +155,11 @@ const isLeftOut = (step) => Boolean(step.leftOut);
 
 // A left-out step sends nothing. It keeps its place and its number, and none of its URL, headers,
 // body, cookies or response reaches the plan: no variable, no cookie jar and no link comes from it.
+// The names of the cookies it set are kept apart as `lostCookies`: a replay never gets those cookies.
 const withoutLeftOut = (steps) =>
-  steps.map((step) => (isLeftOut(step) ? { ...step, url: `${originOf(step)}/`, headers: [], body: null, responseBody: null, setCookies: [] } : step));
+  steps.map((step) => (isLeftOut(step)
+    ? { ...step, url: `${originOf(step)}/`, headers: [], body: null, responseBody: null, setCookies: [], lostCookies: step.setCookies ?? [] }
+    : step));
 
 // A step in words, for a comment or a message: the method and the path as recorded. Query values are
 // not shown (one may be a secret), and the path segment `hiddenSegment` is shown as a placeholder.
@@ -171,18 +174,29 @@ const leftOutLine = (step, index) => `${index + 1}. Left out: ${plainLabel(step)
 
 const cookieNames = (header) => header.split(';').map((pair) => pair.split('=')[0].trim()).filter(Boolean);
 const sentCookies = (step) => step.headers.filter(({ name }) => COOKIE_HEADER.test(name)).flatMap(({ value }) => cookieNames(value));
+// The first left-out step that set a cookie which a later step to its origin sends, and which no step
+// that is sent had set by then. -1 when there is none. `steps` come from withoutLeftOut.
+function lostCookieSetter(steps) {
+  const sameOrigin = (a, b) => originOf(a) === originOf(b);
+  return steps.findIndex((setter, at) => (setter.lostCookies ?? []).some((name) =>
+    steps.some((step, index) => index > at && sameOrigin(step, setter) && sentCookies(step).includes(name)
+      && !steps.slice(0, index).some((earlier) => sameOrigin(earlier, setter) && (earlier.setCookies ?? []).includes(name)))));
+}
+
 /**
  * How each origin's cookies are replayed, as a Map of origin -> 'jar' or 'variable':
  * - 'jar': a response set the session's cookies during the recording, so the script keeps what the server sets.
  * - 'variable': cookies were sent that the recording does not explain (it started after the sign-in), so
  *   the script reads them from COOKIE. Also when a cookie that responses set was already sent before
  *   the first response set it: the session is older than the recording.
+ *   And when a step needs a cookie that only a left-out step set: a jar would never hold it.
  * A cookie no response ever sets (set by the page's own JavaScript) decides nothing, and is not replayed by a jar.
  */
 function cookieModes(steps) {
   const origins = [...new Set(steps.map(originOf))];
   return new Map(origins.flatMap((origin) => {
     const own = steps.filter((step) => originOf(step) === origin);
+    if (lostCookieSetter(own) !== -1) return [[origin, 'variable']];
     const fromServer = new Set(own.flatMap((step) => step.setCookies ?? []));
     if (fromServer.size === 0) return own.some((step) => sentCookies(step).length > 0) ? [[origin, 'variable']] : [];
     const isOlder = own.some((step, index) => {
@@ -195,9 +209,10 @@ function cookieModes(steps) {
 
 /** A note for the panel when the script will need COOKIE, or '' when it will not. */
 export function cookieNote(steps) {
-  if (![...cookieModes(withoutLeftOut(steps)).values()].includes('variable')) return '';
+  const sent = withoutLeftOut(steps);
+  if (![...cookieModes(sent).values()].includes('variable')) return '';
   // A sign-in that is a Server Action sets the cookie in a step the script cannot send.
-  const setter = steps.findIndex((step) => isLeftOut(step) && (step.setCookies ?? []).length > 0);
+  const setter = lostCookieSetter(sent);
   return setter === -1
     ? 'No sign-in call was recorded before the session was used, so the script will need COOKIE. If you did sign in, the page navigated before Chrome delivered the request.'
     : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script will need COOKIE. Copy a live session cookie from the browser.`;

@@ -226,3 +226,23 @@ test('the line naming a left-out step cannot break out of its comment: a query n
     assert.doesNotMatch(script, /^process\.exit/m);
   }
 });
+
+test('a cookie that only a left-out step set is not in the jar: the script asks for COOKIE even when a sent step set another cookie', () => {
+  const sets = (step, names) => ({ ...step, setCookies: names });
+  const cookie = (value) => [{ name: 'Cookie', value }];
+  const steps = [
+    sets(makeStep({ url: `${API}/csrf`, response: { ok: true } }), ['csrf']),
+    sets(leftOut(makeStep({ method: 'POST', url: `${API}/sign-in`, headers: cookie('csrf=1') })), ['sid']),
+    makeStep({ url: `${API}/things`, headers: cookie('csrf=1; sid=abc'), response: { items: [] } }),
+  ];
+  // A left-out step that only sets again a cookie a sent step had set (a page fetch that renews the session) changes nothing.
+  const renewed = [sets(makeStep({ method: 'POST', url: `${API}/login`, response: { ok: true } }), ['sid']), sets(leftOut(makeStep({ url: `${API}/?_rsc=k` })), ['sid']), makeStep({ url: `${API}/things`, headers: cookie('sid=abc') })];
+
+  assert.match(cookieNote(steps), /^Step 2, which set a cookie, is left out of the script, so the script will need COOKIE\./);
+  for (const script of generateBoth(steps)) {
+    assert.match(script, /\bCOOKIE\b/);
+    assert.doesNotMatch(script, /JAR|jars/);
+  }
+  assert.equal(cookieNote(renewed), '');
+  for (const script of generateBoth(renewed)) assert.doesNotMatch(script, /\bCOOKIE\b/);
+});

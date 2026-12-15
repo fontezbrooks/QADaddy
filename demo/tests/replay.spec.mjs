@@ -11,6 +11,9 @@
 //   calls that follow;
 // - the calls made with the key alone (a recording that starts after the key was created), with
 //   a key in X_API_KEY and nothing else: no sign-in, no cookie, no CSRF token.
+// demo-share-chain goes four ids deep (clock -> room -> invite -> the calls that use the invite id):
+// - up to the read of the invite, with only PASSWORD set: each run leaves one new invite in its new room;
+// - whole, revoke included: each run leaves none.
 // Run alone for the transcript:
 //   node --test tests/replay.spec.mjs
 import { test, before, after } from 'node:test';
@@ -23,7 +26,8 @@ import { promisify } from 'node:util';
 import { correlate } from '../../extension/lib/correlate.js';
 import { generateBash, generateTypeScript } from '../../extension/lib/codegen.js';
 import {
-  isDemoWrite, isKeyCreate, isSignIn, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, loadKeyOnlySteps, responseId,
+  isDemoWrite, isKeyCreate, isSignIn, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, loadKeyOnlySteps, loadShareSteps,
+  responseId,
 } from '../../extension/test/helpers.js';
 import { build, start } from './site.mjs';
 
@@ -97,8 +101,9 @@ const scriptEnv = (cookie) => ({ ...cleanEnv, BASE_URL: app.base, COOKIE: cookie
 /**
  * `env` gets the cookie of the session the server state is read with, for a script that uses that session.
  * `recorded` holds the ids of the recording the script was made from.
+ * `moreIds` checks what else a run left in its new room and returns the ids of it.
  */
-async function checkTwoRuns(command, script, env = scriptEnv, recorded = recordedIds) {
+async function checkTwoRuns(command, script, env = scriptEnv, recorded = recordedIds, moreIds = async () => []) {
   const cookie = await signIn();
   const created = [];
   for (let attempt = 1; attempt <= RUNS; attempt += 1) {
@@ -111,9 +116,10 @@ async function checkTwoRuns(command, script, env = scriptEnv, recorded = recorde
     assert.equal(newAssets.length, 1, 'each run creates exactly one clock');
     assert.equal(newRooms.length, 1, 'each run creates exactly one room');
     assert.deepEqual(newRooms[0].assetIds, [newAssets[0].id], 'the new clock is in the new room');
-    created.push(newAssets[0].id, newRooms[0].id);
+    created.push(newAssets[0].id, newRooms[0].id, ...(await moreIds(newRooms[0], cookie)));
   }
-  assert.equal(new Set(created).size, RUNS * 2, 'every run got fresh ids');
+  assert.ok(created.length >= RUNS * 2);
+  assert.equal(new Set(created).size, created.length, 'every run got fresh ids');
   for (const id of created) assert.ok(!recorded.includes(id), 'no recorded id was reused');
 }
 
@@ -350,5 +356,54 @@ for (const [language, command, file, generate, needs] of languages) {
       await assert.rejects(run(command, [keyOnlyScript()], { env: keyEnv(key) }), /401|unknown or revoked/);
     }
     assert.deepEqual(await serverState(cookie), beforeRun, 'nothing was created');
+  });
+}
+
+// ---------- sharing a room: four ids deep ----------
+//
+// The invite's id comes from a call that needed the room's id, and two more calls then need both.
+
+const shareChain = loadShareSteps();
+const shareLinks = correlate(shareChain).links;
+const isInvitePath = (step) => /\/invites(\/|$)/.test(new URL(step.url).pathname);
+const isInviteCreate = (step) => step.method === 'POST' && isInvitePath(step);
+const isRevoke = (step) => step.method === 'DELETE' && isInvitePath(step);
+// Asset, room, invite, then the read that uses the invite's id: the recording as if it had stopped before the revoke.
+const shareUntilRead = shareChain.slice(0, shareChain.findIndex(isRevoke));
+const recordedInviteId = responseId(shareChain.find(isInviteCreate));
+const shareIds = [...shareChain.filter(isDemoWrite).slice(0, 2).map(responseId), recordedInviteId];
+const invitesOf = (room, cookie) => getData(`/api/rooms/${room.id}/invites`, cookie);
+
+for (const [language, command, file, generate, needs] of languages) {
+  test(`${language}: the chain four ids deep (clock, room, invite, read the invite) runs twice with only PASSWORD set, with fresh ids at every hop`, { skip: needs }, async () => {
+    const text = generate(shareUntilRead, correlate(shareUntilRead).links);
+    const oneNewInvite = async (room, cookie) => {
+      const invites = await invitesOf(room, cookie);
+      assert.equal(invites.length, 1, 'each run made one invite, in the room it had just made');
+      return [invites[0].id];
+    };
+
+    assert.ok(shareUntilRead.at(-1).method === 'GET' && shareUntilRead.some((step) => step.url.endsWith(`/invites/${recordedInviteId}`)), 'the invite is read by its id');
+    assert.doesNotMatch(text, /\bCOOKIE\b|X_CSRF_TOKEN|demo-password|session_token/);
+    assert.ok(!text.includes(recordedInviteId), 'the recorded invite id is not in the script');
+    await checkTwoRuns(command, writeScript(`share-read-${file}`, text), () => chainEnv(), shareIds, oneNewInvite);
+  });
+
+  test(`${language}: the whole share chain, revoke included, runs twice and each run revokes its own invite`, { skip: needs }, async () => {
+    const noInviteLeft = async (room, cookie) => {
+      assert.deepEqual(await invitesOf(room, cookie), [], 'the invite the run made is revoked');
+      return [];
+    };
+
+    await checkTwoRuns(command, writeScript(`share-${file}`, generate(shareChain, shareLinks)), () => chainEnv(), shareIds, noInviteLeft);
+  });
+
+  test(`${language}: without the link for the invite id the script sends the recorded one and stops with 404`, { skip: needs }, async () => {
+    const withoutInviteLink = shareLinks.filter(({ value }) => value !== recordedInviteId);
+
+    await assert.rejects(
+      run(command, [writeScript(`share-unlinked-${file}`, generate(shareChain, withoutInviteLink))], { env: chainEnv() }),
+      /404|Invite not found/,
+    );
   });
 }

@@ -1,6 +1,6 @@
 # Assets and Rooms demo (Next.js)
 
-The demo site for the Network Chain Recorder, rebuilt to behave like a real web app: you sign in with an email and a password, the session is an HttpOnly cookie, every write needs the session's CSRF token in a header, and every asset and room belongs to the user who made it. A signed-in user can also make an API key and call the API with the key alone.
+The demo site for the Network Chain Recorder, rebuilt to behave like a real web app: you sign in with an email and a password, the session is an HttpOnly cookie, every write needs the session's CSRF token in a header, and every asset and room belongs to the user who made it. A signed-in user can also make an API key and call the API with the key alone, and can share a room with another user through an invite.
 
 It is a Next.js app (App Router, TypeScript) with SQLite through Drizzle, and sign-in and API keys through Better Auth.
 
@@ -44,7 +44,7 @@ The tables are created when the server first opens the database. Delete `demo.db
 npm test
 ```
 
-This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 64 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 77 tests over HTTP: the API tests (`tests/api.spec.mjs`) and the replay (`tests/replay.spec.mjs`). Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
 
 The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
@@ -59,6 +59,12 @@ The replay takes the recordings in `../extension/test/fixtures/`, generates the 
 - The whole chain runs twice with only `PASSWORD` set. Each run creates its own key and sends it on the calls that follow. The script holds no key, and it prints neither the key nor the response that returned it.
 - The calls made with the key alone, as if recording had started after the key was created, run twice with a key passed in `X_API_KEY` and nothing else: no sign-in, no cookie jar, no CSRF token. Without `X_API_KEY` the script asks for it. With a revoked key, an unknown key or the recorded key it stops with a 401.
 
+`demo-share-chain.har.json` is the chain that shares a room, with the session cookie and the CSRF token. It goes four ids deep: the clock's id and the room's id as before, then an invite whose id comes from a call that needed the room's id, then two calls that need the room's id and the invite's id.
+
+- The chain up to the read of the invite runs twice with only `PASSWORD` set. Each run leaves one new invite in the room it has just made, and no run reuses an id of the recording or of the other run.
+- The whole chain, revoke included, runs twice. Each run revokes its own invite.
+- With the link for the invite's id taken out, the script sends the recorded id and stops with a 404. So the two runs above pass only because the id was linked.
+
 `demo-signin-chain.har.json`, next to them, was recorded before the site asked for a CSRF token. The site refuses its writes now, so it is not replayed; the extension's unit tests still read it.
 
 ### Re-record the fixtures
@@ -70,11 +76,13 @@ npx playwright-core install chromium   # once
 npm run build
 npm run record            # demo-api-key-chain.har.json
 npm run record -- csrf    # demo-csrf-chain.har.json
+npm run record -- share   # demo-share-chain.har.json
 ```
 
 `tests/record-fixture.mjs` starts the site on an empty temporary database, opens Chromium with `../extension` loaded and DevTools open, and uses the page.
 
 - `csrf`: sign in as the demo user, create a clock, create a room, add the clock to the room. The page asks for its CSRF token before the first write, so that call is recorded too.
+- `share`: the `csrf` chain, then open **Share this room**, create an invite, check it and revoke it.
 - `api-key` (the default): sign in, open **Settings: API keys**, create a key, tick **Use this key**, then the same three writes. From the tick on, the page sends the key in `X-Api-Key` and no cookie.
 
 `demo-signin-chain.har.json` is not written again: the page can no longer make a recording without the token. The extension's own DevTools page collects the requests with the same `chrome.devtools.network` calls as the panel. A browser window opens while it runs. To use a Chromium you already have, set `CHROMIUM` to its executable; it must be a build that accepts `--load-extension`, which branded Chrome no longer does.
@@ -174,9 +182,43 @@ curl -s "$BASE/api/rooms" -H "X-Api-Key: not-a-key"
 # 401 {"error":"The API key in X-Api-Key is unknown or revoked."}
 ```
 
+## Sharing a room
+
+The owner of a room makes an invite to it. An invite has its own id. Another signed-in user who is given the room's id and the invite's id accepts it, and from then on can read that room and the assets in it. That user is a guest: the room is not in their own list, and they cannot change it, add to it or see its invites.
+
+On the page, open **Share this room** in a room's card. **Create invite** makes one, **Check** reads it again by its id and shows whether it was accepted, and **Revoke** deletes it. The page has no control for accepting an invite: that is a call for the other user, and it is in the API only.
+
+| Method | Path | Success |
+|---|---|---|
+| GET | `/api/rooms/:roomId/invites` | 200, list of the room's invites |
+| POST | `/api/rooms/:roomId/invites` (no body) | 201, the invite |
+| GET | `/api/rooms/:roomId/invites/:inviteId` | 200, the invite |
+| DELETE | `/api/rooms/:roomId/invites/:inviteId` | 200, `{ id }`. Also ends the access of the user who accepted it |
+| POST | `/api/rooms/:roomId/invites/:inviteId/accept` (no body) | 200, the invite. For a user who does not own the room |
+
+An invite looks like `{ "id", "roomId", "acceptedAt", "createdAt" }`. `acceptedAt` is `null` until a user accepts it. The first four calls are for the room's owner; for anyone else they are a 404, as the room is. An invite is found under its own room only.
+
+An invite is accepted once: a second accept, by the same user or another, is a 409, and so is an accept by the owner. Knowing the two ids gives nothing until the invite is accepted. A revoked invite is gone: every call on it is a 404, and the guest's next read of the room is a 404 too. Deleting the room deletes its invites.
+
+The calls take the session cookie with the CSRF token, or an API key, like the rest of the API.
+
+One recorded chain has one session, so the recorded chain is the owner's side: create, read by id, revoke. The accept by a second user is in the API tests.
+
+Try it, signed in with a cookie jar and with `ROOM_ID` set as in the [example chain](#example-chain):
+
+```sh
+INVITE_ID=$(curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/invites" -H "X-CSRF-Token: $CSRF" | jq -r .data.id)
+
+curl -s -b "$JAR" "$BASE/api/rooms/$ROOM_ID/invites/$INVITE_ID" | jq
+# 200, "acceptedAt": null
+
+curl -s -b "$JAR" -X DELETE "$BASE/api/rooms/$ROOM_ID/invites/$INVITE_ID" -H "X-CSRF-Token: $CSRF"
+# 200; the same call again is a 404
+```
+
 ## API
 
-Every call below needs the session cookie or an API key in `X-Api-Key`. Without either the answer is 401. With the cookie, every POST and DELETE also needs the CSRF token in `X-CSRF-Token`. Without it the answer is 403. With a key, no token is needed.
+Every call below, and every call under [Sharing a room](#sharing-a-room), needs the session cookie or an API key in `X-Api-Key`. Without either the answer is 401. With the cookie, every POST and DELETE also needs the CSRF token in `X-CSRF-Token`. Without it the answer is 403. With a key, no token is needed.
 
 Success responses are `{ "data": ... }`. Errors are `{ "error": "message" }` with a 4xx status.
 
@@ -188,9 +230,9 @@ Success responses are `{ "data": ... }`. Errors are `{ "error": "message" }` wit
 | DELETE | `/api/assets/:assetId` | | 200, `{ id }`. Also removes it from every room |
 | GET | `/api/rooms` | | 200, list of your rooms |
 | POST | `/api/rooms` | `{ "name" }` | 201, the room |
-| GET | `/api/rooms/:roomId` | | 200, the room |
+| GET | `/api/rooms/:roomId` | | 200, the room. Also for a guest |
 | DELETE | `/api/rooms/:roomId` | | 200, `{ id }`. Assets are kept |
-| GET | `/api/rooms/:roomId/assets` | | 200, the full assets in the room |
+| GET | `/api/rooms/:roomId/assets` | | 200, the full assets in the room. Also for a guest |
 | POST | `/api/rooms/:roomId/assets` | `{ "assetId" }` | 201, the updated room |
 | DELETE | `/api/rooms/:roomId/assets/:assetId` | | 200, the updated room |
 
@@ -211,9 +253,9 @@ Errors:
 | 400 | Invalid JSON, a missing or invalid field, or an unknown `type` |
 | 401 | No session cookie and no API key, a cookie that is not valid, or a key that is unknown or revoked |
 | 403 | A write with the session cookie and without the `X-CSRF-Token` header, or with a token that is not this session's |
-| 404 | Unknown asset id, room id or route; an asset or room that belongs to another user; or removing an asset that is not in the room |
+| 404 | Unknown asset id, room id, invite id or route; an asset or room that belongs to another user (a guest can read the room); an invite asked for under another room; or removing an asset that is not in the room |
 | 405 | Method not supported on that path (no JSON body) |
-| 409 | The asset is already in the room |
+| 409 | The asset is already in the room; the invite was already accepted; or the owner accepts an invite to their own room |
 | 413 | Body larger than 100 KB |
 
 ## Example chain
@@ -242,17 +284,17 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 
 ## Not here yet
 
-The refactor spec adds these in later steps: sharing a room (a second id hop), a Server Action path, and GitHub sign-in.
+The refactor spec adds a Server Action path in a later step.
 
 ## Files
 
 - `app/page.tsx`, `app/dashboard.tsx`: the page, shown only with a session
 - `app/sign-in/page.tsx`: sign in or create an account
 - `app/api/auth/[...all]/route.ts`: Better Auth's endpoints
-- `app/api/assets/`, `app/api/rooms/`: the JSON route handlers
+- `app/api/assets/`, `app/api/rooms/`: the JSON route handlers. Invites are under `app/api/rooms/[id]/invites/`
 - `app/api/csrf/route.ts`: returns the session's CSRF token
 - `lib/http.ts`: API key or session check, CSRF token check, JSON bodies and the `{ data }` / `{ error }` envelope
-- `lib/store.ts`: the queries, each limited to the signed-in user
+- `lib/store.ts`: the queries, each limited to the signed-in user; a guest can read a room
 - `lib/validation.ts`: input checks
 - `lib/schema.ts`, `lib/db.ts`, `drizzle/`: tables, the connection and the SQL migrations. After changing `lib/schema.ts`, run `npm run db:generate`
 - `lib/auth.ts`, `instrumentation.ts`: Better Auth setup with the API key plugin, and the demo user, seeded at startup

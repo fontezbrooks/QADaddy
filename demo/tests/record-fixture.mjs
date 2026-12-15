@@ -4,12 +4,15 @@
 //
 //   npm run build && npm run record              the chain with an API key (the default)
 //   npm run build && npm run record -- csrf      the chain with the session cookie and the CSRF token
+//   npm run build && npm run record -- share     the chain that shares a room, four ids deep
 //
 // api-key -> demo-api-key-chain.har.json: sign in -> open the settings -> create a key -> tick "Use this key" ->
 //   create clock -> create room -> add clock to room. From the tick on, the page sends the key
 //   and no cookie.
 // csrf -> demo-csrf-chain.har.json: sign in -> create clock -> create room -> add clock to room.
 //   The page asks for its CSRF token before the first write, so that call is in the recording too.
+// share -> demo-share-chain.har.json: the csrf chain, then open "Share this room" -> create an invite ->
+//   check it (a read by the invite's id) -> revoke it.
 //
 // demo-signin-chain.har.json, next to them, was recorded by this script before the site asked
 // for a CSRF token. It is kept as it is: the page can no longer make that recording.
@@ -26,8 +29,9 @@ import { fileURLToPath } from 'node:url';
 import { freePort, start } from './site.mjs';
 
 const EXTENSION_DIR = fileURLToPath(new URL('../../extension', import.meta.url));
-const CHAINS = { 'api-key': 'demo-api-key-chain.har.json', csrf: 'demo-csrf-chain.har.json' };
+const CHAINS = { 'api-key': 'demo-api-key-chain.har.json', csrf: 'demo-csrf-chain.har.json', share: 'demo-share-chain.har.json' };
 const KEY_CHAIN = 'api-key';
+const SHARE_CHAIN = 'share';
 const chain = process.argv[2] ?? KEY_CHAIN;
 if (!Object.hasOwn(CHAINS, chain)) throw new Error(`Unknown chain "${chain}". Use one of: ${Object.keys(CHAINS).join(', ')}.`);
 const FIXTURE = fileURLToPath(new URL(`../../extension/test/fixtures/${CHAINS[chain]}`, import.meta.url));
@@ -110,6 +114,18 @@ async function switchToKey(page) {
   return key;
 }
 
+/** Shares the one room on the page: makes an invite, reads it by its id, then revokes it. */
+async function shareRoom(page) {
+  await page.click('summary:has-text("Share this room")');
+  await page.waitForSelector('text=No invites yet.');
+  await page.click('button:has-text("Create invite")');
+  await page.waitForSelector('text=Created an invite to Boardroom');
+  await page.click('button:text-is("Check")');
+  await page.waitForSelector('text=Checked an invite to Boardroom');
+  await page.click('button:text-is("Revoke")');
+  await page.waitForSelector('text=Revoked an invite to Boardroom');
+}
+
 /** Returns the API key the page made, or null for a chain without one. */
 async function usePage(page, base) {
   await page.goto(`${base}/`);
@@ -126,6 +142,7 @@ async function usePage(page, base) {
   await page.waitForSelector('h3:has-text("Boardroom")');
   await page.click('button:text-is("Add")');
   await page.waitForSelector('text=Added to Boardroom');
+  if (chain === SHARE_CHAIN) await shareRoom(page);
   await sleep(SETTLE_MS);
   return key;
 }

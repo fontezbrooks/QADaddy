@@ -14,6 +14,8 @@ type Asset = {
 };
 
 type Room = { id: string; name: string; assetIds: string[] };
+/** A key as the list shows it: `start` is its first characters. The key itself is only in the answer that creates it. */
+type ApiKey = { id: string; name: string | null; start: string | null };
 type Message = { text: string; isError: boolean };
 /** Runs one UI action, shows the result, then reloads the lists. */
 type Run = (successText: string, action: () => Promise<unknown>) => Promise<void>;
@@ -32,23 +34,32 @@ function getCsrfToken(): Promise<string> {
   return csrfToken;
 }
 
+// Set while "Use this key" is ticked: the calls to the demo's own API then send it in place of the cookie.
+let apiKey: string | undefined;
+
 // Same-origin fetch: the browser sends the HttpOnly session cookie by itself. Every write to the
 // demo's own API also sends the CSRF token; Better Auth's routes check the Origin header instead.
+// With an API key the cookie is left out, and so is the token: a key needs none.
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const isWrite = method !== 'GET' && !path.startsWith('/api/auth/');
+  const isAuthRoute = path.startsWith('/api/auth/');
+  const key = isAuthRoute ? undefined : apiKey;
+  const needsToken = method !== 'GET' && !isAuthRoute && key === undefined;
   const response = await fetch(path, {
     method,
+    credentials: key === undefined ? 'same-origin' : 'omit',
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(isWrite ? { 'X-CSRF-Token': await getCsrfToken() } : {}),
+      ...(needsToken ? { 'X-CSRF-Token': await getCsrfToken() } : {}),
+      ...(key === undefined ? {} : { 'X-Api-Key': key }),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
   // The token went stale (signed in again in another tab): the next write asks for the new one.
-  if (isWrite && response.status === FORBIDDEN) csrfToken = undefined;
+  if (needsToken && response.status === FORBIDDEN) csrfToken = undefined;
   const json = await response.json().catch(() => null);
   if (!response.ok) throw new Error(json?.error ?? json?.message ?? `Request failed (${response.status})`);
-  return json?.data;
+  // Better Auth answers with the value itself; the demo's own API wraps it in { data }.
+  return isAuthRoute ? json : json?.data;
 }
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : 'Something went wrong');
@@ -169,6 +180,75 @@ function RoomCard({ room, assets, run }: { room: Room; assets: Asset[]; run: Run
   );
 }
 
+/** Settings: make a key, see it once, use it for this page's calls, and revoke it. */
+function ApiKeys({ run, onError }: { run: Run; onError: (error: unknown) => void }) {
+  const [keys, setKeys] = useState<ApiKey[]>([]);
+  const [created, setCreated] = useState<{ id: string; key: string } | null>(null);
+  const [isUsingKey, setIsUsingKey] = useState(false);
+
+  const loadKeys = async () => setKeys((await api<{ apiKeys: ApiKey[] }>('GET', '/api/auth/api-key/list')).apiKeys);
+
+  // Ticked: every call to the demo's own API sends the key and no cookie. `run` then reloads the lists that way.
+  function switchKey(key: string | undefined) {
+    apiKey = key;
+    setIsUsingKey(key !== undefined);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const { name } = Object.fromEntries(new FormData(form));
+    run(`Created the key ${name}`, async () => {
+      switchKey(undefined);
+      setCreated(await api<{ id: string; key: string }>('POST', '/api/auth/api-key/create', { name }));
+      form.reset();
+      await loadKeys();
+    });
+  }
+
+  function revoke(key: ApiKey) {
+    run(`Revoked the key ${key.name ?? key.id}`, async () => {
+      if (key.id === created?.id) {
+        switchKey(undefined);
+        setCreated(null);
+      }
+      await api('POST', '/api/auth/api-key/delete', { keyId: key.id });
+      await loadKeys();
+    });
+  }
+
+  // Closed until asked for, and the list is loaded when it opens: the page makes no key call by itself.
+  return (
+    <details className="keys" onToggle={(event) => { if (event.currentTarget.open) loadKeys().catch(onError); }}>
+      <summary>Settings: API keys</summary>
+      <p className="detail">A key stands in for your sign-in: send it in the X-Api-Key header, with no cookie and no CSRF token.</p>
+      <form onSubmit={handleSubmit}>
+        <label>Name <input name="name" required maxLength={32} placeholder="Replay script" /></label>
+        <button>Create key</button>
+      </form>
+      {created && (
+        <div className="card">
+          <p>Copy this key now. It is not shown again.</p>
+          <code className="key">{created.key}</code>
+          <label className="check">
+            <input type="checkbox" checked={isUsingKey} onChange={(event) => run(event.target.checked ? 'This page now calls the API with the key' : 'This page calls the API with the session cookie again', async () => switchKey(event.target.checked ? created.key : undefined))} />
+            Use this key, not the session cookie, for the calls on this page
+          </label>
+        </div>
+      )}
+      <ul>
+        {keys.length === 0 && <li className="empty">No API keys yet.</li>}
+        {keys.map((key) => (
+          <li key={key.id} className="card row">
+            <span>{key.name} <span className="id">{key.start}…</span></span>
+            <button type="button" className="danger" onClick={() => revoke(key)}>Revoke</button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 export function Dashboard({ email }: { email: string }) {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -242,6 +322,8 @@ export function Dashboard({ email }: { email: string }) {
           </ul>
         </section>
       </div>
+
+      <ApiKeys run={run} onError={(error) => setMessage({ text: errorText(error), isError: true })} />
     </main>
   );
 }

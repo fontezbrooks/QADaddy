@@ -1,4 +1,4 @@
-import { integer, real, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
+import { index, integer, real, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
 
 // ---------- Better Auth tables (field names are fixed by Better Auth) ----------
 
@@ -50,6 +50,32 @@ export const verification = sqliteTable('verification', {
   expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
   ...timestamps,
 });
+
+// The API key plugin's table. `key` is a hash: the key itself is shown once and never stored.
+export const apikey = sqliteTable('apikey', {
+  id: text('id').primaryKey(),
+  configId: text('config_id').notNull().default('default'),
+  name: text('name'),
+  start: text('start'),
+  // The user the key belongs to.
+  referenceId: text('reference_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  prefix: text('prefix'),
+  key: text('key').notNull(),
+  refillInterval: integer('refill_interval'),
+  refillAmount: integer('refill_amount'),
+  lastRefillAt: integer('last_refill_at', { mode: 'timestamp_ms' }),
+  enabled: integer('enabled', { mode: 'boolean' }).default(true),
+  rateLimitEnabled: integer('rate_limit_enabled', { mode: 'boolean' }).default(true),
+  rateLimitTimeWindow: integer('rate_limit_time_window'),
+  rateLimitMax: integer('rate_limit_max'),
+  requestCount: integer('request_count').default(0),
+  remaining: integer('remaining'),
+  lastRequest: integer('last_request', { mode: 'timestamp_ms' }),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+  ...timestamps,
+  permissions: text('permissions'),
+  metadata: text('metadata'),
+}, (table) => [index('apikey_key_idx').on(table.key), index('apikey_reference_id_idx').on(table.referenceId)]);
 
 // ---------- demo tables: every asset and room belongs to one user ----------
 

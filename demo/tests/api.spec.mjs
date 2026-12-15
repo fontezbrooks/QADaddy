@@ -430,16 +430,172 @@ test("a user cannot see, change or use another user's assets and rooms", async (
   assert.ok(!(await api('GET', '/api/assets')).json.data.some((item) => item.id === bobAsset.id));
 });
 
+// ---------- API keys ----------
+//
+// Better Auth's API key plugin serves create, list and delete under /api/auth/api-key. They take the
+// session cookie. The API of this site then takes the key in X-Api-Key in place of the cookie.
+
+const KEY_PATTERN = /^[0-9a-f]{64}$/;
+const UNKNOWN_KEY = 'f'.repeat(64);
+const KEY_CALLS_IN_A_ROW = 12; // more than the plugin's default limit of 10 requests a day for one key
+
+async function createKey(sessionCookie = cookie, name = 'Test key') {
+  const result = await auth(app.base, '/api-key/create', { name }, { Cookie: sessionCookie });
+  assert.equal(result.status, 200, `no API key: ${JSON.stringify(result.json)}`);
+  return result.json;
+}
+
+const revokeKey = (keyId, sessionCookie = cookie) => auth(app.base, '/api-key/delete', { keyId }, { Cookie: sessionCookie });
+
+/** Sends the key, with no cookie and no CSRF token. `extra` adds headers. */
+const keyClient = (key, extra = {}, base = app.base) => (method, path, body) =>
+  request(base, method, path, body, { 'X-Api-Key': key, ...extra });
+
+test('a signed-in user creates an API key, which is returned once and never listed', async () => {
+  const created = await createKey(cookie, 'Shown once');
+
+  // 64 hex characters: 12 or more URL-safe characters with a letter and a digit, so the recorder links it.
+  assert.match(created.key, KEY_PATTERN);
+  assert.equal(created.name, 'Shown once');
+  const list = await request(app.base, 'GET', '/api/auth/api-key/list', undefined, { Cookie: cookie });
+  assert.equal(list.status, 200);
+  assert.ok(list.json.apiKeys.some((item) => item.id === created.id && item.name === 'Shown once'));
+  assert.ok(!JSON.stringify(list.json).includes(created.key), 'the list does not hold the key');
+  assert.equal((await auth(app.base, '/api-key/create', { name: 'No session' })).status, 401);
+});
+
+test('an API key with no cookie reads and writes its owner\'s data, and needs no CSRF token', async () => {
+  const withKey = keyClient((await createKey()).key);
+
+  const asset = await withKey('POST', '/api/assets', CLOCK);
+  const room = await withKey('POST', '/api/rooms', { name: 'Made with a key' });
+  const added = await withKey('POST', `/api/rooms/${room.json.data.id}/assets`, { assetId: asset.json.data.id });
+
+  assert.deepEqual([asset.status, room.status, added.status], [201, 201, 201]);
+  assert.deepEqual(asset.setCookie, [], 'a key does not start a session');
+  assert.deepEqual((await api('GET', `/api/rooms/${room.json.data.id}`)).json.data.assetIds, [asset.json.data.id]);
+  assert.equal((await withKey('DELETE', `/api/rooms/${room.json.data.id}`)).status, 200);
+  assert.ok((await withKey('GET', '/api/assets')).json.data.some((item) => item.id === asset.json.data.id));
+});
+
+test('one key works for many calls in a row', async () => {
+  const withKey = keyClient((await createKey()).key);
+
+  for (let call = 0; call < KEY_CALLS_IN_A_ROW; call += 1) assert.equal((await withKey('GET', '/api/assets')).status, 200);
+});
+
+test('an unknown key, an empty key and a revoked key are 401', async () => {
+  const created = await createKey();
+  const withKey = keyClient(created.key);
+  assert.equal((await withKey('GET', '/api/assets')).status, 200);
+
+  for (const wrong of [UNKNOWN_KEY, '', created.key.slice(0, -1), `${created.key}0`]) {
+    const refused = await keyClient(wrong)('GET', '/api/assets');
+    assert.equal(refused.status, 401, `key "${wrong}"`);
+    assert.match(refused.json.error, /API key/);
+  }
+  assert.equal((await keyClient(UNKNOWN_KEY)('POST', '/api/rooms', { name: 'Unknown key' })).status, 401);
+
+  assert.equal((await revokeKey(created.id)).status, 200);
+  assert.equal((await withKey('GET', '/api/assets')).status, 401);
+  assert.equal((await withKey('POST', '/api/rooms', { name: 'Revoked key' })).status, 401);
+  assert.ok(!(await api('GET', '/api/rooms')).json.data.some((room) => /key$/.test(room.name)), 'nothing was created');
+});
+
+test("a key sees and changes only its owner's data", async () => {
+  const asset = await createAsset(CLOCK);
+  const room = await createRoom('Not for other keys');
+  const carolCookie = await signUp(app.base, 'key-carol@example.com');
+  const carol = keyClient((await createKey(carolCookie)).key);
+
+  assert.deepEqual((await carol('GET', '/api/assets')).json.data, []);
+  assert.deepEqual((await carol('GET', '/api/rooms')).json.data, []);
+  assert.equal((await carol('GET', `/api/assets/${asset.id}`)).status, 404);
+  assert.equal((await carol('DELETE', `/api/assets/${asset.id}`)).status, 404);
+  assert.equal((await carol('DELETE', `/api/rooms/${room.id}`)).status, 404);
+  const carolAsset = (await carol('POST', '/api/assets', VIDEO)).json.data;
+  assert.equal((await carol('POST', `/api/rooms/${room.id}/assets`, { assetId: carolAsset.id })).status, 404);
+
+  assert.deepEqual((await carol('GET', '/api/assets')).json.data.map((item) => item.id), [carolAsset.id]);
+  assert.ok(!(await api('GET', '/api/assets')).json.data.some((item) => item.id === carolAsset.id));
+  assert.equal((await api('GET', `/api/assets/${asset.id}`)).status, 200);
+});
+
+test("a user cannot list or revoke another user's key", async () => {
+  const created = await createKey();
+  const erin = await signUp(app.base, 'key-erin@example.com');
+
+  const revoked = await revokeKey(created.id, erin);
+  const list = await request(app.base, 'GET', '/api/auth/api-key/list', undefined, { Cookie: erin });
+
+  assert.equal(revoked.status, 404);
+  assert.deepEqual(list.json.apiKeys, []);
+  assert.equal((await keyClient(created.key)('GET', '/api/assets')).status, 200, 'the key still works');
+});
+
+test('the calls that manage keys take the session cookie from this origin only, never a key', async () => {
+  const created = await createKey();
+  const fromElsewhere = { Cookie: cookie, Origin: 'https://other.example' };
+
+  // Better Auth refuses a POST with a cookie from another origin: that is what stands in for the CSRF token here.
+  assert.equal((await auth(app.base, '/api-key/create', { name: 'Forged' }, fromElsewhere)).status, 403);
+  assert.equal((await auth(app.base, '/api-key/delete', { keyId: created.id }, fromElsewhere)).status, 403);
+  // A key cannot make or list keys.
+  assert.equal((await auth(app.base, '/api-key/create', { name: 'By key' }, { 'X-Api-Key': created.key })).status, 401);
+  assert.equal((await request(app.base, 'GET', '/api/auth/api-key/list', undefined, { 'X-Api-Key': created.key })).status, 401);
+
+  const list = await request(app.base, 'GET', '/api/auth/api-key/list', undefined, { Cookie: cookie });
+  assert.ok(list.json.apiKeys.some((item) => item.id === created.id), 'the key was not deleted');
+  assert.ok(!list.json.apiKeys.some((item) => ['Forged', 'By key'].includes(item.name)), 'no key was made');
+});
+
+test('a write with the cookie and no key still needs the CSRF token, also for a user who has a key', async () => {
+  await createKey();
+  const noToken = makeClient(app.base, cookie);
+  const before = (await api('GET', '/api/rooms')).json.data;
+
+  assert.equal((await noToken('POST', '/api/rooms', { name: 'Cookie, no token' })).status, 403);
+  assert.deepEqual((await api('GET', '/api/rooms')).json.data, before);
+});
+
+test('when a key is sent it decides alone: the cookie next to it is not looked at', async () => {
+  const frank = await signUp(app.base, 'key-frank@example.com');
+  const frankKey = (await createKey(frank)).key;
+  const before = (await api('GET', '/api/rooms')).json.data;
+
+  // Alice's cookie with Frank's key and no CSRF token: the room is Frank's, as the key says.
+  const made = await keyClient(frankKey, { Cookie: cookie })('POST', '/api/rooms', { name: "Frank's, by key" });
+  // Alice's cookie with a key that does not exist: refused, the cookie does not step in.
+  const refused = await keyClient(UNKNOWN_KEY, { Cookie: cookie })('GET', '/api/assets');
+  // Alice's cookie and her token with a key that does not exist: refused too.
+  const refusedWrite = await keyClient(UNKNOWN_KEY, { Cookie: cookie, 'X-CSRF-Token': await fetchCsrfToken(app.base, cookie) })('POST', '/api/rooms', { name: 'Bad key' });
+
+  assert.equal(made.status, 201);
+  assert.deepEqual((await keyClient(frankKey)('GET', '/api/rooms')).json.data.map((room) => room.id), [made.json.data.id]);
+  assert.equal(refused.status, 401);
+  assert.equal(refusedWrite.status, 401);
+  assert.deepEqual((await api('GET', '/api/rooms')).json.data, before, "nothing changed in the cookie's account");
+});
+
+test('there is no CSRF token for a key', async () => {
+  const answer = await keyClient((await createKey()).key)('GET', '/api/csrf');
+
+  assert.equal(answer.status, 400);
+  assert.match(answer.json.error, /API key/);
+});
+
 // ---------- storage ----------
 
-test('saves data and sessions to the SQLite file and loads them after a restart', async () => {
+test('saves data, sessions and API keys to the SQLite file and loads them after a restart', async () => {
   const dbFile = join(dir, 'restart.db');
   const first = await start(dbFile);
   let dave;
   let asset;
   let room;
+  let key;
   try {
     dave = await signUp(first.base, 'dave@example.com');
+    key = (await auth(first.base, '/api-key/create', { name: 'Kept' }, { Cookie: dave })).json.key;
     const firstApi = await clientFor(first.base, dave);
     asset = (await firstApi('POST', '/api/assets', CLOCK)).json.data;
     room = (await firstApi('POST', '/api/rooms', { name: 'Persistent' })).json.data;
@@ -453,6 +609,7 @@ test('saves data and sessions to the SQLite file and loads them after a restart'
     const secondApi = makeClient(second.base, dave);
     assert.deepEqual((await secondApi('GET', `/api/assets/${asset.id}`)).json.data, asset);
     assert.deepEqual((await secondApi('GET', `/api/rooms/${room.id}`)).json.data.assetIds, [asset.id]);
+    assert.deepEqual((await keyClient(key, {}, second.base)('GET', `/api/assets/${asset.id}`)).json.data, asset);
   } finally {
     await second.stop();
   }

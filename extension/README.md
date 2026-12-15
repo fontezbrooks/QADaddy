@@ -47,6 +47,8 @@ Run it again: you get a second clock and a second room with new ids.
 | Start / Stop recording | Start clears the previous recording. |
 | `×` next to a request | Leaves that request out of the script, for example the page's list refreshes. |
 | Detected links | Each ticked link replaces a recorded value with the value from an earlier response. Untick a link that is wrong and that value stays as recorded. |
+| A request struck through | A step the script cannot replay: a Next.js Server Action, a Next.js page fetch (`?_rsc=...`) or another call answered with `text/x-component`. The reason is written next to it, and the script leaves it out. It keeps its number, so the numbers in the panel and in the script agree. |
+| "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
 | Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults. |
 
@@ -58,7 +60,8 @@ Run it again: you get a second clock and a second room with new ids.
 - **`EMAIL`.** In the body of a step that sends a password (JSON or form), a field named `email` becomes the variable `EMAIL`. It is optional: the recorded address is its default, with **Redact secrets** on or off.
 - **Headers.** Only linked headers, secret headers, `Content-Type`, `Origin` and other `X-...` headers are replayed. A linked header is sent with the value the earlier response returns in this run, after its scheme word if it had one (`Bearer`). `Origin` is sent on the steps recorded with one, as the `BASE_URL` it was recorded for. Browser headers such as `User-Agent` are dropped.
 - **What is not printed.** The response to a step that sends a password, and the first response to set a cookie, can hold a session token. With **Redact secrets** on, a response that holds the value of a linked secret header (a CSRF token, an access token) is left out too. `runChain()` still returns them, but neither script prints them.
-- **Left out.** Next.js page fetches (`?_rsc=...`) are not steps.
+- **Left out.** A step is not replayable when its request has a `Next-Action` header (a Next.js Server Action), when it is a Next.js page fetch (`?_rsc=...`), or when its response is `text/x-component`. The script sends nothing for it: no request, no variable for a secret in it, no cookie it set. In its place is a comment with its number, method, path and the reason, for example `// 13. Left out: POST / (Next.js Server Action: ...)`, and both scripts print the same line to stderr when they reach it. Query values are not shown in that line. What the step did on the server does not happen in a replay.
+- **A chain that cannot be replayed.** When a step that is sent holds a value that only the response of a left-out step returned, and that no request had sent before, a replay has no way to get it. The script then starts with `This chain cannot be replayed as recorded`, names both steps and stops before it sends anything: bash with exit code 1, TypeScript with a thrown error. A value the script reads from an environment variable does not stop it.
 - **Errors.** Both scripts stop at the first request that returns an HTTP error and print the response.
 - **TypeScript.** Exports `async function runChain()`, which uses `fetch` and returns every response. The last lines run it and print the result; delete them to import `runChain` from other code.
 - **bash.** Needs `curl` 7.76 or newer and `jq`. It prints each step to stderr and the last response to stdout.
@@ -75,6 +78,8 @@ Only id-like values are matched, so common values never link by chance:
 
 Booleans, short numbers and ordinary words are skipped. This means a short numeric id such as `/users/42` is not linked.
 
+A left-out step is neither the source nor the target of a link. Its response is not JSON, so it is only searched as text, to find a later value that came from it.
+
 ## Limits
 
 What this version does not handle is listed in the [root README](../README.md#what-it-doesnt-handle-yet).
@@ -89,19 +94,21 @@ node --test
 
 The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`.
 
-The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-csrf-chain.har.json`, `test/fixtures/demo-api-key-chain.har.json` and `test/fixtures/demo-share-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
+The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-csrf-chain.har.json`, `test/fixtures/demo-api-key-chain.har.json`, `test/fixtures/demo-share-chain.har.json` and `test/fixtures/demo-action-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
 
 ```sh
 cd demo && npm install && npm test
 ```
 
+The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`): they load `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
+
 ## Files
 
 - `manifest.json`, `devtools.html`, `devtools.js`: register the DevTools panel
 - `panel.html`, `panel.js`: the panel. The only code that calls `chrome.*`
-- `lib/har.js`: filters recorded entries and turns them into steps
-- `lib/correlate.js`: finds the links
+- `lib/har.js`: filters recorded entries, turns them into steps and marks the ones a script cannot replay
+- `lib/correlate.js`: finds the links, and the values that only a left-out step returned
 - `lib/codegen.js`: writes the TypeScript and bash scripts
-- `test/`: the tests and the five recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
+- `test/`: the tests and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
 The three `lib/` modules are pure (no `chrome.*`), so they run under `node --test`.

@@ -282,17 +282,23 @@ const tokenKey = (origin, name) => `${origin} ${name}`;
 /**
  * The variable of each unlinked secret header, per address, so that a token goes only where it was
  * recorded: AUTHORIZATION, and AUTHORIZATION_2 when BASE_URL_2 was sent another value. One value
- * sent to two addresses is one variable.
+ * sent to two addresses is one variable. The number is a higher one when a header has that name itself.
  * ponytail: it holds the first value recorded for the address. A token that rotates between steps and
  * that no recorded response returned is sent as that one value.
  */
 function nameTokens(secretHeaders, bases) {
   const tokens = new Map();
+  const headerNames = new Set(secretHeaders.map(({ name }) => name));
+  const freeName = (name, index) => {
+    const variable = numbered(name, index);
+    const isTaken = headerNames.has(variable) || [...tokens.values()].some((token) => token.variable === variable);
+    return isTaken ? freeName(name, index + 1) : variable;
+  };
   bases.forEach(({ origin }, index) => {
     for (const { name, value } of secretHeaders.filter((header) => header.origin === origin)) {
       if (tokens.has(tokenKey(origin, name))) continue;
       const taken = [...tokens.values()].filter((token) => token.name === name);
-      const variable = taken.find((token) => token.value === value)?.variable ?? (taken.length === 0 ? name : numbered(name, index));
+      const variable = taken.find((token) => token.value === value)?.variable ?? (taken.length === 0 ? name : freeName(name, index));
       tokens.set(tokenKey(origin, name), { name, value, variable });
     }
   });

@@ -34,7 +34,7 @@ test('a secret-named form field becomes a URL-encoded environment variable in bo
 
   assert.match(ts, /^const PASSWORD = process\.env\.PASSWORD \?\? missing\("PASSWORD"\);$/m);
   assert.ok(ts.includes(`await call("POST", \`\${BASE_URL}/login\`, { "Content-Type": "${FORM}" }, \`grant_type=password&username=sam%40example.com&password=\${encodeURIComponent(PASSWORD)}&scope=read\`);`));
-  assert.ok(ts.includes("PASSWORD='...' node chain.ts"));
+  assert.ok(ts.includes("PASSWORD='...' node chain.mts"));
   assert.ok(bash.includes(`PASSWORD=\${PASSWORD:?Set PASSWORD (${REDACTED})}`));
   assert.ok(bash.includes('--data-raw "grant_type=password&username=sam%40example.com&password=$(urlencode "${PASSWORD}")&scope=read")'));
   assert.ok(bash.includes('urlencode() {'));

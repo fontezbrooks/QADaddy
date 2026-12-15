@@ -2,7 +2,7 @@
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
 import { addEntry, entryToStep, hiddenOrigins, isApiEntry, originOf, parseOrigins, selectEntries } from './lib/har.js';
 import { correlate, formFields, parseJson } from './lib/correlate.js';
-import { blockerAdvice, blockers, cookieNote, generateBash, generateTypeScript, hardCoded } from './lib/codegen.js';
+import { blockerAdvice, blockers, cookieNote, generateBash, generateTypeScript, hardCoded, howToRun } from './lib/codegen.js';
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
@@ -12,7 +12,7 @@ const GENERATORS = { typescript: generateTypeScript, bash: generateBash };
 const $ = (id) => document.getElementById(id);
 const ui = {
   origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'), hidden: $('hidden'),
-  steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), output: $('output'),
+  steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), run: $('run'), output: $('output'),
 };
 
 // All panel state. Replaced, never mutated in place.
@@ -169,7 +169,10 @@ function render() {
   ui.note.textContent = cookieNote(steps);
 
   const language = document.querySelector('input[name="language"]:checked').value;
-  ui.output.value = GENERATORS[language](steps, activeLinks, { redact: ui.redact.checked });
+  const options = { redact: ui.redact.checked };
+  ui.output.value = GENERATORS[language](steps, activeLinks, options);
+  const run = howToRun(language, steps, activeLinks, options);
+  ui.run.replaceChildren(...(run === null ? [] : [`${run.intro} `, el('code', {}, run.command)]));
 }
 
 function copyOutput() {

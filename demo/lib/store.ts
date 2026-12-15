@@ -109,6 +109,13 @@ export const getRoom = (userId: string, id: string): Room => toRoom(findRoomRow(
 /** The room for its owner or a guest. */
 export const readRoom = (userId: string, id: string): Room => toRoom(findReadableRoomRow(userId, id));
 
+/** For the owner only: a guest who accepted an invite reads the room and changes nothing. */
+export function renameRoom(userId: string, id: string, name: string): Room {
+  const row = findRoomRow(userId, id);
+  getDb().update(rooms).set({ name }).where(eq(rooms.id, row.id)).run();
+  return toRoom({ ...row, name });
+}
+
 /** The assets themselves are kept. */
 export function deleteRoom(userId: string, id: string): { id: string } {
   const row = findRoomRow(userId, id);

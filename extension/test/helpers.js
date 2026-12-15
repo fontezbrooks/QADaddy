@@ -26,12 +26,28 @@ export const loadCsrfEntries = () => loadFixture('demo-csrf-chain.har.json');
 
 export const loadCsrfSteps = () => toSteps(loadCsrfEntries(), [DEMO_ORIGIN]);
 
+/**
+ * HAR entries recorded on demo/ after it got API keys: sign in -> create a key -> tick "use this key"
+ * -> create clock -> create room -> add clock to room. From the tick on, the page sends the key in
+ * X-Api-Key and no cookie.
+ */
+export const loadApiKeyEntries = () => loadFixture('demo-api-key-chain.har.json');
+
+export const loadApiKeySteps = () => toSteps(loadApiKeyEntries(), [DEMO_ORIGIN]);
+
+export const sendsApiKey = (step) => step.headers.some(({ name }) => name.toLowerCase() === 'x-api-key');
+
+/** Only the calls made with the key, as if recording had started after the key was created. */
+export const loadKeyOnlySteps = () => loadApiKeySteps().filter(sendsApiKey);
+
 const pathOf = (step) => new URL(step.url).pathname;
 
 export const isSignIn = (step) => step.method === 'POST' && pathOf(step) === '/api/auth/sign-in/email';
 
+export const isKeyCreate = (step) => step.method === 'POST' && pathOf(step) === '/api/auth/api-key/create';
+
 /** The three writes of the demo/ recording, without the sign-in and the list refreshes. */
-const isDemoWrite = (step) => step.method === 'POST' && !pathOf(step).startsWith('/api/auth/');
+export const isDemoWrite = (step) => step.method === 'POST' && !pathOf(step).startsWith('/api/auth/');
 
 export const loadDemoWriteSteps = () => loadDemoSteps().filter(isDemoWrite);
 

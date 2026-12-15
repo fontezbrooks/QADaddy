@@ -136,3 +136,123 @@ test('when a later step needs a value only a left-out step returned, the panel a
     await page.close();
   }
 });
+
+// ---------- a page whose API is on another address ----------
+
+const API = 'https://member-api.example.com';
+const STATS = 'https://stats.example.net';
+const at = (origin, item) => ({ ...item, request: { ...item.request, url: item.request.url.replace(ORIGIN, origin) } });
+// What the panel gets from a real web app: the filter holds the page's address, and no call goes there.
+const ELSEWHERE = [
+  at(API, entry('POST', '/posts', { text: '{"id":"post-77aa01bc9"}' }, 1)),
+  at(STATS, entry('POST', '/collect', {}, 2)),
+  at(API, entry('GET', '/posts/post-77aa01bc9', {}, 3)),
+];
+
+test('calls to another address than the page are counted as hidden, named, and kept with one click', { skip }, async () => {
+  const page = await record(ELSEWHERE);
+  try {
+    assert.equal(await page.locator('#origins').inputValue(), ORIGIN, 'the page address is filled in');
+    assert.equal(await page.locator('#status').innerText(), 'Stopped. 0 requests kept, 3 hidden by "Origins to keep".');
+    assert.deepEqual(await page.locator('#hidden li').allInnerTexts(), [`2 hidden requests to ${API} Keep`, `1 hidden request to ${STATS} Keep`]);
+    assert.match(await page.locator('#output').inputValue(), /^\/\/ No requests to replay: none was recorded, or "Origins to keep" hides them all\.\n$/);
+
+    await page.getByRole('button', { name: `Keep ${API}` }).click();
+
+    assert.equal(await page.locator('#origins').inputValue(), `${ORIGIN}, ${API}`);
+    assert.equal(await page.locator('#status').innerText(), 'Stopped. 2 requests kept, 1 hidden by "Origins to keep".');
+    assert.deepEqual(await page.locator('#hidden li').allInnerTexts(), [`1 hidden request to ${STATS} Keep`]);
+    assert.equal(await page.locator('#links input').count(), 1, 'the id of the new post is linked');
+    assert.match(await page.locator('#output').inputValue(), /const BASE_URL = process\.env\.BASE_URL \?\? "https:\/\/member-api\.example\.com";/);
+  } finally {
+    await page.close();
+  }
+});
+
+test('hidden calls are counted while recording too', { skip }, async () => {
+  const page = await record([]);
+  try {
+    await page.click('#toggle');
+    await page.evaluate((item) => window.__deliver({ ...item, getContent: (done) => done('{}') }), ELSEWHERE[0]);
+    await page.locator('#hidden li').waitFor();
+
+    assert.equal(await page.locator('#status').innerText(), 'Recording… 0 requests kept, 1 hidden by "Origins to keep".');
+    assert.equal(await page.locator('#hidden li').count(), 1);
+  } finally {
+    await page.close();
+  }
+});
+
+test('"Not recording" is said only before the first recording and after Clear', { skip }, async () => {
+  const page = await record([]);
+  try {
+    assert.equal(await page.locator('#status').innerText(), 'Stopped. 0 requests kept. Only fetch and XHR calls are recorded.');
+
+    await page.click('#clear');
+
+    assert.equal(await page.locator('#status').innerText(), 'Not recording. Press Start, then use the page.');
+  } finally {
+    await page.close();
+  }
+});
+
+test('steps to several addresses show which one, and GraphQL steps show their operation', { skip }, async () => {
+  const graphql = at(API, entry('POST', '/graphql', {}, 4));
+  const page = await record([entry('GET', '/config', {}, 1), { ...graphql, request: { ...graphql.request, postData: { mimeType: 'application/json', text: '{"operationName":"CreatePost","variables":{}}' } } }]);
+  try {
+    assert.match(await page.locator('#steps li').first().innerText(), /^GET \/config → 200/, 'one address needs no name');
+
+    await page.getByRole('button', { name: `Keep ${API}` }).click();
+
+    const steps = await page.locator('#steps li').allInnerTexts();
+    assert.match(steps[0], new RegExp(`^GET ${ORIGIN}/config → 200`));
+    assert.match(steps[1], new RegExp(`^POST ${API}/graphql CreatePost → 200`));
+  } finally {
+    await page.close();
+  }
+});
+
+test('a call a service worker passed on is one step, and × removes it', { skip }, async () => {
+  const post = entry('POST', '/api/posts', { text: '{"id":"post-77aa01bc9"}' }, 1);
+  const page = await record([
+    { ...post, time: 9, response: { status: 200, content: { mimeType: 'application/json', text: '' } } },
+    { ...post, time: 20, response: { ...post.response, _fetchedViaServiceWorker: true } },
+  ]);
+  try {
+    assert.equal(await page.locator('#steps li').count(), 1);
+
+    await page.getByRole('button', { name: 'Remove step 1' }).click();
+
+    assert.equal(await page.locator('#steps li').count(), 0);
+  } finally {
+    await page.close();
+  }
+});
+
+test('a step whose response body Chrome did not deliver says so', { skip }, async () => {
+  const page = await record([{ ...entry('POST', '/api/login'), response: { status: 200, content: { mimeType: 'application/json' } } }]);
+  try {
+    assert.match(await page.locator('#steps li').innerText(), /^POST \/api\/login → 200 Chrome did not deliver its response body, so no later step can take a value from it\./);
+  } finally {
+    await page.close();
+  }
+});
+
+test('a burst of calls is drawn once, not once per call, so a busy site does not freeze the panel', { skip }, async () => {
+  const page = await record([]);
+  try {
+    await page.click('#toggle');
+    const draws = await page.evaluate(async (items) => {
+      let count = 0;
+      new MutationObserver((changes) => { count += changes.length; }).observe(document.getElementById('steps'), { childList: true });
+      for (const item of items) window.__deliver({ ...item, getContent: (done) => done('{}') });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return count;
+    }, Array.from({ length: 50 }, (_, index) => entry('GET', `/api/items/${index}`)));
+
+    assert.equal(await page.locator('#steps li').count(), 50);
+    assert.equal(draws, 1);
+  } finally {
+    await page.close();
+  }
+});

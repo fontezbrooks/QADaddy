@@ -42,10 +42,12 @@ Run it again: you get a second clock and a second room with new ids.
 
 | Control | What it does |
 |---|---|
-| Origins to keep | Comma separated origins, for example `https://api.example.com, https://example.com`. Only fetch/XHR calls to these are kept. Empty keeps every origin. You can change it after recording. |
+| Origins to keep | Comma separated origins, for example `https://api.example.com, https://example.com`. Only fetch/XHR calls to these are kept. Empty keeps every origin. `https://` may be left out. It starts with the address of the page. You can change it after recording. |
+| Hidden requests, **Keep** | Recorded calls to an address that is not in **Origins to keep**, counted per address. They are not in the script. **Keep** adds the address, and its calls appear at once. |
 | Stop after | Optional timer in seconds. Empty means record until you click Stop. |
 | Start / Stop recording | Start clears the previous recording. |
 | `×` next to a request | Leaves that request out of the script, for example the page's list refreshes. |
+| "Chrome did not deliver its response body" | The page moved on right after the call, so Chrome dropped the answer. The call is replayed, but no later step can take a value from it. |
 | Detected links | Each ticked link replaces a recorded value with the value from an earlier response. Untick a link that is wrong and that value stays as recorded. |
 | A request struck through | A step the script cannot replay: a Next.js Server Action, a Next.js page fetch (`?_rsc=...`) or another call answered with `text/x-component`. The reason is written next to it, and the script leaves it out. It keeps its number, so the numbers in the panel and in the script agree. |
 | "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
@@ -54,7 +56,7 @@ Run it again: you get a second clock and a second room with new ids.
 
 ## What the script contains
 
-- **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded) and one variable per secret header: `AUTHORIZATION`, `COOKIE`, and `X-...` headers whose name contains `token`, `key`, `secret`, `auth` or `csrf`. Each can be overridden with an environment variable of the same name. A header that is linked to an earlier response gets no variable.
+- **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded, and for the page when its API is on another address) and one variable per secret header: `AUTHORIZATION`, `COOKIE`, and `X-...` headers whose name contains `token`, `key`, `secret`, `auth` or `csrf`. When two addresses were sent different values, each has its own: `AUTHORIZATION_2` is for `BASE_URL_2`. Each can be overridden with an environment variable of the same name. A header that is linked to an earlier response gets no variable.
 - **Secrets in a query string, a JSON body or a form.** A query parameter, a JSON body field, or a field of a form-encoded (`application/x-www-form-urlencoded`) or multipart body whose name contains `password`, `passwd`, `passphrase`, `passcode`, `pwd`, `secret`, `token`, `credential`, `api_key`, `access_key` or `private_key` (any case, `apiKey` too) becomes a variable named after it: `password` gives `PASSWORD`, `newPassword` gives `NEW_PASSWORD`, `{ "tokens": { "access": ... } }` gives `TOKENS_ACCESS`, the form field `user[password]` gives `PASSWORD`. Two different values under one name give `PASSWORD` and `PASSWORD_2`. A linked value is never treated as a secret, and only non-empty strings are, so `max_tokens: 1024` stays as recorded in JSON (a form has no numbers, so there `max_tokens=5` becomes a variable). In a form-encoded body the value you supply is percent-encoded for you; in a multipart body it is sent as typed. Uploaded files are not searched. The match is on the name alone: a secret under a plain name such as `key` or `pin` is not caught.
 - **Sign-in and cookies.** When a recorded response set a cookie, the script keeps a cookie jar and no `COOKIE` variable: bash gives `curl` one file per origin in a private temporary folder that is deleted when the script ends, also after an error; TypeScript keeps the cookies in memory. A cookie goes back only to the origin that set it, and `Path`, `Expires`, `Max-Age` and deletion are followed. When cookies were sent that no recorded response set first, the session is older than the recording: the script then has `COOKIE` (`COOKIE_2`... for a second origin) and sends it on every step to that origin, and the panel shows a note.
 - **`EMAIL`.** In the body of a step that sends a password (JSON or form), a field named `email` becomes the variable `EMAIL`. It is optional: the recorded address is its default, with **Redact secrets** on or off.
@@ -68,15 +70,16 @@ Run it again: you get a second clock and a second room with new ids.
 
 ## How links are found
 
-For every request, the recorder looks at each URL path segment, each query parameter value, each field of a JSON body, each field of a form-encoded or multipart body, and each request header except `Cookie` and `Content-Length`. If an earlier response's JSON holds exactly the same value, that is a link. For a header such as `Authorization: Bearer abc123def456`, the part after the scheme word is compared, and the script puts the word back. When several earlier responses hold it, the earliest one wins, because that is the step that created it.
+For every request, the recorder looks at each URL path segment, each query parameter value, each field of a JSON body, each field of a form-encoded or multipart body, and each request header except `Cookie`, `Origin`, `Referer`, `Host` and `Content-Length`. If an earlier response's JSON holds exactly the same value, that is a link. For a header such as `Authorization: Bearer abc123def456`, the part after the scheme word is compared, and the script puts the word back. When several earlier responses hold it, the earliest one wins, because that is the step that created it.
 
 Only id-like values are matched, so common values never link by chance:
 
 - UUIDs
 - numbers with 6 or more digits
-- opaque tokens: 12 or more characters from `A-Z a-z 0-9 _ . -` with at least one letter and one digit
+- opaque tokens: 12 or more characters from `A-Z a-z 0-9 _ . -` with at least one letter and one digit, with or without `=` at the end
+- the same with `~ : + /` too: base64 tokens, URNs, `gid://...` ids. Paths and media types look like this as well, so such a value is linked when an earlier response returned it, and is not reported as "Stays hard-coded" when none did
 
-Booleans, short numbers and ordinary words are skipped. This means a short numeric id such as `/users/42` is not linked.
+Booleans, short numbers, ordinary words, URLs and timestamps are skipped. This means a short numeric id such as `/users/42` is not linked.
 
 A left-out step is neither the source nor the target of a link. Its response is not JSON, so it is only searched as text, to find a later value that came from it.
 
@@ -92,7 +95,7 @@ No dependencies. From the project root, this runs the extension's tests:
 node --test
 ```
 
-The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`.
+The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`. `real-site.e2e.test.js` is a web app with its page on one address and its API on another: a bearer token from the sign-in, REST and GraphQL.
 
 The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-csrf-chain.har.json`, `test/fixtures/demo-api-key-chain.har.json`, `test/fixtures/demo-share-chain.har.json` and `test/fixtures/demo-action-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
 
@@ -106,7 +109,7 @@ The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`): they 
 
 - `manifest.json`, `devtools.html`, `devtools.js`: register the DevTools panel
 - `panel.html`, `panel.js`: the panel. The only code that calls `chrome.*`
-- `lib/har.js`: filters recorded entries, turns them into steps and marks the ones a script cannot replay
+- `lib/har.js`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.js`: finds the links, and the values that only a left-out step returned
 - `lib/codegen.js`: writes the TypeScript and bash scripts
 - `test/`: the tests and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)

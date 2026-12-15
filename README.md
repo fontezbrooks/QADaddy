@@ -88,18 +88,28 @@ Run it again and you get a second clock and a second room with new ids.
 
 The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set it to exactly that. The production build (`npm run build`, then `npm start`) allows 3 sign-ins in 10 seconds; a fourth stops the script with a 429.
 
+## On your own site
+
+Many sites have their page on one address and their API on another, for example `https://app.example.com` and `https://member-api.example.com`. **Origins to keep** starts with the address of the page, so the panel first hides the calls to the API. It says how many it hides and to which addresses. Click **Keep** next to the address of the API and its calls appear at once, without recording again.
+
+![The panel after a recording on a page whose API is on another address: no requests kept, 6 hidden requests to the API's address and 1 to a statistics address, each with a Keep button](docs/panel-hidden.png)
+
+Addresses you do not keep stay out of the script. That is on purpose: a real page also calls analytics and advertising services, and a replay should not.
+
 [extension/README.md](extension/README.md) is the full reference: every panel control, what the script contains, and the rules for finding links.
 
 ## What it handles
 
 - `fetch` and XHR calls to the origins you choose, in the order they happened.
-- Ids passed from one call to the next in a URL path, a query parameter, a JSON body or a form field. UUIDs, numbers with 6 or more digits and opaque tokens are matched.
+- Ids passed from one call to the next in a URL path, a query parameter, a JSON body or a form field. UUIDs, numbers with 6 or more digits, opaque tokens, URNs (`urn:example:post:7012...`) and global ids (`gid://shop/Product/1234567`) are matched.
+- GraphQL over `POST`, where every call goes to one path and the ids are in `variables`. The panel names the operation of each step.
+- A page whose calls go through its service worker. Chrome reports such a call twice; it is one step.
 - Tokens passed from one call to the next in a request header: a CSRF token one call returns and the next sends in `X-CSRF-Token`, an access token sent as `Authorization: Bearer ...`, or an API key one call creates and later calls send in `X-Api-Key`. The script takes the value from the earlier response when it runs.
 - Secret headers (`Authorization`, `Cookie`, and `X-...` headers named like a token or key) whose value no recorded response returned. They are left out of the script and read from environment variables.
 - Secrets in a query string, a JSON body, a form-encoded body or the text fields of a multipart body, found by name (`password`, `token`, `api_key`, `secret`...). A recorded sign-in gives a script that reads `PASSWORD` from the environment.
 - Sign-in. When the recording holds the call that signs in, the script signs in itself: it keeps the cookies the server sets and sends them on the later steps, reads `PASSWORD` from the environment, and takes the address from `EMAIL` (optional; the recorded address is the default).
-- The `Origin` header, which many sites check on a sign-in or a write. It follows `BASE_URL`.
-- More than one origin in one chain. A cookie set by one origin is never sent to another.
+- The `Origin` header, which many sites check on a sign-in or a write. It follows the base URL of the page, which has a variable of its own when the API is on another address.
+- More than one origin in one chain. A cookie set by one origin is never sent to another, and neither is a token.
 - Values no earlier response returned. The panel marks them in red, so you know the replay would reuse an old record.
 
 ## What it doesn't handle yet
@@ -107,6 +117,9 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 - A header value is linked only when a JSON response returned exactly that value, or that value after one scheme word (`Bearer ...`). A token returned in a response header, set by the page's own JavaScript, or built from several parts (`Basic` credentials, a signed request) is not: a secret header then becomes an environment variable, and any other header is sent as recorded.
 - Secrets are found by the name of the field, not by its value. A secret under a plain name (`key`, `pin`), in a URL path, inside an uploaded file, or in a body that is neither JSON nor a form (XML, plain text) is not redacted. Check the script before sharing it.
 - A login form that the browser submits itself, with a full page load, is not recorded: only `fetch` and XHR calls are. Its password never reaches the script, and the script cannot sign in that way.
+- A call that finishes just as the page moves on can arrive from Chrome without its response body, or not at all. The panel says so next to a step without its body; it cannot know about a call it never got.
+- Ids inside a longer text are not found: GraphQL variables sent as JSON in a query string (`GET /graphql?variables=...`) or in a form field, and ids written into the query text itself.
+- A GraphQL server answers an error with status 200. The script goes on, and stops at the first later step that needs a value the answer does not have.
 - Form values have no type, so every non-empty form field with a secret-looking name becomes a variable, `max_tokens=5` included. A value typed at run time is sent as UTF-8, whatever charset the form was recorded with.
 - A recording that starts after the sign-in, or whose sign-in Chrome never delivered (the page loaded a new page right after it), cannot sign in. The panel says so, and the script reads a live session cookie from `COOKIE`. With **Redact secrets** off that script contains the recorded session cookie.
 - The cookie jar is small. It keeps what recorded calls set, per origin, and follows `Path`, `Expires`, `Max-Age` and deletion. It does not send cookies the page had before the first recorded call or that the page's own JavaScript set (a CSRF cookie from the page load, an analytics cookie), it does not share a cookie between subdomains or ports (`Domain` is not read), and the TypeScript script misses a cookie set on a redirect.

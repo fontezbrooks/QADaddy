@@ -4,7 +4,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MIN_NUMBER_DIGITS = 6;
 const MIN_TOKEN_LENGTH = 12;
 const LONG_NUMBER = new RegExp(`^\\d{${MIN_NUMBER_DIGITS},}$`);
-const TOKEN_CHARS = new RegExp(`^[A-Za-z0-9_.-]{${MIN_TOKEN_LENGTH},}$`);
+const TOKEN_CHARS = new RegExp(`^[A-Za-z0-9_.-]{${MIN_TOKEN_LENGTH},}={0,2}$`);
+// Also a base64 token ("+/9kPq2...=="), a URN and a "gid://shop/Product/1". URLs and timestamps have the same letters.
+const LINKABLE_CHARS = new RegExp(`^[A-Za-z0-9_.~:+/-]{${MIN_TOKEN_LENGTH},}={0,2}$`);
+const URL_OR_TIME = /^(https?:|\d{4}-\d\d-\d\dT)/i;
+const hasLetterAndDigit = (text) => /\d/.test(text) && /[A-Za-z]/.test(text);
 
 /**
  * True for values worth linking: UUIDs, long numbers and opaque tokens.
@@ -17,8 +21,13 @@ export function isIdLike(value) {
   // ponytail: "opaque token" = 12+ url-safe chars with a letter and a digit. A slug like
   // "quarterly-report-2026" passes too; it only links if an earlier response returned exactly
   // that value, and the panel lets the user untick a wrong link. Use entropy scoring if this bites.
-  return TOKEN_CHARS.test(value) && /\d/.test(value) && /[A-Za-z]/.test(value);
+  return TOKEN_CHARS.test(value) && hasLetterAndDigit(value);
 }
+
+// Wider than isIdLike: such a value is linked when an earlier response returned exactly it. It is never
+// reported as hard-coded, because a path or a media type ("application/vnd.api2+json") looks like this too.
+const isLinkable = (value) => isIdLike(value)
+  || (typeof value === 'string' && LINKABLE_CHARS.test(value) && hasLetterAndDigit(value) && !URL_OR_TIME.test(value));
 
 export function parseJson(text) {
   if (typeof text !== 'string' || text === '') return undefined;
@@ -89,8 +98,9 @@ export function formFields(step) {
   return boundary === null ? null : { encoded: false, fields: multipartFields(step.body, boundary[2] ?? boundary[1]) };
 }
 
-// Headers that are never linked: the cookie jar or COOKIE replays cookies, and the client works out the length.
-const UNLINKED_HEADER = /^(cookie|content-length)$/i;
+// Headers that are never linked: the cookie jar or COOKIE replays cookies, Origin follows its base URL, and
+// the client works out the rest. ":authority" and ":path" are how HTTP/2 writes the host and the path.
+const UNLINKED_HEADER = /^(cookie|content-length|host|origin|referer|:.*)$/i;
 // "Bearer abc123": one scheme word, one space, then the value. The scheme is kept as the link's `prefix`.
 const SCHEME = /^([A-Za-z][A-Za-z0-9_-]* )(\S+)$/;
 
@@ -103,6 +113,9 @@ function headerValues(step) {
   });
 }
 
+// The hash that stands for a GraphQL query is part of the page's code, not a record.
+const isQueryHash = ({ path }) => path.at(-2) === 'persistedQuery';
+
 // The places in a request where a value from an earlier response can show up.
 // `at` is the path-segment index, the query-parameter index, the JSON path in the body, the form-field index,
 // or the index of the header in `step.headers`.
@@ -111,9 +124,9 @@ function requestValues(step) {
   const fromPath = url.pathname.split('/').map((segment, index) => ({ where: 'path', at: index, value: safeDecode(segment) }));
   const fromQuery = [...url.searchParams].map(([, value], index) => ({ where: 'query', at: index, value }));
   const body = parseJson(step.body);
-  const fromBody = body === undefined ? [] : leaves(body).map(({ value, path }) => ({ where: 'body', at: path, value }));
+  const fromBody = body === undefined ? [] : leaves(body).filter((leaf) => !isQueryHash(leaf)).map(({ value, path }) => ({ where: 'body', at: path, value }));
   const fromForm = (formFields(step)?.fields ?? []).map(({ value }, index) => ({ where: 'form', at: index, value }));
-  return [...fromPath, ...fromQuery, ...fromBody, ...fromForm, ...headerValues(step)].filter(({ value }) => isIdLike(value));
+  return [...fromPath, ...fromQuery, ...fromBody, ...fromForm, ...headerValues(step)].filter(({ value }) => isLinkable(value));
 }
 
 // Everything a request sends, as one text: a value found here was known to the client when it sent the request.
@@ -121,7 +134,7 @@ const requestText = (step) => [step.url, step.body ?? '', ...step.headers.map(({
 
 /**
  * Looks at the URL path, the query, the body and the headers of each request.
- * Returns `links` (an id-like request value that an earlier response returned),
+ * Returns `links` (a request value that an earlier response returned: an id or a token),
  * `unlinked` (an id-like request value no earlier response returned, so it stays hard-coded) and
  * `blocked` (an unlinked value that came from a step the script leaves out: see below).
  * When several earlier responses hold the value, the earliest wins: that is the step that created it.
@@ -151,11 +164,12 @@ export function correlate(steps) {
       const source = firstSeen.get(target.value);
       const lost = source ? undefined : leftOut.find(({ response, sentByThen }) => response.includes(target.value) && !sentByThen.includes(target.value));
       if (source) links.push({ ...target, ...source });
+      else if (!isIdLike(value)) continue;
       else if (lost) blocked.push({ ...target, fromStep: lost.fromStep });
       else unlinked.push(target);
     }
     for (const { value, path } of leaves(parseJson(step.responseBody))) {
-      if (isIdLike(value) && !firstSeen.has(String(value))) {
+      if (isLinkable(value) && !firstSeen.has(String(value))) {
         firstSeen.set(String(value), { fromStep: index, fromPath: path, fromType: typeof value });
       }
     }

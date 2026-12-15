@@ -17,13 +17,15 @@ const ORIGIN_HEADER = /^origin$/i;
 const HIDDEN_RESPONSE = 'it can hold a session token';
 const HIDDEN_SOURCE = 'a later step sends a value from it in a secret header';
 const KEPT_HEADER = /^(content-type|x-.+)$/i; // browser noise (user-agent, sec-*, referer...) is dropped
+const PLAIN_SEGMENT = /^[A-Za-z0-9_.~-]*$/;
+const HTTP_ORIGIN = /^https?:\/\//i;
 const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** True for a header the script sends exactly as recorded: kept, and not read from an environment variable. */
 export const isHardCodedHeader = (name) => KEPT_HEADER.test(name) && !SECRET_HEADER.test(name);
 
-const EMPTY = 'No requests to replay: record some fetch/XHR calls first.';
+const EMPTY = 'No requests to replay: none was recorded, or "Origins to keep" hides them all.';
 const ALL_LEFT_OUT = 'No requests to replay: every recorded request was left out.';
 const BLOCKED = 'This chain cannot be replayed as recorded.';
 // Where a request holds a value, in words.
@@ -58,7 +60,9 @@ function urlParts(step, stepLinks, secretAt) {
   const url = new URL(step.url);
   const refAt = (where, at) => {
     const link = stepLinks.find((candidate) => candidate.where === where && candidate.at === at);
-    return link ? toRef(link) : null;
+    if (!link) return null;
+    // A plain id is put into a path as it is. One with "/" or ":" in it is percent-encoded, as it was recorded.
+    return where === 'path' && !PLAIN_SEGMENT.test(link.value) ? { ...toRef(link), encoded: true } : toRef(link);
   };
   const segments = url.pathname.split('/').map((segment, index) => [refAt('path', index) ?? segment]);
   const params = [...url.searchParams].map(([name, value], index) => [
@@ -207,15 +211,21 @@ function cookieModes(steps) {
   }));
 }
 
+// The addresses that are sent requests, in the order of their first one: BASE_URL, BASE_URL_2...
+const baseOrigins = (steps) => [...new Set(steps.filter((step) => !isLeftOut(step)).map(originOf))];
+
 /** A note for the panel when the script will need COOKIE, or '' when it will not. */
 export function cookieNote(steps) {
   const sent = withoutLeftOut(steps);
-  if (![...cookieModes(sent).values()].includes('variable')) return '';
+  const modes = cookieModes(sent);
+  const origins = baseOrigins(sent);
+  const needed = origins.flatMap((origin, index) => (modes.get(origin) === 'variable' ? [origins.length === 1 ? 'COOKIE' : `${numbered('COOKIE', index)} (for ${origin})`] : [])).join(' and ');
+  if (needed === '') return '';
   // A sign-in that is a Server Action sets the cookie in a step the script cannot send.
   const setter = lostCookieSetter(sent);
   return setter === -1
-    ? 'No sign-in call was recorded before the session was used, so the script will need COOKIE. If you did sign in, the page navigated before Chrome delivered the request.'
-    : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script will need COOKIE. Copy a live session cookie from the browser.`;
+    ? `No sign-in call was recorded before the session was used, so the script will need ${needed}. If you did sign in, the page navigated before Chrome delivered the request.`
+    : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script will need ${needed}. Copy a live session cookie from the browser.`;
 }
 
 // Why each response is not printed, or null when it is. One can hold a session token: to a step that sends a
@@ -267,29 +277,59 @@ export function blockerAdvice(found) {
   return `Remove step${numbers.length === 1 ? '' : 's'} ${numbers.join(', ')} in the panel to get a script that runs the rest.`;
 }
 
+const tokenKey = (origin, name) => `${origin} ${name}`;
+
+/**
+ * The variable of each unlinked secret header, per address, so that a token goes only where it was
+ * recorded: AUTHORIZATION, and AUTHORIZATION_2 when BASE_URL_2 was sent another value. One value
+ * sent to two addresses is one variable. The number is a higher one when a header has that name itself.
+ * ponytail: it holds the first value recorded for the address. A token that rotates between steps and
+ * that no recorded response returned is sent as that one value.
+ */
+function nameTokens(secretHeaders, bases) {
+  const tokens = new Map();
+  const headerNames = new Set(secretHeaders.map(({ name }) => name));
+  const freeName = (name, index) => {
+    const variable = numbered(name, index);
+    const isTaken = headerNames.has(variable) || [...tokens.values()].some((token) => token.variable === variable);
+    return isTaken ? freeName(name, index + 1) : variable;
+  };
+  bases.forEach(({ origin }, index) => {
+    for (const { name, value } of secretHeaders.filter((header) => header.origin === origin)) {
+      if (tokens.has(tokenKey(origin, name))) continue;
+      const taken = [...tokens.values()].filter((token) => token.name === name);
+      const variable = taken.find((token) => token.value === value)?.variable ?? (taken.length === 0 ? name : freeName(name, index));
+      tokens.set(tokenKey(origin, name), { name, value, variable });
+    }
+  });
+  return tokens;
+}
+
 function buildPlan(allSteps, allLinks, redact) {
   const steps = withoutLeftOut(allSteps);
   const links = allLinks.filter(({ toStep, fromStep }) => !isLeftOut(steps[toStep]) && !isLeftOut(steps[fromStep]));
   const modes = cookieModes(steps);
-  const bases = [...new Set(steps.filter((step) => !isLeftOut(step)).map(originOf))].map((origin, index) => ({
+  // A page whose API is on another address shows up only in the Origin header. It gets a variable too.
+  const pageOrigins = steps.flatMap((step) => step.headers).filter(({ name, value }) => ORIGIN_HEADER.test(name) && HTTP_ORIGIN.test(value)).map(({ value }) => value);
+  const bases = [...new Set([...baseOrigins(steps), ...pageOrigins])].map((origin, index) => ({
     name: numbered('BASE_URL', index),
     origin,
     jar: modes.get(origin) === 'jar' ? { name: numbered('JAR', index), file: index + 1 } : null,
     cookie: modes.get(origin) === 'variable' ? numbered('COOKIE', index) : null,
   }));
   const baseOf = (step) => bases.find(({ origin }) => origin === originOf(step));
-  // A Cookie header is a secret of its own origin (COOKIE, COOKIE_2...), and of no variable at all when that origin has a jar.
-  const headerVariable = (step, name) => (COOKIE_HEADER.test(name) ? baseOf(step).cookie : secretName(name));
   const headerLink = (stepIndex, at) => links.find((link) => link.toStep === stepIndex && link.where === 'header' && link.at === at);
   // A linked header takes its value from an earlier response, so it needs no variable.
   const secretHeaders = steps.flatMap((step, stepIndex) =>
-    step.headers.filter(({ name }, at) => SECRET_HEADER.test(name) && headerVariable(step, name) !== null && !headerLink(stepIndex, at))
+    step.headers.filter(({ name }, at) => SECRET_HEADER.test(name) && !COOKIE_HEADER.test(name) && !headerLink(stepIndex, at))
+      .map(({ name, value }) => ({ origin: originOf(step), name: secretName(name), value })));
+  const tokens = nameTokens(secretHeaders, bases);
+  // A Cookie header is a secret of its own origin (COOKIE, COOKIE_2...), and of no variable at all when that origin has a jar.
+  const headerVariable = (step, name) => (COOKIE_HEADER.test(name) ? baseOf(step).cookie : tokens.get(tokenKey(originOf(step), secretName(name)))?.variable);
+  const recordedSecrets = steps.flatMap((step, stepIndex) =>
+    step.headers.filter(({ name }, at) => SECRET_HEADER.test(name) && headerVariable(step, name) && !headerLink(stepIndex, at))
       .map(({ name, value }) => ({ name: headerVariable(step, name), value })));
-  // ponytail: one variable per unlinked secret header, holding the first recorded value. A token that
-  // rotates between steps and that no recorded response returned is sent as that one value.
-  const headerSecrets = [...new Map(secretHeaders.toReversed().map(({ name, value }) => [name, value]))]
-    .map(([name, value]) => ({ name, value }))
-    .toReversed();
+  const headerSecrets = recordedSecrets.filter(({ name }, index) => recordedSecrets.findIndex((other) => other.name === name) === index);
   const fields = secretFields(steps, links);
   const { secrets, variables } = nameSecrets(headerSecrets, fields);
 
@@ -306,7 +346,7 @@ function buildPlan(allSteps, allLinks, redact) {
       if (link) return [{ name, ref: toRef(link), prefix: link.prefix }];
       // Origin follows the base URL it was recorded as, so it stays right when BASE_URL points elsewhere.
       if (ORIGIN_HEADER.test(name)) return [{ name, base: bases.find(({ origin }) => origin === value)?.name, value }];
-      if (SECRET_HEADER.test(name)) return [{ name, secret: secretName(name) }];
+      if (SECRET_HEADER.test(name)) return [{ name, secret: headerVariable(step, name) }];
       return KEPT_HEADER.test(name) ? [{ name, value }] : [];
     });
     // COOKIE goes on every step to its origin: Chrome records some requests without their Cookie header.

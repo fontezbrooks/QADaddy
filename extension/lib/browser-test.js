@@ -2,7 +2,7 @@
 // real browser and checks the calls. The cookies, the headers and the bodies are the page's own work here.
 import { actionNote, actionText, callsByAction } from './actions.js';
 import { buildPlan, cookieNote, escapeTemplate, label, numbered, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.js';
-import { correlate, isIdLike, parseJson } from './correlate.js';
+import { correlate, isIdLike, parseJson, safeDecode } from './correlate.js';
 import { FIELD_CHANGES, responseShapes } from './fields.js';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
 import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.js';
@@ -84,11 +84,13 @@ function pageOpeners(actions) {
 }
 
 /**
- * The calls each action waits for, as lists of { index, nth, isNeeded, isFresh, seconds } with `index` the place in `steps`:
+ * The calls each action waits for, as lists of { index, nth, isNeeded, isFresh, after, seconds } with `index` the place in `steps`:
  * the writes that followed from the action, the reads right after it when it made no write, and any call that a later address
  * needs an id from. `neededByPages` are the steps that opened addresses need an id from. `skipped` are the writes that are
  * not awaited, as { index, why }: the page made them by itself, as far as the times tell.
  * `nth` counts the equal calls since the page was opened: at another speed a page can send a call before the click.
+ * `after` is the place in the list of the write of the same action that a needed read followed on, and `isFresh` says that it
+ * came after the writes of the actions before.
  */
 function checkedCalls({ actions, kept, steps, links, neededByPages }) {
   const { before, byAction } = callsByAction(actions, kept);
@@ -120,19 +122,22 @@ function checkedCalls({ actions, kept, steps, links, neededByPages }) {
     const equal = calls.filter((other) => callOf(steps[other]) === callOf(steps[index]));
     return equal.indexOf(index) <= Math.max(0, equal.findLastIndex((other) => needed.has(other)));
   };
-  const awaited = (index, at) => {
+  const awaited = (index, at, list) => {
     const isFromBefore = openers[at] !== at;
-    const isAfterWrite = [...chosen].some((other) => other < index && isWrite(other) && endOf(kept[other]) <= startedAt(kept[index]) && ownerOf(other) >= openers[at]);
+    const isBefore = (other) => endOf(kept[other]) <= startedAt(kept[index]);
+    const followed = needed.has(index) && !isWrite(index) ? list.filter((other) => isWrite(other) && isBefore(other)).toSorted((a, b) => endOf(kept[b]) - endOf(kept[a])) : [];
+    const earlier = [...chosen].filter((other) => isWrite(other) && ownerOf(other) < at && ownerOf(other) >= openers[at]);
     const delay = Math.round((startedAt(kept[index]) - timeOf(actions[at])) / 1000);
     return {
       index,
       ...(isFromBefore && equalSinceOpened(index).length > 1 ? { nth: equalSinceOpened(index).length } : {}),
       ...(needed.has(index) && isFromBefore ? { isNeeded: true } : {}),
-      ...(needed.has(index) && !isWrite(index) && isAfterWrite ? { isFresh: true } : {}),
+      ...(needed.has(index) && !isWrite(index) && followed.length === 0 && earlier.length > 0 && earlier.every(isBefore) ? { isFresh: true } : {}),
+      ...(followed.length > 0 ? { after: list.indexOf(followed[0]) } : {}),
       ...(needed.has(index) && delay > 1 ? { seconds: delay } : {}),
     };
   };
-  const calls = made.map((own, at) => own.filter((index) => chosen.has(index)).filter((index, _, list) => isOnce(index, list)).map((index) => awaited(index, at)));
+  const calls = made.map((own, at) => own.filter((index) => chosen.has(index)).filter((index, _, list) => isOnce(index, list)).map((index, _, list) => awaited(index, at, list)));
   const skipped = made.map((own, at) => own.filter((index) => isWrite(index) && !chosen.has(index) && !steps[index].leftOut && steps[index].status !== 0 && !isFrame(actions[at]))
     .map((index) => ({ index, why: repeated.has(callOf(steps[index])) ? 'The page repeats it by itself.' : `It began ${Math.round((startedAt(kept[index]) - timeOf(actions[at])) / 1000)} s after this action, so the page may have made it by itself.` })));
   return { calls, skipped, leads, made };
@@ -240,7 +245,7 @@ function checkOf(index, { plan, shapes }, isSameAction) {
 const stepLines = (names, title, lines) => [`${names === '' ? '' : `const ${names} = `}await test.step(${quote(title)}, async () => {`, ...indent(lines), '});'];
 
 // The address of a call for a comment: no id of the recording, and no query.
-const plainCall = (step) => `${step.method} ${new URL(step.url).pathname.split('/').map((part) => (isIdLike(decodeURIComponent(part)) ? '*' : part)).join('/')}${operationOf(step)}`;
+const plainCall = (step) => `${step.method} ${new URL(step.url).pathname.split('/').map((part) => (isIdLike(safeDecode(part)) ? '*' : part)).join('/')}${operationOf(step)}`;
 
 const skippedLines = ({ steps, plan }, index) => [...new Set(plan.skipped[index].map((call) => `// Not checked: ${plainCall(steps[call.index])}. ${call.why}`))];
 
@@ -302,14 +307,14 @@ const FILL_SECRET = [
 ];
 
 const ANSWERS_TO = [
-  '// The calls of the page, in the order they were sent. `opened` is the place in `sent` where the open page begins, `begun`',
-  '// where the last step that waits began, and `fresh` where the last write was answered.',
-  'type Calls = { page: Page; sent: Request[]; answers: Map<Request, { response: Response; at: number }>; done: Set<Request>; failed: Set<Request>; opened: number; openedAt: number; begun: number; fresh: number };',
+  '// The calls of the page, in the order they were sent. `opened` is the place in `sent` where the open page begins, and `begun`',
+  '// where the last step that waits began. `fresh` is the time the last write was answered.',
+  'type Calls = { page: Page; sent: Request[]; answers: Map<Request, Response>; done: Set<Request>; failed: Set<Request>; opened: number; openedAt: number; begun: number; fresh: number };',
   '',
   'function watchCalls(page: Page): Calls {',
   '  const calls: Calls = { page, sent: [], answers: new Map(), done: new Set(), failed: new Set(), opened: 0, openedAt: Date.now(), begun: 0, fresh: 0 };',
   "  page.on('request', (request) => { if (['fetch', 'xhr'].includes(request.resourceType())) calls.sent.push(request); });",
-  "  page.on('response', (response) => { calls.answers.set(response.request(), { response, at: calls.sent.length }); });",
+  "  page.on('response', (response) => { calls.answers.set(response.request(), response); });",
   "  page.on('requestfailed', (request) => { if (!calls.answers.has(request)) calls.failed.add(request); });",
   '  return calls;',
   '}',
@@ -319,10 +324,13 @@ const ANSWERS_TO = [
   '  calls.openedAt = Date.now();',
   '}',
   '',
+  '// By the clock of the browser. Playwright can report an answer after the call that followed on it.',
+  'const answeredAt = (request: Request): number => request.timing().startTime + Math.max(request.timing().responseStart, 0) - 5; // the times differ a little',
+  '',
   '// A call is "POST https://example.com/api/rooms", and for GraphQL the operation too. A "*" is an id that is not known yet.',
   '// nth: which one since the page was opened. isNeeded: a later address takes an id from the answer. isFresh: sent after the',
-  '// last write. seconds: how long it took in the recording.',
-  'type Wanted = string | { call: string; nth?: number; isNeeded?: true; isFresh?: true; seconds?: number };',
+  '// writes of the steps before. after: sent after the answer to that one of the same list. seconds: how long it took in the recording.',
+  'type Wanted = string | { call: string; nth?: number; isNeeded?: true; isFresh?: true; after?: number; seconds?: number };',
   '',
   '// Does `act` and returns the answer to each call in `wanted`. A call counts when it was sent after `act` began. The page can',
   '// also have sent it before, when it makes the call by itself and this run is slower than the person was. Then there are as',
@@ -332,12 +340,14 @@ const ANSWERS_TO = [
   '  calls.begun = begun;',
   '  await act();',
   '  const actedAt = Date.now();',
-  '  const found: Response[] = [];',
+  '  const found: Request[] = [];',
+  '  const { fresh } = calls;',
   '  for (const item of wanted) {',
-  "    const { call, nth = 1, isNeeded = false, isFresh = false, seconds = 0 } = typeof item === 'string' ? { call: item } : item;",
+  "    const { call, nth = 1, isNeeded = false, isFresh = false, after, seconds = 0 } = typeof item === 'string' ? { call: item } : item;",
+  '    const earliest = after === undefined ? (isFresh ? fresh : 0) : answeredAt(found[after]!);',
   '    const next = () => {',
   '      const alike = calls.sent.flatMap((request, at) => (at >= calls.opened && !calls.failed.has(request) && isCall(request, call) ? [{ request, at }] : []));',
-  '      const free = alike.filter(({ request, at }) => !calls.done.has(request) && (!isFresh || at >= calls.fresh));',
+  '      const free = alike.filter(({ request }) => !calls.done.has(request) && (!calls.answers.has(request) || request.timing().startTime >= earliest));',
   '      // An older answer can hold an old id, so for an id the test first looks a moment for a newer one.',
   "      const isFromBefore = alike.length >= nth && !call.includes('*') && (!isNeeded || Date.now() > actedAt + 2_000);",
   '      return (free.find(({ at }) => at >= begun) ?? (isFromBefore ? free.at(-1) : undefined))?.request;',
@@ -346,12 +356,11 @@ const ANSWERS_TO = [
   '    const timeout = Math.max(actedAt + 10_000 + seconds * 1_000, calls.openedAt + 20_000) - Date.now();',
   '    await expect.poll(() => calls.answers.has(next()!), { message: `no answer to ${call}`, timeout: Math.max(timeout, 1), intervals: [50] }).toBe(true);',
   '    const request = next()!;',
-  '    const { response, at } = calls.answers.get(request)!;',
   '    calls.done.add(request);',
-  "    if (!['GET', 'HEAD'].includes(request.method())) calls.fresh = Math.max(calls.fresh, at);",
-  '    found.push(response);',
+  "    if (!['GET', 'HEAD'].includes(request.method())) calls.fresh = Math.max(calls.fresh, answeredAt(request));",
+  '    found.push(request);',
   '  }',
-  '  return found as { [K in keyof T]: Response };',
+  '  return found.map((request) => calls.answers.get(request)) as { [K in keyof T]: Response };',
   '}',
   '',
   'function isCall(request: Request, call: string): boolean {',

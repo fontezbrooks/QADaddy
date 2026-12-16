@@ -47,7 +47,8 @@ export function leaves(value, path = []) {
   return [{ value, path }];
 }
 
-function safeDecode(text) {
+/** `text` without its percent-encoding, or as it is when that is broken. */
+export function safeDecode(text) {
   try {
     return decodeURIComponent(text);
   } catch {

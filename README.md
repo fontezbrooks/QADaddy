@@ -138,6 +138,86 @@ A secret is found by its name, so one under a name e2eDaddy does not know (`pin`
 
 The file is a HAR, the usual format for recorded browser traffic, so Chrome's Network tab can import it. The other way round works too: **Open** takes a HAR that the Network tab exported. Nothing is removed from such a file until you save it.
 
+## Run recordings from the command line
+
+`e2edaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without Chrome and without the panel. It needs Node 22 or newer. It is not on npm: you copy one file into your project.
+
+1. Make the file, in the root of this repo. It is called `e2edaddy-0.1.0.tgz`:
+
+   ```sh
+   npm pack
+   ```
+
+2. Copy it into the project that will hold the tests, and install it there with Playwright. No browser is needed:
+
+   ```sh
+   cd ~/my-project
+   cp ~/e2eDaddy/e2edaddy-0.1.0.tgz .
+   npm install -D @playwright/test ./e2edaddy-0.1.0.tgz
+   ```
+
+   In a new folder, run `npm init -y` first, and put `node_modules/` into its `.gitignore`.
+3. Put your [saved recordings](#save-it-for-later) into a folder of the project:
+
+   ```sh
+   mkdir -p recordings
+   mv ~/Downloads/localhost-3000.har.json recordings/rooms.har.json
+   ```
+
+4. Start the site the recording was made on, and run them all:
+
+   ```sh
+   PASSWORD='demo-password' npx e2edaddy run recordings/*.har.json
+   ```
+
+Each recording is one test. The command ends with Playwright's exit code: 0 when all pass, 1 when one fails. When the command itself is wrong, it starts nothing, says why in one line and ends with 2.
+
+- **Another address:** set `BASE_URL`, for example `BASE_URL='https://staging.example.com'`, without a slash at the end.
+- **Variables:** each recording asks for the ones it needs, such as `PASSWORD`. All recordings of one command read the same ones, so two accounts need two commands, one after the other.
+- **Options for Playwright** go after `--`:
+
+  ```sh
+  PASSWORD='demo-password' npx e2edaddy run recordings/*.har.json -- --reporter=junit
+  ```
+
+- **Only the script:** `generate` prints it, as a Playwright test or in another format. It is the text the panel shows with **Redact secrets** on:
+
+  ```sh
+  npx e2edaddy generate recordings/rooms.har.json > chain.spec.ts
+  npx e2edaddy generate recordings/rooms.har.json --format bash > chain.sh
+  ```
+
+  The formats are `playwright`, `typescript` and `bash`.
+
+`run` writes the tests into a folder `.e2edaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](extension/README.md#what-the-command-line-tool-writes).
+
+### On every push
+
+Commit `e2edaddy-0.1.0.tgz`, `package.json`, `package-lock.json` and the recordings. If your `.gitignore` has `*.tgz` in it, add the file with `git add -f e2edaddy-0.1.0.tgz`.
+
+This file, saved as `.github/workflows/api-tests.yml`, runs the recordings with GitHub Actions on each push:
+
+```yaml
+name: API tests
+on: push
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx e2edaddy run recordings/*.har.json
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+          PASSWORD: ${{ secrets.PASSWORD }}
+```
+
+Both values must be set. Without `BASE_URL` the run fails with `Invalid URL`. Set them in the repository under **Settings**, **Secrets and variables**, **Actions**: `PASSWORD` as a secret and `BASE_URL` as a variable. `BASE_URL` has to be an address that GitHub can reach, so not `localhost`, and a test system, because each run creates real records.
+
+This workflow has not run on GitHub yet. Its two commands were tried in a clean folder on a Mac.
+
 ## On your own site
 
 Many sites have their page on one address and their API on another, for example `https://app.example.com` and `https://member-api.example.com`. **Origins to keep** starts with the address of the page, so the panel first hides the calls to the API. It says how many it hides and to which addresses. Click **Keep** next to the address of the API and its calls appear at once, without recording again.
@@ -198,18 +278,19 @@ If you start recording after signing in, the script cannot sign in. The panel sh
 ## Repo layout
 
 - `extension/`: the Chrome extension. `lib/` holds the pure logic (filtering, link detection, script writing); `panel.js` is the only code that calls `chrome.*`. Its tests are in `extension/test/`.
+- `cli/`: the command line tool, which uses `extension/lib/` too. `package.json` in the root is there to pack it.
 - `demo/`: the Next.js demo site. It has its own dependencies and its own tests in `demo/tests/`.
 - `docs/`: the screenshots above.
 
 ## Tests
 
-No dependencies. From the repo root, this runs the extension's tests:
+No dependencies. From the repo root, this runs the tests of the extension and of the command line tool:
 
 ```sh
 node --test
 ```
 
-The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them. One set starts the TypeScript script with the lowest Node version it names: it looks for Node 22.18.0 where nvm installs it (`nvm install 22.18.0`), or at `LOWEST_NODE_BIN`, and is skipped when it is not there.
+One test packs the tool with `npm pack` and installs it in a temporary folder, without the network. The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them. One set starts the TypeScript script with the lowest Node version it names: it looks for Node 22.18.0 where nvm installs it (`nvm install 22.18.0`), or at `LOWEST_NODE_BIN`, and is skipped when it is not there.
 
 The tests for `demo/` need an install and are run separately. They include the end-to-end check: the scripts and the Playwright tests generated from a recording of the demo run against the built site.
 

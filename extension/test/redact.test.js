@@ -241,6 +241,19 @@ test('such a text with a number, without quotes, or as HTML', () => {
   checkClean([harEntry({ url: API, response: '<input type="hidden" name="authenticity_token" value="qq11ww22"><meta name="csrf-token" content="zz99">', ...TEXT })], ['qq11ww22', 'zz99']);
 });
 
+test('in a text: a password in an address, and a token after its scheme word', () => {
+  checkClean([harEntry({ url: API, response: { db: 'postgres://ann:hunter2@db.test/x' } })], ['hunter2']);
+  checkClean([harEntry({ url: API, response: { curl: 'curl -H "Authorization: Bearer qq11ww22"' } })], ['qq11ww22']);
+  checkReported([post('/run', { command: "curl -H 'Authorization: Basic cXExMXd3MjI='" })], ['cXExMXd3MjI']);
+
+  const { text, isSameScript } = save([post('/plans', { name: 'basic subscription' })]);
+  assert.ok(isSameScript && text.includes('basic subscription'), 'an ordinary word after "basic" stays');
+});
+
+test('a JSON name that is there twice: the first value is dropped, not left', () => {
+  checkClean([post('/login', '{"password":"hunter2","password":""}')], ['hunter2']);
+});
+
 test('a CSRF token and repeated request headers in an answer', () => {
   checkClean([harEntry({ url: API, response: { csrf: 'qq11ww22', _xsrf: 'zz99', headers: { Cookie: 'sid=yy88', authorization: 'Bearer xx77' } } })], ['qq11ww22', 'zz99', 'yy88', 'xx77']);
 });

@@ -153,6 +153,23 @@ test('a binary answer is saved empty: no script uses it, and its text cannot be 
   assert.equal(chainOf(opened).steps[0].bodyLost, false);
 });
 
+test('cookies that another tool lists without a Set-Cookie header are saved as one, so the script still keeps them itself', () => {
+  const signIn = harEntry({ method: 'POST', url: `${API}/login`, body: { password: 'x' }, second: 1 });
+  const cookies = [
+    { name: 'sid', value: 'abc123def456', path: '/', expires: '2027-01-01T00:00:00.000Z' },
+    { name: 'plain', value: 'p1' },
+    { name: 'gone', value: 'x', expires: '2020-01-01T00:00:00.000Z' },
+  ];
+  const recording = recordingOf([{ ...signIn, response: { ...signIn.response, cookies } }, harEntry({ url: `${API}/me`, headers: { Cookie: 'sid=abc123def456; plain=p1' }, second: 2 })]);
+  const opened = reopen(recording);
+
+  assert.deepEqual(chainOf(opened).steps[0].setCookies, ['sid', 'plain']);
+  assert.deepEqual(shown(opened), shown(recording));
+  assert.equal(cookieNote(chainOf(opened).steps), '', 'no COOKIE is asked for');
+  assert.doesNotMatch(save(recording).text, /abc123def456/);
+  assert.match(save(recording, { redact: false }).text, /sid=abc123def456; Path=\/; Expires=Fri, 01 Jan 2027 00:00:00 GMT/);
+});
+
 test('the file is named after the address of the first step', () => {
   assert.equal(fileName(loadFixture('demo-csrf-chain.har.json')), 'localhost-3000.har.json');
   assert.equal(fileName(recordingOf([harEntry({ url: `${API}/a` })])), 'api.test.har.json');

@@ -44,6 +44,19 @@ function savedText(entry, step) {
 
 const plainHeaders = (headers) => (headers ?? []).map(({ name, value }) => ({ name, value }));
 
+// A cookie of `response.cookies` as a Set-Cookie line.
+function cookieLine({ name, value, path, expires }) {
+  const time = Date.parse(expires ?? '');
+  return [`${name}=${value}`, ...(path ? [`Path=${path}`] : []), ...(Number.isNaN(time) ? [] : [`Expires=${new Date(time).toUTCString()}`])].join('; ');
+}
+
+// Chrome gives the cookies a response set twice, as headers and as a list. A HAR of another tool can have the list only.
+function savedResponseHeaders(response) {
+  const headers = plainHeaders(response?.headers).filter(({ name }) => SAVED_RESPONSE_HEADER.test(name));
+  if (headers.some(({ name }) => /^set-cookie$/i.test(name))) return headers;
+  return [...headers, ...(response?.cookies ?? []).map((cookie) => ({ name: 'Set-Cookie', value: cookieLine(cookie) }))];
+}
+
 // One entry with every field HAR 1.2 asks for and nothing else Chrome recorded. Field by field on purpose:
 // a field that is not named here cannot carry a secret into the file.
 function savedEntry(entry) {
@@ -71,7 +84,7 @@ function savedEntry(entry) {
       status: step.status,
       statusText: response?.statusText ?? '',
       httpVersion: response?.httpVersion ?? '',
-      headers: plainHeaders(response?.headers).filter(({ name }) => SAVED_RESPONSE_HEADER.test(name)),
+      headers: savedResponseHeaders(response),
       cookies: [],
       content: { size: response?.content?.size ?? 0, mimeType: response?.content?.mimeType ?? '', ...(text === undefined ? {} : { text }) },
       redirectURL: '',

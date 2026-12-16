@@ -121,7 +121,21 @@ PASSWORD='demo-password' npx playwright test chain.spec.ts
 
 When the site stops returning `assetIds`, the status is still 201, but the test fails at step 4 and says `data.assetIds is missing`. Values are never compared, so new ids and dates are fine. To leave a field out, type its path into **Fields not to check** above the test, for example `data.assetIds`. [All the rules](../extension/README.md#field-checks).
 
-It records no clicks and tests no page: QADaddy sees only the API calls. What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](../extension/README.md#the-playwright-test).
+It clicks nothing and tests no page: it sends the API calls only, also when the panel [recorded your clicks](#see-which-click-made-which-call). What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](../extension/README.md#the-playwright-test).
+
+### See which click made which call
+
+**Record clicks** is ticked when you open the panel. While you record, the list then also shows what you did on the page: the clicks, the texts you typed, the choices in a list and the ticks. Under each stand the calls it made. So you see at once that **Create room** sent `POST /api/rooms` and then loaded both lists again.
+
+![The panel after recording on the demo site with Record clicks on. Under Click "Sign in" stand the sign-in call and the page's first calls, under Click "Create asset" the token call and POST /api/assets, under Click "Create room" the call POST /api/rooms. The password is shown as "the value of PASSWORD"](../docs/panel-clicks.png)
+
+- **No browser test is written from the clicks yet.** They are shown and saved, and that is all. The TypeScript, bash and Playwright outputs are the same with the box on or off.
+- **A password is never read.** The list says `Type the value of PASSWORD in "Password"`, with **Redact secrets** on or off.
+- **Other texts you type are kept** as you typed them, in the list and in a saved file. Record with a test account.
+- `×` takes an action out of the list. It does not change the requests.
+- Untick the box before you start, and QADaddy does not touch the page.
+
+What is noted and what is missed is in [extension/README.md](../extension/README.md#recorded-clicks).
 
 ### Save it for later
 
@@ -130,7 +144,7 @@ Closing DevTools loses a recording. To keep it:
 1. Record with a **test account**. A saved file holds names, email addresses and everything else the API answered.
 2. Click **Stop recording**, then **Save**. Chrome downloads `localhost-3000.har.json`, named after the address of the first request.
 3. Read the line under the buttons. It says how many secrets were removed. On the demo site there are four: the password, the session cookie, the token in the sign-in answer and the CSRF token.
-4. Later, open the **QADaddy** tab on any page, click **Open** and choose the file. The requests, the links you unticked and the origins are back, and the scripts are the same as before.
+4. Later, open the **QADaddy** tab on any page, click **Open** and choose the file. The requests, the clicks, the links you unticked and the origins are back, and the scripts are the same as before.
 
 The file holds the requests in the list. One you removed with `×`, or one that **Origins to keep** hides, is not in it.
 
@@ -267,6 +281,7 @@ Addresses you do not keep stay out of the script. That is on purpose: a real pag
 - Values typed by the user (names, titles) are replayed as recorded. A field that must be unique will fail on the second run.
 - No support for file uploads (a multipart body is replayed as text, which breaks a binary file), WebSockets, or values that change on every run (nonces, timestamps).
 - Response bodies that are not JSON are not searched.
+- Clicks inside an embedded frame, and the last click before the page goes to another address, are not recorded. The panel says so. [What else is missed](../extension/README.md#what-is-missed).
 - A replay creates real data. Point `BASE_URL` at a sandbox.
 
 ## The demo site
@@ -322,7 +337,7 @@ npm shows the user name and the email address of the account that publishes. Use
    npm whoami
    ```
 
-3. Try it. This runs the tests, lists the files and sends nothing. The list must have 11 files:
+3. Try it. This runs the tests, lists the files and sends nothing. The list must have 13 files:
 
    ```sh
    npm publish --dry-run

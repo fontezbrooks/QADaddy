@@ -48,8 +48,9 @@ Run it again: you get a second clock and a second room with new ids.
 | Origins to keep | Comma separated origins, for example `https://api.example.com, https://example.com`. Only fetch/XHR calls to these are kept. Empty keeps every origin. `https://` may be left out. It starts with the address of the page. You can change it after recording. |
 | Hidden requests, **Keep** | Recorded calls to an address that is not in **Origins to keep**, counted per address. They are not in the script. **Keep** adds the address, and its calls appear at once. |
 | Stop after | Optional timer in seconds. Empty means record until you click Stop. |
+| Record clicks | On by default. While you record, the list also shows what you do on the page. See [Recorded clicks](#recorded-clicks). It cannot be changed while recording. With it off, the page is not touched. |
 | Start / Stop recording | Start clears the previous recording. |
-| Save | Downloads the requests in the list as a HAR file, without the secrets while **Redact secrets** is on. Off while recording and when the list is empty. See [Saved recordings](#saved-recordings). |
+| Save | Downloads the requests in the list as a HAR file, without the secrets while **Redact secrets** is on. Off while recording, when the list is empty, and after Stop until the last click has arrived, which takes a moment when a page is loading. See [Saved recordings](#saved-recordings). |
 | Open | Loads a saved recording, or a HAR of another tool, in place of what is in the panel. Off while recording. |
 | `×` next to a request | Leaves that request out of the script, for example the page's list refreshes. |
 | "Chrome did not deliver its response body" | The page moved on right after the call, so Chrome dropped the answer. The call is replayed, but no later step can take a value from it. |
@@ -61,6 +62,35 @@ Run it again: you get a second clock and a second room with new ids.
 | TypeScript, bash, Playwright test | What to write. TypeScript is the default. You can change it after recording. |
 | Fields not to check | Shown for the Playwright test only. Paths of response fields that the test does not check, separated by commas, as a failure prints them: `data.image, data[].url`. See [Field checks](#field-checks). |
 | The line above the script | The name to save the script as, what it needs, and the command that runs it, with a place for each variable that must be set. |
+
+## Recorded clicks
+
+While **Record clicks** is on, the list shows your actions, and under each the calls that came after it and before the next one. The requests keep their numbers, so they agree with the script. No script is written from the actions yet: they are shown and saved.
+
+| In the list | When |
+|---|---|
+| `Open http://localhost:3000/sign-in` | The page where recording started, and each later page that no click of yours loaded: an address you typed, a reload, the Back button |
+| `Click "Create room"` | A click, or Enter in a form: the browser then clicks the button of the form. The name is the one a person sees or a screen reader says |
+| `Type "Lobby clock" in "Name"` | A text, once, with its final value, when you leave the field |
+| `Type the value of PASSWORD in "Password"` | A password field, and any text that a request sends as a secret. `EMAIL` stands for the address of a sign-in |
+| `Choose "Video" in "Type"`, `Tick "..."`, `Untick "..."` | A list, a checkbox or a radio button |
+| `Not recorded: what you did in the embedded frame "..."` (red) | You used a frame (iframe) in the page. Its inside is not seen |
+
+**Which calls stand under an action** goes by time only. A call that the page makes on a timer can land under a click that has nothing to do with it. Remove it with `×`.
+
+**Passwords.** The value of a password field is never read, with **Redact secrets** on or off. That goes for an `<input type="password">`, for one that a "show" button turned into a text field, and for a field whose name, id or `autocomplete` says that it is a password. Any other text is read. When a request sends it as a secret, or the field has a name like `apiToken`, the list and the file show the name of its variable in its place.
+
+**How it works.** The panel runs one small piece of code in the page every 100 ms. It puts the recorder in when it is not there and fetches what is new. It needs no permission. Stop removes it. When DevTools is closed while recording, it removes itself at the next click after 90 seconds.
+
+### What is missed
+
+- A click in the first tenth of a second of a new page.
+- The last click before the page goes to **another address**. The new page then has a note. Go back to the first address while you still record, and the click is added at its right place. Between pages of one address nothing is lost.
+- What is inside a closed shadow root, a part of the page that its maker has hidden. The click is noted on the element around it, with a note when that is an element such as `<my-menu>`.
+- Text in a field that the page empties itself when you press Enter, as many chats do, and text in an editor that is not a form field.
+- Hover, drag, right click, keyboard shortcuts, scrolling, file uploads, and other tabs.
+
+While a page loads, the events the panel has not fetched yet are in the page's `sessionStorage`, also a text you just typed, never a password. The next page of that address clears it. When you left for another address and do not come back, it stays there until you close the tab.
 
 ## What the script contains
 
@@ -81,7 +111,7 @@ This is for all three outputs. Where the Playwright test differs, [its own secti
 
 ## Saved recordings
 
-**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with your choices: the origins, the links you unticked and the fields not to check. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all three scripts are the same as before, byte for byte.
+**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked and the fields not to check. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all three scripts are the same as before, byte for byte.
 
 Record with a test account. The panel says on every save that names, email addresses and other values are still in the file.
 
@@ -94,6 +124,7 @@ While **Redact secrets** is on, each secret is replaced by a stand-in such as `q
 - **Requests:** the fields that the script reads from a variable, in a query string, a JSON body or a form. Not the address of a sign-in.
 - **Responses:** values under the same names, and under names with `session`, `jwt`, `signature`, `csrf`, `cookie`, `recovery code` or `backup code` in them, or that are exactly `key`, `otp`, `pin`, `sid`, `sig` or `authorization`. Everything inside a field with such a name counts too.
 - **In longer texts:** `"password": "..."`, `token=...`, `<password>...</password>`, `Bearer ...`, `://user:password@` and the like, inside a link, a GraphQL query, XML, HTML or JSON within a text. Also the query string in `Referer`.
+- **Recorded clicks:** the same secrets, in the texts you typed, the addresses of the pages and the names of the elements. A password is not in them in the first place.
 - **JWTs** under any name. The stand-in keeps the expiry time, so the script can still say when the token expires.
 - **The same value elsewhere.** A secret that looks like an id is replaced wherever it appears. A long one (12 characters or more) also inside other texts, and percent-encoded. A short word used as a password is replaced as the password and where a response repeats it, and nowhere else.
 
@@ -217,13 +248,15 @@ The end-to-end check against the demo site is in `demo/`: it builds the site, ge
 cd demo && npm install && npm test
 ```
 
-The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`): they load `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
+The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and those of the recorded clicks (`demo/tests/clicks.spec.mjs`): they load `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
 
 ## Files
 
 - `manifest.json`, `devtools.html`, `devtools.js`: register the DevTools panel
 - `panel.html`, `panel.js`: the panel. The only code that calls `chrome.*`
 - `lib/recording.js`: from a recording to its steps, links and scripts, and to and from a HAR file
+- `lib/recorder.js`: the recorder that the panel puts into the page. The only code that runs there
+- `lib/actions.js`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
 - `lib/redact.js`: takes the secrets out of a recording that is saved
 - `lib/har.js`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.js`: finds the links, and the values that only a left-out step returned
@@ -232,4 +265,4 @@ The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`): they 
 - `lib/fields.js`: the names and types of the fields in each response, and the check the Playwright test makes with them
 - `test/`: the tests and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
-The `lib/` modules are pure (no `chrome.*`), so they run under `node --test`.
+The `lib/` modules are pure (no `chrome.*`), so they run under `node --test`. The one exception is the function in `recorder.js`, which needs a page.

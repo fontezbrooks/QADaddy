@@ -273,8 +273,8 @@ test('run in a folder without @playwright/test: one line, code 2, and nothing is
 
 // Everything that becomes public with `npm publish`. A published version cannot be taken back, so a new file is added here by hand.
 const PACKED = [
-  'LICENSE', 'README.md', 'cli/qadaddy.js', 'extension/lib/codegen.js', 'extension/lib/correlate.js', 'extension/lib/fields.js', 'extension/lib/har.js',
-  'extension/lib/playwright.js', 'extension/lib/recording.js', 'extension/lib/redact.js', 'package.json',
+  'LICENSE', 'README.md', 'cli/qadaddy.js', 'extension/lib/actions.js', 'extension/lib/codegen.js', 'extension/lib/correlate.js', 'extension/lib/fields.js', 'extension/lib/har.js',
+  'extension/lib/playwright.js', 'extension/lib/recorder.js', 'extension/lib/recording.js', 'extension/lib/redact.js', 'package.json',
 ];
 const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/i;
 const HOME_FOLDER = /\/(Users|home)\/\w|[A-Z]:\\Users\\/;

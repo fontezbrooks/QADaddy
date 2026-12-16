@@ -252,7 +252,7 @@ test('a file from a newer QADaddy is refused, and a name this version does not k
   const entries = [harEntry({ url: API })];
 
   assert.throws(() => fromHar(har(entries, { version: 2 })), { message: 'This file was made by a newer QADaddy.' });
-  assert.equal(fromHar(har(entries, { version: 1, actions: [{ kind: 'click' }] })).entries.length, 1);
+  assert.equal(fromHar(har(entries, { version: 1, later: [{ kind: 'click' }] })).entries.length, 1);
 });
 
 test('choices that are not what they should be count as missing', () => {

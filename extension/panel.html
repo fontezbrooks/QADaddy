@@ -25,10 +25,15 @@
   .muted { opacity: 0.7; }
   .remove, .keep { padding: 0 6px; margin-left: 6px; }
   .left-out s { opacity: 0.7; }
+  /* An action has no number: the numbers are those of the steps in the script. */
+  .action { list-style: none; margin-top: 8px; }
+  .action ol { margin-top: 2px; }
+  .what { overflow-wrap: anywhere; }
   textarea { box-sizing: border-box; width: 100%; height: 340px; margin-top: 6px; white-space: pre; }
   #run { margin: 8px 0 0; }
   #saved { margin: 4px 0 0; }
-  #run:empty, #saved:empty, #redact-note:empty { display: none; }
+  #clicks-note { margin: 4px 0 0; }
+  #run:empty, #saved:empty, #redact-note:empty, #clicks-note:empty { display: none; }
   #run code { user-select: all; }
   .output-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   @media (prefers-color-scheme: dark) { .error { color: #f28b82; } }
@@ -42,6 +47,7 @@
     <label>Stop after (seconds, optional)
       <input type="number" id="seconds" min="1" step="1" placeholder="no timer">
     </label>
+    <label class="inline" title="Also note what you click, type and choose on the page. A password is never read."><input type="checkbox" id="clicks" checked> Record clicks</label>
     <button id="toggle" type="button">Start recording</button>
     <button id="clear" type="button">Clear</button>
     <button id="save" type="button" title="Save the requests in the list to a file" disabled>Save</button>
@@ -49,11 +55,12 @@
     <input id="file" type="file" accept=".har,.json" hidden>
   </div>
   <p id="status" role="status" aria-live="polite">Not recording. Press Start, then use the page.</p>
+  <p id="clicks-note" class="error" role="status" aria-live="polite"></p>
   <p id="saved" role="status" aria-live="polite"></p>
 
   <ul id="hidden"></ul>
 
-  <h2>Recorded requests</h2>
+  <h2>Recorded clicks and requests</h2>
   <ol id="steps"></ol>
 
   <h2>Detected links</h2>

@@ -1,4 +1,4 @@
-# apiDaddy (Chrome extension)
+# e2eDaddy (Chrome extension)
 
 Records the API calls a page makes while you use it, then writes a script that replays the whole chain: TypeScript, bash, or a Playwright test. The script passes ids from earlier responses to later requests instead of hard-coding them, so it works on a second run.
 
@@ -18,7 +18,7 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
 ## Use it on the demo site
 
 1. Set up and start the demo site as the [root README's quick start](../README.md#quick-start-record-copy-run) says, then open http://localhost:3000. You get the sign-in page. Do not sign in yet.
-2. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **apiDaddy** tab. It may be behind the `»` menu.
+2. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **e2eDaddy** tab. It may be behind the `»` menu.
 3. Check **Origins to keep**. It is filled in with the page's origin, `http://localhost:3000`.
 4. Optional: enter a number of seconds in **Stop after** to stop automatically.
 5. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.

@@ -24,7 +24,7 @@ const serverEnv = (dbFile, base) => ({
 });
 
 /** Runs `next build`. The build never opens the database; `dbFile` only has to be a path. */
-export function build(dbFile = join(tmpdir(), 'apidaddy-demo-build.db')) {
+export function build(dbFile = join(tmpdir(), 'e2edaddy-demo-build.db')) {
   const result = spawnSync(process.execPath, [NEXT_BIN, 'build'], {
     cwd: DEMO_DIR,
     env: serverEnv(dbFile, `http://${HOST}:3000`),

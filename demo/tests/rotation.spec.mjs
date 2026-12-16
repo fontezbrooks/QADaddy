@@ -45,7 +45,7 @@ let dir;
 let app;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'apidaddy-rotation-'));
+  dir = mkdtempSync(join(tmpdir(), 'e2edaddy-rotation-'));
   if (!process.env.SKIP_BUILD) build();
   app = await start(join(dir, 'rotation.db'), { AUTH_RATE_LIMIT: 'off', AUTH_ROTATE_SESSION: 'on' });
 });

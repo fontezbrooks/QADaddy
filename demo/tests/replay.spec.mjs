@@ -62,7 +62,7 @@ let dir;
 let app;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'apidaddy-replay-'));
+  dir = mkdtempSync(join(tmpdir(), 'e2edaddy-replay-'));
   if (!process.env.SKIP_BUILD) build();
   app = await start(join(dir, 'replay.db'), { AUTH_RATE_LIMIT: 'off' });
 });

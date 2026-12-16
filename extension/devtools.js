@@ -1,1 +1,1 @@
-chrome.devtools.panels.create('apiDaddy', '', 'panel.html');
+chrome.devtools.panels.create('e2eDaddy', '', 'panel.html');

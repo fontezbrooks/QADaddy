@@ -103,6 +103,15 @@ test('the run command names the file, the browser it needs and the variables', (
   assert.match(text, /\/\/ A Playwright trace holds all this test types, sends and receives, the password too/);
 });
 
+test('typing that goes on in one field is found by the name the field had at first', () => {
+  const search = (seconds, value, name) => fill(seconds, 'Search', value, { locator: role(name, 'textbox') });
+  const events = [open(1), click(2, 'x', { ref: 'field:Search', locator: role('Search', 'textbox') }), search(3, 'a', 'Search'), click(4, 'x', { ref: 'field:Search', locator: role('Search, 2 found', 'textbox') }), search(5, 'ab', 'Search, 2 found')];
+  const text = textOf([], events);
+
+  assert.ok(text.includes('await page.getByRole("textbox", { name: "Search", exact: true }).fill("ab");'), text);
+  assert.doesNotMatch(text, /2 found/);
+});
+
 // ---------- B7: which calls are checked ----------
 
 test('a write is always checked, and the reads around it are not', () => {

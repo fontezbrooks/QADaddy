@@ -32,12 +32,13 @@ const isLedTo = (open, last) => open.kind === 'open' && !open.isBack && LED_BY.i
   && timeOf(open) - timeOf(last) <= (originOf(open.page) === originOf(last.page) ? LEADS_MS : LEADS_AWAY_MS);
 
 // A page that a click loaded is no action. Typed text is one action: the click into the field and typing that was
-// stopped for a moment become a part of it.
+// stopped for a moment become a part of it. The time and the locator are those of its beginning, when the page did not
+// yet show anything about what was typed.
 function withAction(actions, action) {
   const last = actions.at(-1);
   if (isLedTo(action, last)) return actions;
   const isSameField = action.ref !== undefined && last?.ref === action.ref && [...TYPING, 'click'].includes(last.kind);
-  return TYPING.includes(action.kind) && isSameField ? withAction(actions.slice(0, -1), { ...action, at: last.at }) : [...actions, action];
+  return TYPING.includes(action.kind) && isSameField ? withAction(actions.slice(0, -1), { ...action, at: last.at, ...(last.locator === undefined ? {} : { locator: last.locator }) }) : [...actions, action];
 }
 
 const isText = (value) => typeof value === 'string';

@@ -197,7 +197,7 @@ const moveOrigin = (text, from, to) =>
 
 async function record(base, executablePath) {
   const debugPort = await freePort();
-  const profile = mkdtempSync(join(tmpdir(), 'apidaddy-profile-'));
+  const profile = mkdtempSync(join(tmpdir(), 'e2edaddy-profile-'));
   const context = await chromium.launchPersistentContext(profile, {
     headless: false,
     executablePath,
@@ -229,7 +229,7 @@ const executablePath = process.env.CHROMIUM ?? chromium.executablePath();
 if (!existsSync(executablePath)) {
   throw new Error(`No Chromium at ${executablePath}. Run "npx playwright-core install chromium" or set CHROMIUM.`);
 }
-const dir = mkdtempSync(join(tmpdir(), 'apidaddy-record-'));
+const dir = mkdtempSync(join(tmpdir(), 'e2edaddy-record-'));
 const app = await start(join(dir, 'record.db'));
 try {
   const entries = trim(await record(app.base, executablePath));

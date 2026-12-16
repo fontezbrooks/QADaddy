@@ -67,7 +67,7 @@ let cookie;
 let api;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'apidaddy-demo-'));
+  dir = mkdtempSync(join(tmpdir(), 'e2edaddy-demo-'));
   if (!process.env.SKIP_BUILD) build(join(dir, 'build.db'));
   // The rate limit is off: these tests sign up and sign in more often than 3 times in 10 seconds.
   app = await start(join(dir, 'test.db'), { AUTH_RATE_LIMIT: 'off' });

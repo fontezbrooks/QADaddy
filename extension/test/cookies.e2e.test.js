@@ -61,7 +61,7 @@ function listen(name) {
 
 before(async () => {
   servers = [await listen('A'), await listen('B')];
-  dir = mkdtempSync(join(tmpdir(), 'apidaddy-cookies-e2e-'));
+  dir = mkdtempSync(join(tmpdir(), 'e2edaddy-cookies-e2e-'));
 });
 
 after(() => {

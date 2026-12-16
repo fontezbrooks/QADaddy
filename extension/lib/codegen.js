@@ -116,7 +116,7 @@ function stepName(step, index, stepLinks) {
 const secretName = (header) => header.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
 
 // ["user", "apiKey"] -> USER_API_KEY. Always a name both bash and TypeScript accept.
-function fieldVariable(keys) {
+export function fieldVariable(keys) {
   const name = secretName(keys.join('_').replace(/([a-z0-9])([A-Z])/g, '$1_$2')).replace(/^_+|_+$/g, '');
   return /^[A-Z]/.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`;
 }

@@ -62,7 +62,8 @@ export function isApiEntry(entry, origins = []) {
   return /json/i.test(entry.response?.content?.mimeType ?? '') || leftOutReason(entry) !== null;
 }
 
-function startedAt(entry) {
+/** When a call was sent, in ms. 0 when the entry does not say. */
+export function startedAt(entry) {
   const time = Date.parse(entry.startedDateTime);
   return Number.isNaN(time) ? 0 : time;
 }
@@ -81,7 +82,7 @@ export function hiddenOrigins(entries, origins) {
 }
 
 // The two clocks are rounded to a millisecond, each by itself.
-const CLOCK_SLACK_MS = 2;
+export const CLOCK_SLACK_MS = 2;
 const isViaWorker = (entry) => entry.response?._fetchedViaServiceWorker === true;
 const bodyText = (entry) => entry.response?.content?.text ?? '';
 

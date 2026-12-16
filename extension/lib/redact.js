@@ -237,6 +237,15 @@ function cleanEntry(entry, index, fieldKeys, visit) {
   };
 }
 
+// An action of the page (from actions.js): its address, what was typed, and the words on the element. The words are a
+// text for people, not data: only what is known as a secret from elsewhere is replaced in them.
+const cleanAction = (action, visit) => ({
+  ...action,
+  page: cleanText(action.page, visit, REQUEST),
+  ...(action.value === undefined ? {} : { value: cleanText(action.value, visit, REQUEST) }),
+  ...(action.element === undefined ? {} : { element: { ...action.element, name: visit.known(action.element.name, ANSWER) } }),
+});
+
 // ---------- the two visits ----------
 
 // Digits are one secret whether an answer gives them as a number or as text. A short number is not its text: "1" is no password because 1 is.
@@ -321,10 +330,10 @@ function partsOfSecrets(entries, notes) {
 }
 
 /**
- * `entries` (as recording.js writes them) with a stand-in for each secret, and `removed`, how many secrets that were.
- * What counts as one is written in extension/README.md.
+ * `entries` (as recording.js writes them) and `actions` (as actions.js saves them) with a stand-in for each secret, and
+ * `removed`, how many secrets that were. What counts as one is written in extension/README.md.
  */
-export function removeSecrets(entries) {
+export function removeSecrets(entries, actions = []) {
   const steps = entries.map(entryToStep);
   const { links, unlinked } = correlate(steps);
   const stays = new Set(hardCoded(unlinked, steps, links).map(({ value }) => value));
@@ -334,10 +343,12 @@ export function removeSecrets(entries) {
   const notes = new Map();
   const visit = noting(notes, stays);
   entries.forEach((entry, index) => cleanEntry(entry, index, fieldKeys, visit));
+  actions.forEach((action) => cleanAction(action, visit));
   for (const part of partsOfSecrets(entries, notes)) visit.secret(part, { isWeak: true });
 
   const standIns = new Map([...notes].map(([value, { isTyped }], index) => [value, { isTyped, standIn: standInFor(value, index + 1) }]));
   const replaced = new Set();
   const replacer = replacing(standIns, (secret) => replaced.add(secret));
-  return { entries: entries.map((entry, index) => cleanEntry(entry, index, fieldKeys, replacer)), removed: replaced.size };
+  const cleaned = { entries: entries.map((entry, index) => cleanEntry(entry, index, fieldKeys, replacer)), actions: actions.map((action) => cleanAction(action, replacer)) };
+  return { ...cleaned, removed: replaced.size };
 }

@@ -4,7 +4,7 @@ QADaddy is meant to become an all in one QA tool. Today it does one part of that
 
 A Chrome DevTools panel that records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`), bash (`curl` and `jq`) or a Playwright API test (`@playwright/test`).
 
-![The QADaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script. Above the list it says that the recording was saved and that 4 secrets were removed](docs/panel.png)
+![The QADaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script. Above the list it says that the recording was saved and that 4 secrets were removed](../docs/panel.png)
 
 The panel above shows a recording made on the demo site: sign in, create a clock, create a room, add the clock to the room. With the list refreshes removed, the script it writes is:
 
@@ -119,9 +119,9 @@ npm init -y && npm install -D @playwright/test
 PASSWORD='demo-password' npx playwright test chain.spec.ts
 ```
 
-When the site stops returning `assetIds`, the status is still 201, but the test fails at step 4 and says `data.assetIds is missing`. Values are never compared, so new ids and dates are fine. To leave a field out, type its path into **Fields not to check** above the test, for example `data.assetIds`. [All the rules](extension/README.md#field-checks).
+When the site stops returning `assetIds`, the status is still 201, but the test fails at step 4 and says `data.assetIds is missing`. Values are never compared, so new ids and dates are fine. To leave a field out, type its path into **Fields not to check** above the test, for example `data.assetIds`. [All the rules](../extension/README.md#field-checks).
 
-It records no clicks and tests no page: QADaddy sees only the API calls. What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](extension/README.md#the-playwright-test).
+It records no clicks and tests no page: QADaddy sees only the API calls. What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](../extension/README.md#the-playwright-test).
 
 ### Save it for later
 
@@ -134,37 +134,30 @@ Closing DevTools loses a recording. To keep it:
 
 The file holds the requests in the list. One you removed with `×`, or one that **Origins to keep** hides, is not in it.
 
-A secret is found by its name, so one under a name QADaddy does not know (`pin` in something you typed, or a token in the path of a link) stays in the file. So does one that the site sends back in another encoding, such as base64. Look through the file before you share it. [What is removed and what stays](extension/README.md#saved-recordings) has the whole list.
+A secret is found by its name, so one under a name QADaddy does not know (`pin` in something you typed, or a token in the path of a link) stays in the file. So does one that the site sends back in another encoding, such as base64. Look through the file before you share it. [What is removed and what stays](../extension/README.md#saved-recordings) has the whole list.
 
 The file is a HAR, the usual format for recorded browser traffic, so Chrome's Network tab can import it. The other way round works too: **Open** takes a HAR that the Network tab exported. Nothing is removed from such a file until you save it.
 
 ## Run recordings from the command line
 
-`qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without Chrome and without the panel. It needs Node 22 or newer. It is not on npm: you copy one file into your project.
+`qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without Chrome and without the panel. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
-1. Make the file, in the root of this repo. It is called `qadaddy-0.1.0.tgz`:
-
-   ```sh
-   npm pack
-   ```
-
-2. Copy it into the project that will hold the tests, and install it there with Playwright. No browser is needed:
+1. Install it with Playwright, in the project that will hold the tests. No browser is needed:
 
    ```sh
    cd ~/my-project
-   cp ~/QADaddy/qadaddy-0.1.0.tgz .
-   npm install -D @playwright/test ./qadaddy-0.1.0.tgz
+   npm install -D qadaddy @playwright/test
    ```
 
-   In a new folder, run `npm init -y` first, and put `node_modules/` into its `.gitignore`.
-3. Put your [saved recordings](#save-it-for-later) into a folder of the project:
+   In a new folder, run `npm init -y` first, and put `node_modules/` into its `.gitignore`. To install without npm's registry, see [Without npm](#without-npm).
+2. Put your [saved recordings](#save-it-for-later) into a folder of the project:
 
    ```sh
    mkdir -p recordings
    mv ~/Downloads/localhost-3000.har.json recordings/rooms.har.json
    ```
 
-4. Start the site the recording was made on, and run them all:
+3. Start the site the recording was made on, and run them all:
 
    ```sh
    PASSWORD='demo-password' npx qadaddy run recordings/*.har.json
@@ -189,11 +182,11 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
 
   The formats are `playwright`, `typescript` and `bash`.
 
-`run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](extension/README.md#what-the-command-line-tool-writes).
+`run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
 
 ### On every push
 
-Commit `qadaddy-0.1.0.tgz`, `package.json`, `package-lock.json` and the recordings. If your `.gitignore` has `*.tgz` in it, add the file with `git add -f qadaddy-0.1.0.tgz`.
+Commit `package.json`, `package-lock.json` and the recordings. `npm ci` in the file below then installs the same version of `qadaddy` as you have.
 
 This file, saved as `.github/workflows/api-tests.yml`, runs the recordings with GitHub Actions on each push:
 
@@ -218,15 +211,26 @@ Both values must be set. Without `BASE_URL` the run fails with `Invalid URL`. Se
 
 This workflow has not run on GitHub yet. Its two commands were tried in a clean folder on a Mac.
 
+### Without npm
+
+The tool also installs from one file, for example to try a version that is not published. Run `npm pack` in the root of this repo. It makes `qadaddy-0.1.0.tgz`. Copy that file into your project and install it there:
+
+```sh
+cp ~/QADaddy/qadaddy-0.1.0.tgz .
+npm install -D @playwright/test ./qadaddy-0.1.0.tgz
+```
+
+Commit the file too, or `npm ci` cannot find it. If your `.gitignore` has `*.tgz` in it, add it with `git add -f qadaddy-0.1.0.tgz`.
+
 ## On your own site
 
 Many sites have their page on one address and their API on another, for example `https://app.example.com` and `https://member-api.example.com`. **Origins to keep** starts with the address of the page, so the panel first hides the calls to the API. It says how many it hides and to which addresses. Click **Keep** next to the address of the API and its calls appear at once, without recording again.
 
-![The panel after a recording on a page whose API is on another address: no requests kept, 6 hidden requests to the API's address and 1 to a statistics address, each with a Keep button](docs/panel-hidden.png)
+![The panel after a recording on a page whose API is on another address: no requests kept, 6 hidden requests to the API's address and 1 to a statistics address, each with a Keep button](../docs/panel-hidden.png)
 
 Addresses you do not keep stay out of the script. That is on purpose: a real page also calls analytics and advertising services, and a replay should not.
 
-[extension/README.md](extension/README.md) is the full reference: every panel control, what the script contains, and the rules for finding links.
+[extension/README.md](../extension/README.md) is the full reference: every panel control, what the script contains, and the rules for finding links.
 
 ## What it handles
 
@@ -254,7 +258,7 @@ Addresses you do not keep stay out of the script. That is on purpose: a real pag
 - A recording that starts after the sign-in, or whose sign-in Chrome never delivered (the page loaded a new page right after it), cannot sign in. The panel says so, and the script reads a live session cookie from `COOKIE`. With **Redact secrets** off that script contains the recorded session cookie.
 - The cookie jar of the TypeScript and bash scripts is small. It keeps what recorded calls set, per origin, and follows `Path`, `Expires`, `Max-Age` and deletion. It does not send cookies the page had before the first recorded call or that the page's own JavaScript set (a CSRF cookie from the page load, an analytics cookie), it does not share a cookie between subdomains or ports (`Domain` is not read), and the TypeScript script misses a cookie set on a redirect. The Playwright test uses Playwright's own cookie store, which does follow `Domain` and redirects. Like a browser it shares cookies between the ports of one host. It does not have the cookies from before the recording or from the page's JavaScript either.
 - The Playwright test checks the status of each step, the names and types of the fields in a JSON response, and that the values later steps send are there. It checks no other value: a room with the wrong name passes. The TypeScript and bash scripts check no fields. A replay that rightly gets another status than the recording (a 200 for a second `PUT` that first gave a 201) fails until you change the number in the test.
-- With Playwright's tracing on, the trace holds every request and response of the test, with the password, the tokens and the cookies. Its HTML report can hold some too. See [what Playwright stores](extension/README.md#what-playwright-stores).
+- With Playwright's tracing on, the trace holds every request and response of the test, with the password, the tokens and the cookies. Its HTML report can hold some too. See [what Playwright stores](../extension/README.md#what-playwright-stores).
 - `BASE_URL` must be an origin the site trusts, written without a trailing slash, because `Origin` is sent as `BASE_URL`. A site may accept `http://localhost:3000` and refuse `http://127.0.0.1:3000`.
 - A sign-in that is rate limited stops the script with the server's 429 answer. Wait and run it again.
 - A Next.js Server Action, a Next.js page fetch (`?_rsc=...`) and any other call answered with `text/x-component` cannot be replayed: the action's id and the page key change with every build, and the bodies are in a format private to React. The panel shows such a step struck through with the reason, and the script leaves it out and says so. What the action did on the server (a rename, a new record) does not happen in a replay. When a later step needs a value that only such a step returned, the script stops before its first request and the panel says which step to remove. When such a step signed you in, the script needs `COOKIE`.
@@ -269,16 +273,17 @@ Addresses you do not keep stay out of the script. That is on purpose: a real pag
 
 `demo/` is a small Next.js site to record against. You sign in with an email and a password, the session is an HttpOnly cookie, and every asset and room belongs to the user who made it. You can also create an API key there and call the API with the key in place of the cookie. You create assets (clocks, IP streams, videos), create rooms, and add assets to rooms. Every action is a JSON API call and the server makes every id, so later calls must reuse ids from earlier ones. The one exception is renaming a room, which is a Server Action: it is there to show a step that cannot be replayed.
 
-The [quick start](#quick-start-record-copy-run) sets it up and runs it. Settings, the API tables and the tests are in [demo/README.md](demo/README.md).
+The [quick start](#quick-start-record-copy-run) sets it up and runs it. Settings, the API tables and the tests are in [demo/README.md](../demo/README.md).
 
 If you start recording after signing in, the script cannot sign in. The panel shows a note, and the script asks for a live session cookie instead: copy the `Cookie` request header of an `/api/` request from the **Network** tab and pass it in `COOKIE`.
 
-![The panel after a recording that started after the sign-in: a red note under the detected links says no sign-in call was recorded and the script will need COOKIE](docs/panel-cookie-note.png)
+![The panel after a recording that started after the sign-in: a red note under the detected links says no sign-in call was recorded and the script will need COOKIE](../docs/panel-cookie-note.png)
 
 ## Repo layout
 
 - `extension/`: the Chrome extension. `lib/` holds the pure logic (filtering, link detection, script writing); `panel.js` is the only code that calls `chrome.*`. Its tests are in `extension/test/`.
 - `cli/`: the command line tool, which uses `extension/lib/` too. `package.json` in the root is there to pack it.
+- `README.md` in the root: the page of the tool on npm. npm always takes the one in the root. This README is in `.github/`, where GitHub looks first.
 - `demo/`: the Next.js demo site. It has its own dependencies and its own tests in `demo/tests/`.
 - `docs/`: the screenshots above.
 
@@ -290,7 +295,7 @@ No dependencies. From the repo root, this runs the tests of the extension and of
 node --test
 ```
 
-One test packs the tool with `npm pack` and installs it in a temporary folder, without the network. The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them. One set starts the TypeScript script with the lowest Node version it names: it looks for Node 22.18.0 where nvm installs it (`nvm install 22.18.0`), or at `LOWEST_NODE_BIN`, and is skipped when it is not there.
+Some tests pack the tool with `npm pack`, install it in a temporary folder without the network, and check what is in the package. The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them. One set starts the TypeScript script with the lowest Node version it names: it looks for Node 22.18.0 where nvm installs it (`nvm install 22.18.0`), or at `LOWEST_NODE_BIN`, and is skipped when it is not there.
 
 The tests for `demo/` need an install and are run separately. They include the end-to-end check: the scripts and the Playwright tests generated from a recording of the demo run against the built site.
 
@@ -298,6 +303,55 @@ The tests for `demo/` need an install and are run separately. They include the e
 cd demo && npm install && npm test
 ```
 
+## Publishing
+
+`npm publish` makes the command line tool public: `cli/qadaddy.js`, `extension/lib/`, `LICENSE`, `package.json` and the `README.md` in the root. The rest of this repo stays private. A version is permanent: its number can never be used again, and after 72 hours it is hard to take back.
+
+npm shows the user name and the email address of the account that publishes. Use an account whose address may be public.
+
+1. Start from a clean `main`:
+
+   ```sh
+   git switch main && git pull && git status
+   ```
+
+2. Sign in. This opens the browser:
+
+   ```sh
+   npm login
+   npm whoami
+   ```
+
+3. Try it. This runs the tests, lists the files and sends nothing. The list must have 11 files:
+
+   ```sh
+   npm publish --dry-run
+   ```
+
+4. Publish. The tests run again, and npm may ask for your second factor:
+
+   ```sh
+   npm publish
+   ```
+
+5. Check it in an empty folder. It must print `Usage: qadaddy generate ...`:
+
+   ```sh
+   cd "$(mktemp -d)" && npm init -y
+   npm install -D qadaddy
+   npx qadaddy --help
+   ```
+
+**A later version** has a new number, the same one in `package.json` and in `extension/manifest.json`. A test fails when they differ. Set the first with the command below and the second by hand, change the number in this README and in [extension/README.md](../extension/README.md), merge that, and do the steps above again:
+
+```sh
+npm version 0.2.0 --no-git-tag-version
+```
+
+Projects get it with `npm install -D qadaddy@latest`. If a version is broken, publish a fixed one and mark the old one: `npm deprecate qadaddy@0.2.0 "Use 0.2.1"`.
+
+When a file is added to the package, its test fails until the file is in the list in `cli/test/cli.test.js`. Read the file first: it becomes public.
+
 ## Licence
 
-[MIT](LICENSE)
+[MIT](../LICENSE)

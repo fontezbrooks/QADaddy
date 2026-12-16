@@ -1,0 +1,21 @@
+{
+  "name": "e2edaddy",
+  "version": "0.1.0",
+  "description": "Turns a recording saved by the e2eDaddy panel into a script or a Playwright test, and runs it.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "e2edaddy": "cli/e2edaddy.js"
+  },
+  "files": [
+    "cli/e2edaddy.js",
+    "extension/lib"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

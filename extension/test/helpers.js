@@ -91,6 +91,25 @@ export function makeStep({ method = 'GET', url, body = null, response = null, he
   };
 }
 
+const asHeaders = (headers) => Object.entries(headers).map(([name, value]) => ({ name, value }));
+
+/** A HAR entry as Chrome delivers it, for hand-built cases. `body` and `response` are JSON values, or text that is used as it is. */
+export function harEntry({ method = 'GET', url, headers = {}, body, type = 'application/json', status = 200, response = {}, responseHeaders = {}, second = 0, resourceType = 'fetch', ...content }) {
+  const asText = (value) => (typeof value === 'string' ? value : JSON.stringify(value));
+  return {
+    _resourceType: resourceType,
+    startedDateTime: new Date(Date.UTC(2026, 11, 14, 18, 0, second)).toISOString(),
+    time: 5,
+    request: {
+      method,
+      url,
+      headers: asHeaders({ ...(body === undefined ? {} : { 'Content-Type': type }), ...headers }),
+      ...(body === undefined ? {} : { postData: { mimeType: type, text: asText(body) } }),
+    },
+    response: { status, headers: asHeaders(responseHeaders), content: { mimeType: 'application/json', text: asText(response), ...content } },
+  };
+}
+
 /** An unsigned JWT with these claims. */
 export const jwt = (claims) => [{ alg: 'none', typ: 'JWT' }, claims].map((part) => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.') + '.c2lnbmF0dXJl';
 

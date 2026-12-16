@@ -16,8 +16,8 @@ const needsBytes = ({ headers, body }) => body?.raw !== undefined && parseJson(b
 
 const inWords = (numbers) => (numbers.length === 1 ? `step ${numbers[0]} sends` : `steps ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} send`);
 
-// The values of a response that later steps send, as [{ path, senders: [step number] }].
-function neededValues(index, plan) {
+/** The values of a response that later steps send, as [{ path, senders: [step number] }]. */
+export function neededValues(index, plan) {
   const uses = plan.steps.flatMap((step, at) => stepRefs(step).filter((ref) => ref.step === index).map(({ path }) => ({ path, number: at + 1 })));
   const paths = new Map(uses.map(({ path }) => [pathKey(path), path]));
   return [...paths].map(([key, path]) => ({ path, senders: [...new Set(uses.filter((use) => pathKey(use.path) === key).map(({ number }) => number))] }));
@@ -26,15 +26,15 @@ function neededValues(index, plan) {
 // A response may lack the value, so the path to it is read with "?.".
 const optionalAccess = (path) => path.map((key) => (typeof key === 'string' && JS_IDENTIFIER.test(key) ? `?.${key}` : `?.[${JSON.stringify(key)}]`)).join('');
 
-// Not toBeTruthy(): 0 can be an id.
-const valueCheck = ({ path, senders }) =>
-  `expect(body${optionalAccess(path)} ?? "", ${JSON.stringify(`${jsAccess(path).replace(/^\./, '') || 'the response'}, which ${inWords(senders)}`)}).not.toBe("");`;
+// Not toBeTruthy(): 0 can be an id. `use` says what it is needed for.
+export const valueCheck = ({ path, senders }, use = inWords(senders)) =>
+  `expect(body${optionalAccess(path)} ?? "", ${JSON.stringify(`${jsAccess(path).replace(/^\./, '') || 'the response'}, which ${use}`)}).not.toBe("");`;
 
-const fieldCheck = (shape) => `expect(fieldChanges([body], ${JSON.stringify(shape)}, ""), "fields that changed since the recording").toEqual([]);`;
+export const fieldCheck = (shape) => `expect(fieldChanges([body], ${JSON.stringify(shape)}, ""), "fields that changed since the recording").toEqual([]);`;
 
 // The recorded status, an error too. But a redirect is followed, a 304 answered the browser's cache, and 0 is
 // a call that got no answer: there any success will do.
-function statusCheck(step, plan) {
+export function statusCheck(step, plan) {
   const tokens = plan.expiring.filter(({ name }) => step.headers.some(({ secret }) => secret === name));
   const message = ['await refusal(response)', ...tokens.map(({ name }) => `expiredToken(response, ${JSON.stringify(name)}, ${name})`)].join(' + ');
   const canDiffer = step.status < 200 || (step.status >= 300 && step.status < 400);
@@ -68,7 +68,7 @@ function testStep(step, index, plan, shape) {
     ...requestLines(step, plan),
     statusCheck(step, plan),
     ...(needed.length > 0 || shape !== null ? ['const body = await response.json().catch(() => null);'] : []),
-    ...needed.map(valueCheck),
+    ...needed.map((value) => valueCheck(value)),
     ...(shape === null ? [] : [fieldCheck(shape)]),
     ...(needed.length > 0 ? ['return body;'] : []),
   ];

@@ -1,8 +1,10 @@
 // Pure: what was done on the page, made from the events of recorder.js.
 // An action is { at, page, kind } with, for all but `open`, the element { tag, name } as a person sees it.
-// `fill` and `select` have a `value`, or the name of a variable in `secret`. `isHost` is a click somewhere inside an
+// `fill` and `select` have a `value`, or the name of a variable in `secret`. A list that takes several has its `values` too.
+// `leftAt` is when the field of a `fill` was left: some pages send a call then. `isHost` is a click somewhere inside an
 // element that hides its inside, and `isBack` a page that the Back button of the browser opened. `frame` is not an
-// action: it says that something in an embedded frame was not recorded.
+// action: it says that something in an embedded frame was not recorded. `locator` says how Playwright finds the element:
+// { by, name, role, nth }, see recorder.js. A file saved before there were locators has none.
 // While recording an action also has `ref` (which element), `field` (its name) and `isPassword`. Those are not saved.
 import { SECRET_FIELD, buildPlan, fieldVariable } from './codegen.js';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
@@ -17,6 +19,7 @@ const LEADS_MS = 5_000;
 const LEADS_AWAY_MS = 500;
 const MAX_TEXT = 60;
 const VARIABLE = /^[A-Z][A-Z0-9_]*$/;
+const LOCATED_BY = ['testid', 'role', 'label', 'placeholder', 'text', 'css'];
 
 const ANOTHER_ADDRESS = 'This page has another address than the one before. If a click led here, it could not be read. Go back to the first address and it is added.';
 const HIDDEN_INSIDE = 'The page hides what is inside this element, so the click is noted on the whole element.';
@@ -30,19 +33,27 @@ const isLedTo = (open, last) => open.kind === 'open' && !open.isBack && LED_BY.i
   && timeOf(open) - timeOf(last) <= (originOf(open.page) === originOf(last.page) ? LEADS_MS : LEADS_AWAY_MS);
 
 // A page that a click loaded is no action. Typed text is one action: the click into the field and typing that was
-// stopped for a moment become a part of it.
+// stopped for a moment become a part of it. The time and the locator are those of its beginning, when the page did not
+// yet show anything about what was typed.
 function withAction(actions, action) {
   const last = actions.at(-1);
   if (isLedTo(action, last)) return actions;
   const isSameField = action.ref !== undefined && last?.ref === action.ref && [...TYPING, 'click'].includes(last.kind);
-  return TYPING.includes(action.kind) && isSameField ? withAction(actions.slice(0, -1), { ...action, at: last.at }) : [...actions, action];
+  if (!TYPING.includes(action.kind) || !isSameField) return [...actions, action];
+  const first = Object.fromEntries(['at', 'locator', 'leftAt'].filter((name) => last[name] !== undefined).map((name) => [name, last[name]]));
+  return withAction(actions.slice(0, -1), { ...action, ...first });
 }
 
 const isText = (value) => typeof value === 'string';
+const isTime = (value) => isText(value) && !Number.isNaN(Date.parse(value));
 // Events come from the page and actions from a file, so neither can be trusted to be what it should.
-const hasShape = (action) => KINDS.includes(action?.kind) && isText(action.page) && isText(action.at) && !Number.isNaN(timeOf(action))
+const hasShape = (action) => KINDS.includes(action?.kind) && isText(action.page) && isTime(action.at)
   && (action.kind === 'open' || (isText(action.element?.tag) && isText(action.element.name)))
   && (action.value === undefined || isText(action.value));
+
+const isLocator = (locator) => LOCATED_BY.includes(locator?.by) && isText(locator.name) && locator.name !== ''
+  && (locator.by !== 'role' || (isText(locator.role) && /^[a-z]+$/.test(locator.role)))
+  && (locator.nth === undefined || (Number.isInteger(locator.nth) && locator.nth >= 0));
 
 /** `actions` with the events of the recorder added. An event can come late, after newer ones: it goes to its place by time. */
 export const addEvents = (actions, events) => [...actions, ...events.filter(hasShape)].toSorted(byTime).reduce(withAction, []);
@@ -114,14 +125,19 @@ export function actionNote(actions, index) {
 
 // ---------- in a file ----------
 
+const savedLocator = ({ by, role, name, nth }) => ({ by, ...(by === 'role' ? { role } : {}), name, ...(nth === undefined ? {} : { nth }) });
+
 /** An action as it is saved, field by field, so that nothing else the recorder knew gets into the file. */
-export const savedAction = ({ at, page, kind, element, value, secret, isHost, isBack }) => ({
+export const savedAction = ({ at, page, kind, element, locator, value, values, secret, leftAt, isHost, isBack }) => ({
   at,
   page,
   kind,
   ...(element === undefined ? {} : { element: { tag: element.tag, name: element.name } }),
+  ...(isLocator(locator) ? { locator: savedLocator(locator) } : {}),
   ...(value === undefined ? {} : { value }),
+  ...(kind === 'select' && Array.isArray(values) && values.every(isText) ? { values } : {}),
   ...(secret === undefined ? {} : { secret }),
+  ...(kind === 'fill' && isTime(leftAt) ? { leftAt } : {}),
   ...(isHost === true ? { isHost } : {}),
   ...(isBack === true ? { isBack } : {}),
 });

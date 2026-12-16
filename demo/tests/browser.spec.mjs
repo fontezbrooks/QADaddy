@@ -1,0 +1,425 @@
+// The browser test, from the recording to the run: a chain is recorded on the demo site in a real Chromium, the fourth
+// output of the panel is saved in a Playwright project and started with the real test runner. Then against answers that
+// changed, and against small sites that move on at once, never answer or have lost an element.
+// Run alone:   node --test tests/browser.spec.mjs
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { chromium } from 'playwright-core';
+import { browserTest, fromHar } from '../../extension/lib/recording.js';
+import { harEntry } from '../../extension/test/helpers.js';
+import * as clicksPage from './clicks-page.mjs';
+import { executablePath, serveExtension, skip } from './panel-page.mjs';
+import { changedSite, filesUnder, listen } from './proxy.mjs';
+import { build, start } from './site.mjs';
+
+const { PASSWORD, checkLocator, create, signIn, until } = clicksPage;
+const run = promisify(execFile);
+const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
+const { PASSWORD: ignored, EMAIL: alsoIgnored, ...cleanEnv } = process.env;
+const SIGNED_OUT = 'This browser test starts signed out. Record from the sign-in page.';
+const TIMES = 5; // how often a run that could go wrong by chance is repeated
+
+let dir;
+let app;
+let extension;
+let browser;
+
+before(async () => {
+  if (skip) return;
+  dir = mkdtempSync(join(tmpdir(), 'qadaddy-browser-'));
+  if (!process.env.SKIP_BUILD) build();
+  [app, extension, browser] = await Promise.all([start(join(dir, 'browser.db'), { AUTH_RATE_LIMIT: 'off' }), serveExtension(), chromium.launch({ executablePath })]);
+});
+
+after(async () => {
+  await browser?.close();
+  await Promise.all([app?.stop(), extension?.stop()]);
+  if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+const withPage = (address, use) => clicksPage.withPage({ browser, extension }, address, use);
+
+// Prints each step with the words the HTML report has for it, such as: Fill "Lobby clock" getByPlaceholder('Lobby clock').
+const STEPS_REPORTER = `module.exports = class { printsToStdio() { return true; } onStepBegin(test, result, step) { console.log(step.title); } onTestEnd(test, { errors }) { console.log(errors.map(({ message }) => message).join()); } };`;
+
+/** A new Playwright project that holds `text` as its test. */
+function makeProject(text) {
+  const folder = join(dir, randomUUID());
+  mkdirSync(join(folder, 'tests'), { recursive: true });
+  symlinkSync(NODE_MODULES, join(folder, 'node_modules'));
+  writeFileSync(join(folder, 'package.json'), '{"private":true}');
+  writeFileSync(join(folder, 'playwright.config.ts'), "import { defineConfig } from '@playwright/test';\nexport default defineConfig({ testDir: './tests' });\n");
+  writeFileSync(join(folder, 'steps.cjs'), STEPS_REPORTER);
+  writeFileSync(join(folder, 'tests/clicks.spec.ts'), text);
+  return folder;
+}
+
+async function play(folder, env, args = []) {
+  const cli = join(NODE_MODULES, '@playwright/test/cli.js');
+  const result = await run(process.execPath, [cli, 'test', 'clicks.spec.ts', ...args], { cwd: folder, env: { ...cleanEnv, PLAYWRIGHT_HTML_OPEN: 'never', ...env } })
+    .then((output) => ({ ...output, code: 0 }), (error) => error);
+  return { code: result.code, printed: `${result.stdout}${result.stderr}` };
+}
+
+/** The steps of the last run as the JSON report has them: [title, ...titles of the steps in it]. */
+const stepsOf = (printed) => JSON.parse(printed).suites[0].specs[0].tests[0].results[0].steps.map(({ title, steps = [] }) => [title, ...steps.map((step) => step.title)]);
+
+// ---------- the demo ----------
+
+let recorded; // the chain, recorded once for all the tests: { text, run, file, list }
+
+/** Signs in, makes a clock, a room and a key on the demo, and takes the browser test from the panel. No repeated row is used. */
+const recordChain = () => (recorded ??= (async () => {
+  let result;
+  await withPage(`${app.base}/sign-in`, async ({ page, panel, begin, toggle, list, save }) => {
+    await begin();
+    const form = (button) => page.locator('form', { has: page.getByRole('button', { name: button }) });
+    const used = [];
+    const step = async (target, act = () => target.click()) => {
+      const { locator, result } = await checkLocator(page, target);
+      assert.equal(result, 'right', JSON.stringify(locator));
+      used.push(locator);
+      await act();
+    };
+    const type = (target, text) => step(target, async () => {
+      await target.click();
+      await page.keyboard.type(text);
+    });
+    await type(page.getByLabel('Password'), PASSWORD);
+    await step(form('Sign in').getByRole('button'));
+    await page.getByRole('heading', { name: 'Assets and Rooms' }).waitFor();
+    await type(form('Create asset').getByLabel('Name'), 'Lobby clock');
+    await step(form('Create asset').getByRole('button'));
+    await page.getByText('Created Lobby clock').waitFor();
+    await type(form('Create room').getByLabel('Name'), 'Boardroom');
+    await step(form('Create room').getByRole('button'));
+    await page.getByText('Created Boardroom').waitFor();
+    await step(page.locator('.keys > summary'));
+    await type(form('Create key').getByLabel('Name'), 'Robot');
+    await step(form('Create key').getByRole('button'));
+    await page.getByText('Created the key Robot').waitFor();
+    await step(page.getByRole('checkbox'));
+    await page.getByText('This page now calls the API with the key').waitFor();
+    await step(page.getByLabel('Type'), async () => {
+      await page.getByLabel('Type').focus();
+      await page.keyboard.press('v');
+    });
+    await until(async () => (await list()).some(([text]) => text === 'Choose "Video" in "Type"'), 'the choice');
+    await toggle();
+    await until(() => panel.locator('#save').isEnabled(), 'the last click');
+    await panel.check('input[name=language][value=browser]');
+    const text = await panel.locator('#output').inputValue();
+    const file = await save();
+
+    assert.deepEqual(JSON.parse(file).log._QADaddy.actions.flatMap(({ kind, locator }) => (kind === 'open' ? [] : [locator])), used, 'what was recorded at the event');
+    result = { text, file, list: await list(), run: await panel.locator('#run').innerText(), note: await panel.locator('#note').innerText(), hint: await panel.locator('#browser-note').innerText(), hasSkipFields: await panel.locator('#skip-fields').isVisible() };
+  });
+  return result;
+})());
+
+test('a chain recorded on the demo: each locator finds the one element that was used, and the browser test passes on its first run and on the next', { skip }, async () => {
+  const { text, run: shown, note, hint, hasSkipFields } = await recordChain();
+  const folder = makeProject(text);
+
+  assert.match(shown, /^Save as clicks\.spec\.ts in the test folder of your project .*PASSWORD='\.\.\.' npx playwright test clicks\.spec\.ts$/);
+  assert.equal(note, '');
+  assert.match(hint, /can fail when .*two rooms/);
+  assert.equal(hasSkipFields, true);
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const { code, printed } = await play(folder, { PASSWORD }, ['--reporter=json']);
+
+    assert.equal(code, 0, printed);
+    const steps = stepsOf(printed);
+    assert.equal(steps.length, 12);
+    assert.deepEqual(steps.find(([title]) => title === 'Click "Create room"'), ['Click "Create room"']);
+  }
+  assert.match(text, /`POST \$\{BASE_URL\}\/api\/rooms`/);
+  assert.match(text, /`POST \$\{BASE_URL\}\/api\/auth\/sign-in\/email`/);
+  assert.match(text, /`POST \$\{BASE_URL\}\/api\/auth\/api-key\/create`/);
+});
+
+const isCall = (call, method, url) => call.method === method && call.url === url;
+/** A site before the demo that passes pages on as they are, and JSON answers through `change`. */
+const changedDemo = (change) => changedSite(app, change);
+
+test('when an answer loses a field, the browser test fails at the action that made the call and names the field, and prints no value', { skip }, async () => {
+  const { text } = await recordChain();
+  const proxy = await changedDemo((call, json) => {
+    const { assetIds, ...room } = json.data ?? {};
+    return isCall(call, 'POST', '/api/rooms') ? { data: room } : json;
+  });
+  try {
+    const folder = makeProject(text);
+    const { code, printed } = await play(folder, { PASSWORD, BASE_URL: proxy.base });
+
+    assert.equal(code, 1);
+    assert.match(printed, /› Click "Create room"/);
+    assert.match(printed, /fields that changed since the recording/);
+    assert.match(printed, /"data\.assetIds is missing"/);
+    const given = new Set(proxy.answers.join('\n').match(/[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/g));
+    assert.ok(given.size >= 4);
+    for (const value of [...given, PASSWORD]) assert.equal(printed.includes(value), false, `${value} is printed`);
+  } finally {
+    await proxy.stop();
+  }
+});
+
+test('when an answer has another status, the browser test fails at its action and shows what the server said', { skip }, async () => {
+  const { text } = await recordChain();
+
+  const folder = makeProject(text);
+  const { code, printed } = await play(folder, { PASSWORD: 'wrong-password' });
+
+  assert.equal(code, 1);
+  assert.match(printed, /› Click "Sign in"/);
+  assert.match(printed, /The server answered 401: .*Invalid email or password/);
+  const written = filesUnder(join(folder, 'test-results')).map((file) => readFileSync(file, 'utf8')).join('\n');
+  assert.match(written, /textbox "Password"/, 'the picture of the page that Playwright writes');
+  assert.doesNotMatch(printed + written, /wrong-password/);
+});
+
+test('the password is in no step title: the HTML report shows those, also of a run that passed', { skip }, async () => {
+  const { text } = await recordChain();
+
+  const { code, printed } = await play(makeProject(text), { PASSWORD }, ['--reporter=./steps.cjs']);
+
+  assert.equal(code, 0, printed);
+  assert.match(printed, /Fill "Lobby clock"/, 'the report has what else was typed');
+  assert.equal(printed.includes(PASSWORD), false);
+});
+
+test('the password is in no locator, not in the saved file and not in the browser test, with Redact secrets on or off', { skip }, async () => {
+  const { text, file } = await recordChain();
+  const recording = fromHar(file);
+
+  assert.equal(file.includes(PASSWORD), false);
+  assert.equal(text.includes(PASSWORD), false);
+  assert.equal(JSON.stringify(recording.actions).includes(PASSWORD), false);
+  assert.equal(browserTest(recording, { redact: true }).text, text, 'the reopened file gives the same test');
+  assert.equal(browserTest(recording, { redact: false }).text.includes(PASSWORD), false);
+});
+
+test('the browser test is the fourth output: it is missing when the box was off, and says why', { skip }, async () => {
+  await withPage(`${app.base}/sign-in`, async ({ page, panel, toggle, begin, save }) => {
+    const output = () => panel.locator('#output').inputValue();
+    await panel.check('input[name=language][value=browser]');
+    await panel.uncheck('#clicks');
+    await toggle();
+    await toggle();
+    assert.equal(await output(), '// No browser test: no clicks were recorded. Tick "Record clicks" and record again.\n');
+    assert.equal(await panel.locator('#run').innerText(), '');
+
+    await signIn(page);
+    await panel.check('#clicks');
+    await begin();
+    await create(page, 'Late room', 'Create room');
+    await until(async () => (await output()).includes('Click \\"Create room\\"'), 'the test');
+    assert.equal(await panel.locator('#note').innerText(), SIGNED_OUT);
+    await panel.check('input[name=language][value=playwright]');
+    assert.match(await panel.locator('#note').innerText(), /the script will need COOKIE/, 'the API test has a variable for that');
+    assert.equal(await panel.locator('#browser-note').innerText(), '');
+
+    await toggle();
+    await until(() => panel.locator('#save').isEnabled(), 'the last click');
+    const { log } = JSON.parse(await save());
+    const old = { log: { ...log, _QADaddy: { ...log._QADaddy, actions: log._QADaddy.actions.map(({ locator, ...action }) => action) } } };
+    await panel.check('input[name=language][value=browser]');
+    await panel.locator('#file').setInputFiles({ name: 'old.har.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) });
+    await until(async () => (await output()).startsWith('// No browser test: 2 of the 2 recorded actions have no locator'), 'the comment');
+  });
+});
+
+// ---------- small sites ----------
+
+const SITE = 'http://localhost:3000';
+const at = (seconds) => new Date(Date.UTC(2026, 11, 14, 18, 0, 0, seconds * 1000)).toISOString();
+const entry = (seconds, method, path, response, more = {}) => ({ ...harEntry({ method, url: `${SITE}${path}`, response, ...more }), startedDateTime: at(seconds) });
+const role = (kind, name) => ({ by: 'role', role: kind, name });
+const action = (kind, seconds, more = {}) => ({ kind, at: at(seconds), page: `${SITE}/sign-in`, ...more });
+const click = (seconds, name) => action('click', seconds, { element: { tag: 'button', name }, locator: role('button', name) });
+const typed = action('fill', 2, { element: { tag: 'input', name: 'Password' }, secret: 'PASSWORD', locator: { by: 'label', name: 'Password' } });
+const testOf = (entries, actions) => browserTest({ entries, actions: [action('open', 0), ...actions], origins: [], untickedLinks: [], skipFields: [], isCleaned: false }).text;
+const html = (response, body) => response.writeHead(200, { 'Content-Type': 'text/html' }).end(`<!doctype html>${body}`);
+const json = (response, body, status = 200) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+
+const ID = '0b1c2d3e-aaaa-4bbb-8ccc-1234567890ab';
+const NEW_ID = '9f8e7d6c-bbbb-4ccc-9ddd-ba0987654321';
+// The page goes to the next one as soon as the answer is there: without reading it, or after it.
+const LEAVING = { 'without reading the answer': "then(() => { location.href = '/home'; })", 'right after reading the answer': "then((r) => r.json()).then(() => { location.href = '/home'; })" };
+
+for (const [name, leave] of Object.entries(LEAVING)) {
+  test(`a page that signs in and moves on at once, ${name}: the answer is read every time, and its id is used later`, { skip }, async () => {
+    const site = await listen((call, response) => {
+      if (call.url === '/api/sign-in') json(response, { user: { id: NEW_ID, name: 'Ann' } });
+      else if (call.url.startsWith('/api/')) json(response, { ok: true });
+      else if (call.url === '/home') html(response, `<button onclick="fetch('/api/users/${NEW_ID}')">Profile</button>`);
+      else html(response, `<label>Password <input type="password"></label><button onclick="fetch('/api/sign-in', { method: 'POST' }).${leave}">Sign in</button>`);
+    });
+    try {
+      const text = testOf([entry(3, 'POST', '/api/sign-in', { user: { id: ID, name: 'Ann' } }), entry(9, 'GET', `/api/users/${ID}`, { ok: true })], [typed, click(2.9, 'Sign in'), click(8.9, 'Profile')]);
+      const folder = makeProject(text);
+
+      const { code, printed } = await play(folder, { PASSWORD: 'x', BASE_URL: site.base }, [`--repeat-each=${TIMES}`]);
+
+      assert.equal(code, 0, printed);
+      assert.match(printed, new RegExp(`${TIMES} passed`));
+      assert.equal(site.received.filter(({ url }) => url === `/api/users/${NEW_ID}`).length, TIMES);
+    } finally {
+      await site.stop();
+    }
+  });
+}
+
+test('a call that does not come fails after 10 seconds with its method and address', { skip }, async () => {
+  const site = await listen((call, response) => html(response, '<button>Save</button>'));
+  try {
+    const { code, printed } = await play(makeProject(testOf([entry(3, 'POST', '/api/save', {})], [click(2.9, 'Save')])), { BASE_URL: site.base });
+
+    assert.equal(code, 1);
+    assert.match(printed, /› Click "Save"/);
+    assert.match(printed, /no answer to POST http:\/\/127\.0\.0\.1:\d+\/api\/save/);
+  } finally {
+    await site.stop();
+  }
+});
+
+test('an element that is gone, or a field that takes no text, fails at its action, and the password is neither printed nor written', { skip }, async () => {
+  const site = await listen((call, response) => html(response, call.url === '/sign-in' ? '<label>Password <input type="password" disabled></label>' : ''));
+  const secret = 'never-print-this-1';
+  try {
+    const folder = makeProject(testOf([], [typed, click(3, 'Sign in')]));
+    const { code, printed } = await play(folder, { PASSWORD: secret, BASE_URL: site.base }, ['--reporter=list,./steps.cjs']);
+
+    assert.equal(code, 1);
+    assert.match(printed, /› Type the value of PASSWORD in "Password"/);
+    assert.match(printed, /element is not enabled/);
+    assert.equal(printed.includes(secret), false, printed);
+    const written = filesUnder(folder).filter((file) => !file.includes('node_modules')).map((file) => readFileSync(file, 'utf8')).join('\n');
+    assert.equal(written.includes(secret), false);
+
+    const gone = await play(makeProject(testOf([entry(3, 'POST', '/api/in', {})], [click(2.9, 'Sign in')])), { BASE_URL: site.base });
+    assert.match(gone.printed, /waiting for getByRole\('button', \{ name: 'Sign in', exact: true \}\)/, 'not "the call did not come"');
+  } finally {
+    await site.stop();
+  }
+});
+
+test('a click that leads to another address by itself is followed, and else the test opens that address', { skip }, async () => {
+  const [from, to] = [{}, {}];
+  Object.assign(to, await listen((call, response) => html(response, '<button>Pay</button>')));
+  Object.assign(from, await listen((call, response) => html(response, call.url === '/sign-in' ? `<button onclick="setTimeout(() => { location.href = '${to.base}/auto'; }, 700)">Go</button><button>Stay</button>` : '')));
+  try {
+    for (const [name, opened] of [['Go', '/auto'], ['Stay', '/checkout']]) {
+      const actions = [click(2, name), action('open', 4, { page: 'https://pay.test/checkout' }), { ...click(6, 'Pay'), page: 'https://pay.test/checkout' }];
+      const { code, printed } = await play(makeProject(testOf([], actions)), { BASE_URL: from.base, BASE_URL_2: to.base });
+
+      assert.equal(code, 0, printed);
+      assert.deepEqual(to.received.map(({ url }) => url).filter((url) => url !== '/favicon.ico'), [opened]);
+      to.received.length = 0;
+    }
+  } finally {
+    await Promise.all([from.stop(), to.stop()]);
+  }
+});
+
+test('a GraphQL call, two calls of one action and an id between them, a form, a 304 and a choice of several run as written', { skip }, async () => {
+  const page = `<label>Days <select multiple><option>Mon, early</option><option>Tue</option><option>Wed</option></select></label><label>Nick <input onchange="fetch('/api/check', { method: 'POST' })"></label>
+    <button onclick="go()">Create</button><script>
+    const send = (operationName) => fetch('/graphql', { method: 'POST', body: JSON.stringify({ operationName, query: 'x' }, null, 2) });
+    const go = async () => { await send('Noise'); await send('Add'); const { id } = await (await fetch('/api/rooms', { method: 'POST' })).json(); await fetch('/api/rooms/' + id + '/assets?x=1', { method: 'POST' }); };</script>`;
+  const site = await listen((call, response) => {
+    if (call.url === '/graphql') json(response, { data: { [JSON.parse(call.body).operationName]: 1 } });
+    else if (call.url === '/api/rooms') json(response, { id: NEW_ID }, 201);
+    else if (call.url.startsWith('/api/')) json(response, {});
+    else html(response, page);
+  });
+  const graphql = (seconds, name) => entry(seconds, 'POST', '/graphql', { data: { [name]: 1 } }, { body: { operationName: name, query: 'x' } });
+  const pick = action('select', 1, { element: { tag: 'select', name: 'Days' }, value: 'Mon, early, Wed', values: ['Mon, early', 'Wed'], locator: role('listbox', 'Days') });
+  const nick = action('fill', 2, { element: { tag: 'input', name: 'Nick' }, value: 'Ann', leftAt: at(4.94), locator: role('textbox', 'Nick') });
+  const entries = [entry(4.95, 'POST', '/api/check', {}), graphql(5.1, 'Add'), entry(5.2, 'POST', '/api/rooms', { id: ID }, { status: 201 }), entry(5.3, 'POST', `/api/rooms/${ID}/assets?x=1`, {})];
+  try {
+    const { code, printed } = await play(makeProject(testOf(entries, [pick, nick, click(5, 'Create')])), { BASE_URL: site.base }, ['--reporter=json']);
+
+    assert.equal(code, 0, printed);
+    assert.deepEqual(stepsOf(printed).at(-1), ['Click "Create"', '2. POST /graphql Add', '3. POST /api/rooms', '4. POST /api/rooms/{rooms3.id}/assets']);
+  } finally {
+    await site.stop();
+  }
+});
+
+test('a field that saves itself when it is left, as the last thing that was done: recorded, written and run', { skip }, async () => {
+  const site = await listen((call, response) => (call.url.startsWith('/api/') ? json(response, { ok: true }) : html(response, `<label>Nick <input onchange="fetch('/api/save', { method: 'POST' })"></label>`)));
+  try {
+    await withPage(`${site.base}/`, async ({ page, panel, begin, toggle, list }) => {
+      await begin();
+      await page.getByLabel('Nick').click();
+      await page.keyboard.type('Ann');
+      await page.keyboard.press('Tab');
+      await until(async () => (await list()).at(-1)[1].length === 1, 'the call');
+      await toggle();
+      await panel.check('input[name=language][value=browser]');
+
+      const { code, printed } = await play(makeProject(await panel.locator('#output').inputValue()), {});
+
+      assert.equal(code, 0, printed);
+    });
+  } finally {
+    await site.stop();
+  }
+});
+
+test('calls to one address at the same time each keep their own answer, in the order they were sent', { skip }, async () => {
+  const ids = [NEW_ID, 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb'];
+  const page = `<button onclick="go()">Create two</button><button onclick="fetch('/api/rooms/${ids[1]}', { method: 'DELETE' })">Delete</button><script>
+    const send = (url, body) => fetch(url, { method: 'POST', body: JSON.stringify(body) });
+    const go = () => { send('/graphql', { operationName: 'Slow' }); send('/graphql', { operationName: 'Fast' }); send('/api/rooms', { n: 0 }); send('/api/rooms', { n: 1 }); };</script>`;
+  const site = await listen((call, response) => {
+    const body = call.body === '' ? {} : JSON.parse(call.body);
+    const isSlow = body.operationName === 'Slow' || body.n === 0;
+    const answer = call.url === '/graphql' ? { data: { [body.operationName]: 1 } } : call.method === 'DELETE' ? {} : { id: ids[body.n], [`only${body.n}`]: 1 };
+    if (call.url === '/sign-in') html(response, page);
+    else setTimeout(() => json(response, answer), isSlow ? 300 : 0);
+  });
+  const graphql = (seconds, name) => entry(seconds, 'POST', '/graphql', { data: { [name]: 1 } }, { body: { operationName: name } });
+  const rooms = [ID, 'cccccccc-1111-4222-8333-dddddddddddd'].map((id, n) => entry(3.1 + n / 100, 'POST', '/api/rooms', { id, [`only${n}`]: 1 }, { body: { n } }));
+  const entries = [graphql(3, 'Slow'), graphql(3.01, 'Fast'), ...rooms, entry(9, 'DELETE', '/api/rooms/cccccccc-1111-4222-8333-dddddddddddd', {})];
+  try {
+    const { code, printed } = await play(makeProject(testOf(entries, [click(2.9, 'Create two'), click(8.9, 'Delete')])), { BASE_URL: site.base }, [`--repeat-each=${TIMES}`]);
+
+    assert.equal(code, 0, printed);
+  } finally {
+    await site.stop();
+  }
+});
+
+// ---------- types ----------
+
+test('the written tests pass a strict type check', { skip }, async () => {
+  const folder = join(dir, 'types');
+  mkdirSync(folder);
+  symlinkSync(NODE_MODULES, join(folder, 'node_modules'));
+  const elsewhere = action('open', 9, { page: 'https://pay.test/a' });
+  const all = [typed, click(2.9, 'Sign in'), action('frame', 3, { element: { tag: 'iframe', name: 'x' } }), { ...click(4, 'Add'), locator: { ...role('button', 'Add'), nth: 1 } }, elsewhere];
+  const texts = [
+    (await recordChain()).text,
+    testOf([], all),
+    testOf([entry(3, 'POST', '/api/a', { id: ID }), entry(3.1, 'POST', `/api/a/${ID}`, { id: 1 }), entry(3.2, 'POST', '/api/c', '', { status: 204 })], all),
+    testOf([entry(3, 'POST', '/api/a', '', { status: 204 })], all),
+  ];
+  texts.forEach((text, index) => writeFileSync(join(folder, `clicks-${index}.spec.ts`), text));
+  writeFileSync(join(folder, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: { strict: true, noUncheckedIndexedAccess: true, noUnusedLocals: true, noEmit: true, skipLibCheck: true, module: 'nodenext', types: [] }, include: ['*.spec.ts'],
+  }));
+
+  const result = await run(process.execPath, [join(NODE_MODULES, 'typescript/bin/tsc'), '-p', folder]).catch((error) => error);
+
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, '');
+});

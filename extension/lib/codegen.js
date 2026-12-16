@@ -1,4 +1,4 @@
-// Pure: turns steps + links (from correlate.js) into a TypeScript or bash script.
+// Pure: turns steps + links (from correlate.js) into a TypeScript or bash script. playwright.js writes the third output from the same plan.
 import { correlate, formFields, isIdLike, leaves, parseJson } from './correlate.js';
 
 const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/i;
@@ -31,6 +31,8 @@ export const LOWEST_NODE = '22.18';
 const RUN = {
   typescript: { file: 'chain.mts', program: 'node', needs: `Node ${LOWEST_NODE} or newer (on Node 23: 23.6 or newer)` },
   bash: { file: 'chain.sh', program: 'bash', needs: 'curl 7.76 or newer and jq' },
+  // 1.50 has test.step.skip. Playwright runs a test only from the project's test folder.
+  playwright: { file: 'chain.spec.ts', where: ' in the test folder of your project', program: 'npx playwright test', needs: '@playwright/test 1.50 or newer' },
 };
 
 export const EMPTY = 'No requests to replay: none was recorded, or "Origins to keep" hides them all.';
@@ -39,9 +41,9 @@ const BLOCKED = 'This chain cannot be replayed as recorded.';
 // Where a request holds a value, in words.
 const PLACES = { path: 'URL path', query: 'query string', body: 'body', form: 'body', header: 'headers' };
 
-// ---------- plan: the language-neutral shape both generators render ----------
+// ---------- plan: the language-neutral shape every generator renders ----------
 
-const pathKey = (path) => JSON.stringify(path);
+export const pathKey = (path) => JSON.stringify(path);
 
 // A ref is "the value at `path` in the response of step `step`".
 function toRef(link) {
@@ -379,6 +381,7 @@ export function buildPlan(allSteps, allLinks, redact) {
     return {
       name: stepName(step, index, stepLinks),
       method: step.method,
+      status: step.status,
       base: base.name,
       jar: base.jar?.name ?? null,
       hidden: hidden[index],
@@ -420,9 +423,9 @@ export function runCommand(language, plan, redact, token = null) {
   return `${[...names].map((name) => `${name}='${name === token?.name ? token.example : '...'}' `).join('')}${program} ${file}`;
 }
 
-export const runIntro = (language) => `Save as ${RUN[language].file} and run with ${RUN[language].needs}:`;
+export const runIntro = (language) => `Save as ${RUN[language].file}${RUN[language].where ?? ''} and run with ${RUN[language].needs}:`;
 
-/** How to run the script that the generator of `language` ('typescript' or 'bash') writes, or null when there is nothing to run. */
+/** How to run the script that the generator of `language` ('typescript', 'bash' or 'playwright') writes, or null when there is nothing to run. */
 export function howToRun(language, steps, links, { redact = true } = {}) {
   if (steps.every(isLeftOut)) return null;
   return { file: RUN[language].file, intro: runIntro(language), command: runCommand(language, buildPlan(steps, links, redact), redact) };

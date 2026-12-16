@@ -40,8 +40,8 @@ function withAction(actions, action) {
   if (isLedTo(action, last)) return actions;
   const isSameField = action.ref !== undefined && last?.ref === action.ref && [...TYPING, 'click'].includes(last.kind);
   if (!TYPING.includes(action.kind) || !isSameField) return [...actions, action];
-  const first = Object.fromEntries(['at', 'locator', 'leftAt'].filter((name) => last[name] !== undefined).map((name) => [name, last[name]]));
-  return withAction(actions.slice(0, -1), { ...action, ...first });
+  const first = Object.fromEntries(['at', 'locator'].filter((name) => last[name] !== undefined).map((name) => [name, last[name]]));
+  return withAction(actions.slice(0, -1), { ...(last.leftAt === undefined ? {} : { leftAt: last.leftAt }), ...action, ...first });
 }
 
 const isText = (value) => typeof value === 'string';

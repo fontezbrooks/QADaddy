@@ -55,7 +55,7 @@ function makeProject(text) {
   mkdirSync(join(folder, 'tests'), { recursive: true });
   symlinkSync(NODE_MODULES, join(folder, 'node_modules'));
   writeFileSync(join(folder, 'package.json'), '{"private":true}');
-  writeFileSync(join(folder, 'playwright.config.ts'), "import { defineConfig } from '@playwright/test';\nexport default defineConfig({ testDir: './tests' });\n");
+  writeFileSync(join(folder, 'playwright.config.ts'), "import { defineConfig } from '@playwright/test';\nexport default defineConfig({ testDir: './tests', use: { launchOptions: { slowMo: Number(process.env.SLOW_MS ?? 0) } } });\n");
   writeFileSync(join(folder, 'steps.cjs'), STEPS_REPORTER);
   writeFileSync(join(folder, 'tests/clicks.spec.ts'), text);
   return folder;
@@ -398,6 +398,87 @@ test('calls to one address at the same time each keep their own answer, in the o
     await site.stop();
   }
 });
+
+// ---------- calls that come earlier or later than in the recording ----------
+
+// A page that loads its lists one second after it opens, by GET and by a POST that only reads, and sends two calls on timers.
+const OLD = { id: ID, name: 'Old' };
+const NEW = { id: NEW_ID, name: 'New' };
+function timedSite(broken = '') {
+  const rooms = [OLD];
+  const page = `<button onclick="fetch('/api/menu')">Menu</button><button onclick="${broken === 'no write' ? '' : "fetch('/api/save', { method: 'POST' })"}">Save</button>
+    <button onclick="fetch('/api/done', { method: 'POST' })">Done</button><button onclick="create()">Create</button><button onclick="remove(1)">Delete new</button><button onclick="remove(0)">Delete old</button><script>
+    let rooms = [];
+    const list = async () => { rooms = (await (await fetch('/api/rooms')).json()).data; };
+    const create = async () => { await fetch('/api/rooms', { method: 'POST' }); await list(); };
+    const remove = (at) => fetch('/api/rooms/' + rooms[at].id, { method: 'DELETE' });
+    setTimeout(() => { list(); fetch('/api/search', { method: 'POST' }); }, 1000);
+    setTimeout(() => fetch('/api/ping', { method: 'POST' }), 3000);
+    setTimeout(() => fetch('/api/late', { method: 'POST' }), 7000);</script>`;
+  return listen((call, response) => {
+    if (call.url === '/sign-in') html(response, page);
+    else if (call.method === 'POST' && call.url === '/api/rooms') setTimeout(() => { rooms.push(NEW); json(response, {}, 201); }, 1500);
+    else if (call.url === '/api/rooms') json(response, { data: [...rooms] });
+    else if (call.url === '/api/search') json(response, broken === 'no field' ? {} : { hits: 1 }, broken === 'other status' ? 500 : 200);
+    else json(response, {});
+  });
+}
+
+// As a person was recorded on it: the click came just before the lists, and the timers fell under clicks that have nothing to do with them.
+const lists = [entry(1.02, 'GET', '/api/rooms', { data: [OLD] }), entry(1.03, 'POST', '/api/search', { hits: 1 })];
+const TIMED = testOf([entry(0.82, 'GET', '/api/menu', {}), ...lists, entry(2.52, 'POST', '/api/save', {}), entry(3.02, 'POST', '/api/ping', {}), entry(4.02, 'POST', '/api/done', {}), entry(7.02, 'POST', '/api/late', {})],
+  [click(0.8, 'Menu'), click(2.5, 'Save'), click(4, 'Done')]);
+const SPEEDS = { fast: {}, slow: { SLOW_MS: '1300' } };
+
+for (const [speed, env] of Object.entries(SPEEDS)) {
+  test(`a ${speed} run passes on a page that makes calls on load and on timers, and does not wait for one that is far away`, { skip }, async () => {
+    const site = await timedSite();
+    try {
+      const startedAt = Date.now();
+      const { code, printed } = await play(makeProject(TIMED), { BASE_URL: site.base, ...env }, ['--reporter=json']);
+
+      assert.equal(code, 0, printed);
+      assert.deepEqual(stepsOf(printed).map(([title]) => title).slice(1), ['Click "Menu"', 'Click "Save"', 'Click "Done"']);
+      assert.ok(speed === 'slow' || Date.now() - startedAt < 7_000, `it took ${Date.now() - startedAt} ms`);
+    } finally {
+      await site.stop();
+    }
+  });
+
+  const BROKEN = { 'no write': ['Save', /no answer to POST .*\/api\/save/], 'other status': ['Menu', /Expected: 200\s+Received: 500/], 'no field': ['Menu', /"hits is missing"/] };
+  for (const [broken, [name, message]] of Object.entries(BROKEN)) {
+    test(`a ${speed} run on that page still fails at the right step when there is ${broken}`, { skip }, async () => {
+      const site = await timedSite(broken);
+      try {
+        const { code, printed } = await play(makeProject(TIMED), { BASE_URL: site.base, ...env });
+
+        assert.equal(code, 1);
+        assert.match(printed, new RegExp(`› Click "${name}"`));
+        assert.match(printed, message);
+      } finally {
+        await site.stop();
+      }
+    });
+  }
+
+  test(`a ${speed} run takes an id from the answer after the write, not from the one that the page loads by itself`, { skip }, async () => {
+    const site = await timedSite();
+    const rooms = `/api/rooms/${ID}`;
+    const made = [...lists, entry(5, 'POST', '/api/rooms', {}, { status: 201, time: 1500 }), entry(6.6, 'GET', '/api/rooms', { data: [{ id: 'dddddddd-1111-4222-8333-eeeeeeeeeeee', name: 'Other' }, { id: NEW_ID.replace('9f', '8a'), name: 'New' }] }), entry(9, 'DELETE', `/api/rooms/${NEW_ID.replace('9f', '8a')}`, {})];
+    try {
+      const created = await play(makeProject(testOf(made, [click(4.9, 'Create'), click(8.9, 'Delete new')])), { BASE_URL: site.base, ...env });
+      assert.equal(created.code, 0, created.printed);
+
+      // An id of the list that the page loads by itself, recorded under the click that came just before it.
+      const loaded = [entry(0.82, 'GET', '/api/menu', {}), ...lists, entry(5, 'DELETE', rooms, {})];
+      const deleted = await play(makeProject(testOf(loaded, [click(0.8, 'Menu'), click(4.9, 'Delete old')])), { BASE_URL: site.base, ...env });
+      assert.equal(deleted.code, 0, deleted.printed);
+      assert.deepEqual(site.received.filter(({ method }) => method === 'DELETE').map(({ url }) => url), [`/api/rooms/${NEW_ID}`, rooms]);
+    } finally {
+      await site.stop();
+    }
+  });
+}
 
 // ---------- types ----------
 

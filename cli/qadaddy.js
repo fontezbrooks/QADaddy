@@ -9,12 +9,12 @@ import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { GENERATORS, chainOf, fromHar } from '../extension/lib/recording.js';
 
-const USAGE = 'Usage: e2edaddy generate <file> [--format playwright|typescript|bash], or e2edaddy run <file...> [-- <Playwright options>]';
+const USAGE = 'Usage: qadaddy generate <file> [--format playwright|typescript|bash], or qadaddy run <file...> [-- <Playwright options>]';
 const WRONG_CALL = 2; // Playwright ends with 1 when a test fails
-const FOLDER = '.e2edaddy';
+const FOLDER = '.qadaddy';
 const CONFIG = 'playwright.config.mjs';
 // The first words of each file `run` writes. Only a file that starts with them is removed or written over.
-const MADE = '// Made by "e2edaddy run"';
+const MADE = '// Made by "qadaddy run"';
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const FILE_ERRORS = { ENOENT: 'There is no such file.', EISDIR: 'This is a folder, not a file.', EACCES: 'This file may not be read.' };
 
@@ -79,7 +79,7 @@ const isMadeByRun = (path) => readFileSync(path, 'utf8').startsWith(MADE);
 function writeTests(tests) {
   const inFolder = (name) => join(FOLDER, name);
   const foreign = [CONFIG, ...tests.map(({ name }) => name)].map(inFolder).find((path) => existsSync(path) && !isMadeByRun(path));
-  if (foreign) throw new Error(`${foreign} is not a file that e2edaddy made. Move it away first.`);
+  if (foreign) throw new Error(`${foreign} is not a file that qadaddy made. Move it away first.`);
 
   mkdirSync(FOLDER, { recursive: true });
   const old = readdirSync(FOLDER, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith('.spec.ts')).map(({ name }) => inFolder(name));
@@ -117,7 +117,7 @@ function run(args) {
 
 /** Says in one line what is wrong. */
 function stop(error) {
-  console.error(error.message === USAGE ? USAGE : `e2edaddy: ${error.message.split('\n')[0]}`);
+  console.error(error.message === USAGE ? USAGE : `qadaddy: ${error.message.split('\n')[0]}`);
   process.exitCode = WRONG_CALL;
 }
 

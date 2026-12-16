@@ -86,11 +86,11 @@ test('the file holds the steps only, in the order they were sent, without the hi
   const { log } = JSON.parse(save(recordingOf(entries, { origins: [API] })).text);
 
   assert.deepEqual(log.entries.map(({ request }) => request.url), [`${API}/first`, `${API}/second`]);
-  assert.deepEqual(log._e2eDaddy, { version: 1, secrets: 'removed', origins: [API], untickedLinks: [], skipFields: [] });
+  assert.deepEqual(log._QADaddy, { version: 1, secrets: 'removed', origins: [API], untickedLinks: [], skipFields: [] });
 });
 
 test('the file says whether the secrets were kept', () => {
-  assert.equal(JSON.parse(save(recordingOf([harEntry({ url: API })]), { redact: false }).text).log._e2eDaddy.secrets, 'kept');
+  assert.equal(JSON.parse(save(recordingOf([harEntry({ url: API })]), { redact: false }).text).log._QADaddy.secrets, 'kept');
 });
 
 test('a link that is no longer there is not saved as unticked', () => {
@@ -104,7 +104,7 @@ test('every entry has the fields HAR 1.2 asks for', () => {
   const has = (object, names) => assert.deepEqual(names.filter((name) => object[name] === undefined), [], 'no field is missing');
 
   assert.equal(log.version, '1.2');
-  assert.deepEqual(log.creator, { name: 'e2eDaddy', version: VERSION });
+  assert.deepEqual(log.creator, { name: 'QADaddy', version: VERSION });
   for (const entry of log.entries) {
     has(entry, ['startedDateTime', 'time', 'request', 'response', 'cache', 'timings']);
     has(entry.request, ['method', 'url', 'httpVersion', 'cookies', 'headers', 'queryString', 'headersSize', 'bodySize']);
@@ -213,7 +213,7 @@ test('the fields not to check come back, and the Playwright test is the same wit
 });
 
 for (const fixture of FIXTURES) {
-  test(`${fixture}: a HAR without e2eDaddy's field opens with the same steps and no origins`, () => {
+  test(`${fixture}: a HAR without QADaddy's field opens with the same steps and no origins`, () => {
     const text = read(`./fixtures/${fixture}`);
     const opened = fromHar(text);
 
@@ -225,7 +225,7 @@ for (const fixture of FIXTURES) {
   });
 }
 
-const har = (entries, field) => JSON.stringify({ log: { entries, ...(field ? { _e2eDaddy: field } : {}) } });
+const har = (entries, field) => JSON.stringify({ log: { entries, ...(field ? { _QADaddy: field } : {}) } });
 
 test('a file that is not a HAR is refused', () => {
   const good = harEntry({ url: API });
@@ -248,10 +248,10 @@ test('a file that is not a HAR is refused', () => {
   for (const [reason, text] of Object.entries(refused)) assert.throws(() => fromHar(text), { message: 'This is not a HAR file.' }, reason);
 });
 
-test('a file from a newer e2eDaddy is refused, and a name this version does not know is ignored', () => {
+test('a file from a newer QADaddy is refused, and a name this version does not know is ignored', () => {
   const entries = [harEntry({ url: API })];
 
-  assert.throws(() => fromHar(har(entries, { version: 2 })), { message: 'This file was made by a newer e2eDaddy.' });
+  assert.throws(() => fromHar(har(entries, { version: 2 })), { message: 'This file was made by a newer QADaddy.' });
   assert.equal(fromHar(har(entries, { version: 1, actions: [{ kind: 'click' }] })).entries.length, 1);
 });
 

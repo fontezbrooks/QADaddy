@@ -1,4 +1,4 @@
-# e2eDaddy (Chrome extension)
+# QADaddy (Chrome extension)
 
 Records the API calls a page makes while you use it, then writes a script that replays the whole chain: TypeScript, bash, or a Playwright test. The script passes ids from earlier responses to later requests instead of hard-coding them, so it works on a second run.
 
@@ -18,7 +18,7 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
 ## Use it on the demo site
 
 1. Set up and start the demo site as the [root README's quick start](../README.md#quick-start-record-copy-run) says, then open http://localhost:3000. You get the sign-in page. Do not sign in yet.
-2. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **e2eDaddy** tab. It may be behind the `»` menu.
+2. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **QADaddy** tab. It may be behind the `»` menu.
 3. Check **Origins to keep**. It is filled in with the page's origin, `http://localhost:3000`.
 4. Optional: enter a number of seconds in **Stop after** to stop automatically.
 5. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
@@ -81,13 +81,13 @@ This is for all three outputs. Where the Playwright test differs, [its own secti
 
 ## Saved recordings
 
-**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_e2eDaddy`, with your choices: the origins, the links you unticked and the fields not to check. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all three scripts are the same as before, byte for byte.
+**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with your choices: the origins, the links you unticked and the fields not to check. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all three scripts are the same as before, byte for byte.
 
 Record with a test account. The panel says on every save that names, email addresses and other values are still in the file.
 
 ### What is removed
 
-While **Redact secrets** is on, each secret is replaced by a stand-in such as `e2edaddy-redacted-3`. The same secret gets the same stand-in everywhere. That is how an opened file still shows that the token in step 10 came from step 6.
+While **Redact secrets** is on, each secret is replaced by a stand-in such as `qadaddy-redacted-3`. The same secret gets the same stand-in everywhere. That is how an opened file still shows that the token in step 10 came from step 6.
 
 - **Cookies:** every value, in `Cookie` and `Set-Cookie`. The names, `Path` and the expiry stay.
 - **Request headers:** `Authorization` (the scheme word stays), the secret headers above, and other headers that no script sends and whose name has `auth`, `key`, `token`, `secret`, `session`, `signature`, `credential` or `csrf` in it.
@@ -164,7 +164,7 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 
 ### What the command line tool writes
 
-[`e2edaddy run`](../README.md#run-recordings-from-the-command-line) writes into `.e2edaddy/`, in the folder you start it in:
+[`qadaddy run`](../README.md#run-recordings-from-the-command-line) writes into `.qadaddy/`, in the folder you start it in:
 
 | File | What it is |
 |---|---|
@@ -178,7 +178,7 @@ The tests hold no secret, also when the recording does: the values come from the
 Two things can hold secrets. They are off unless you ask for them after `--`:
 
 - **A trace** (`--trace on`) holds the password and every token. It is written into `results/`.
-- **The HTML report** (`--reporter=html`) can hold the headers of a request that got no answer. Playwright writes it into `playwright-report/` next to `.e2edaddy/`, so add that folder to your `.gitignore`. After a failure Playwright opens the report and waits until you press Ctrl+C. Set `PLAYWRIGHT_HTML_OPEN=never` to prevent that.
+- **The HTML report** (`--reporter=html`) can hold the headers of a request that got no answer. Playwright writes it into `playwright-report/` next to `.qadaddy/`, so add that folder to your `.gitignore`. After a failure Playwright opens the report and waits until you press Ctrl+C. Set `PLAYWRIGHT_HTML_OPEN=never` to prevent that.
 
 `run` removes and writes over only tests and configs that it made itself. When a file of yours is in the way, it says so and starts nothing. Do not start two runs in one folder at the same time.
 

@@ -122,7 +122,7 @@ async function recordVisit() {
 before(async () => {
   servers = [await listen('page', answerPage), await listen('api', answerApi)];
   [app, api] = servers.map((server) => `http://127.0.0.1:${server.address().port}`);
-  dir = mkdtempSync(join(tmpdir(), 'e2edaddy-real-site-e2e-'));
+  dir = mkdtempSync(join(tmpdir(), 'qadaddy-real-site-e2e-'));
 });
 
 after(() => {

@@ -170,7 +170,7 @@ test('a script with a blocked step says so at the top, names both steps, and tel
 });
 
 test('a script with a blocked step stops before it sends anything, in both languages', { skip: !hasBash && 'needs bash' }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'e2edaddy-left-out-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qadaddy-left-out-'));
   try {
     const [bash, ts] = generateBoth(blockedChain());
     const files = [['bash', join(dir, 'chain.sh'), bash], [process.execPath, join(dir, 'chain.mts'), ts]];

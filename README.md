@@ -1,10 +1,10 @@
-# e2eDaddy
+# QADaddy
 
-The name reflects where the project is going, an all in one QA automation tool; today it handles API calls only.
+QADaddy is meant to become an all in one QA tool. Today it does one part of that: it records the API calls of a page and tests the API with them. It does not test the page itself.
 
 A Chrome DevTools panel that records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`), bash (`curl` and `jq`) or a Playwright API test (`@playwright/test`).
 
-![The e2eDaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script. Above the list it says that the recording was saved and that 4 secrets were removed](docs/panel.png)
+![The QADaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script. Above the list it says that the recording was saved and that 4 secrets were removed](docs/panel.png)
 
 The panel above shows a recording made on the demo site: sign in, create a clock, create a room, add the clock to the room. With the list refreshes removed, the script it writes is:
 
@@ -75,7 +75,7 @@ Needs Node 22.18 or newer (on Node 23: 23.6 or newer), and `curl` and `jq` for t
 
    Set `BETTER_AUTH_SECRET` in `.env.local` to a random value (`openssl rand -base64 32` prints one).
 2. Start it with `npm run dev` and open http://localhost:3000. You get the sign-in page. Do not sign in yet.
-3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **e2eDaddy** tab. It may be behind the `»` menu.
+3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **QADaddy** tab. It may be behind the `»` menu.
 4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
 5. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
 6. Click **Stop recording**, choose **TypeScript**, **bash** or **Playwright test**, and click **Copy**.
@@ -121,7 +121,7 @@ PASSWORD='demo-password' npx playwright test chain.spec.ts
 
 When the site stops returning `assetIds`, the status is still 201, but the test fails at step 4 and says `data.assetIds is missing`. Values are never compared, so new ids and dates are fine. To leave a field out, type its path into **Fields not to check** above the test, for example `data.assetIds`. [All the rules](extension/README.md#field-checks).
 
-It records no clicks and tests no page: e2eDaddy sees only the API calls. What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](extension/README.md#the-playwright-test).
+It records no clicks and tests no page: QADaddy sees only the API calls. What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](extension/README.md#the-playwright-test).
 
 ### Save it for later
 
@@ -130,19 +130,19 @@ Closing DevTools loses a recording. To keep it:
 1. Record with a **test account**. A saved file holds names, email addresses and everything else the API answered.
 2. Click **Stop recording**, then **Save**. Chrome downloads `localhost-3000.har.json`, named after the address of the first request.
 3. Read the line under the buttons. It says how many secrets were removed. On the demo site there are four: the password, the session cookie, the token in the sign-in answer and the CSRF token.
-4. Later, open the **e2eDaddy** tab on any page, click **Open** and choose the file. The requests, the links you unticked and the origins are back, and the scripts are the same as before.
+4. Later, open the **QADaddy** tab on any page, click **Open** and choose the file. The requests, the links you unticked and the origins are back, and the scripts are the same as before.
 
 The file holds the requests in the list. One you removed with `×`, or one that **Origins to keep** hides, is not in it.
 
-A secret is found by its name, so one under a name e2eDaddy does not know (`pin` in something you typed, or a token in the path of a link) stays in the file. So does one that the site sends back in another encoding, such as base64. Look through the file before you share it. [What is removed and what stays](extension/README.md#saved-recordings) has the whole list.
+A secret is found by its name, so one under a name QADaddy does not know (`pin` in something you typed, or a token in the path of a link) stays in the file. So does one that the site sends back in another encoding, such as base64. Look through the file before you share it. [What is removed and what stays](extension/README.md#saved-recordings) has the whole list.
 
 The file is a HAR, the usual format for recorded browser traffic, so Chrome's Network tab can import it. The other way round works too: **Open** takes a HAR that the Network tab exported. Nothing is removed from such a file until you save it.
 
 ## Run recordings from the command line
 
-`e2edaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without Chrome and without the panel. It needs Node 22 or newer. It is not on npm: you copy one file into your project.
+`qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without Chrome and without the panel. It needs Node 22 or newer. It is not on npm: you copy one file into your project.
 
-1. Make the file, in the root of this repo. It is called `e2edaddy-0.1.0.tgz`:
+1. Make the file, in the root of this repo. It is called `qadaddy-0.1.0.tgz`:
 
    ```sh
    npm pack
@@ -152,8 +152,8 @@ The file is a HAR, the usual format for recorded browser traffic, so Chrome's Ne
 
    ```sh
    cd ~/my-project
-   cp ~/e2eDaddy/e2edaddy-0.1.0.tgz .
-   npm install -D @playwright/test ./e2edaddy-0.1.0.tgz
+   cp ~/QADaddy/qadaddy-0.1.0.tgz .
+   npm install -D @playwright/test ./qadaddy-0.1.0.tgz
    ```
 
    In a new folder, run `npm init -y` first, and put `node_modules/` into its `.gitignore`.
@@ -167,7 +167,7 @@ The file is a HAR, the usual format for recorded browser traffic, so Chrome's Ne
 4. Start the site the recording was made on, and run them all:
 
    ```sh
-   PASSWORD='demo-password' npx e2edaddy run recordings/*.har.json
+   PASSWORD='demo-password' npx qadaddy run recordings/*.har.json
    ```
 
 Each recording is one test. The command ends with Playwright's exit code: 0 when all pass, 1 when one fails. When the command itself is wrong, it starts nothing, says why in one line and ends with 2.
@@ -177,23 +177,23 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
 - **Options for Playwright** go after `--`:
 
   ```sh
-  PASSWORD='demo-password' npx e2edaddy run recordings/*.har.json -- --reporter=junit
+  PASSWORD='demo-password' npx qadaddy run recordings/*.har.json -- --reporter=junit
   ```
 
 - **Only the script:** `generate` prints it, as a Playwright test or in another format. It is the text the panel shows with **Redact secrets** on:
 
   ```sh
-  npx e2edaddy generate recordings/rooms.har.json > chain.spec.ts
-  npx e2edaddy generate recordings/rooms.har.json --format bash > chain.sh
+  npx qadaddy generate recordings/rooms.har.json > chain.spec.ts
+  npx qadaddy generate recordings/rooms.har.json --format bash > chain.sh
   ```
 
   The formats are `playwright`, `typescript` and `bash`.
 
-`run` writes the tests into a folder `.e2edaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](extension/README.md#what-the-command-line-tool-writes).
+`run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](extension/README.md#what-the-command-line-tool-writes).
 
 ### On every push
 
-Commit `e2edaddy-0.1.0.tgz`, `package.json`, `package-lock.json` and the recordings. If your `.gitignore` has `*.tgz` in it, add the file with `git add -f e2edaddy-0.1.0.tgz`.
+Commit `qadaddy-0.1.0.tgz`, `package.json`, `package-lock.json` and the recordings. If your `.gitignore` has `*.tgz` in it, add the file with `git add -f qadaddy-0.1.0.tgz`.
 
 This file, saved as `.github/workflows/api-tests.yml`, runs the recordings with GitHub Actions on each push:
 
@@ -208,7 +208,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
-      - run: npx e2edaddy run recordings/*.har.json
+      - run: npx qadaddy run recordings/*.har.json
         env:
           BASE_URL: ${{ vars.BASE_URL }}
           PASSWORD: ${{ secrets.PASSWORD }}

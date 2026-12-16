@@ -1,5 +1,6 @@
 // The TypeScript and bash scripts of the six recordings, as a SHA-256 each. The hashes were made from the
-// code before a recording could be saved. A change here means that a script people already use has changed.
+// code before a recording could be saved, and again for the name QADaddy, which is in the first lines of a script.
+// A change here means that a script people already use has changed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

@@ -12,10 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { GENERATORS, chainOf, fromHar, toHar } from '../../extension/lib/recording.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const CLI = join(ROOT, 'cli/e2edaddy.js');
+const CLI = join(ROOT, 'cli/qadaddy.js');
 const FIXTURES = join(ROOT, 'extension/test/fixtures');
 const CSRF = join(FIXTURES, 'demo-csrf-chain.har.json');
-const USAGE = /^Usage: e2edaddy generate <file> \[--format playwright\|typescript\|bash\], or e2edaddy run <file\.\.\.> \[-- <Playwright options>\]\n$/;
+const USAGE = /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\], or qadaddy run <file\.\.\.> \[-- <Playwright options>\]\n$/;
 const POLL_MS = 50;
 const START_MS = 5_000;
 
@@ -32,7 +32,7 @@ if (process.env.FAKE_WAIT) {
 `;
 
 let dir;
-before(() => { dir = mkdtempSync(join(tmpdir(), 'e2edaddy-cli-')); });
+before(() => { dir = mkdtempSync(join(tmpdir(), 'qadaddy-cli-')); });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A new folder, with the stand-in for Playwright unless `hasPlaywright` is false. */
@@ -121,13 +121,13 @@ test('run writes one test per file and starts the Playwright of the project with
 
   assert.deepEqual([code, stderr], [0, '']);
   const started = JSON.parse(stdout);
-  assert.deepEqual(started.args, ['test', '--config', join('.e2edaddy', 'playwright.config.mjs'), '--reporter=junit', '--retries', '2']);
-  assert.deepEqual(readdirSync(join(folder, '.e2edaddy')).sort(), ['.gitignore', 'my-room-2.spec.ts', 'plain.spec.ts', 'playwright.config.mjs', 'rooms.spec.ts']);
-  const [first, ...rest] = readFileSync(join(folder, '.e2edaddy/rooms.spec.ts'), 'utf8').split('\n');
-  assert.equal(first, '// Made by "e2edaddy run" from recordings/rooms.har.json, and made again on each run.');
+  assert.deepEqual(started.args, ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--reporter=junit', '--retries', '2']);
+  assert.deepEqual(readdirSync(join(folder, '.qadaddy')).sort(), ['.gitignore', 'my-room-2.spec.ts', 'plain.spec.ts', 'playwright.config.mjs', 'rooms.spec.ts']);
+  const [first, ...rest] = readFileSync(join(folder, '.qadaddy/rooms.spec.ts'), 'utf8').split('\n');
+  assert.equal(first, '// Made by "qadaddy run" from recordings/rooms.har.json, and made again on each run.');
   assert.equal(rest.join('\n'), scriptOf(saved(), 'playwright'));
-  assert.match(readFileSync(join(folder, '.e2edaddy/.gitignore'), 'utf8'), /^\*$/m);
-  const { default: config } = await import(join(folder, '.e2edaddy/playwright.config.mjs'));
+  assert.match(readFileSync(join(folder, '.qadaddy/.gitignore'), 'utf8'), /^\*$/m);
+  const { default: config } = await import(join(folder, '.qadaddy/playwright.config.mjs'));
   assert.deepEqual(config, { testDir: '.', testMatch: ['rooms.spec.ts', 'my-room-2.spec.ts', 'plain.spec.ts'], workers: 1, outputDir: './results', use: { trace: 'off' } });
 });
 
@@ -143,28 +143,28 @@ test('run removes the tests it made before, and nothing else in its folder', asy
   for (const name of ['a.har.json', 'b.har.json']) write(folder, name, saved());
   await cli(['run', 'a.har.json'], { cwd: folder });
   const theirs = { 'mine.spec.ts': "import { test } from '@playwright/test';", 'copied.spec.ts': scriptOf(saved(), 'playwright'), 'notes.md': 'x', 'deep/c.spec.ts': 'y', '.gitignore': 'their own' };
-  for (const [name, text] of Object.entries(theirs)) write(folder, `.e2edaddy/${name}`, text);
+  for (const [name, text] of Object.entries(theirs)) write(folder, `.qadaddy/${name}`, text);
 
   const { code } = await cli(['run', 'b.har.json'], { cwd: folder });
 
   assert.equal(code, 0);
-  assert.equal(existsSync(join(folder, '.e2edaddy/a.spec.ts')), false);
-  assert.equal(existsSync(join(folder, '.e2edaddy/b.spec.ts')), true);
-  for (const [name, text] of Object.entries(theirs)) assert.equal(readFileSync(join(folder, '.e2edaddy', name), 'utf8'), text, name);
+  assert.equal(existsSync(join(folder, '.qadaddy/a.spec.ts')), false);
+  assert.equal(existsSync(join(folder, '.qadaddy/b.spec.ts')), true);
+  for (const [name, text] of Object.entries(theirs)) assert.equal(readFileSync(join(folder, '.qadaddy', name), 'utf8'), text, name);
 });
 
 test('run does not write over a file it did not make: it says so and starts nothing', async () => {
   for (const name of ['a.spec.ts', 'playwright.config.mjs']) {
     const folder = makeProject();
     write(folder, 'a.har.json', saved());
-    write(folder, `.e2edaddy/${name}`, 'their own');
+    write(folder, `.qadaddy/${name}`, 'their own');
 
     const { code, stdout, stderr } = await cli(['run', 'a.har.json'], { cwd: folder });
 
     assert.deepEqual([code, stdout], [2, '']);
-    assert.equal(stderr, `e2edaddy: ${join('.e2edaddy', name)} is not a file that e2edaddy made. Move it away first.\n`);
-    assert.deepEqual(readdirSync(join(folder, '.e2edaddy')), [name]);
-    assert.equal(readFileSync(join(folder, '.e2edaddy', name), 'utf8'), 'their own');
+    assert.equal(stderr, `qadaddy: ${join('.qadaddy', name)} is not a file that qadaddy made. Move it away first.\n`);
+    assert.deepEqual(readdirSync(join(folder, '.qadaddy')), [name]);
+    assert.equal(readFileSync(join(folder, '.qadaddy', name), 'utf8'), 'their own');
   }
 });
 
@@ -173,7 +173,7 @@ test('a test made from a file that holds its secrets has none on disk', async ()
   write(folder, 'kept.har.json', saved({}, { redact: false }));
   await cli(['run', 'kept.har.json'], { cwd: folder });
 
-  for (const name of readdirSync(join(folder, '.e2edaddy'))) assert.doesNotMatch(readFileSync(join(folder, '.e2edaddy', name), 'utf8'), /demo-password|session_token=/, name);
+  for (const name of readdirSync(join(folder, '.qadaddy'))) assert.doesNotMatch(readFileSync(join(folder, '.qadaddy', name), 'utf8'), /demo-password|session_token=/, name);
 });
 
 /** The process of the stand-in, once it has started. */
@@ -222,22 +222,22 @@ const WRONG = [
   ['generate with two files', ['generate', 'a.har.json', 'b.har.json'], USAGE],
   ['run without a file', ['run'], USAGE],
   ['run with Playwright options only', ['run', '--', '--headed'], USAGE],
-  ['an unknown format', ['generate', 'a.har.json', '--format', 'python'], /^e2edaddy: Unknown format "python"\. Use playwright, typescript or bash\.\n$/],
-  ['a format without a value', ['generate', 'a.har.json', '--format'], /^e2edaddy: .*--format.*\n$/],
-  ['a name every object has', ['generate', 'a.har.json', '--format', 'constructor'], /^e2edaddy: Unknown format "constructor"/],
-  ['an unknown option', ['generate', 'a.har.json', '--fast'], /^e2edaddy: .*--fast.*\n$/],
-  ['a Playwright option without "--"', ['run', 'a.har.json', '--headed'], /^e2edaddy: .*--headed.*\n$/],
+  ['an unknown format', ['generate', 'a.har.json', '--format', 'python'], /^qadaddy: Unknown format "python"\. Use playwright, typescript or bash\.\n$/],
+  ['a format without a value', ['generate', 'a.har.json', '--format'], /^qadaddy: .*--format.*\n$/],
+  ['a name every object has', ['generate', 'a.har.json', '--format', 'constructor'], /^qadaddy: Unknown format "constructor"/],
+  ['an unknown option', ['generate', 'a.har.json', '--fast'], /^qadaddy: .*--fast.*\n$/],
+  ['a Playwright option without "--"', ['run', 'a.har.json', '--headed'], /^qadaddy: .*--headed.*\n$/],
   ...['generate', 'run'].flatMap((command) => [
-    [`${command}: a file that is missing`, [command, 'recordings/*.har.json'], /^e2edaddy: recordings\/\*\.har\.json: There is no such file\.\n$/],
-    [`${command}: a folder`, [command, 'folder'], /^e2edaddy: folder: This is a folder, not a file\.\n$/],
-    [`${command}: a file that is not a HAR`, [command, 'not.har.json'], /^e2edaddy: not\.har\.json: This is not a HAR file\.\n$/],
-    [`${command}: a file of a newer e2eDaddy`, [command, 'newer.har.json'], /^e2edaddy: newer\.har\.json: This file was made by a newer e2eDaddy\.\n$/],
-    [`${command}: a file with no requests`, [command, 'none.har.json'], /^e2edaddy: none\.har\.json: There are no requests to replay in this file\.\n$/],
-    [`${command}: a file with left-out requests only`, [command, 'left-out.har.json'], /^e2edaddy: left-out\.har\.json: There are no requests to replay in this file\.\n$/],
+    [`${command}: a file that is missing`, [command, 'recordings/*.har.json'], /^qadaddy: recordings\/\*\.har\.json: There is no such file\.\n$/],
+    [`${command}: a folder`, [command, 'folder'], /^qadaddy: folder: This is a folder, not a file\.\n$/],
+    [`${command}: a file that is not a HAR`, [command, 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
+    [`${command}: a file of a newer QADaddy`, [command, 'newer.har.json'], /^qadaddy: newer\.har\.json: This file was made by a newer QADaddy\.\n$/],
+    [`${command}: a file with no requests`, [command, 'none.har.json'], /^qadaddy: none\.har\.json: There are no requests to replay in this file\.\n$/],
+    [`${command}: a file with left-out requests only`, [command, 'left-out.har.json'], /^qadaddy: left-out\.har\.json: There are no requests to replay in this file\.\n$/],
   ]),
-  ['run: a wrong file after a good one', ['run', 'a.har.json', 'not.har.json'], /^e2edaddy: not\.har\.json: This is not a HAR file\.\n$/],
-  ['run: two files of one name', ['run', 'a.har.json', 'folder/a.har.json'], /^e2edaddy: a\.har\.json and folder\/a\.har\.json would both become a\.spec\.ts\. Rename one\.\n$/],
-  ['run: names that differ only in case or in signs', ['run', 'my room.har.json', 'folder/My-Room.har'], /^e2edaddy: my room\.har\.json and folder\/My-Room\.har would both become My-Room\.spec\.ts\. Rename one\.\n$/],
+  ['run: a wrong file after a good one', ['run', 'a.har.json', 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
+  ['run: two files of one name', ['run', 'a.har.json', 'folder/a.har.json'], /^qadaddy: a\.har\.json and folder\/a\.har\.json would both become a\.spec\.ts\. Rename one\.\n$/],
+  ['run: names that differ only in case or in signs', ['run', 'my room.har.json', 'folder/My-Room.har'], /^qadaddy: my room\.har\.json and folder\/My-Room\.har would both become My-Room\.spec\.ts\. Rename one\.\n$/],
 ];
 
 for (const [reason, args, message] of WRONG) {
@@ -246,7 +246,7 @@ for (const [reason, args, message] of WRONG) {
     const leftOut = fromHar(readFileSync(join(FIXTURES, 'demo-action-chain.har.json'), 'utf8')).entries.filter(({ request }) => request.url.includes('_rsc'));
     const files = {
       'a.har.json': saved(), 'b.har.json': saved(), 'folder/a.har.json': saved(), 'my room.har.json': saved(), 'folder/My-Room.har': saved(), 'not.har.json': 'hello',
-      'newer.har.json': '{"log":{"entries":[],"_e2eDaddy":{"version":2}}}', 'none.har.json': NO_STEPS, 'left-out.har.json': JSON.stringify({ log: { entries: leftOut } }),
+      'newer.har.json': '{"log":{"entries":[],"_QADaddy":{"version":2}}}', 'none.har.json': NO_STEPS, 'left-out.har.json': JSON.stringify({ log: { entries: leftOut } }),
     };
     for (const [name, text] of Object.entries(files)) write(folder, name, text);
 
@@ -254,7 +254,7 @@ for (const [reason, args, message] of WRONG) {
 
     assert.deepEqual([code, stdout], [2, ''], stderr);
     assert.match(stderr, message);
-    assert.equal(existsSync(join(folder, '.e2edaddy')), false);
+    assert.equal(existsSync(join(folder, '.qadaddy')), false);
   });
 }
 
@@ -265,8 +265,8 @@ test('run in a folder without @playwright/test: one line, code 2, and nothing is
   const { code, stdout, stderr } = await cli(['run', 'a.har.json'], { cwd: folder });
 
   assert.deepEqual([code, stdout], [2, '']);
-  assert.equal(stderr, 'e2edaddy: @playwright/test is not installed here. Run: npm install -D @playwright/test\n');
-  assert.equal(existsSync(join(folder, '.e2edaddy')), false);
+  assert.equal(stderr, 'qadaddy: @playwright/test is not installed here. Run: npm install -D @playwright/test\n');
+  assert.equal(existsSync(join(folder, '.qadaddy')), false);
 });
 
 // ---------- the packed file ----------
@@ -282,20 +282,20 @@ test('the packed file installs without a network or an account, works, and holds
   writeFileSync(join(folder, 'package.json'), '{"private":true}');
 
   await npm(['install', '-D', '--offline', '--no-audit', '--no-fund', `./${filename}`], folder);
-  const printed = await npm(['exec', '--offline', '--', 'e2edaddy', 'generate', CSRF], folder);
+  const printed = await npm(['exec', '--offline', '--', 'qadaddy', 'generate', CSRF], folder);
 
   assert.equal(printed, scriptOf(readFileSync(CSRF, 'utf8'), 'playwright'));
   const lib = readdirSync(join(ROOT, 'extension/lib')).sort();
-  const installed = join(folder, 'node_modules/e2edaddy');
+  const installed = join(folder, 'node_modules/qadaddy');
   assert.deepEqual(readdirSync(join(installed, 'extension/lib')).sort(), lib);
   for (const name of lib) assert.equal(readFileSync(join(installed, 'extension/lib', name), 'utf8'), readFileSync(join(ROOT, 'extension/lib', name), 'utf8'), name);
-  assert.deepEqual(files.map(({ path }) => path).filter((path) => !path.startsWith('extension/lib/')).sort(), ['LICENSE', 'README.md', 'cli/e2edaddy.js', 'package.json']);
+  assert.deepEqual(files.map(({ path }) => path).filter((path) => !path.startsWith('extension/lib/')).sort(), ['LICENSE', 'README.md', 'cli/qadaddy.js', 'package.json']);
 });
 
 test('the tool cannot be published by accident, and has the version of the extension', () => {
   const read = (file) => JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
   const { name, private: isPrivate, version, dependencies, devDependencies } = read('package.json');
 
-  assert.deepEqual([name, isPrivate, dependencies, devDependencies], ['e2edaddy', true, undefined, undefined]);
+  assert.deepEqual([name, isPrivate, dependencies, devDependencies], ['qadaddy', true, undefined, undefined]);
   assert.equal(version, read('extension/manifest.json').version);
 });

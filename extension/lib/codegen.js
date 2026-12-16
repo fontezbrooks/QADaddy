@@ -495,9 +495,9 @@ export function tsUrl(step, plan) {
   return `\`\${${step.base}}${parts.join('')}\``;
 }
 
-/** The headers of a step as an object literal. */
-export function tsHeaders(step, plan) {
-  const linked = ({ ref, prefix }) => (prefix === '' ? tsRef(ref, plan) : `\`${escapeTemplate(prefix)}\${${tsRef(ref, plan)}}\``);
+/** The headers of a step as an object literal. `asText` wraps a linked value that is a whole header, for a client that takes text only. */
+export function tsHeaders(step, plan, asText = (expression) => expression) {
+  const linked = ({ ref, prefix }) => (prefix === '' ? asText(tsRef(ref, plan)) : `\`${escapeTemplate(prefix)}\${${tsRef(ref, plan)}}\``);
   const headers = step.headers.map((header) => `${jsKey(header.name)}: ${header.ref ? linked(header) : header.secret ?? header.base ?? JSON.stringify(header.value)}`);
   return headers.length > 0 ? `{ ${headers.join(', ')} }` : '{}';
 }

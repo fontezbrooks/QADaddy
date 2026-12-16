@@ -324,6 +324,20 @@ test('bodies and hostile names arrive as recorded, with the recorded type', asyn
   }
 });
 
+test('a number from a response is sent in a header, which Playwright takes as text only', async () => {
+  const server = await listen((_call, response) => reply(response, 200, { id: 777777 }));
+  try {
+    const steps = [makeStep({ url: `${API}/items`, response: { id: 123456 } }), makeStep({ url: `${API}/next`, headers: [{ name: 'X-Item-Id', value: '123456' }] })];
+
+    const { code, printed } = await play(makeProject(steps), {}, { BASE_URL: server.base });
+
+    assert.equal(code, 0, printed);
+    assert.equal(server.received[1].headers['x-item-id'], '777777');
+  } finally {
+    await server.stop();
+  }
+});
+
 test('a chain that cannot be replayed sends nothing and says why', async () => {
   const id = 'thing-4f9a2c7e11';
   const server = await listen((_call, response) => reply(response, 200, {}));

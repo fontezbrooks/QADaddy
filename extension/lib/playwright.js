@@ -49,7 +49,7 @@ function requestLines(step, plan) {
   const body = step.body === null ? [] : [needsBytes(step) ? `Buffer.from(${tsBody(step.body, plan)})` : tsBody(step.body, plan)];
   const options = [
     ...(hasFunction ? [] : [`method: ${JSON.stringify(step.method)}`]),
-    ...(step.headers.length > 0 ? [`headers: ${tsHeaders(step, plan)}`] : []),
+    ...(step.headers.length > 0 ? [`headers: ${tsHeaders(step, plan, (expression) => `String(${expression})`)}`] : []),
     ...body.map((data) => `data: ${data}`),
   ];
   const call = `const response = await request.${hasFunction ? step.method.toLowerCase() : 'fetch'}(${tsUrl(step, plan)}`;

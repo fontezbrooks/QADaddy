@@ -143,6 +143,12 @@ test('a write that began long after its action is not awaited, and a comment say
   assert.doesNotMatch(text, /api\/late/, 'a read of that kind is noise, as before');
 });
 
+test('a call with an address that cannot be decoded is named as it is', () => {
+  const text = textOf([call(5, 'POST', '/api/rooms'), call(12, 'POST', '/api/100%/%FF')], [open(1), click(4.9, 'Create')]);
+
+  assert.match(text, /\/\/ Not checked: POST \/api\/100%\/%FF\. It began/);
+});
+
 test('a write that follows on another call of the action is awaited, however long that one took', () => {
   const slow = { ...call(5, 'GET', '/api/csrf'), time: 6_000 };
   const text = textOf([slow, call(11.5, 'POST', '/api/rooms')], [open(1), click(4.9, 'Create')]);
@@ -186,14 +192,24 @@ test('an answer that gives an id says so, and a read after a write must be sent 
   const created = call(5, 'POST', '/api/rooms', { status: 204, response: '' });
   const text = textOf([refresh(1.5), created, refresh(5.2), call(19, 'DELETE', `/api/rooms/${OTHER_ID}`)].map((entry, index) => (index === 2 ? { ...entry, response: { ...entry.response, content: { mimeType: 'application/json', text: JSON.stringify({ data: [{ id: OTHER_ID }] }) } } } : entry)), [open(1), click(4.9, 'Create'), click(18.9, 'Delete')]);
 
-  assert.ok(text.includes('[`POST ${BASE_URL}/api/rooms`, { call: `GET ${BASE_URL}/api/rooms`, nth: 2, isNeeded: true, isFresh: true }]'), text);
+  assert.ok(text.includes('[`POST ${BASE_URL}/api/rooms`, { call: `GET ${BASE_URL}/api/rooms`, nth: 2, isNeeded: true, after: 0 }]'), text);
+});
+
+test('a read that followed on one of two writes says on which, and one in a later step that it came after all of them', () => {
+  const audit = { ...call(5.01, 'POST', '/api/audit'), time: 3_000 };
+  const show = call(30, 'GET', `/api/rooms/${ID}`);
+  const own = textOf([call(5, 'POST', '/api/create'), audit, refresh(5.1), show], [open(1), click(4.9, 'Create'), click(29.9, 'Show')]);
+  const later = textOf([call(5, 'POST', '/api/create'), audit, refresh(12), show], [open(1), click(4.9, 'Create'), click(11.9, 'Menu'), click(29.9, 'Show')]);
+
+  assert.ok(own.includes('`POST ${BASE_URL}/api/audit`, { call: `GET ${BASE_URL}/api/rooms`, isNeeded: true, after: 0 }]'), own);
+  assert.ok(later.includes('[{ call: `GET ${BASE_URL}/api/rooms`, isNeeded: true, isFresh: true }]'), later);
 });
 
 test('an answer that a later address needs is awaited as much longer as it took in the recording', () => {
   const job = call(24.9, 'GET', '/api/job', { response: { roomId: ID } });
   const text = textOf([call(5, 'POST', '/api/start'), job, call(30, 'GET', `/api/rooms/${ID}`)], [open(1), click(4.9, 'Start'), click(29.9, 'Show')]);
 
-  assert.match(text, /\{ call: `GET \$\{BASE_URL\}\/api\/job`, isNeeded: true, isFresh: true, seconds: 20 \}/);
+  assert.match(text, /\{ call: `GET \$\{BASE_URL\}\/api\/job`, isNeeded: true, after: 0, seconds: 20 \}/);
 });
 
 test('an id that only a body sends is not needed: the page chooses it', () => {

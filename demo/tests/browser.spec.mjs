@@ -255,7 +255,7 @@ test('the browser test is the fourth output: it is missing when the box was off,
 
 const SITE = 'http://localhost:3000';
 const at = (seconds) => new Date(Date.UTC(2026, 11, 14, 18, 0, 0, seconds * 1000)).toISOString();
-const entry = (seconds, method, path, response, more = {}) => ({ ...harEntry({ method, url: `${SITE}${path}`, response, ...more }), startedDateTime: at(seconds) });
+const entry = (seconds, method, path, response, { time = 5, ...more } = {}) => ({ ...harEntry({ method, url: `${SITE}${path}`, response, ...more }), startedDateTime: at(seconds), time });
 const role = (kind, name) => ({ by: 'role', role: kind, name });
 const action = (kind, seconds, more = {}) => ({ kind, at: at(seconds), page: `${SITE}/sign-in`, ...more });
 const click = (seconds, name) => action('click', seconds, { element: { tag: 'button', name }, locator: role('button', name) });
@@ -494,6 +494,23 @@ for (const [speed, env] of Object.entries(SPEEDS)) {
     }
   });
 }
+
+test('a list that is read after one write, while another write is still under way, is taken as it comes', { skip }, async () => {
+  const site = await listen((call, response) => {
+    if (call.url === '/sign-in') html(response, `<button onclick="go()">Create</button><button onclick="fetch('/api/rooms/' + room)">Show</button><script>let room;
+      const go = async () => { const created = fetch('/api/create', { method: 'POST' }); fetch('/api/audit', { method: 'POST' }); await created; room = (await (await fetch('/api/rooms')).json()).data[0].id; };</script>`);
+    else if (call.url === '/api/audit') setTimeout(() => json(response, {}), 1500);
+    else json(response, call.url === '/api/rooms' ? { data: [NEW] } : {});
+  });
+  const made = [entry(3, 'POST', '/api/create', {}), entry(3.01, 'POST', '/api/audit', {}, { time: 1500 }), entry(3.05, 'GET', '/api/rooms', { data: [OLD] }), entry(9, 'GET', `/api/rooms/${ID}`, {})];
+  try {
+    const { code, printed } = await play(makeProject(testOf(made, [click(2.9, 'Create'), click(8.9, 'Show')])), { BASE_URL: site.base });
+
+    assert.equal(code, 0, printed);
+  } finally {
+    await site.stop();
+  }
+});
 
 // ---------- types ----------
 

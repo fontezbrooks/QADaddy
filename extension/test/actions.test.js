@@ -252,6 +252,27 @@ test('with Redact secrets on, no secret is in the saved actions: typed, in an ad
   assert.match(save(recording, { redact: false }).text, /my tok-99aa88bb77cc here/);
 });
 
+test('a secret that was only typed, and sent by no request in the list, is taken out wherever the actions repeat it', () => {
+  const actions = addEvents([], [
+    fill(1, 'Token', 'private-api-key-82ab56cd', { field: 'apiToken' }), click(2, 'Copy private-api-key-82ab56cd'), fill(3, 'Note', 'use private-api-key-82ab56cd'),
+    open(20, `${SITE}/keys/private-api-key-82ab56cd`), fill(21, 'Address', 'ann@example.com', { ref: 'a' }),
+  ]);
+  const { text, removed } = save(recordingOf([], { actions }));
+
+  assert.doesNotMatch(text, /82ab56cd/);
+  assert.equal(removed, 1);
+  assert.match(text, /ann@example\.com/, 'what is no secret stays');
+  assert.match(save(recordingOf([], { actions }), { redact: false }).text, /Copy private-api-key-82ab56cd/);
+});
+
+test('the address of a sign-in is a variable, not a secret: it stays elsewhere in the file', () => {
+  const entries = [harEntry({ method: 'POST', url: `${API}/login`, body: { email: 'ann@example.com', password: 'hunter22' }, second: 9 })];
+  const { text } = save(recordingOf(entries, { actions: addEvents([], [fill(1, 'Email', 'ann@example.com'), click(2, 'Signed in as ann@example.com')]) }));
+
+  assert.match(text, /"secret": "EMAIL"/);
+  assert.match(text, /Signed in as ann@example\.com/);
+});
+
 test('the password of the recording is not in the actions of a file, with the secrets kept too', () => {
   for (const redact of [true, false]) assert.doesNotMatch(JSON.stringify(savedActions(recordingOf(CSRF, { actions: CHAIN }), { redact })), new RegExp(PASSWORD));
 });

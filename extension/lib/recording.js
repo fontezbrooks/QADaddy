@@ -2,7 +2,7 @@
 // A recording is { entries, origins, untickedLinks, skipFields, actions, isCleaned }: the HAR entries, the addresses to
 // keep (none keeps all), the keys of the links that are unticked, the paths of the response fields the Playwright test
 // does not check, what was done on the page, and whether its secrets were taken out when it was saved.
-import { readActions, savedAction, withVariables } from './actions.js';
+import { readActions, savedAction, typedSecrets, withVariables } from './actions.js';
 import { correlate } from './correlate.js';
 import { generateBash, generateTypeScript } from './codegen.js';
 import { entryToStep, originOf, selectEntries } from './har.js';
@@ -117,10 +117,11 @@ const playwrightTest = (recording) => {
 export function toHar(recording, { version, redact = true }) {
   const { kept, steps, activeLinks } = chainOf(recording);
   const plain = kept.map(savedEntry);
-  const done = withVariables(recording.actions ?? [], steps, activeLinks).map(savedAction);
+  const named = withVariables(recording.actions ?? [], steps, activeLinks);
+  const done = named.map(savedAction);
   const isCleaned = redact || recording.isCleaned;
   // A file that was cleaned before is written as it is.
-  const { entries, actions, removed } = isCleaned && !recording.isCleaned ? removeSecrets(plain, done) : { entries: plain, actions: done, removed: 0 };
+  const { entries, actions, removed } = isCleaned && !recording.isCleaned ? removeSecrets(plain, done, typedSecrets(recording.actions ?? [], named)) : { entries: plain, actions: done, removed: 0 };
   // A key holds the field names of a body, so only keys the saved steps have are written.
   const keys = new Set(chainOf({ ...recording, entries }).links.map(({ key }) => key));
   const log = {

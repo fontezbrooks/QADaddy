@@ -331,9 +331,10 @@ function partsOfSecrets(entries, notes) {
 
 /**
  * `entries` (as recording.js writes them) and `actions` (as actions.js saves them) with a stand-in for each secret, and
- * `removed`, how many secrets that were. What counts as one is written in extension/README.md.
+ * `removed`, how many secrets that were. `typed` are the secrets that were typed: the actions no longer hold them, but
+ * another one can repeat them. What counts as a secret is written in extension/README.md.
  */
-export function removeSecrets(entries, actions = []) {
+export function removeSecrets(entries, actions = [], typed = []) {
   const steps = entries.map(entryToStep);
   const { links, unlinked } = correlate(steps);
   const stays = new Set(hardCoded(unlinked, steps, links).map(({ value }) => value));
@@ -343,6 +344,7 @@ export function removeSecrets(entries, actions = []) {
   const notes = new Map();
   const visit = noting(notes, stays);
   entries.forEach((entry, index) => cleanEntry(entry, index, fieldKeys, visit));
+  for (const value of typed) visit.secret(value, { isTyped: true });
   actions.forEach((action) => cleanAction(action, visit));
   for (const part of partsOfSecrets(entries, notes)) visit.secret(part, { isWeak: true });
 

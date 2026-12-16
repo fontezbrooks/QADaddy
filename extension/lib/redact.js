@@ -43,7 +43,7 @@ function standInFor(value, number) {
 // `"name": `, `name=`, `\"name\":`: a name and what separates it from its value.
 const NAME = /(?<![\w.$%[\]-])([\w.$%[\]-]+)\\*["']?\s*([:=])\s*/g;
 // <name>value</name>, and <input name="name" value="value"> or <meta name="name" content="value">.
-const ELEMENT = /(<([\w:.-]+)(?:\s[^<>]*)?>)([^<]+)(?=<\/)/g;
+const ELEMENT = /(<([\w:.-]+)(?:\s[^<>]*)?>\s*(?:<!\[CDATA\[)?)([^<]+?)(?=(?:\]\]>)?\s*<\/)/g;
 const ATTRIBUTE = /(\bname=["']([^"'<>]+)["'][^<>]{0,200}?\s(?:value|content)=["'])([^"'<>]+)/g;
 // JSON in which every quote is written as %22.
 const ENCODED_JSON = /^[^\s"&=?]*%22[^\s"&=?]*$/;
@@ -77,7 +77,9 @@ function valueAt(text, index, isBareAllowed) {
     if (isBare && !isBareAllowed) continue;
     pattern.lastIndex = index;
     const match = pattern.exec(text);
-    if (match && !(isBare && NO_VALUE.test(match[1]))) return { end: pattern.lastIndex, value: decode(match[1]), write: (value) => `${quote(match[0])}${encode(value)}${quote(match[0])}` };
+    if (match === null || (isBare && NO_VALUE.test(match[1]))) continue;
+    const mark = quote(match[0]);
+    return { end: pattern.lastIndex, value: decode(match[1]), write: (value) => `${mark}${encode(value)}${mark}` };
   }
   return null;
 }
@@ -120,6 +122,10 @@ function cleanText(text, visit, place) {
   return visit.known(cleanNamed(text, visit, place), place);
 }
 
+// What to do with the value of a parameter or a form field: the engine takes it for a secret, or it is a text.
+const fieldCleaner = (name, isSecret, visit) => (value) =>
+  (isSecret ? visit.secret(value, { isTyped: PASSWORD_FIELD.test(name) }) : cleanText(value, visit, REQUEST));
+
 // ---------- walking an entry ----------
 
 /** A JSON value with each string and number given to `clean(value, path)`, and each field name to `visit.known`. */
@@ -147,8 +153,7 @@ function cleanUrl(text, visit, isField) {
     if (parameter === '') return parameter; // URLSearchParams does not count these
     at += 1;
     const [, name, value] = /^([^=]*=?)(.*)$/s.exec(parameter);
-    const clean = isField(at) ? (secret) => visit.secret(secret, { isTyped: PASSWORD_FIELD.test(name) }) : (plain) => cleanText(plain, visit, REQUEST);
-    return `${visit.known(name)}${recode(value, decodeQuery, encodePercent, clean)}`;
+    return `${visit.known(name)}${recode(value, decodeQuery, encodePercent, fieldCleaner(name, isField(at), visit))}`;
   }).join('&');
   return `${origin}${path}${search === '' ? '' : `?${query}`}`;
 }
@@ -186,17 +191,18 @@ function cleanRequestBody(step, visit, isField) {
   if (form === null) return cleanText(step.body, visit, REQUEST);
   const encode = form.encoded ? encodePercent : same;
   const pieces = form.fields.flatMap(({ name, value, start, end }, at) => {
-    const clean = isField('form', at) ? (secret) => visit.secret(secret, { isTyped: PASSWORD_FIELD.test(name) }) : (text) => cleanText(text, visit, REQUEST);
     const before = step.body.slice(at === 0 ? 0 : form.fields[at - 1].end, start);
-    return [cleanText(before, visit, REQUEST), recode(step.body.slice(start, end), () => value, encode, clean)];
+    return [cleanText(before, visit, REQUEST), recode(step.body.slice(start, end), () => value, encode, fieldCleaner(name, isField('form', at), visit))];
   });
   return [...pieces, cleanText(step.body.slice(form.fields.at(-1)?.end ?? 0), visit, REQUEST)].join('');
 }
 
 function cleanAnswer(text, visit) {
   const json = parseJson(text);
+  const only = text.trim();
   // An answer that is one value and nothing else: a token, as some sign-ins return it.
-  if (json === undefined) return isLinkable(text.trim()) ? text.replace(text.trim(), (token) => visit.secret(token, { isWeak: true })) : cleanText(text, visit, ANSWER);
+  if (json === undefined && isLinkable(only)) return text.replace(only, () => visit.secret(only, { isWeak: true }));
+  if (json === undefined) return cleanText(text, visit, ANSWER);
   return cleanJsonText(text, json, visit, (value, path) => {
     const names = path.filter((key) => typeof key === 'string');
     const isNamed = names.some(isAnswerSecretName) && (typeof value === 'string' || DIGITS.test(String(value)) || isPasswordPath(path));
@@ -231,11 +237,16 @@ function cleanEntry(entry, index, fieldKeys, visit) {
 // Digits are one secret whether an answer gives them as a number or as text. A short number is not its text: "1" is no password because 1 is.
 const keyOf = (value) => (DIGITS.test(String(value)) ? String(value) : value);
 
-/** The visit that changes nothing and notes each secret in `notes`: value -> { isTyped }. `stays` are the values a script sends as recorded. */
+/**
+ * The visit that changes nothing and notes each secret in `notes`: value -> { isTyped, isWeak }.
+ * `isTyped`: a password or a header, so an answer that repeats it is cleaned too. `isWeak`: only its name in an answer
+ * says that it is a secret, so it is none when a script has to send it as it was recorded (`stays`).
+ */
 function noting(notes, stays) {
   const note = (value, { isTyped = false, isWeak = false } = {}) => {
-    const key = keyOf(value);
-    if (value !== '' && !(isWeak && stays.has(String(value)))) notes.set(key, { isTyped: isTyped || (notes.get(key)?.isTyped ?? false), isWeak: isWeak && (notes.get(key)?.isWeak ?? true) });
+    if (value === '' || (isWeak && stays.has(String(value)))) return value;
+    const before = notes.get(keyOf(value)) ?? { isTyped: false, isWeak: true };
+    notes.set(keyOf(value), { isTyped: isTyped || before.isTyped, isWeak: isWeak && before.isWeak });
     return value;
   };
   return {

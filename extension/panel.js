@@ -118,11 +118,15 @@ function download(name, text) {
 }
 
 function saveRecording() {
-  const recording = currentRecording();
-  const name = fileName(recording);
-  const har = toHar(recording, { version: chrome.runtime.getManifest().version, redact: ui.redact.checked });
-  download(name, har.text);
-  setState({ saved: savedMessage(name, chainOf(recording).steps.length, har) });
+  try {
+    const recording = currentRecording();
+    const name = fileName(recording);
+    const har = toHar(recording, { version: chrome.runtime.getManifest().version, redact: ui.redact.checked });
+    download(name, har.text);
+    setState({ saved: savedMessage(name, chainOf(recording).steps.length, har) });
+  } catch (error) {
+    setState({ saved: { text: `Could not save the recording: ${error.message}`, isError: true } });
+  }
 }
 
 async function openRecording() {

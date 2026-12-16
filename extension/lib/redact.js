@@ -7,6 +7,8 @@ import { entryToStep } from './har.js';
 
 // Names that hold a secret in an answer. Not in a request: a script sends such a value as it was recorded.
 const SECRET_ANSWER_FIELD = /session|jwt|signature|csrf|xsrf|cookie|(backup|recovery).?code|^(authorization|key|otp|pin|sid|sig)$/i;
+// Names under which a number of any length is a secret, as under that of a password. Elsewhere a short one is a count: `tokens: 42`.
+const SECRET_CODE_FIELD = /(backup|recovery).?code|^(otp|pin)$/i;
 // Headers no script sends unless they are linked, so more names can count. ":authority" is the host in HTTP/2.
 const SECRET_UNSENT_HEADER = /^(?!:).*(auth|key|session|signature|credential|csrf|xsrf)/i;
 const DIGITS = /^\d{6,}$/;
@@ -208,7 +210,7 @@ function cleanAnswer(text, visit) {
   if (json === undefined) return cleanText(text, visit, ANSWER);
   return cleanJson(json, visit, (value, path) => {
     const names = path.filter((key) => typeof key === 'string');
-    const isNamed = names.some(isAnswerSecretName) && (typeof value === 'string' || DIGITS.test(String(value)) || isPasswordPath(path));
+    const isNamed = names.some(isAnswerSecretName) && (typeof value === 'string' || DIGITS.test(String(value)) || isPasswordPath(path) || names.some((name) => SECRET_CODE_FIELD.test(name)));
     if (isNamed || (path.length === 0 && isLinkable(value))) return visit.secret(value, { isWeak: !names.some(isRequestSecretName) });
     return typeof value === 'string' ? cleanText(value, visit, ANSWER) : visit.known(value);
   });

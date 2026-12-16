@@ -162,6 +162,17 @@ test('in an answer: tokens under any secret name, in lists and parents, and a se
   assert.equal(JSON.parse(opened(entries).entries[0].response.content.text).name, 'Lobby');
 });
 
+test('in an answer: a short number is a secret under the name of a code, and a count under another name', () => {
+  const response = { otp: 4711, pin: 1234, passcode: 99, backupCodes: [8812, 8813], usage: { tokens: 42 }, session: { views: 7 }, key: 3 };
+  const entries = [harEntry({ url: API, response })];
+  const cleaned = JSON.parse(opened(entries).entries[0].response.content.text);
+
+  checkClean(entries, ['4711', '1234', '8812', '8813']);
+  assert.notEqual(cleaned.passcode, 99);
+  assert.ok([cleaned.otp, cleaned.pin, cleaned.passcode, ...cleaned.backupCodes].every(Number.isInteger), 'a number stays a number');
+  assert.deepEqual([cleaned.usage.tokens, cleaned.session.views, cleaned.key], [42, 7, 3]);
+});
+
 test('a plain word that is also a password is removed as the password, and where an answer repeats it', () => {
   const entries = [
     post('/login', { password: 'demo', name: 'demo' }, { response: { typed: 'demo' } }),

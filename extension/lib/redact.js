@@ -243,6 +243,7 @@ const cleanAction = (action, visit) => ({
   ...action,
   page: cleanText(action.page, visit, REQUEST),
   ...(action.value === undefined ? {} : { value: cleanText(action.value, visit, REQUEST) }),
+  ...(action.values === undefined ? {} : { values: action.values.map((value) => cleanText(value, visit, REQUEST)) }),
   ...(action.element === undefined ? {} : { element: { ...action.element, name: visit.known(action.element.name, ANSWER) } }),
   ...(action.locator === undefined ? {} : { locator: { ...action.locator, name: visit.known(action.locator.name, ANSWER) } }),
 });

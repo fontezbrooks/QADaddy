@@ -78,9 +78,10 @@ test('each kind of locator and of action is written as Playwright has it', () =>
   const news = { element: { tag: 'input', name: 'News' }, locator: role('News', 'checkbox') };
   assert.equal(one(event('check', 2, news)), 'page.getByRole("checkbox", { name: "News", exact: true }).check()');
   assert.equal(one(event('uncheck', 2, news)), 'page.getByRole("checkbox", { name: "News", exact: true }).uncheck()');
-  const choose = (value, kind) => one(event('select', 2, { element: { tag: 'select', name: 'Days' }, value, locator: role('Days', kind) }));
-  assert.equal(choose('Mon', 'combobox'), 'page.getByRole("combobox", { name: "Days", exact: true }).selectOption({ label: "Mon" })');
-  assert.equal(choose('Mon, Tue', 'listbox'), 'page.getByRole("listbox", { name: "Days", exact: true }).selectOption([{ label: "Mon" }, { label: "Tue" }])');
+  const choose = (more) => one(event('select', 2, { element: { tag: 'select', name: 'Days' }, locator: { by: 'testid', name: 'days' }, ...more }));
+  assert.equal(choose({ value: 'Mon, early' }), 'page.getByTestId("days").selectOption({ label: "Mon, early" })');
+  assert.equal(choose({ value: 'Mon, early, Tue', values: ['Mon, early', 'Tue'] }), 'page.getByTestId("days").selectOption([{ label: "Mon, early" }, { label: "Tue" }])');
+  assert.equal(choose({ value: '', values: [] }), 'page.getByTestId("days").selectOption([])');
   assert.equal(one(fill(2, 'Name', '')), 'page.getByRole("textbox", { name: "Name", exact: true }).fill("")');
 });
 
@@ -306,6 +307,15 @@ test('a locator that is not one is dropped, from the page and from a file, and t
   }
   const [action] = fromHar(toHar(recordingOf([], [click(2, 'Add', { locator: { ...role('Add'), typed: 'secret' } })]), { version: VERSION }).text).actions;
   assert.deepEqual(action.locator, role('Add'));
+});
+
+test('the choices of a list that takes several are saved one by one, without the secrets in them', () => {
+  const select = (values) => event('select', 13, { element: { tag: 'select', name: 'Days' }, value: 'x', locator: role('Days', 'listbox'), values });
+  const saved = (values) => fromHar(toHar({ ...CHAIN, actions: addEvents(CHAIN.actions, [select(values)]) }, { version: VERSION }).text).actions.find(({ kind }) => kind === 'select');
+
+  assert.deepEqual(saved(['Mon, early', 'Tue']).values, ['Mon, early', 'Tue']);
+  assert.doesNotMatch(saved([`Key ${SECRET_TEXT}`]).values[0], /99aa88/);
+  for (const values of ['Mon', [5], {}]) assert.equal(Object.hasOwn(saved(values) ?? {}, 'values'), false, JSON.stringify(values));
 });
 
 test('hostile names stay inside their quotes', () => {

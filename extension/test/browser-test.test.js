@@ -1,0 +1,327 @@
+// The browser test (lib/browser-test.js) as text, and how locators are saved. demo/tests/browser.spec.mjs records on the
+// demo site, runs the written test with the real Playwright and checks its types.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { addEvents } from '../lib/actions.js';
+import { browserTest, chainOf, fromHar, toHar } from '../lib/recording.js';
+import { harEntry } from './helpers.js';
+
+const SITE = 'http://localhost:3000';
+const API = 'https://api.test';
+const VERSION = '0.1.0';
+const ID = 'e2fe888e-b0ad-48c1-b6a4-d3d28369bea6';
+const OTHER_ID = '0b1c2d3e-aaaa-4bbb-8ccc-1234567890ab';
+const SIGNED_OUT = 'This browser test starts signed out. Record from the sign-in page.';
+
+/** The time `seconds` after the start of the recording. */
+const at = (seconds) => new Date(Date.UTC(2026, 11, 14, 18, 0, 0, Math.round(seconds * 1000))).toISOString();
+const role = (name, kind = 'button') => ({ by: 'role', role: kind, name });
+const event = (kind, seconds, more = {}) => ({ kind, at: at(seconds), page: `${SITE}/`, ...more });
+const open = (seconds, page = `${SITE}/`, more = {}) => event('open', seconds, { page, ...more });
+const click = (seconds, name, more = {}) => event('click', seconds, { element: { tag: 'button', name }, ref: `click:${name}`, locator: role(name), ...more });
+const fill = (seconds, name, value, more = {}) => event('fill', seconds, { element: { tag: 'input', name }, ref: `field:${name}`, field: name.toLowerCase(), value, locator: role(name, 'textbox'), ...more });
+const password = (seconds) => event('fill', seconds, { element: { tag: 'input', name: 'Password' }, ref: 'field:Password', field: 'password', isPassword: true, locator: { by: 'label', name: 'Password' } });
+/** A call to the site `seconds` after the start. */
+const call = (seconds, method, path, more = {}) => ({ ...harEntry({ method, url: `${SITE}${path}`, ...more }), startedDateTime: at(seconds) });
+
+const recordingOf = (entries, events, more = {}) => ({ entries, origins: [], untickedLinks: [], skipFields: [], isCleaned: false, actions: addEvents([], events), ...more });
+const textOf = (entries, events, options) => browserTest(recordingOf(entries, events), options).text;
+/** The calls each step of a test waits for, as { title of the step: [call] }. */
+const waits = (text) => Object.fromEntries(text.split('test.step(').slice(1).map((part) => [
+  JSON.parse(part.slice(0, part.indexOf(', async'))),
+  [...part.matchAll(/`([A-Z]+ \$\{BASE_URL[^`]*)`/g)].map(([, wanted]) => wanted.replace(/\$\{BASE_URL(_\d)?\}/, '')),
+]));
+const refresh = (seconds) => call(seconds, 'GET', '/api/rooms', { response: { data: [{ id: ID, name: 'Boardroom' }] } });
+const room = { data: { id: ID, name: 'Boardroom' } };
+
+// ---------- the file ----------
+
+test('an action is a step with its locator, and the call it made is awaited and checked', () => {
+  const text = textOf([call(5, 'POST', '/api/rooms', { status: 201, response: room }), refresh(5.1), call(9, 'DELETE', `/api/rooms/${ID}`)], [open(1), fill(2, 'Name', 'Boardroom'), click(4.9, 'Create room'), click(8.9, 'Delete room')]);
+
+  assert.deepEqual(text.match(/from '.*'/g), ["from '@playwright/test'"]);
+  assert.ok(text.includes([
+    '  await test.step("Open http://localhost:3000/", async () => {',
+    '    await page.goto(`${BASE_URL}/`);',
+    '  });',
+    '',
+    '  await test.step("Type \\"Boardroom\\" in \\"Name\\"", async () => {',
+    '    await page.getByRole("textbox", { name: "Name", exact: true }).fill("Boardroom");',
+    '  });',
+    '',
+    '  const rooms1 = await test.step("Click \\"Create room\\"", async () => {',
+    '    const [response] = await answersTo(page, [`POST ${BASE_URL}/api/rooms`], async () => {',
+    '      await page.getByRole("button", { name: "Create room", exact: true }).click();',
+    '    });',
+    '    expect(response.status(), await refusal(response)).toBe(201);',
+    '    const body = await bodyOf(response);',
+    '    expect(body?.data?.id ?? "", "data.id, which a later step needs").not.toBe("");',
+    '    expect(fieldChanges([body], {"data":{"id":"string","name":"string"}}, ""), "fields that changed since the recording").toEqual([]);',
+    '    return body;',
+    '  });',
+  ].join('\n')), text);
+  assert.ok(text.includes('answersTo(page, [`DELETE ${BASE_URL}/api/rooms/${rooms1.data.id}`]'), text);
+  assert.equal(text.includes(ID), false, 'no id of the recording');
+});
+
+test('each kind of locator and of action is written as Playwright has it', () => {
+  const one = (action) => /\n {4}await (page\..*);\n/.exec(textOf([], [open(1), action]).split('test.step(')[2])[1];
+  const by = (locator) => one(click(2, 'x', { locator }));
+
+  assert.equal(by({ by: 'testid', name: 'save-room' }), 'page.getByTestId("save-room").click()');
+  assert.equal(by({ by: 'role', role: 'link', name: 'Say "hi"' }), 'page.getByRole("link", { name: "Say \\"hi\\"", exact: true }).click()');
+  assert.equal(by({ by: 'label', name: 'Password' }), 'page.getByLabel("Password", { exact: true }).click()');
+  assert.equal(by({ by: 'placeholder', name: 'Search' }), 'page.getByPlaceholder("Search", { exact: true }).click()');
+  assert.equal(by({ by: 'text', name: 'Settings' }), 'page.getByText("Settings", { exact: true }).click()');
+  assert.equal(by({ by: 'css', name: '#nav > a' }), 'page.locator("#nav > a").click()');
+  const news = { element: { tag: 'input', name: 'News' }, locator: role('News', 'checkbox') };
+  assert.equal(one(event('check', 2, news)), 'page.getByRole("checkbox", { name: "News", exact: true }).check()');
+  assert.equal(one(event('uncheck', 2, news)), 'page.getByRole("checkbox", { name: "News", exact: true }).uncheck()');
+  const choose = (value, kind) => one(event('select', 2, { element: { tag: 'select', name: 'Days' }, value, locator: role('Days', kind) }));
+  assert.equal(choose('Mon', 'combobox'), 'page.getByRole("combobox", { name: "Days", exact: true }).selectOption({ label: "Mon" })');
+  assert.equal(choose('Mon, Tue', 'listbox'), 'page.getByRole("listbox", { name: "Days", exact: true }).selectOption([{ label: "Mon" }, { label: "Tue" }])');
+  assert.equal(one(fill(2, 'Name', '')), 'page.getByRole("textbox", { name: "Name", exact: true }).fill("")');
+});
+
+test('an element that looked like others is taken by its number, and a comment says that another run may find another one', () => {
+  const text = textOf([], [open(1), click(2, 'Add', { locator: { ...role('Add'), nth: 1 } })]);
+
+  assert.ok(text.includes('    // Several elements looked like this one. Another run may find another one here.\n    await page.getByRole("button", { name: "Add", exact: true }).nth(1).click();\n'), text);
+});
+
+test('the run command names the file, the browser it needs and the variables', () => {
+  const { text, run } = browserTest(recordingOf([], [open(1), password(2), click(3, 'Sign in')]));
+
+  assert.deepEqual(run, {
+    file: 'clicks.spec.ts',
+    intro: 'Save as clicks.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer and its Chromium (npx playwright install chromium):',
+    command: "PASSWORD='...' npx playwright test clicks.spec.ts",
+  });
+  assert.ok(text.includes(`// ${run.intro}  ${run.command}\n`));
+  assert.match(text, /\/\/ A Playwright trace holds all this test types, sends and receives, the password too/);
+});
+
+// ---------- B7: which calls are checked ----------
+
+test('a write is always checked, and the reads around it are not', () => {
+  const text = textOf([call(5, 'GET', '/api/csrf'), call(5.1, 'POST', '/api/rooms'), refresh(5.2), refresh(5.3)], [open(1), click(4.9, 'Create')]);
+
+  assert.deepEqual(waits(text)['Click "Create"'], ['POST /api/rooms']);
+});
+
+test('without a write, the reads that started within a second are checked', () => {
+  const text = textOf([call(1.1, 'GET', '/api/me'), call(5.9, 'GET', '/api/a'), call(6, 'GET', '/api/late'), call(40, 'HEAD', '/api/poll')], [open(1), click(4.95, 'Menu')]);
+
+  assert.deepEqual(waits(text), { [`Open ${SITE}/`]: ['GET /api/me'], 'Click "Menu"': ['GET /api/a'] });
+});
+
+test('a read is checked when a later address needs an id from its answer, also next to a write', () => {
+  const text = textOf([call(5, 'POST', '/api/rooms', { status: 204, response: '' }), refresh(9), call(19, 'DELETE', `/api/rooms/${ID}`)], [open(1), click(4.9, 'Create'), click(18.9, 'Delete')]);
+
+  assert.deepEqual(waits(text)['Click "Create"'], ['POST /api/rooms', 'GET /api/rooms']);
+  assert.deepEqual(waits(text)['Click "Delete"'], ['DELETE /api/rooms/${rooms2.data[0].id}']);
+});
+
+test('an id that only a body sends is not needed: the page chooses it', () => {
+  const text = textOf([refresh(1.1), call(1.5, 'POST', '/api/seen'), call(5, 'POST', '/api/add', { body: { roomId: ID } })], [open(1), click(4.9, 'Add')]);
+
+  assert.deepEqual(waits(text)[`Open ${SITE}/`], ['POST /api/seen']);
+  assert.doesNotMatch(text, /which a later step needs/);
+});
+
+test('an opened address takes an id of this run too, and keeps its query and its hash', () => {
+  const text = textOf([call(3, 'POST', '/api/rooms', { response: room })], [open(1), click(2.9, 'Create'), open(30, `${SITE}/rooms/${ID}?tab=two#top`)]);
+
+  assert.ok(text.includes('await page.goto(`${BASE_URL}/rooms/${rooms1.data.id}?tab=two#top`);'), text);
+});
+
+test('equal calls after one action are checked once, and the query does not count', () => {
+  const text = textOf([call(5, 'GET', '/api/a?x=1'), call(5.1, 'GET', '/api/a?x=2'), call(5.2, 'GET', '/api/b')], [open(1), click(4.9, 'Menu')]);
+
+  assert.deepEqual(waits(text)['Click "Menu"'], ['GET /api/a', 'GET /api/b']);
+});
+
+test('two equal writes are both awaited when a later address needs an id of the second', () => {
+  const second = { data: { id: OTHER_ID, name: 'B' } };
+  const text = textOf([call(5, 'POST', '/api/rooms', { response: room }), call(5.1, 'POST', '/api/rooms', { response: second }), call(9, 'DELETE', `/api/rooms/${OTHER_ID}`)], [open(1), click(4.9, 'Create two'), click(8.9, 'Delete')]);
+
+  assert.deepEqual(waits(text)['Click "Create two"'], ['POST /api/rooms', 'POST /api/rooms']);
+  assert.deepEqual(waits(text)['Click "Delete"'], ['DELETE /api/rooms/${rooms2.data.id}']);
+});
+
+test('an id that another call of the same action returned is checked after both answers are there', () => {
+  const text = textOf([call(5, 'POST', '/api/rooms', { response: room }), call(5.2, 'POST', `/api/rooms/${ID}/assets`)], [open(1), click(4.9, 'Create with clock')]);
+
+  assert.deepEqual(waits(text)['Click "Create with clock"'], ['POST /api/rooms', 'POST /api/rooms/*/assets']);
+  assert.ok(text.includes('const rooms1 = await test.step("1. POST /api/rooms", async () => {'), text);
+  assert.ok(text.includes('expect(new URL(response.url()).pathname, "the address of the call, with the id of this run").toBe(new URL(`${BASE_URL}/api/rooms/${rooms1.data.id}/assets`).pathname);'), text);
+});
+
+test('a GraphQL call is recognised by its operation too', () => {
+  const send = (seconds, operationName) => call(seconds, 'POST', '/graphql', { body: { operationName, query: 'x' } });
+  const text = textOf([send(5, 'Me'), send(5.1, 'AddRoom')], [open(1), click(4.9, 'Create')]);
+
+  assert.deepEqual(waits(text)['Click "Create"'], ['POST /graphql Me', 'POST /graphql AddRoom']);
+});
+
+test('a left-out step and a call that got no answer are not awaited, and the click still happens', () => {
+  const action = call(5, 'POST', '/', { headers: { 'Next-Action': 'abc' } });
+  const gone = { ...call(5.1, 'POST', '/api/gone'), response: { status: 0, headers: [], content: {} } };
+  const text = textOf([action, gone], [open(1), click(4.9, 'Rename')]);
+
+  assert.deepEqual(waits(text)['Click "Rename"'], []);
+  assert.match(text, /name: "Rename", exact: true \}\)\.click\(\)/);
+  assert.doesNotMatch(text, /keepAnswers|answersTo/, 'a helper that nothing uses is left out');
+});
+
+test('a redirect or a 304 may be another one now, and any other status is the recorded one', () => {
+  const text = textOf([call(5, 'POST', '/api/go', { status: 303 }), call(9, 'POST', '/api/bad', { status: 422 })], [open(1), click(4.9, 'Go'), click(8.9, 'Bad')]);
+
+  assert.match(text, /expect\(response\.status\(\), await refusal\(response\)\)\.toBeLessThan\(400\);/);
+  assert.match(text, /expect\(response\.status\(\), await refusal\(response\)\)\.toBe\(422\);/);
+});
+
+test('a call made when a field is left makes the test leave the field', () => {
+  const blur = textOf([call(4.9, 'POST', '/api/check-name')], [open(1), fill(2, 'Name', 'Ann'), click(5, 'Next')]);
+  const typing = textOf([call(2.5, 'GET', '/api/suggest')], [open(1), fill(2, 'Name', 'Ann'), click(5, 'Ann Lee')]);
+
+  assert.match(blur, /\.fill\("Ann"\);\n {6}await page\.getByRole\("textbox", \{ name: "Name", exact: true \}\)\.blur\(\);/);
+  assert.doesNotMatch(typing, /blur/, 'that would close the list of suggestions');
+});
+
+test('Fields not to check holds for the browser test too', () => {
+  const recording = recordingOf([call(5, 'POST', '/api/rooms', { response: room })], [open(1), click(4.9, 'Create')]);
+
+  assert.match(browserTest({ ...recording, skipFields: ['data.id'] }).text, /fieldChanges\(\[body\], \{"data":\{"name":"string"\}\}/);
+  assert.doesNotMatch(browserTest({ ...recording, skipFields: ['the response'] }).text, /fieldChanges|keepAnswers/);
+});
+
+// ---------- addresses ----------
+
+test('the page is BASE_URL, and an API at another address BASE_URL_2', () => {
+  const entries = [{ ...harEntry({ method: 'POST', url: `${API}/rooms`, response: room }), startedDateTime: at(5) }];
+  const text = textOf(entries, [open(1), click(4.9, 'Create')]);
+
+  assert.match(text, /const BASE_URL = process\.env\.BASE_URL \?\? "http:\/\/localhost:3000";\n {2}const BASE_URL_2 = process\.env\.BASE_URL_2 \?\? "https:\/\/api\.test";/);
+  assert.ok(text.includes('[`POST ${BASE_URL_2}/rooms`]'));
+});
+
+test('a page at another address that a click may lead to is waited for before it is opened', () => {
+  const text = textOf([], [open(1), click(2, 'Pay'), open(4, 'https://pay.test/checkout'), open(30, `${SITE}/done`)]);
+
+  assert.ok(text.includes('    // The click that led here may be missing. If the page does not come here by itself, the test opens it.\n'), text);
+  assert.ok(text.includes('await page.waitForURL((url) => url.origin === new URL(BASE_URL_2).origin, { timeout: 5_000 }).catch(() => page.goto(`${BASE_URL_2}/checkout`));'), text);
+  assert.ok(text.includes('    await page.goto(`${BASE_URL}/done`);'), 'after an opened page there is no click to wait for');
+});
+
+test('when the first opening was removed, the test still opens the page of the first action', () => {
+  const recording = recordingOf([call(0.5, 'GET', '/api/me')], [click(1, 'Menu', { page: `${SITE}/home` })]);
+
+  assert.match(browserTest(recording).text, /await page\.goto\(`\$\{BASE_URL\}\/home`\)/);
+});
+
+test('what was done in an embedded frame is a comment', () => {
+  const text = textOf([], [open(1), event('frame', 2, { element: { tag: 'iframe', name: 'Pay */ now\nx' } }), click(3, 'Done')]);
+
+  assert.match(text, /\n {2}\/\/ Not recorded: what you did in the embedded frame "Pay \*\/ now x"\n/);
+});
+
+// ---------- B12: what cannot give a test ----------
+
+test('a recording that starts after the sign-in says so, in the test and for the panel', () => {
+  const withCookie = call(1.1, 'GET', '/api/rooms', { headers: { Cookie: 'sid=abc123def456' } });
+  const withToken = call(1.1, 'GET', '/api/rooms', { headers: { Authorization: 'Bearer abc123def456' } });
+  for (const entry of [withCookie, withToken]) {
+    const { text, note } = browserTest(recordingOf([entry], [open(1), click(5, 'Menu')]));
+
+    assert.equal(note, SIGNED_OUT);
+    assert.ok(text.includes(`// ${SIGNED_OUT}\n`));
+  }
+  assert.equal(browserTest(recordingOf([withCookie], [open(0), password(0.5), click(1, 'Sign in'), click(5, 'Menu')])).note, '', 'the password was typed: Chrome only did not deliver the sign-in');
+  assert.equal(browserTest(recordingOf([call(1.1, 'GET', '/api/rooms')], [open(1), click(5, 'Menu')])).note, '');
+});
+
+test('without clicks the output is a comment that says so, and there is nothing to run', () => {
+  for (const events of [[], [open(1)]]) {
+    const { text, run } = browserTest(recordingOf([refresh(1.1)], events));
+
+    assert.equal(text, '// No browser test: no clicks were recorded. Tick "Record clicks" and record again.\n');
+    assert.equal(run, null);
+  }
+});
+
+test('a file saved before locators were recorded says so in a comment', () => {
+  const { text, run } = browserTest(recordingOf([], [open(1), click(2, 'Menu', { locator: undefined }), click(3, 'Add')]));
+
+  assert.equal(text, '// No browser test: 1 of the 2 recorded actions has no locator, which says how to find its element. An older QADaddy saved this file, or the page stopped the recorder. Record it again.\n');
+  assert.equal(run, null);
+});
+
+// ---------- B9: the file ----------
+
+const SECRET_TEXT = 'tok-99aa88bb77cc';
+const SESSION = { Authorization: `Bearer ${SECRET_TEXT}`, Cookie: 'sid=0f9e8d7c6b5a' };
+const CHAIN = recordingOf([
+  call(3, 'POST', '/api/login', { body: { email: 'ann@example.com', password: 'correct-horse-battery' }, response: { token: SECRET_TEXT }, responseHeaders: { 'Set-Cookie': 'sid=0f9e8d7c6b5a; Path=/' } }),
+  call(9, 'POST', '/api/rooms', { status: 201, headers: SESSION, response: room }),
+  call(12, 'DELETE', `/api/rooms/${ID}`, { headers: SESSION }),
+], [
+  open(0, `${SITE}/sign-in`), fill(0.5, 'Email', 'ann@example.com'), password(1), click(2.9, 'Sign in'), fill(8, 'Name', 'Boardroom'), click(8.9, 'Create room', { locator: { ...role('Create room'), nth: 1 } }),
+  click(11.9, 'Delete room', { locator: { by: 'testid', name: 'delete' } }), click(13, `Copy ${SECRET_TEXT}`), click(14, 'correct-horse-battery', { locator: { by: 'css', name: '[title="correct-horse-battery"]' } }),
+]);
+
+test('a reopened file gives the same browser test byte for byte, and the locators are in the file', () => {
+  for (const redact of [true, false]) {
+    const { text } = toHar(CHAIN, { version: VERSION, redact });
+    const opened = fromHar(text);
+
+    assert.equal(browserTest(opened, { redact }).text, browserTest(CHAIN, { redact }).text);
+    assert.equal(toHar(opened, { version: VERSION, redact }).text, text);
+    assert.deepEqual(opened.actions.slice(2, 7).map(({ locator }) => locator), [
+      { by: 'label', name: 'Password' }, role('Sign in'), role('Name', 'textbox'), { ...role('Create room'), nth: 1 }, { by: 'testid', name: 'delete' },
+    ]);
+  }
+});
+
+test('no password, token or cookie is in the test, and with Redact secrets on in no locator of the file either', () => {
+  const { text } = browserTest(CHAIN);
+  const file = toHar(CHAIN, { version: VERSION }).text;
+  for (const secret of ['correct-horse-battery', SECRET_TEXT, '0f9e8d7c6b5a']) {
+    assert.equal(text.includes(secret), false, secret);
+    assert.equal(file.includes(secret), false, secret);
+  }
+  assert.match(text, /const PASSWORD = process\.env\.PASSWORD \?\? missing\("PASSWORD"\);/);
+  assert.match(text, /const EMAIL = process\.env\.EMAIL \?\? "ann@example\.com";/);
+  // With the secrets kept, what was typed into a password field is asked for all the same.
+  assert.match(browserTest(CHAIN, { redact: false }).text, /const PASSWORD = process\.env\.PASSWORD \?\? missing\("PASSWORD"\);/);
+});
+
+test('a locator that is not one is dropped, from the page and from a file, and the action stays', () => {
+  const bad = [null, 'x', {}, { by: 'xpath', name: '//a' }, { by: 'text', name: '' }, { by: 'text', name: 5 }, { by: 'role', name: 'Add' }, { by: 'role', role: 'a");process.exit(', name: 'x' }, { by: 'text', name: 'x', nth: -1 }, { by: 'text', name: 'x', nth: '0);x(' }];
+  for (const locator of bad) {
+    const { actions } = fromHar(toHar(recordingOf([], [open(1), click(2, 'Add', { locator })]), { version: VERSION }).text);
+
+    assert.deepEqual([actions.length, actions[1].locator], [2, undefined], JSON.stringify(locator));
+  }
+  const [action] = fromHar(toHar(recordingOf([], [click(2, 'Add', { locator: { ...role('Add'), typed: 'secret' } })]), { version: VERSION }).text).actions;
+  assert.deepEqual(action.locator, role('Add'));
+});
+
+test('hostile names stay inside their quotes', () => {
+  const hostile = '\'"`${process.exit(7)}\\ \n */ // é';
+  const { text } = browserTest(recordingOf([], [open(1, `${SITE}/\`\${x}?a=\${process.exit(7)}#\`\${process.exit(7)}`), click(2, hostile, { locator: { by: 'text', name: hostile } }), fill(3, 'Name', hostile)]));
+
+  assert.ok(text.includes(`page.getByText(${JSON.stringify(hostile)}, { exact: true })`));
+  assert.doesNotMatch(text.replace(/"(?:[^"\\\n]|\\.)*"/g, '""').replaceAll('\\$', ''), /\$\{process/);
+});
+
+// ---------- what was there before ----------
+
+test('a recording without actions gives a browser test that says why there is none', () => {
+  const { entries } = JSON.parse(readFileSync(new URL('./fixtures/demo-csrf-chain.har.json', import.meta.url), 'utf8')).log;
+  const recording = recordingOf(entries, []);
+
+  assert.ok(chainOf(recording).steps.length > 5);
+  assert.match(browserTest(recording).text, /^\/\/ No browser test: no clicks were recorded/);
+});

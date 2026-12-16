@@ -1,13 +1,247 @@
 // The recorder of clicks. `recorder` is sent to the page as text, so it uses nothing from outside itself.
-// It writes down events: { at, page, kind, element: { tag, name }, ref, ... }. actions.js makes the actions of them.
+// It writes down events: { at, page, kind, element: { tag, name }, locator, ref, ... }. actions.js makes the actions of them.
 // What is typed into a password field is never read: the event says `isPassword` and has no value.
 import { PASSWORD_FIELD } from './codegen.js';
 
 /**
+ * Makes `locatorOf(element)`, which says how Playwright finds the element again: { by, name, role, nth }. `by` is the first
+ * of testid, role, label, placeholder, text and css that finds this one element and no other. `nth` (from 0) is there only
+ * when none does. Sent to the page as text too.
+ * Roles, names and texts are read the way Playwright 1.66 reads them, since a name that differs finds nothing. Left out:
+ * names inside a table, figure or fieldset, and `aria-owns`. What is in a field was typed, so no name that holds it is used.
+ */
+function locatorRules() {
+  const TYPED = '\0'; // stands for what is in a field. No name on a page has it
+  const MAX_NAME = 100;
+  const RECORD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i; // another run has another one
+  const PLAIN_ID = /^[a-z]+([_-][a-z]+)*$/i; // not "radix-12" or "a8f3": those change with each build or load
+  const words = (text) => text.split(' ');
+
+  const VALID_ROLES = words('alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox complementary contentinfo definition deletion dialog directory document emphasis feed figure form generic grid gridcell group heading img insertion link list listbox listitem log main mark marquee math meter menu menubar menuitem menuitemcheckbox menuitemradio navigation none note option paragraph presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status strong subscript superscript switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem');
+  const TAG_ROLES = {
+    article: 'article', aside: 'complementary', blockquote: 'blockquote', button: 'button', datalist: 'listbox', details: 'group', dialog: 'dialog', fieldset: 'group', figure: 'figure', h1: 'heading', h2: 'heading',
+    h3: 'heading', h4: 'heading', h5: 'heading', h6: 'heading', hr: 'separator', main: 'main', math: 'math', meter: 'meter', nav: 'navigation', optgroup: 'group', option: 'option', output: 'status', progress: 'progressbar', search: 'search', svg: 'img', textarea: 'textbox',
+  };
+  const INPUT_ROLES = { button: 'button', submit: 'button', reset: 'button', image: 'button', file: 'button', checkbox: 'checkbox', radio: 'radio', number: 'spinbutton', range: 'slider', search: 'searchbox' };
+  // Roles named by what is in the element, and those whose content is no part of the name of an element around them.
+  const NAMED_BY_CONTENT = words('button cell checkbox columnheader gridcell heading link menuitem menuitemcheckbox menuitemradio option radio row rowheader switch tab tooltip treeitem');
+  const NOT_IN_A_NAME = words('alert alertdialog application article banner blockquote complementary dialog directory document feed figure form generic grid group img log main marquee math menubar navigation note radiogroup search separator status tablist tabpanel timer toolbar tree treegrid');
+  const FIELD_ROLES = words('textbox searchbox combobox listbox progressbar scrollbar slider spinbutton meter');
+  const FOUND_BY_ROLE = [...NAMED_BY_CONTENT.filter((role) => !['row', 'columnheader', 'rowheader', 'tooltip'].includes(role)), 'textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'img'];
+  const FOCUSABLE = 'a[href], area[href], button, details, input, select, textarea, [tabindex]';
+
+  const plain = (text) => text.replace(/[\u200b\u00ad]/g, '').trim().replace(/\s+/g, ' ');
+  const attribute = (el, name) => el.getAttribute(name) ?? '';
+  const isOneOf = (el, ...tags) => tags.includes(el.localName);
+  const parentOf = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host ?? null;
+
+  // A focus or an aria- attribute says that an element is more than a decoration.
+  const isMeant = (el) => (el.matches(FOCUSABLE) && !el.disabled) || el.getAttributeNames().some((name) => name.startsWith('aria-'));
+  const isPlainRole = (role) => role === 'none' || role === 'presentation';
+  const tagRole = (el) => {
+    if (isOneOf(el, 'a', 'area')) return el.hasAttribute('href') ? 'link' : '';
+    if (isOneOf(el, 'input')) return el.type === 'hidden' ? '' : el.list && /^(text|search|email|tel|url)$/.test(el.type) ? 'combobox' : INPUT_ROLES[el.type] ?? 'textbox';
+    if (isOneOf(el, 'select')) return el.multiple || el.size > 1 ? 'listbox' : 'combobox';
+    if (isOneOf(el, 'img')) return el.getAttribute('alt') === '' && !el.title && !isMeant(el) ? 'presentation' : 'img';
+    if (!isOneOf(el, 'td')) return TAG_ROLES[el.localName] ?? '';
+    const table = el.closest('table');
+    const tableRole = table === null ? '' : roleOf(table);
+    return isPlainRole(tableRole) ? tableRole : /grid$/.test(tableRole) ? 'gridcell' : 'cell';
+  };
+  const roleOf = (el) => {
+    const given = words(attribute(el, 'role').toLowerCase()).find((role) => VALID_ROLES.includes(role));
+    return given === undefined || (isPlainRole(given) && isMeant(el)) ? tagRole(el) : given;
+  };
+
+  const isDrawn = (el) => el.checkVisibility() && getComputedStyle(el).visibility === 'visible';
+  const isCode = (el) => el.matches('style, script, noscript, template');
+  // Hidden from a screen reader.
+  const isHidden = (el) => {
+    if (isCode(el)) return true;
+    if (!isOneOf(el, 'slot')) {
+      if (getComputedStyle(el).display === 'contents') return ![...el.childNodes].some((child) => (child.nodeType === Node.TEXT_NODE ? child.data.trim() !== '' : child.nodeType === Node.ELEMENT_NODE && !isHidden(child)));
+      if (!isDrawn(isOneOf(el, 'option') ? el.closest('select') ?? el : el)) return true;
+    }
+    for (let node = el; node !== null; node = parentOf(node)) {
+      if (attribute(node, 'aria-hidden').toLowerCase() === 'true' || (node.parentElement?.shadowRoot && !node.assignedSlot)) return true;
+    }
+    return false;
+  };
+
+  // ---------- the accessible name ----------
+
+  const labelledBy = (el) => attribute(el, 'aria-labelledby').split(/\s+/).filter(Boolean).flatMap((id) => el.getRootNode().getElementById?.(id) ?? []);
+
+  // The text a style sheet puts before or after the content: an icon of a font, a star.
+  const drawnText = (el, pseudo) => {
+    const { content, display, visibility } = getComputedStyle(el, pseudo);
+    if (content === 'none' || content === 'normal' || display === 'none' || visibility === 'hidden') return '';
+    const TEXT = /"((?:[^"\\]|\\.)*)"|attr\(([\w-]+)\)/g;
+    const spoken = content.replace(/^.*\/\s*(?=["a])/, '');
+    if (spoken.replace(TEXT, '').trim() !== '') return '';
+    const text = [...spoken.matchAll(TEXT)].map(([, quoted, name]) => (name === undefined ? quoted.replace(/\\(.)/g, '$1') : attribute(el, name))).join('');
+    return display === 'inline' ? text : ` ${text} `;
+  };
+
+  // `how`: { part, isReferred, isHiddenOk, seen }. `part` is '' for the element that is named, 'content' inside it, and
+  // 'label' in a label or in what aria-labelledby points to, where any text counts.
+  const contentName = (el, how) => {
+    if (el.isContentEditable) return TYPED;
+    const isShown = (text) => how.isHiddenOk || !((el.shadowRoot && !text.assignedSlot) || (isOneOf(el, 'details') && !el.open));
+    const nameOfNode = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) return isShown(node) ? node.data : '';
+      if (node.nodeType !== Node.ELEMENT_NODE) return '';
+      const name = nameOf(node, how);
+      return getComputedStyle(node).display === 'inline' && !isOneOf(node, 'br') ? name : ` ${name} `;
+    };
+    const slotted = isOneOf(el, 'slot') ? el.assignedNodes() : [];
+    const nodes = slotted.length > 0 ? slotted : [...el.childNodes, ...(el.shadowRoot?.childNodes ?? [])].filter((node) => !node.assignedSlot);
+    return [drawnText(el, '::before'), ...nodes.map(nameOfNode), drawnText(el, '::after')].join('');
+  };
+
+  const nameFromLabels = (el, seen) => {
+    seen.add(el); // what is in the field itself is no part of its name
+    const labels = [...(el.labels ?? [])];
+    return labels.length === 0 ? null : labels.map((label) => nameOf(label, { part: 'label', isHiddenOk: isHidden(label), seen })).filter(Boolean).join(' ');
+  };
+
+  // The name HTML gives an element, or null when that is its content.
+  const htmlName = (el, seen) => {
+    const { title } = el;
+    if (isOneOf(el, 'input') && /^(button|submit|reset)$/.test(el.type)) return el.value.trim() ? el.value : { submit: 'Submit', reset: 'Reset' }[el.type] ?? title;
+    if (isOneOf(el, 'input', 'button', 'select', 'textarea')) {
+      const fromLabels = nameFromLabels(el, seen);
+      if (fromLabels !== null || isOneOf(el, 'button')) return fromLabels;
+      if (el.type === 'file') return 'Choose File';
+      if (el.type === 'image') return el.alt || title || 'Submit';
+      return title || (/^(text|password|number|search|tel|email|url|textarea)$/.test(el.type) ? attribute(el, 'placeholder') : '');
+    }
+    if (isOneOf(el, 'img', 'area')) return el.alt || title;
+    if (isOneOf(el, 'option', 'optgroup')) return attribute(el, 'label') || null;
+    const drawing = isOneOf(el, 'svg') || el.ownerSVGElement ? [...el.children].find((child) => isOneOf(child, 'title')) : undefined;
+    return drawing?.textContent ?? null;
+  };
+
+  const nameOf = (el, how) => {
+    const { part, isReferred, isHiddenOk, seen } = how;
+    if (seen.has(el) || isCode(el) || (!isHiddenOk && isHidden(el))) return '';
+    const named = isReferred ? [] : labelledBy(el);
+    const referred = named.map((other) => nameOf(other, { part: 'label', isReferred: true, isHiddenOk: isHidden(other), seen })).join(' ');
+    if (referred !== '') return referred;
+    const role = roleOf(el);
+    const isPlain = isPlainRole(role);
+    if (part !== '' && role === 'menu') return '';
+    if (part !== '' && FIELD_ROLES.includes(role)) return TYPED;
+    const label = attribute(el, 'aria-label');
+    const given = label.trim() === '' && !isPlain ? htmlName(el, seen) : label;
+    seen.add(el);
+    if (given !== null && !(isPlain && label.trim() === '')) return given;
+    const isByContent = NAMED_BY_CONTENT.includes(role) || isOneOf(el, 'summary') || part === 'label' || (part === 'content' && !NOT_IN_A_NAME.includes(role));
+    const content = isByContent ? contentName(el, { ...how, part: part || 'content' }) : '';
+    return (part === '' ? content.trim() : content) || (isPlain ? '' : attribute(el, 'title'));
+  };
+  const accessibleName = (el) => plain(nameOf(el, { part: '', seen: new Set() }));
+
+  // ---------- which element ----------
+
+  // All elements, also those in open shadow roots.
+  const everything = (root = document) => {
+    const found = [...root.querySelectorAll('*')];
+    return [...found, ...found.flatMap((el) => (el.shadowRoot ? everything(el.shadowRoot) : []))];
+  };
+
+  // A checkbox that is drawn with CSS is often hidden, or lies under the drawing. Playwright clicks only what it can hit.
+  const reachable = (el) => {
+    const [label] = el.matches('input[type="checkbox"], input[type="radio"]') ? el.labels : [];
+    if (label === undefined) return el;
+    const { left, top, width, height } = el.getBoundingClientRect();
+    const hit = el.getRootNode().elementFromPoint(left + width / 2, top + height / 2); // null outside the window
+    return width > 0 && height > 0 && (hit === null || hit === el) ? el : label;
+  };
+
+  // Selectors that do not depend on the place of the element, as { name, isFound }, the ones on the element itself first.
+  const selectorsOf = (el) => {
+    const tag = CSS.escape(el.localName);
+    const having = (names, start = '') => names.filter((name) => attribute(el, name) !== '').map((name) => `${start}[${name}=${JSON.stringify(attribute(el, name))}]`);
+    const value = /^(radio|checkbox)$/.test(el.type) ? having(['value']).join('') : '';
+    const own = [...having(['data-test', 'data-test-id', 'data-qa', 'data-cy']), ...(PLAIN_ID.test(el.id) ? [`#${el.id}`] : []), ...having(['name'], tag).map((selector) => selector + value), ...having(['href'], tag)];
+    const around = el.parentElement?.closest('[id]');
+    // For Playwright the inside of a shadow root is inside the element that has it.
+    const isAround = (other) => other !== null && (other.id === around.id || isAround(parentOf(other)));
+    return [
+      ...own.map((selector) => ({ name: selector, isFound: (other) => other.matches(selector) })),
+      ...(around && PLAIN_ID.test(around.id) ? [...own, tag] : []).map((selector) => ({ name: `#${around.id} ${selector}`, isFound: (other) => other.matches(selector) && isAround(parentOf(other)) })),
+    ];
+  };
+
+  // The shortest way down to the element by tags and places.
+  const pathTo = (el, isOnlyOne) => {
+    let path = '';
+    for (let node = el; node !== null; node = node.parentElement) {
+      const alike = [...(node.parentNode?.children ?? [])].filter(({ localName }) => localName === node.localName);
+      const step = PLAIN_ID.test(node.id) ? `#${node.id}` : `${CSS.escape(node.localName)}${alike.length > 1 ? `:nth-of-type(${alike.indexOf(node) + 1})` : ''}`;
+      path = path === '' ? step : `${step} > ${path}`;
+      if (isOnlyOne(path)) break;
+    }
+    return path;
+  };
+
+  return (used) => {
+    const elements = everything();
+    const el = reachable(used);
+    const texts = new Map();
+    // All text in an element, hidden or not, as getByText and getByLabel read it.
+    const rawText = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) return node.data;
+      if (texts.has(node)) return texts.get(node);
+      const read = () => {
+        if (node.matches?.('script, noscript, style, head, head *')) return '';
+        if (node.isContentEditable) return TYPED;
+        if (node.matches?.('input')) return /^(submit|button|reset)$/.test(node.type) ? node.value : '';
+        return [...node.childNodes, ...(node.shadowRoot ? [node.shadowRoot] : [])].filter(({ nodeType }) => nodeType !== Node.COMMENT_NODE).map(rawText).join('');
+      };
+      texts.set(node, read());
+      return texts.get(node);
+    };
+    const textOf = (node) => plain(rawText(node));
+    const isInnermost = (node, text) => ![...node.children, ...(node.shadowRoot ? [node.shadowRoot] : [])].some((child) => textOf(child) === text);
+    const labelsOf = (node) => {
+      const named = labelledBy(node);
+      if (named.length > 0) return named.map(textOf);
+      return attribute(node, 'aria-label').trim() ? [plain(attribute(node, 'aria-label'))] : [...(node.labels ?? [])].map(textOf);
+    };
+
+    const role = el.type === 'password' ? '' : roleOf(el); // HTML gives a password field no role
+    const candidates = [
+      { by: 'testid', name: attribute(el, 'data-testid'), isFound: (other, name) => attribute(other, 'data-testid') === name },
+      { by: 'role', role, name: FOUND_BY_ROLE.includes(role) ? accessibleName(el) : '', isFound: (other, name) => roleOf(other) === role && accessibleName(other) === name },
+      { by: 'label', name: labelsOf(el)[0] ?? '', isFound: (other, name) => labelsOf(other).includes(name) },
+      { by: 'placeholder', name: attribute(el, 'placeholder'), isFound: (other, name) => attribute(other, 'placeholder') === name },
+      { by: 'text', name: textOf(el), isFound: (other, name) => textOf(other) === name && isInnermost(other, name) },
+      ...selectorsOf(el).map((selector) => ({ by: 'css', ...selector })),
+    ].filter(({ name }) => name !== '' && name.length <= MAX_NAME && !name.includes(TYPED) && !RECORD_ID.test(name));
+
+    let numbered = null;
+    for (const { isFound, ...locator } of candidates) {
+      const found = elements.filter((other) => isFound(other, locator.name));
+      // getByText finds the innermost element with the words. A click on that is a click on the one around it.
+      const at = found.findIndex((other) => other === el || (locator.by === 'text' && el.contains(other)));
+      if (at !== -1 && found.length === 1) return locator;
+      if (at !== -1) numbered ??= { ...locator, nth: at };
+    }
+    if (numbered !== null) return numbered;
+    const matching = (selector) => elements.filter((other) => other.matches(selector));
+    const name = pathTo(el, (selector) => matching(selector).length === 1);
+    return { by: 'css', name, ...(matching(name).length === 1 ? {} : { nth: matching(name).indexOf(el) }) };
+  };
+}
+
+/**
  * Puts the recorder into the page when it is not there, and returns the events since the last call.
  * `startedAt` (ms) names the recording. With `isLast` the recorder takes itself away and leaves nothing behind.
+ * `makeLocatorOf` is `locatorRules`.
  */
-function recorder({ startedAt, isLast = false, passwordNames }) {
+function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
   const SLOT = Symbol.for('QADaddy recorder');
   const STORED = 'qadaddy-recorder'; // the place in sessionStorage for events the page before could not hand over
   const LEASE_MS = 90_000; // not read for this long: DevTools was closed. Chrome slows the timer of a hidden panel to one a minute
@@ -40,7 +274,7 @@ function recorder({ startedAt, isLast = false, passwordNames }) {
   const listening = new AbortController();
   const pageId = Math.random();
   const refs = new WeakMap();
-  const typingSince = new WeakMap();
+  const typingSince = new WeakMap(); // field -> { at, locator } at the first key
   const passwords = new WeakSet(); // fields that were of the type password: a "show" button changes that
   const watchedRoots = new WeakSet();
   let events = takeStored();
@@ -81,8 +315,17 @@ function recorder({ startedAt, isLast = false, passwordNames }) {
     if (!refs.has(el)) refs.set(el, `${pageId}:${Math.random()}`);
     return refs.get(el);
   };
+  const findLocator = makeLocatorOf();
+  const locatorOf = (el) => {
+    try {
+      return findLocator(el);
+    } catch {
+      return undefined; // a page that changed what the rules need. The action is kept, and the browser test says what is missing
+    }
+  };
   const note = (kind, more, at = Date.now()) => events.push({ at: new Date(at).toISOString(), page: location.href, kind, ...more });
-  const noteElement = (kind, el, more, at) => note(kind, { element: { tag: el.localName, name: nameOf(el) }, ref: refOf(el), ...more }, at);
+  const noteElement = (kind, el, more, { at, locator = kind === 'frame' ? undefined : locatorOf(el) } = {}) =>
+    note(kind, { element: { tag: el.localName, name: nameOf(el) }, ref: refOf(el), ...(locator === undefined ? {} : { locator }), ...more }, at);
 
   // Also those inside open shadow roots, which a search of the document does not enter.
   const notePasswords = (root = document) => root.querySelectorAll('*').forEach((el) => {
@@ -98,11 +341,14 @@ function recorder({ startedAt, isLast = false, passwordNames }) {
     frame = focused;
   };
 
+  // `path` is the element that was hit and all those around it.
+  const usedIn = (path) => path.find((node) => node.matches(USED)) ?? path.find((node) => node instanceof HTMLElement);
+
   const onClick = (event) => {
     if (!event.isTrusted) return;
     notePasswords();
     const path = event.composedPath().filter((node) => node instanceof Element);
-    const el = path.find((node) => node.matches(USED)) ?? path.find((node) => node instanceof HTMLElement);
+    const el = usedIn(path);
     // After a click on a label the browser clicks its field too.
     if (!el || el.matches('html, body') || el.matches(BY_CHANGE) || (el.matches('label') && el.control)) return;
     // ponytail: a closed shadow root cannot be seen from outside. An element of the page's own making that was hit
@@ -122,13 +368,14 @@ function recorder({ startedAt, isLast = false, passwordNames }) {
     else noteElement('fill', el, { field, ...(isPassword(el) ? { isPassword: true } : { value: el.value }) }, since);
   };
 
-  // `change` comes when the field is left. The time of the first key is kept, for the calls a page makes while you type.
+  // `change` comes when the field is left. The time of the first key is kept, for the calls a page makes while you type,
+  // and the locator of then, before the page shows anything about what is typed.
   // `change` also stays inside a shadow root, where the window does not get it. `input` comes out, so it shows the root.
   const onInput = (event) => {
     const [el] = event.composedPath();
     if (!event.isTrusted || !(el instanceof Element)) return;
     if (el.type === 'password') passwords.add(el);
-    if (!typingSince.has(el)) typingSince.set(el, Date.now());
+    if (!el.matches(BY_CHANGE) && !typingSince.has(el)) typingSince.set(el, { at: Date.now(), locator: locatorOf(el) });
     const root = el.getRootNode();
     if (root === document || watchedRoots.has(root)) return;
     watchedRoots.add(root);
@@ -155,6 +402,15 @@ function recorder({ startedAt, isLast = false, passwordNames }) {
   on(window, 'pagehide', onPageHide);
   on(window, 'pageshow', (event) => { if (event.persisted) note('open', { isBack: true }); });
 
+  // For a test of the locator rules: what a click on `el` would be noted for.
+  const lookUp = (el) => {
+    const path = [];
+    for (let node = el; node !== null; node = node.parentElement ?? node.getRootNode().host ?? null) path.push(node);
+    const used = usedIn(path);
+    const element = (used.matches('label') && used.control) || used;
+    return { element, locator: locatorOf(element) };
+  };
+
   const take = (isLastTime) => {
     readAt = Date.now();
     noteFrame();
@@ -170,9 +426,9 @@ function recorder({ startedAt, isLast = false, passwordNames }) {
   // click that loaded the page. Not performance.timeOrigin: that clock drifts from Date.now() when the computer sleeps.
   const isBack = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
   note('open', isBack ? { isBack } : {}, Math.max(startedAt, Date.now() + 1 - Math.floor(performance.now())));
-  Object.defineProperty(window, SLOT, { value: { startedAt, take, stop }, configurable: true });
+  Object.defineProperty(window, SLOT, { value: { startedAt, take, stop, lookUp }, configurable: true });
   return take(false);
 }
 
 /** The expression that the panel evaluates in the page. See `recorder` for the options. */
-export const recorderCall = (options) => `(${recorder})(${JSON.stringify({ ...options, passwordNames: PASSWORD_FIELD.source })})`;
+export const recorderCall = (options) => `(${recorder})(${JSON.stringify({ ...options, passwordNames: PASSWORD_FIELD.source })}, ${locatorRules})`;

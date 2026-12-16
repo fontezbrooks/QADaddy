@@ -4,7 +4,7 @@ Runs recorded API calls as tests, in a terminal and on every push, without a bro
 
 You give it a recording of what a page asked its API: sign in, create a room, add a clock to the room. `qadaddy` turns that into a Playwright API test and runs it. Ids and tokens from earlier answers go into the later requests, so each run creates new records instead of reusing the recorded ones. Each step checks the status, and that the answer still has the recorded fields with the same types.
 
-It tests API calls only. It does not click, and it does not test the page itself.
+It tests API calls only. It does not click, and it does not test the page itself. The QADaddy panel can write a browser test that repeats your clicks, but this tool has no format for it yet.
 
 ## Install
 

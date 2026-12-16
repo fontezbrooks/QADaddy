@@ -2,7 +2,8 @@
 // An action is { at, page, kind } with, for all but `open`, the element { tag, name } as a person sees it.
 // `fill` and `select` have a `value`, or the name of a variable in `secret`. `isHost` is a click somewhere inside an
 // element that hides its inside, and `isBack` a page that the Back button of the browser opened. `frame` is not an
-// action: it says that something in an embedded frame was not recorded.
+// action: it says that something in an embedded frame was not recorded. `locator` says how Playwright finds the element:
+// { by, name, role, nth }, see recorder.js. A file saved before there were locators has none.
 // While recording an action also has `ref` (which element), `field` (its name) and `isPassword`. Those are not saved.
 import { SECRET_FIELD, buildPlan, fieldVariable } from './codegen.js';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
@@ -17,6 +18,7 @@ const LEADS_MS = 5_000;
 const LEADS_AWAY_MS = 500;
 const MAX_TEXT = 60;
 const VARIABLE = /^[A-Z][A-Z0-9_]*$/;
+const LOCATED_BY = ['testid', 'role', 'label', 'placeholder', 'text', 'css'];
 
 const ANOTHER_ADDRESS = 'This page has another address than the one before. If a click led here, it could not be read. Go back to the first address and it is added.';
 const HIDDEN_INSIDE = 'The page hides what is inside this element, so the click is noted on the whole element.';
@@ -43,6 +45,10 @@ const isText = (value) => typeof value === 'string';
 const hasShape = (action) => KINDS.includes(action?.kind) && isText(action.page) && isText(action.at) && !Number.isNaN(timeOf(action))
   && (action.kind === 'open' || (isText(action.element?.tag) && isText(action.element.name)))
   && (action.value === undefined || isText(action.value));
+
+const isLocator = (locator) => LOCATED_BY.includes(locator?.by) && isText(locator.name) && locator.name !== ''
+  && (locator.by !== 'role' || (isText(locator.role) && /^[a-z]+$/.test(locator.role)))
+  && (locator.nth === undefined || (Number.isInteger(locator.nth) && locator.nth >= 0));
 
 /** `actions` with the events of the recorder added. An event can come late, after newer ones: it goes to its place by time. */
 export const addEvents = (actions, events) => [...actions, ...events.filter(hasShape)].toSorted(byTime).reduce(withAction, []);
@@ -114,12 +120,15 @@ export function actionNote(actions, index) {
 
 // ---------- in a file ----------
 
+const savedLocator = ({ by, role, name, nth }) => ({ by, ...(by === 'role' ? { role } : {}), name, ...(nth === undefined ? {} : { nth }) });
+
 /** An action as it is saved, field by field, so that nothing else the recorder knew gets into the file. */
-export const savedAction = ({ at, page, kind, element, value, secret, isHost, isBack }) => ({
+export const savedAction = ({ at, page, kind, element, locator, value, secret, isHost, isBack }) => ({
   at,
   page,
   kind,
   ...(element === undefined ? {} : { element: { tag: element.tag, name: element.name } }),
+  ...(isLocator(locator) ? { locator: savedLocator(locator) } : {}),
   ...(value === undefined ? {} : { value }),
   ...(secret === undefined ? {} : { secret }),
   ...(isHost === true ? { isHost } : {}),

@@ -368,7 +368,7 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
     const chosen = [...(el.selectedOptions ?? [])].map(({ label }) => label.trim());
     if (el.matches('select')) noteElement('select', el, { field, value: chosen.join(', '), ...(el.multiple ? { values: chosen } : {}) });
     else if (el.type === 'checkbox' || el.type === 'radio') noteElement(el.checked ? 'check' : 'uncheck', el);
-    else noteElement('fill', el, { field, ...(isPassword(el) ? { isPassword: true } : { value: el.value }) }, since);
+    else noteElement('fill', el, { field, leftAt: new Date().toISOString(), ...(isPassword(el) ? { isPassword: true } : { value: el.value }) }, since);
   };
 
   // `change` comes when the field is left. The time of the first key is kept, for the calls a page makes while you type,

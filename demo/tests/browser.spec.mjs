@@ -342,13 +342,34 @@ test('a GraphQL call, two calls of one action and an id between them, a form, a 
   });
   const graphql = (seconds, name) => entry(seconds, 'POST', '/graphql', { data: { [name]: 1 } }, { body: { operationName: name, query: 'x' } });
   const pick = action('select', 1, { element: { tag: 'select', name: 'Days' }, value: 'Mon, early, Wed', values: ['Mon, early', 'Wed'], locator: role('listbox', 'Days') });
-  const nick = action('fill', 2, { element: { tag: 'input', name: 'Nick' }, value: 'Ann', locator: role('textbox', 'Nick') });
+  const nick = action('fill', 2, { element: { tag: 'input', name: 'Nick' }, value: 'Ann', leftAt: at(4.94), locator: role('textbox', 'Nick') });
   const entries = [entry(4.95, 'POST', '/api/check', {}), graphql(5.1, 'Add'), entry(5.2, 'POST', '/api/rooms', { id: ID }, { status: 201 }), entry(5.3, 'POST', `/api/rooms/${ID}/assets?x=1`, {})];
   try {
     const { code, printed } = await play(makeProject(testOf(entries, [pick, nick, click(5, 'Create')])), { BASE_URL: site.base }, ['--reporter=json']);
 
     assert.equal(code, 0, printed);
     assert.deepEqual(stepsOf(printed).at(-1), ['Click "Create"', '2. POST /graphql Add', '3. POST /api/rooms', '4. POST /api/rooms/{rooms3.id}/assets']);
+  } finally {
+    await site.stop();
+  }
+});
+
+test('a field that saves itself when it is left, as the last thing that was done: recorded, written and run', { skip }, async () => {
+  const site = await listen((call, response) => (call.url.startsWith('/api/') ? json(response, { ok: true }) : html(response, `<label>Nick <input onchange="fetch('/api/save', { method: 'POST' })"></label>`)));
+  try {
+    await withPage(`${site.base}/`, async ({ page, panel, begin, toggle, list }) => {
+      await begin();
+      await page.getByLabel('Nick').click();
+      await page.keyboard.type('Ann');
+      await page.keyboard.press('Tab');
+      await until(async () => (await list()).at(-1)[1].length === 1, 'the call');
+      await toggle();
+      await panel.check('input[name=language][value=browser]');
+
+      const { code, printed } = await play(makeProject(await panel.locator('#output').inputValue()), {});
+
+      assert.equal(code, 0, printed);
+    });
   } finally {
     await site.stop();
   }

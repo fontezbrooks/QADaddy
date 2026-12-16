@@ -10,8 +10,6 @@ import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.
 const READS = ['GET', 'HEAD'];
 // A read that starts later than this after a click is most likely made by a timer.
 const EARLY_READ_MS = 1_000;
-// A call that starts this shortly before the next action is made because the field was left for it.
-const LEAVING_MS = 500;
 // The time limit of the test.
 const START_S = 30;
 const ACTION_S = 5;
@@ -164,9 +162,8 @@ function openLines({ actions, plan }, index) {
 
 function doneLines({ actions, kept, plan }, index) {
   const action = actions[index];
-  const next = actions[index + 1];
-  // fill() does not leave the field, and some pages wait for that. Only when the calls say so: it also closes a list of suggestions.
-  const isLeft = action.kind === 'fill' && next !== undefined && plan.calls[index].some((call) => startedAt(kept[call]) > timeOf(next) - LEAVING_MS);
+  // fill() does not leave the field, and some pages send a call then. Only for such a call: it also closes a list of suggestions.
+  const isLeft = action.leftAt !== undefined && plan.calls[index].some((call) => startedAt(kept[call]) >= Date.parse(action.leftAt) - CLOCK_SLACK_MS);
   return [
     ...(action.locator.nth === undefined ? [] : [LOOKS_ALIKE]),
     `await ${doneCode(action)};`,

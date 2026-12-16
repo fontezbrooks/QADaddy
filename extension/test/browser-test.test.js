@@ -192,12 +192,19 @@ test('a redirect or a 304 may be another one now, and any other status is the re
   assert.match(text, /expect\(response\.status\(\), await refusal\(response\)\)\.toBe\(422\);/);
 });
 
-test('a call made when a field is left makes the test leave the field', () => {
-  const blur = textOf([call(4.9, 'POST', '/api/check-name')], [open(1), fill(2, 'Name', 'Ann'), click(5, 'Next')]);
-  const typing = textOf([call(2.5, 'GET', '/api/suggest')], [open(1), fill(2, 'Name', 'Ann'), click(5, 'Ann Lee')]);
+test('a call made when a field was left makes the test leave the field, also when nothing was done after it', () => {
+  const name = (more) => fill(2, 'Name', 'Ann', more);
+  const save = call(4.9, 'POST', '/api/check-name');
+  const leaves = (text) => /\.fill\("Ann"\);\n {6}await page\.getByRole\("textbox", \{ name: "Name", exact: true \}\)\.blur\(\);/.test(text);
 
-  assert.match(blur, /\.fill\("Ann"\);\n {6}await page\.getByRole\("textbox", \{ name: "Name", exact: true \}\)\.blur\(\);/);
-  assert.doesNotMatch(typing, /blur/, 'that would close the list of suggestions');
+  assert.equal(leaves(textOf([save], [open(1), name({ leftAt: at(4.9) }), click(5, 'Next')])), true);
+  assert.equal(leaves(textOf([save], [open(1), name({ leftAt: at(4.9) })])), true, 'the last action');
+  assert.equal(leaves(textOf([save], [open(1), name({ leftAt: at(4.9) }), click(60, 'Next')])), true, 'long before the next one');
+  assert.equal(leaves(textOf([save, call(8, 'POST', '/api/check-name')], [open(1), name({ leftAt: at(4.9) }), fill(6, 'Name', 'Ann', { leftAt: at(7.9) })])), true, 'typing that went on');
+  assert.doesNotMatch(textOf([call(2.5, 'GET', '/api/suggest')], [open(1), name({ leftAt: at(5) }), click(5.1, 'Ann Lee')]), /blur/, 'that would close the list of suggestions');
+  const recording = recordingOf([save], [open(1), name({ leftAt: at(4.9) })]);
+  assert.equal(leaves(browserTest(fromHar(toHar(recording, { version: VERSION }).text)).text), true, 'from a file');
+  assert.equal(fromHar(toHar(recordingOf([save], [name({ leftAt: 'soon' })]), { version: VERSION }).text).actions[0].leftAt, undefined);
 });
 
 test('Fields not to check holds for the browser test too', () => {

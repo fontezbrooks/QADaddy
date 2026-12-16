@@ -25,8 +25,9 @@ function neededValues(index, plan) {
 // A response may lack the value, so the path to it is read with "?.".
 const optionalAccess = (path) => path.map((key) => (typeof key === 'string' && JS_IDENTIFIER.test(key) ? `?.${key}` : `?.[${JSON.stringify(key)}]`)).join('');
 
+// Not toBeTruthy(): 0 can be an id.
 const valueCheck = ({ path, senders }) =>
-  `expect(body${optionalAccess(path)}, ${JSON.stringify(`${jsAccess(path).replace(/^\./, '') || 'the response'}, which ${inWords(senders)}`)}).toBeTruthy();`;
+  `expect(body${optionalAccess(path)} ?? "", ${JSON.stringify(`${jsAccess(path).replace(/^\./, '') || 'the response'}, which ${inWords(senders)}`)}).not.toBe("");`;
 
 // The recorded status, an error too. But a redirect is followed, a 304 answered the browser's cache, and 0 is
 // a call that got no answer: there any success will do.

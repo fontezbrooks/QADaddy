@@ -102,7 +102,7 @@ Choose **Playwright test** to get the same chain as one `@playwright/test` test.
     }).catch(reasonOnly);
     expect(response.status(), await refusal(response)).toBe(201);
     const body = await response.json().catch(() => null);
-    expect(body?.data?.id, "data.id, which step 5 sends").toBeTruthy();
+    expect(body?.data?.id ?? "", "data.id, which step 5 sends").not.toBe("");
     return body;
   });
 ```

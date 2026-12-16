@@ -29,7 +29,7 @@ test.step = (title, body) => { globalThis.recorded.titles.push(title); return bo
 test.step.skip = (title) => { globalThis.recorded.skipped.push(title); };
 export const expect = (received, message) => {
   const check = (passed, wanted) => { if (!passed) throw new Error((message || '') + '\\nExpected: ' + wanted + '\\nReceived: ' + received); };
-  return { toBe: (expected) => check(Object.is(received, expected), expected), toBeTruthy: () => check(Boolean(received), 'truthy') };
+  return { toBe: (expected) => check(Object.is(received, expected), expected), not: { toBe: (other) => check(!Object.is(received, other), 'not ' + other) } };
 };
 `;
 const VARIABLES = ['BASE_URL', 'BASE_URL_2', 'BASE_URL_3', 'COOKIE', 'EMAIL', 'PASSWORD', 'AUTHORIZATION', 'API_KEY', 'X_API_KEY', 'X_CSRF_TOKEN'];
@@ -103,7 +103,7 @@ test('a step is written as a person would write it', () => {
     '    }).catch(reasonOnly);',
     '    expect(response.status(), await refusal(response)).toBe(201);',
     '    const body = await response.json().catch(() => null);',
-    '    expect(body?.data?.id, "data.id, which step 3 sends").toBeTruthy();',
+    '    expect(body?.data?.id ?? "", "data.id, which step 3 sends").not.toBe("");',
     '    return body;',
     '  });',
   ].join('\n')), text);
@@ -183,14 +183,23 @@ test('a value a later step needs is checked where it is returned, and named with
   ];
   const text = generate(steps);
 
-  for (const body of [{}, { list: [] }, { list: [{ 'room-id': null }] }, 'null', []]) {
+  for (const body of [{}, { list: [] }, { list: [{ 'room-id': null }] }, { list: [{ 'room-id': '' }] }, 'null', []]) {
     const { sent, error } = await play(text, { reply: () => answer(200, body) });
 
     assert.equal(sent.length, 1);
     assert.match(error.message, /^list\[0\]\["room-id"\], which steps 2 and 4 send\n/);
   }
-  assert.equal(text.match(/toBeTruthy/g).length, 1, 'one value, one check');
+  assert.equal(text.match(/which steps? /g).length, 1, 'one value, one check');
   assert.equal(text.match(/response\.json\(\)/g).length, 1, 'a response no step needs is not read');
+});
+
+test('a new id of 0 is a value and is sent', async () => {
+  const steps = [makeStep({ url: `${API}/items`, response: { id: 123456 } }), makeStep({ url: `${API}/items/123456` })];
+
+  const { sent, error } = await play(generate(steps), { reply: () => answer(200, { id: 0 }) });
+
+  assert.equal(error, null);
+  assert.equal(sent[1].url, `${API}/items/0`);
 });
 
 test('a success that is no longer JSON fails the value check, and is not shown', async () => {

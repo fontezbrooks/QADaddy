@@ -64,6 +64,7 @@ const CASES = {
   'a button without any name, in a part of the page that has an id': ['<nav id="bar"><button><svg width="9" height="9"></svg></button></nav><button><svg width="9" height="9"></svg></button>', '#bar button', { by: 'css', name: '#bar button' }],
   'a button with the mark of another test tool': ['<button data-cy="go"><svg width="9" height="9"></svg></button><button></button>', 'button >> nth=0', { by: 'css', name: '[data-cy="go"]' }],
   'a link without a name, by its address': ['<a href="#a"><svg width="9" height="9"></svg></a><a href="#b"><svg width="9" height="9"></svg></a>', 'a >> nth=1', { by: 'css', name: 'a[href="#b"]' }],
+  'a link whose address has a query: that can hold a token': ['<p><a href="#x?token=abc"><svg width="9" height="9"></svg></a></p>', 'a', { by: 'css', name: 'a' }],
   'nothing but the place': ['<p><i style="padding:9px"></i><i style="padding:9px"></i></p>', 'i >> nth=1', { by: 'css', name: 'i:nth-of-type(2)' }],
   'a checkbox that is drawn with CSS: its label is what Playwright can click': ['<label><input type="checkbox" style="position:absolute;opacity:0;width:0;height:0"><span>News</span></label>', 'span', { by: 'text', name: 'News' }, 'span'],
   'a checkbox under the drawing': ['<label style="position:relative"><input type="checkbox" style="width:40px;height:20px"><span style="position:absolute;inset:0 auto auto 0;width:60px;height:30px"></span> News</label>', 'span', { by: 'text', name: 'News' }, 'label'],
@@ -118,6 +119,20 @@ test('what is in a field is in no locator: of the field, of its neighbours and o
     assert.ok(locators.every((locator) => locator !== undefined));
     assert.doesNotMatch(JSON.stringify(locators), new RegExp(typed));
     for (const locator of locators) assert.equal(await find(locator).count(), 1, JSON.stringify(locator));
+  });
+});
+
+test('what React copies from a text area into the page is taken for typed text too', { skip }, async () => {
+  const html = `<label id="around">Note <textarea oninput="this.defaultValue = this.value"></textarea></label><div id="box" onclick="0">Box <textarea oninput="this.defaultValue = this.value"></textarea></div>`;
+  await record(html, async (page) => {
+    for (const field of ['#around textarea', '#box textarea', '#around textarea']) {
+      await page.locator(field).click();
+      await page.keyboard.type('typed-in-here');
+    }
+    await page.locator('#box').click({ position: { x: 3, y: 3 } });
+  }, async (events, find) => {
+    assert.doesNotMatch(JSON.stringify(events.map(({ locator }) => locator)), /typed-in-here/);
+    for (const { locator } of events) assert.equal(await find(locator).count(), 1, JSON.stringify(locator));
   });
 });
 

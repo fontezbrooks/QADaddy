@@ -160,11 +160,12 @@ function locatorRules() {
   };
 
   // Selectors that do not depend on the place of the element, as { name, isFound }, the ones on the element itself first.
+  // An address with a query is not used: it can hold a token.
   const selectorsOf = (el) => {
     const tag = CSS.escape(el.localName);
     const having = (names, start = '') => names.filter((name) => attribute(el, name) !== '').map((name) => `${start}[${name}=${JSON.stringify(attribute(el, name))}]`);
     const value = /^(radio|checkbox)$/.test(el.type) ? having(['value']).join('') : '';
-    const own = [...having(['data-test', 'data-test-id', 'data-qa', 'data-cy']), ...(PLAIN_ID.test(el.id) ? [`#${el.id}`] : []), ...having(['name'], tag).map((selector) => selector + value), ...having(['href'], tag)];
+    const own = [...having(['data-test', 'data-test-id', 'data-qa', 'data-cy']), ...(PLAIN_ID.test(el.id) ? [`#${el.id}`] : []), ...having(['name'], tag).map((selector) => selector + value), ...having(['href'], tag).filter((selector) => !selector.includes('?'))];
     const around = el.parentElement?.closest('[id]');
     // For Playwright the inside of a shadow root is inside the element that has it.
     const isAround = (other) => other !== null && (other.id === around.id || isAround(parentOf(other)));
@@ -196,7 +197,8 @@ function locatorRules() {
       if (texts.has(node)) return texts.get(node);
       const read = () => {
         if (node.matches?.('script, noscript, style, head, head *')) return '';
-        if (node.isContentEditable) return TYPED;
+        // React keeps what is typed into a text area in its content too.
+        if (node.isContentEditable || (node.matches?.('textarea') && node.value !== '')) return TYPED;
         if (node.matches?.('input')) return /^(submit|button|reset)$/.test(node.type) ? node.value : '';
         return [...node.childNodes, ...(node.shadowRoot ? [node.shadowRoot] : [])].filter(({ nodeType }) => nodeType !== Node.COMMENT_NODE).map(rawText).join('');
       };

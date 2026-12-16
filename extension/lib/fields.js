@@ -16,8 +16,8 @@ const NAMING_FIELDS = ['id', 'key', 'name', 'slug', 'username'];
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const kindOf = (value) => (value === null ? 'null' : Array.isArray(value) ? 'list' : typeof value);
 
-// "addressLine1" is id-like too, but an id has digits in more places than one.
-const isIdName = (name) => !FIELD_NAME.test(name) || (isIdLike(name) && name.match(/\d+/g).length > 1);
+// "addressLine1" is id-like too, but its digits are in one place. In an id they are not.
+const isIdName = (name) => !FIELD_NAME.test(name) || (isIdLike(name) && name.split(/\d+/).length !== 2);
 
 /** True for an object that is used as a lookup: { [id]: record }. Another run has other names in it. */
 function isLookup(object) {

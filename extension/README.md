@@ -244,6 +244,7 @@ A call is recognised by its method, address and path, for GraphQL also by its op
 - It starts signed out. Record from the sign-in page. Otherwise the panel and the test say so.
 - A page at another address that a click led to: the click may be missing. The test waits 5 seconds for the page to come there by itself, and then opens the address.
 - Typed names are the same in each run. A field that must be unique fails in the second one.
+- A question of the browser (`confirm()`, such as "Delete this room?") is answered with Cancel, as Playwright does it. To say OK, put `page.on('dialog', (dialog) => dialog.accept());` at the start of the test.
 - The window has the size that Playwright gives it. A page that hides its menu in a smaller window can lack an element.
 
 **What Playwright stores.** A trace holds everything, the password too. The HTML report shows what was typed, so the test types secrets in a way that does not show there, and empties those fields before Playwright writes down what a failed page shows. If the page itself shows a secret, it can be in `test-results/`.

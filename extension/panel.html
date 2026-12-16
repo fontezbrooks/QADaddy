@@ -13,6 +13,9 @@
   input[type="text"], input[type="number"] { font: inherit; padding: 4px 6px; }
   #origins { width: 320px; }
   #seconds { width: 90px; }
+  #skip-fields { width: 420px; }
+  #skip-fields-row { margin-top: 8px; }
+  #skip-fields-row[hidden] { display: none; }
   button { font: inherit; padding: 5px 12px; cursor: pointer; }
   #status { margin: 10px 0 0; min-height: 1.45em; }
   .error { color: #c5221f; }
@@ -69,6 +72,9 @@
     <button id="copy" type="button">Copy</button>
     <span id="copied" role="status" aria-live="polite"></span>
   </div>
+  <label id="skip-fields-row" hidden>Fields not to check (comma separated, as a failure prints them)
+    <input type="text" id="skip-fields" placeholder="data.image, data[].url" spellcheck="false">
+  </label>
   <p id="run"></p>
   <textarea id="output" readonly spellcheck="false" aria-label="Generated script"></textarea>
 

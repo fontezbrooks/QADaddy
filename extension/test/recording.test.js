@@ -14,7 +14,7 @@ const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const FIXTURES = readdirSync(new URL('./fixtures/', import.meta.url)).filter((name) => name.endsWith('.har.json')).sort();
 
 /** A recording as the panel holds it after a recording with every address kept. */
-const recordingOf = (entries, more = {}) => ({ entries, origins: [], untickedLinks: [], isCleaned: false, ...more });
+const recordingOf = (entries, more = {}) => ({ entries, origins: [], untickedLinks: [], skipFields: [], isCleaned: false, ...more });
 const loadFixture = (name) => recordingOf(JSON.parse(read(`./fixtures/${name}`)).log.entries);
 const save = (recording, options) => toHar(recording, { version: VERSION, ...options });
 const reopen = (recording, options) => fromHar(save(recording, options).text);
@@ -24,7 +24,7 @@ function shown(recording) {
   const { steps, links, activeLinks, unlinked } = chainOf(recording);
   const places = (targets) => targets.map(({ value, ...target }) => target);
   return {
-    ...Object.fromEntries(Object.entries(GENERATORS).map(([language, generate]) => [language, generate(steps, activeLinks)])),
+    ...Object.fromEntries(Object.entries(GENERATORS).map(([language, generate]) => [language, generate(steps, activeLinks, { skipFields: recording.skipFields })])),
     links: places(links),
     hardCoded: places(hardCoded(unlinked, steps, activeLinks)),
     blockers: places(blockers(steps, activeLinks)),
@@ -86,7 +86,7 @@ test('the file holds the steps only, in the order they were sent, without the hi
   const { log } = JSON.parse(save(recordingOf(entries, { origins: [API] })).text);
 
   assert.deepEqual(log.entries.map(({ request }) => request.url), [`${API}/first`, `${API}/second`]);
-  assert.deepEqual(log._e2eDaddy, { version: 1, secrets: 'removed', origins: [API], untickedLinks: [] });
+  assert.deepEqual(log._e2eDaddy, { version: 1, secrets: 'removed', origins: [API], untickedLinks: [], skipFields: [] });
 });
 
 test('the file says whether the secrets were kept', () => {
@@ -200,6 +200,18 @@ test('the origins and the state of the secrets come back', () => {
   assert.equal(reopen(recording, { redact: false }).isCleaned, false);
 });
 
+test('the fields not to check come back, and the Playwright test is the same without them', () => {
+  const recording = { ...loadFixture('demo-csrf-chain.har.json'), skipFields: ['data.assetIds', 'user'] };
+  const opened = reopen(recording);
+
+  assert.deepEqual(opened.skipFields, ['data.assetIds', 'user']);
+  assert.deepEqual(shown(opened), shown(recording));
+  assert.ok(shown(opened).playwright.includes('{"data":{"id":"string","name":"string","createdAt":"string"}}'), 'without assetIds');
+  assert.ok(shown(opened).playwright.includes('{"data":[{"id":"string","name":"string","assetIds":["string"]'), 'data[].assetIds is another field');
+  assert.doesNotMatch(shown(opened).playwright, /"user"/);
+  assert.equal(save(recording).isSameScript, true);
+});
+
 for (const fixture of FIXTURES) {
   test(`${fixture}: a HAR without e2eDaddy's field opens with the same steps and no origins`, () => {
     const text = read(`./fixtures/${fixture}`);
@@ -207,6 +219,7 @@ for (const fixture of FIXTURES) {
 
     assert.deepEqual(opened.origins, []);
     assert.deepEqual(opened.untickedLinks, []);
+    assert.deepEqual(opened.skipFields, []);
     assert.equal(opened.isCleaned, false);
     assert.deepEqual(chainOf(opened).steps, toSteps(JSON.parse(text).log.entries));
   });

@@ -1,6 +1,7 @@
 // Pure: a recording as the panel holds it, the chain it gives, and the HAR file it is saved to and opened from.
-// A recording is { entries, origins, untickedLinks, isCleaned }: the HAR entries, the addresses to keep (none
-// keeps all), the keys of the links that are unticked, and whether its secrets were taken out when it was saved.
+// A recording is { entries, origins, untickedLinks, skipFields, isCleaned }: the HAR entries, the addresses to keep
+// (none keeps all), the keys of the links that are unticked, the paths of the response fields the Playwright test does
+// not check, and whether its secrets were taken out when it was saved.
 import { correlate } from './correlate.js';
 import { generateBash, generateTypeScript } from './codegen.js';
 import { entryToStep, originOf, selectEntries } from './har.js';
@@ -103,7 +104,7 @@ const withQueryString = (entry) => ({
 
 const playwrightTest = (recording) => {
   const { steps, activeLinks } = chainOf(recording);
-  return GENERATORS.playwright(steps, activeLinks);
+  return GENERATORS.playwright(steps, activeLinks, { skipFields: recording.skipFields });
 };
 
 /**
@@ -128,6 +129,7 @@ export function toHar(recording, { version, redact = true }) {
       secrets: isCleaned ? 'removed' : 'kept',
       origins: recording.origins,
       untickedLinks: recording.untickedLinks.filter((key) => keys.has(key)),
+      skipFields: recording.skipFields,
     },
   };
   const text = `${JSON.stringify({ log }, null, 2)}\n`;
@@ -161,5 +163,8 @@ export function fromHar(text) {
   const field = log?._e2eDaddy ?? {};
   if (field.version > FILE_VERSION) throw new Error(TOO_NEW);
   if (!Array.isArray(log?.entries) || !log.entries.every(isEntry)) throw new Error(NOT_A_HAR);
-  return { entries: log.entries, origins: textsOf(field.origins), untickedLinks: textsOf(field.untickedLinks), isCleaned: field.secrets === 'removed' };
+  return {
+    entries: log.entries, origins: textsOf(field.origins), untickedLinks: textsOf(field.untickedLinks), skipFields: textsOf(field.skipFields),
+    isCleaned: field.secrets === 'removed',
+  };
 }

@@ -10,8 +10,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer, request as httpRequest } from 'node:http';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +21,7 @@ import { generatePlaywright } from '../../extension/lib/playwright.js';
 import {
   isDemoWrite, jwt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadKeyOnlySteps, loadShareSteps, loadWriteSteps, makeStep, responseId,
 } from '../../extension/test/helpers.js';
+import { changedSite, filesUnder, listen } from './proxy.mjs';
 import { build, freePort, start } from './site.mjs';
 
 const run = promisify(execFile);
@@ -214,26 +214,6 @@ async function createAsset(site, cookie, body) {
   assert.equal(response.status, 201, await response.text());
 }
 
-/** A proxy in front of `site` that passes each JSON answer through `change(call, json)`. `answers` are the texts the test got. */
-async function changedSite(site, change) {
-  const { hostname, port, host } = new URL(site.base);
-  const answers = [];
-  const proxy = await listen((call, response) => {
-    // The site trusts its own address only.
-    const headers = { ...call.headers, host, 'accept-encoding': 'identity', ...(call.headers.origin ? { origin: site.base } : {}) };
-    const forwarded = httpRequest({ hostname, port, path: call.url, method: call.method, headers }, async (answer) => {
-      const chunks = [];
-      for await (const chunk of answer) chunks.push(chunk);
-      const { 'content-length': ignored, 'transfer-encoding': alsoIgnored, ...kept } = answer.headers;
-      const text = JSON.stringify(change(call, JSON.parse(Buffer.concat(chunks).toString())));
-      answers.push(text, ...(kept['set-cookie'] ?? []));
-      response.writeHead(answer.statusCode, kept).end(text);
-    });
-    forwarded.end(call.body);
-  });
-  return { ...proxy, answers };
-}
-
 test('four chains run three times on one database, also when the lists hold other kinds of items, and no field check fails', async () => {
   const site = await start(join(dir, 'fields.db'), { AUTH_RATE_LIMIT: 'off' });
   try {
@@ -300,26 +280,7 @@ for (const [name, [change, step, message]] of Object.entries(CHANGES)) {
 
 // ---------- a local server: failing runs, and the bytes that are sent ----------
 
-/** Starts a server for `handle(call, response)` and returns its address, the calls it got, and `stop`. */
-async function listen(handle) {
-  const received = [];
-  const server = createServer(async (request, response) => {
-    const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
-    const call = { method: request.method, url: request.url, headers: request.headers, body: Buffer.concat(chunks).toString() };
-    received.push(call);
-    handle(call, response);
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const stop = () => new Promise((resolve) => {
-    server.close(resolve);
-    server.closeAllConnections();
-  });
-  return { base: `http://127.0.0.1:${server.address().port}`, received, stop };
-}
 const reply = (response, status, body, headers = {}) => response.writeHead(status, { 'Content-Type': 'application/json', ...headers }).end(JSON.stringify(body));
-
-const filesUnder = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
 
 // Every kind of secret: a password in a body, a key in a query string, a token in a header, a session cookie the server sets.
 const SECRETS = { PASSWORD: 'live-password', API_KEY: 'live-api-key', AUTHORIZATION: 'Bearer live-token' };

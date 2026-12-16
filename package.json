@@ -1,15 +1,15 @@
 {
-  "name": "e2edaddy",
+  "name": "qadaddy",
   "version": "0.1.0",
-  "description": "Turns a recording saved by the e2eDaddy panel into a script or a Playwright test, and runs it.",
+  "description": "Turns a recording saved by the QADaddy panel into a script or a Playwright test, and runs it.",
   "private": true,
   "license": "MIT",
   "type": "module",
   "bin": {
-    "e2edaddy": "cli/e2edaddy.js"
+    "qadaddy": "cli/qadaddy.js"
   },
   "files": [
-    "cli/e2edaddy.js",
+    "cli/qadaddy.js",
     "extension/lib"
   ],
   "engines": {

@@ -342,7 +342,7 @@ test('Save downloads the steps in the list: not the removed one, not the calls t
     assert.equal(name, 'localhost-3000.har.json');
     assert.equal(log.entries.length, API_CALLS - 1);
     assert.deepEqual(log.entries.map(({ request }) => `${request.method} ${request.url.replace(ORIGIN, '')}`), await stepTexts(page));
-    assert.deepEqual(log._e2eDaddy.origins, [ORIGIN]);
+    assert.deepEqual(log._QADaddy.origins, [ORIGIN]);
     assert.doesNotMatch(text, /demo-password|stats\.example/);
     assert.equal(await page.locator('#saved').innerText(),
       'Saved 14 requests as localhost-3000.har.json. 4 secrets were removed. Names, email addresses and other values are still in it.');
@@ -466,7 +466,7 @@ test('a file that cannot be opened says why, and the recording on screen stays',
     for (const [text, message] of [
       ['hello', 'Could not open bad.json: This is not a HAR file.'],
       ['{"log":{"entries":[{}]}}', 'Could not open bad.json: This is not a HAR file.'],
-      ['{"log":{"entries":[],"_e2eDaddy":{"version":2}}}', 'Could not open bad.json: This file was made by a newer e2eDaddy.'],
+      ['{"log":{"entries":[],"_QADaddy":{"version":2}}}', 'Could not open bad.json: This file was made by a newer QADaddy.'],
     ]) {
       await page.evaluate(() => { document.getElementById('saved').textContent = ''; });
       await open(page, text, 'bad.json');

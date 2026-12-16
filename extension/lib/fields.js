@@ -16,8 +16,11 @@ const NAMING_FIELDS = ['id', 'key', 'name', 'slug', 'username'];
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const kindOf = (value) => (value === null ? 'null' : Array.isArray(value) ? 'list' : typeof value);
 
+// What redact.js puts in the place of a token. Its digits are in one place, but the token it replaced was an id.
+const STAND_IN = /qadaddy-redacted-\d/;
+
 // "addressLine1" is id-like too, but its digits are in one place. In an id they are not.
-const isIdName = (name) => !FIELD_NAME.test(name) || (isIdLike(name) && name.split(/\d+/).length !== 2);
+const isIdName = (name) => !FIELD_NAME.test(name) || (isIdLike(name) && (STAND_IN.test(name) || name.split(/\d+/).length !== 2));
 
 /** True for an object that is used as a lookup: { [id]: record }. Another run has other names in it. */
 function isLookup(object) {

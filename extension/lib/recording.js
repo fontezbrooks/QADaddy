@@ -10,10 +10,10 @@ import { removeSecrets } from './redact.js';
 
 export const GENERATORS = { typescript: generateTypeScript, bash: generateBash, playwright: generatePlaywright };
 
-// The number changes only when an older e2eDaddy could no longer read the file. A new name in the field does not change it.
+// The number changes only when an older QADaddy could no longer read the file. A new name in the field does not change it.
 const FILE_VERSION = 1;
 const NOT_A_HAR = 'This is not a HAR file.';
-const TOO_NEW = 'This file was made by a newer e2eDaddy.';
+const TOO_NEW = 'This file was made by a newer QADaddy.';
 // The only response headers the engine reads.
 const SAVED_RESPONSE_HEADER = /^(content-type|set-cookie)$/i;
 // What TextDecoder puts where the bytes are not text.
@@ -122,9 +122,9 @@ export function toHar(recording, { version, redact = true }) {
   const keys = new Set(chainOf({ ...recording, entries }).links.map(({ key }) => key));
   const log = {
     version: '1.2',
-    creator: { name: 'e2eDaddy', version },
+    creator: { name: 'QADaddy', version },
     entries: entries.map(withQueryString),
-    _e2eDaddy: {
+    _QADaddy: {
       version: FILE_VERSION,
       secrets: isCleaned ? 'removed' : 'kept',
       origins: recording.origins,
@@ -157,10 +157,10 @@ function parseHar(text) {
   }
 }
 
-/** The recording in the text of a HAR file, e2eDaddy's own or another one. Throws an Error with a message for the user when it cannot be opened. */
+/** The recording in the text of a HAR file, QADaddy's own or another one. Throws an Error with a message for the user when it cannot be opened. */
 export function fromHar(text) {
   const log = parseHar(text)?.log;
-  const field = log?._e2eDaddy ?? {};
+  const field = log?._QADaddy ?? {};
   if (field.version > FILE_VERSION) throw new Error(TOO_NEW);
   if (!Array.isArray(log?.entries) || !log.entries.every(isEntry)) throw new Error(NOT_A_HAR);
   return {

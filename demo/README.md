@@ -44,7 +44,7 @@ The tables are created when the server first opens the database. Delete `demo.db
 npm test
 ```
 
-This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 234 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`), the replay against a session cookie that changes (`tests/rotation.spec.mjs`) the replay as a Playwright test (`tests/playwright.spec.mjs`) and the command line tool (`tests/cli.spec.mjs`), and in a browser the 24 tests of the extension's panel (`tests/panel.spec.mjs`), the 24 of recording clicks (`tests/clicks.spec.mjs`), the 46 of finding an element again (`tests/locators.spec.mjs`) and the 15 of the written browser test (`tests/browser.spec.mjs`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 279 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`), the replay against a session cookie that changes (`tests/rotation.spec.mjs`) the replay as a Playwright test (`tests/playwright.spec.mjs`) and the command line tool (`tests/cli.spec.mjs`), and in a browser the 24 tests of the extension's panel (`tests/panel.spec.mjs`), the 24 of recording clicks (`tests/clicks.spec.mjs`), the 33 of presses that give no usable click (`tests/presses.spec.mjs`), the 47 of finding an element again (`tests/locators.spec.mjs`) and the 26 of the written browser test (`tests/browser.spec.mjs`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
 
 The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
@@ -341,6 +341,7 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 - `tests/panel.spec.mjs`: the extension's panel in a browser, fed with a recorded fixture
 - `tests/clicks.spec.mjs`: recording clicks: the panel beside a page of this site, or beside small pages made in the test
 - `tests/clicks-page.mjs`: the page with the panel beside it, for the tests of recorded clicks
+- `tests/presses.spec.mjs`: what counts as a click when a list or a tab acts on the press, on small pages
 - `tests/locators.spec.mjs`: the rules for finding an element again, checked with the real Playwright on small pages
 - `tests/browser.spec.mjs`: records a chain on this site, and runs the browser test that the panel writes from it
 - `tests/panel-page.mjs`: the Chromium and the small server that these use

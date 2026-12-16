@@ -19,7 +19,7 @@ import { executablePath, serveExtension, skip } from './panel-page.mjs';
 import { changedSite, filesUnder, listen } from './proxy.mjs';
 import { build, start } from './site.mjs';
 
-const { PASSWORD, checkLocator, create, signIn, until } = clicksPage;
+const { PASSWORD, checkLocator, create, signIn, surveyLocators, until } = clicksPage;
 const run = promisify(execFile);
 const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
 const { PASSWORD: ignored, EMAIL: alsoIgnored, ...cleanEnv } = process.env;
@@ -143,6 +143,21 @@ test('a chain recorded on the demo: each locator finds the one element that was 
   assert.match(text, /`POST \$\{BASE_URL\}\/api\/rooms`/);
   assert.match(text, /`POST \$\{BASE_URL\}\/api\/auth\/sign-in\/email`/);
   assert.match(text, /`POST \$\{BASE_URL\}\/api\/auth\/api-key\/create`/);
+});
+
+test('every element of the demo that can be used has a locator that finds it alone', { skip }, async () => {
+  await withPage(`${app.base}/sign-in`, async ({ page, begin }) => {
+    await begin();
+    const all = [await surveyLocators(page)];
+    await signIn(page);
+    await create(page, 'Lobby clock', 'Create asset');
+    await create(page, 'Boardroom', 'Create room');
+    await page.locator('.keys > summary').click();
+    all.push(await surveyLocators(page));
+
+    assert.ok(all[0].length >= 8 && all[1].length >= 30, `${all.map(({ length }) => length)}`);
+    assert.deepEqual(all.flat().filter(({ result }) => result !== 'right'), []);
+  });
 });
 
 const isCall = (call, method, url) => call.method === method && call.url === url;

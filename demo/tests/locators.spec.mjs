@@ -73,6 +73,19 @@ for (const [name, [html, target, expected, meant = target]] of Object.entries(CA
   });
 }
 
+test('a locator can be looked up as if there were no test ids, and that changes nothing on the page', { skip }, async () => {
+  const html = '<button data-testid="save" data-cy="go">Save</button><button data-testid="icon" data-cy="icon"></button><button></button>';
+  await record(html, async (page) => {
+    const before = await page.content();
+    const lookUp = (at, options) => page.evaluate(([index, more]) => window[Symbol.for('QADaddy recorder')].lookUp(document.querySelectorAll('button')[index], more).locator, [at, options]);
+
+    assert.deepEqual(await lookUp(0), { by: 'testid', name: 'save' });
+    assert.deepEqual(await lookUp(0, { hasTestIds: false }), role('button', 'Save'));
+    assert.deepEqual(await lookUp(1, { hasTestIds: false }), { by: 'css', name: 'button:nth-of-type(2)' });
+    assert.equal(await page.content(), before);
+  }, (events) => assert.deepEqual(events, []));
+});
+
 test('a drawn checkbox can be ticked and unticked with the locator that is written', { skip }, async () => {
   for (const name of Object.keys(CASES).filter((title) => title.includes('drawn with CSS') || title.includes('under the drawing'))) {
     await record(CASES[name][0], (page) => page.locator('span').click(), async ([{ locator, kind }], find, page) => {

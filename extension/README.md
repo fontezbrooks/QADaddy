@@ -70,7 +70,7 @@ While **Record clicks** is on, the list shows your actions, and under each the c
 | In the list | When |
 |---|---|
 | `Open http://localhost:3000/sign-in` | The page where recording started, and each later page that no click of yours loaded: an address you typed, a reload, the Back button |
-| `Click "Create room"` | A click, or Enter in a form: the browser then clicks the button of the form. The name is the one a person sees or a screen reader says |
+| `Click "Create room"` | A click, or Enter in a form: the browser then clicks the button of the form. Also a press on a list, an option or a tab that acts before the button is up. The name is the one a person sees or a screen reader says |
 | `Type "Lobby clock" in "Name"` | A text, once, with its final value, when you leave the field |
 | `Type the value of PASSWORD in "Password"` | A password field, and any text that a request sends as a secret. `EMAIL` stands for the address of a sign-in |
 | `Choose "Video" in "Type"`, `Tick "..."`, `Untick "..."` | A list, a checkbox or a radio button |
@@ -87,7 +87,9 @@ While **Record clicks** is on, the list shows your actions, and under each the c
 - A click in the first tenth of a second of a new page.
 - The last click before the page goes to **another address**. The new page then has a note. Go back to the first address while you still record, and the click is added at its right place. Between pages of one address nothing is lost.
 - What is inside a closed shadow root, a part of the page that its maker has hidden. The click is noted on the element around it, with a note when that is an element such as `<my-menu>`.
-- Text in a field that the page empties itself when you press Enter, as many chats do, and text in an editor that is not a form field.
+- Enter in a field without a button, as in many chats. The text is noted, the key is not. Text in an editor that is not a form field is not noted at all.
+- A list that is built by the page, when you choose in it **with the keyboard**. With the mouse it is noted.
+- A press beside everything, for example to close a menu.
 - Hover, drag, right click, keyboard shortcuts, scrolling, file uploads, and other tabs.
 
 While a page loads, the events the panel has not fetched yet are in the page's `sessionStorage`, also a text you just typed, never a password. The next page of that address clears it. When you left for another address and do not come back, it stays there until you close the tab.
@@ -230,16 +232,21 @@ When none of them finds one element only, the test takes the first rule that fin
 
 **Which calls are checked.** A call belongs to the action before it, as in the list, so `×` on a request takes it out of this test too.
 
-- Writes (anything but `GET` and `HEAD`) always.
-- Reads when a later address needs an id from the answer, or when the action made no write and the read started within a second.
+- Writes (anything but `GET` and `HEAD`) that started within a second of the action, or within a second of another call that did.
+- Reads when the action made no write and the read started within a second.
+- Any call from whose answer a later address needs an id.
 - Not: the refresh of a list after a write, left-out steps, calls that got no answer, and the second of two equal calls.
+- Not: a write that started later, and a call that the page repeats on a timer. The page may have made those by itself. A comment in the test names each such write: `// Not checked: POST /api/ping. It began 7 s after this action, ...`.
 
-A call is recognised by its method, address and path, for GraphQL also by its operation. The query does not count. An id in the path must be the one of this run. Ids in a body are not checked, because the page chooses them. Then the status and [the fields](#field-checks) are checked. A call that does not come within 10 seconds fails its step.
+**When the page makes a call by itself,** on load or on a timer, it can come before the click in a slow run and after it in a fast one. The test allows both. It knows how many such calls there were since the page was opened (`nth: 2`), so it still fails when a click no longer makes its call. An id is taken from a call that was sent after the action, and from an older one only when no newer one comes within 2 seconds.
+
+A call is recognised by its method, address and path, for GraphQL also by its operation. The query does not count. An id in the path must be the one of this run. Ids in a body are not checked, because the page chooses them. Then the status and [the fields](#field-checks) are checked. A call that does not come within 10 seconds fails its step, or within 20 seconds after the page was opened, when that is later.
 
 **When a page moves on right after a call,** as many do after the sign-in, Chrome drops the answer before Playwright can read it. So in Chromium the test reads the answers it checks just before the page gets them. In another browser such a step can fail. Only Chromium was tried.
 
 **What it does not do:**
 
+- It can fail when the page makes a call **once**, on a timer of more than 20 seconds, and that fell within a second after a click while you recorded. Remove the call with `×`.
 - It can stop at **repeated rows**: two rooms with an **Add** button each. This can happen in the first run, when the record you made while recording is still there.
 - It starts signed out. Record from the sign-in page. Otherwise the panel and the test say so.
 - A page at another address that a click led to: the click may be missing. The test waits 5 seconds for the page to come there by itself, and then opens the address.
@@ -284,7 +291,7 @@ The end-to-end check against the demo site is in `demo/`: it builds the site, ge
 cd demo && npm install && npm test
 ```
 
-The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and those of the recorded clicks (`demo/tests/clicks.spec.mjs`), the way elements are found (`demo/tests/locators.spec.mjs`) and the browser test (`demo/tests/browser.spec.mjs`): they load `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
+The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and those of the recorded clicks (`demo/tests/clicks.spec.mjs`), presses without a click (`demo/tests/presses.spec.mjs`), the way elements are found (`demo/tests/locators.spec.mjs`) and the browser test (`demo/tests/browser.spec.mjs`): they load `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
 
 ## Files
 

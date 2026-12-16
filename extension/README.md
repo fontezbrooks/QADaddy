@@ -50,7 +50,7 @@ Run it again: you get a second clock and a second room with new ids.
 | Stop after | Optional timer in seconds. Empty means record until you click Stop. |
 | Record clicks | On by default. While you record, the list also shows what you do on the page. See [Recorded clicks](#recorded-clicks). It cannot be changed while recording. With it off, the page is not touched. |
 | Start / Stop recording | Start clears the previous recording. |
-| Save | Downloads the requests in the list as a HAR file, without the secrets while **Redact secrets** is on. Off while recording and when the list is empty. See [Saved recordings](#saved-recordings). |
+| Save | Downloads the requests in the list as a HAR file, without the secrets while **Redact secrets** is on. Off while recording, when the list is empty, and after Stop until the last click has arrived, which takes a moment when a page is loading. See [Saved recordings](#saved-recordings). |
 | Open | Loads a saved recording, or a HAR of another tool, in place of what is in the panel. Off while recording. |
 | `×` next to a request | Leaves that request out of the script, for example the page's list refreshes. |
 | "Chrome did not deliver its response body" | The page moved on right after the call, so Chrome dropped the answer. The call is replayed, but no later step can take a value from it. |

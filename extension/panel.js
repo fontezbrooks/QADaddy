@@ -28,9 +28,10 @@ const NO_MESSAGE = { text: '', isError: false };
 // `isCleaned` is set for an opened file whose secrets were removed. `session` is a new object for each recording and
 // each opened file, so that a call of an earlier one that arrives late is not added. `saved` is what Save or Open said.
 // `clicksFrom` is the time since which clicks are recorded, and the name the recorder in the page goes by; null without it.
+// `isFinishing` is true after Stop until the last clicks are there. A file saved before that would miss them.
 let state = {
   entries: [], actions: [], disabledLinks: new Set(), isCleaned: false, session: {}, saved: NO_MESSAGE, isRecording: false, hasRecorded: false, stopAt: null, timer: null, error: '',
-  clicksFrom: null, clicksTimer: null, clicksError: '',
+  clicksFrom: null, clicksTimer: null, clicksError: '', isFinishing: false,
 };
 
 function setState(patch) {
@@ -87,10 +88,12 @@ function onRequestFinished(request) {
 // page loads. While a page is loading Chrome holds every `eval` and then fails it: the next one gets the events.
 function fetchClicks({ clicksFrom = state.clicksFrom, isLast = false, tries = 1 } = {}) {
   chrome.devtools.inspectedWindow.eval(recorderCall({ startedAt: clicksFrom, isLast }), (events, failure) => {
-    const isFetched = Array.isArray(events);
-    if (clicksFrom === state.clicksFrom) addClicks(isFetched ? events : [], failure?.isException ? String(failure.value).split('\n')[0] : '');
+    const isOurs = clicksFrom === state.clicksFrom;
+    if (isOurs) addClicks(Array.isArray(events) ? events : [], failure?.isException ? String(failure.value).split('\n')[0] : '');
+    if (!isLast) return;
     // Nothing may stay behind in the page, so the last one has to arrive. A new recording cleans up by itself.
-    if (isLast && !isFetched && tries < LAST_CLICKS_TRIES && !state.isRecording) setTimeout(fetchClicks, CLICKS_MS, { clicksFrom, isLast, tries: tries + 1 });
+    if (failure?.isError && tries < LAST_CLICKS_TRIES && !state.isRecording) setTimeout(fetchClicks, CLICKS_MS, { clicksFrom, isLast, tries: tries + 1 });
+    else if (isOurs) setState({ isFinishing: false });
   });
 }
 
@@ -105,8 +108,9 @@ function stopRecording() {
   chrome.devtools.network.onRequestFinished.removeListener(onRequestFinished);
   clearInterval(state.timer);
   clearInterval(state.clicksTimer);
-  if (state.clicksFrom !== null) fetchClicks({ isLast: true });
-  setState({ isRecording: false, stopAt: null, timer: null, clicksTimer: null });
+  const isFinishing = state.clicksFrom !== null;
+  setState({ isRecording: false, stopAt: null, timer: null, clicksTimer: null, isFinishing });
+  if (isFinishing) fetchClicks({ isLast: true });
 }
 
 function startRecording() {
@@ -122,7 +126,7 @@ function startRecording() {
   const clicksTimer = ui.clicks.checked ? setInterval(fetchClicks, CLICKS_MS) : null;
   setState({
     entries: [], actions: [], disabledLinks: new Set(), isCleaned: false, session: {}, saved: NO_MESSAGE, isRecording: true, hasRecorded: true, stopAt, timer, error: '',
-    clicksFrom: ui.clicks.checked ? Date.now() : null, clicksTimer, clicksError: '',
+    clicksFrom: ui.clicks.checked ? Date.now() : null, clicksTimer, clicksError: '', isFinishing: false,
   });
   if (ui.clicks.checked) fetchClicks();
 }
@@ -130,7 +134,7 @@ function startRecording() {
 // While recording, the list starts again on the page that is open now.
 function clearRecording() {
   const clicksFrom = state.isRecording && state.clicksFrom !== null ? Date.now() : null;
-  setState({ entries: [], actions: [], disabledLinks: new Set(), isCleaned: false, saved: NO_MESSAGE, hasRecorded: false, error: '', clicksFrom, clicksError: '' });
+  setState({ entries: [], actions: [], disabledLinks: new Set(), isCleaned: false, saved: NO_MESSAGE, hasRecorded: false, error: '', clicksFrom, clicksError: '', isFinishing: false });
 }
 
 // ---------- saving and opening ----------
@@ -175,7 +179,7 @@ async function openRecording() {
     const { entries, origins, untickedLinks, skipFields, actions, isCleaned } = fromHar(await file.text());
     ui.origins.value = origins.join(', ');
     ui.skipFields.value = skipFields.join(', ');
-    setState({ entries, actions, disabledLinks: new Set(untickedLinks), isCleaned, session: {}, hasRecorded: true, error: '', clicksFrom: null, clicksError: '', saved: { text: `Opened ${file.name}.`, isError: false } });
+    setState({ entries, actions, disabledLinks: new Set(untickedLinks), isCleaned, session: {}, hasRecorded: true, error: '', clicksFrom: null, clicksError: '', isFinishing: false, saved: { text: `Opened ${file.name}.`, isError: false } });
   } catch (error) {
     setState({ saved: { text: `Could not open ${file.name}: ${error.message}`, isError: true } });
   }
@@ -259,7 +263,7 @@ function render() {
   ui.status.className = state.error || invalid.length > 0 ? 'error' : '';
   ui.clicks.disabled = state.isRecording;
   ui.clicksNote.textContent = state.clicksError === '' ? '' : `Clicks on this page are not recorded: ${state.clicksError}`;
-  ui.save.disabled = state.isRecording || steps.length + state.actions.length === 0;
+  ui.save.disabled = state.isRecording || state.isFinishing || steps.length + state.actions.length === 0;
   ui.open.disabled = state.isRecording;
   ui.saved.textContent = state.saved.text;
   ui.saved.className = state.saved.isError ? 'error' : '';

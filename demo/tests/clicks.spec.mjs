@@ -547,16 +547,19 @@ test('after Stop the recorder is gone, a click adds nothing and nothing is writt
 });
 
 test('Stop while a page is loading still gets the last click and empties the storage', { skip }, async () => {
-  await withPage(`${site.base}/links?n=1`, async ({ page, hold, begin, toggle, seen }) => {
+  await withPage(`${site.base}/links?n=1`, async ({ page, panel, hold, begin, toggle, seen, save }) => {
     await begin();
     hold(true);
     await page.getByRole('link').click();
     await page.getByRole('heading', { name: 'Page 2' }).waitFor();
     await toggle();
     assert.equal(Object.keys((await leftBehind(page)).storage).length, 1);
+    assert.equal(await panel.locator('#save').isDisabled(), true, 'a file saved now would miss the last click');
     hold(false);
 
     await seen('Click "Next of 1"');
+    await until(() => panel.locator('#save').isEnabled(), 'Save');
+    assert.equal(JSON.parse(await save()).log._QADaddy.actions.at(-1).kind, 'click');
     assert.deepEqual(await leftBehind(page), { recorder: false, storage: {} });
   });
 });

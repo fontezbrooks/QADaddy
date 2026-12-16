@@ -70,6 +70,10 @@ export function withVariables(actions, steps, links) {
   });
 }
 
+/** What was typed as a secret: the values that `withVariables` left out of `named`. Not the address of a sign-in, which is no secret. */
+export const typedSecrets = (actions, named) =>
+  actions.flatMap(({ value }, index) => (value !== undefined && named[index].secret !== undefined && !/^EMAIL(_\d+)?$/.test(named[index].secret) ? [value] : []));
+
 /**
  * Which entries each action caused: the last action before a call made it. `before` are the calls before the first
  * action. Both hold places in `entries`, which are in the order they were sent.

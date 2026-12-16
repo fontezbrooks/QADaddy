@@ -55,13 +55,14 @@ function requestLines(step, plan) {
   return options.length === 0 ? [`${call}).catch(reasonOnly);`] : [`${call}, {`, ...options.map((option) => `  ${option},`), '}).catch(reasonOnly);'];
 }
 
+// An answer that is not JSON reads as null: the error of json() quotes the answer, which can be a token.
 function testStep(step, index, plan) {
   if (step.leftOut) return [`  await test.step.skip(${JSON.stringify(step.leftOut)}, async () => {});`, ''];
   const needed = neededValues(index, plan);
   const lines = [
     ...requestLines(step, plan),
     statusCheck(step, plan),
-    ...(needed.length > 0 ? ['const body = await response.json();', ...needed.map(valueCheck), 'return body;'] : []),
+    ...(needed.length > 0 ? ['const body = await response.json().catch(() => null);', ...needed.map(valueCheck), 'return body;'] : []),
   ];
   return [
     `  ${needed.length > 0 ? `const ${step.name} = ` : ''}await test.step(${JSON.stringify(title(step, index, plan))}, async () => {`,

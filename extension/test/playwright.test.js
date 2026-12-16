@@ -102,7 +102,7 @@ test('a step is written as a person would write it', () => {
     '      data: { type: "clock", name: "Lobby clock", timezone: "America/Chicago" },',
     '    }).catch(reasonOnly);',
     '    expect(response.status(), await refusal(response)).toBe(201);',
-    '    const body = await response.json();',
+    '    const body = await response.json().catch(() => null);',
     '    expect(body?.data?.id, "data.id, which step 3 sends").toBeTruthy();',
     '    return body;',
     '  });',
@@ -191,6 +191,16 @@ test('a value a later step needs is checked where it is returned, and named with
   }
   assert.equal(text.match(/toBeTruthy/g).length, 1, 'one value, one check');
   assert.equal(text.match(/response\.json\(\)/g).length, 1, 'a response no step needs is not read');
+});
+
+test('a success that is no longer JSON fails the value check, and is not shown', async () => {
+  const steps = [makeStep({ url: `${API}/token`, response: { id: ID } }), makeStep({ url: `${API}/rooms/${ID}` })];
+
+  const { sent, error } = await play(generate(steps), { reply: () => answer(200, 'live_token_1') });
+
+  assert.equal(sent.length, 1);
+  assert.match(error.message, /^id, which step 2 sends\n/);
+  assert.doesNotMatch(error.message, /live_token/);
 });
 
 test('a refused request shows the answer of the server, and not the request', async () => {

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { locatorCode } from '../../extension/lib/browser-test.js';
+import { recorderCall } from '../../extension/lib/recorder.js';
 import { serve } from './panel-page.mjs';
 
 // The seeded user's password. Local test credentials, printed in the README; not a secret.
@@ -137,6 +138,24 @@ export async function withPage({ browser, extension, isStorageWatched = true }, 
   } finally {
     await pageContext.close();
     await panelContext.close();
+  }
+}
+
+/**
+ * Records `use(page)` on a page with `html`, without the panel, and gives `check` the events, `find` (what Playwright finds
+ * for a locator) and the page.
+ */
+export async function recordOn(browser, html, use, check) {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<!doctype html><title>x</title>${html}`);
+    const call = recorderCall({ startedAt: Date.now() });
+    await page.evaluate(call);
+    await use(page);
+    const events = await page.evaluate(call);
+    await check(events, (locator) => new Function('page', `return ${locatorCode(locator)}`)(page), page);
+  } finally {
+    await page.close();
   }
 }
 

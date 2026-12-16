@@ -24,7 +24,8 @@
   .left-out s { opacity: 0.7; }
   textarea { box-sizing: border-box; width: 100%; height: 340px; margin-top: 6px; white-space: pre; }
   #run { margin: 8px 0 0; }
-  #run:empty { display: none; }
+  #saved { margin: 4px 0 0; }
+  #run:empty, #saved:empty, #redact-note:empty { display: none; }
   #run code { user-select: all; }
   .output-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   @media (prefers-color-scheme: dark) { .error { color: #f28b82; } }
@@ -40,8 +41,12 @@
     </label>
     <button id="toggle" type="button">Start recording</button>
     <button id="clear" type="button">Clear</button>
+    <button id="save" type="button" title="Save the requests in the list to a file" disabled>Save</button>
+    <button id="open" type="button" title="Open a saved recording">Open</button>
+    <input id="file" type="file" accept=".har,.json" hidden>
   </div>
   <p id="status" role="status" aria-live="polite">Not recording. Press Start, then use the page.</p>
+  <p id="saved" role="status" aria-live="polite"></p>
 
   <ul id="hidden"></ul>
 
@@ -59,7 +64,8 @@
     <label class="inline"><input type="radio" name="language" value="typescript" checked> TypeScript</label>
     <label class="inline"><input type="radio" name="language" value="bash"> bash (curl + jq)</label>
     <label class="inline"><input type="radio" name="language" value="playwright"> Playwright test</label>
-    <label class="inline"><input type="checkbox" id="redact" checked> Redact secrets</label>
+    <label class="inline"><input type="checkbox" id="redact" checked aria-describedby="redact-note"> Redact secrets</label>
+    <span id="redact-note" class="muted"></span>
     <button id="copy" type="button">Copy</button>
     <span id="copied" role="status" aria-live="polite"></span>
   </div>

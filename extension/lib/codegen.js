@@ -1,23 +1,23 @@
 // Pure: turns steps + links (from correlate.js) into a TypeScript or bash script. playwright.js writes the third output from the same plan.
 import { correlate, formFields, isIdLike, leaves, parseJson } from './correlate.js';
 
-const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/i;
+export const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/i;
 // ponytail: a query parameter, JSON body field or form field is a secret by its name alone. "tokenType" is
 // caught too, and a secret under a plain name ("key", "pin") is not. Score the value if this bites.
-const SECRET_FIELD = /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/i;
+export const SECRET_FIELD = /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/i;
 // Names a secret field must not take: bash sets PWD and OLDPWD itself, so they are never "not
 // set", and the bash script keeps responses and the values read from them in R1, R1_DATA_ID...
 // The script's own variables are out too: the cookie jar, the base URLs, the cookie and the address.
 const TAKEN_VARIABLE = /^(PWD|OLDPWD|R\d+(_.*)?|JAR(_\d+|_DIR)?|(BASE_URL|COOKIE|EMAIL)(_\d+)?)$/;
 // A step that sends one of these signs in: its address becomes EMAIL and its response is not printed.
-const PASSWORD_FIELD = /pass(word|wd|phrase|code)|pwd/i;
+export const PASSWORD_FIELD = /pass(word|wd|phrase|code)|pwd/i;
 const EMAIL_FIELD = /^e-?mail(_?address)?$/i;
 const COOKIE_HEADER = /^cookie$/i;
 const ORIGIN_HEADER = /^origin$/i;
 const HIDDEN_RESPONSE = 'it can hold a session token';
 const HIDDEN_SOURCE = 'a later step sends a value from it in a secret header';
 const KEPT_HEADER = /^(content-type|x-.+)$/i; // browser noise (user-agent, sec-*, referer...) is dropped
-const PLAIN_SEGMENT = /^[A-Za-z0-9_.~-]*$/;
+export const PLAIN_SEGMENT = /^[A-Za-z0-9_.~-]*$/;
 const HTTP_ORIGIN = /^https?:\/\//i;
 export const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;

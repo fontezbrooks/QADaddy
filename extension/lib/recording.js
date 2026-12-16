@@ -1,0 +1,165 @@
+// Pure: a recording as the panel holds it, the chain it gives, and the HAR file it is saved to and opened from.
+// A recording is { entries, origins, untickedLinks, isCleaned }: the HAR entries, the addresses to keep (none
+// keeps all), the keys of the links that are unticked, and whether its secrets were taken out when it was saved.
+import { correlate } from './correlate.js';
+import { generateBash, generateTypeScript } from './codegen.js';
+import { entryToStep, originOf, selectEntries } from './har.js';
+import { generatePlaywright } from './playwright.js';
+import { removeSecrets } from './redact.js';
+
+export const GENERATORS = { typescript: generateTypeScript, bash: generateBash, playwright: generatePlaywright };
+
+// The number changes only when an older e2eDaddy could no longer read the file. A new name in the field does not change it.
+const FILE_VERSION = 1;
+const NOT_A_HAR = 'This is not a HAR file.';
+const TOO_NEW = 'This file was made by a newer e2eDaddy.';
+// The only response headers the engine reads.
+const SAVED_RESPONSE_HEADER = /^(content-type|set-cookie)$/i;
+// What TextDecoder puts where the bytes are not text.
+const NOT_TEXT = '�';
+
+/** The steps of a recording with the entry each one came from, all links, the ticked ones, and the values no earlier response returned. */
+export function chainOf({ entries, origins, untickedLinks }) {
+  const kept = selectEntries(entries, origins);
+  const steps = kept.map(entryToStep);
+  const { links, unlinked } = correlate(steps);
+  return { kept, steps, links, activeLinks: links.filter(({ key }) => !untickedLinks.includes(key)), unlinked };
+}
+
+// ---------- saving ----------
+
+/** The name to save a recording as: the address of its first step. */
+export function fileName(recording) {
+  const [first] = chainOf(recording).steps;
+  return `${new URL(first.url).host.replaceAll(':', '-')}.har.json`;
+}
+
+// The text of a response as the engine reads it, or undefined when Chrome did not deliver it.
+// Binary data is left out: no step can take a value from it, and it cannot be searched for secrets.
+function savedText(entry, step) {
+  if (typeof entry.response?.content?.text !== 'string') return undefined;
+  const text = step.responseBody ?? '';
+  return entry.response.content.encoding === 'base64' && text.includes(NOT_TEXT) ? '' : text;
+}
+
+const plainHeaders = (headers) => (headers ?? []).map(({ name, value }) => ({ name, value }));
+
+// A cookie of `response.cookies` as a Set-Cookie line.
+function cookieLine({ name, value, path, expires }) {
+  const time = Date.parse(expires ?? '');
+  return [`${name}=${value}`, ...(path ? [`Path=${path}`] : []), ...(Number.isNaN(time) ? [] : [`Expires=${new Date(time).toUTCString()}`])].join('; ');
+}
+
+// Chrome gives the cookies a response set twice, as headers and as a list. A HAR of another tool can have the list only.
+function savedResponseHeaders(response) {
+  const headers = plainHeaders(response?.headers).filter(({ name }) => SAVED_RESPONSE_HEADER.test(name));
+  if (headers.some(({ name }) => /^set-cookie$/i.test(name))) return headers;
+  return [...headers, ...(response?.cookies ?? []).map((cookie) => ({ name: 'Set-Cookie', value: cookieLine(cookie) }))];
+}
+
+// One entry with every field HAR 1.2 asks for and nothing else Chrome recorded. Field by field on purpose:
+// a field that is not named here cannot carry a secret into the file.
+function savedEntry(entry) {
+  const { request, response } = entry;
+  const step = entryToStep(entry);
+  const { origin, pathname, search } = new URL(request.url);
+  const text = savedText(entry, step);
+  const time = entry.time ?? 0;
+  return {
+    ...(entry._resourceType ? { _resourceType: entry._resourceType } : {}),
+    startedDateTime: entry.startedDateTime ?? '',
+    time,
+    request: {
+      method: request.method,
+      url: `${origin}${pathname}${search}`,
+      httpVersion: request.httpVersion ?? '',
+      headers: plainHeaders(request.headers),
+      queryString: [],
+      cookies: [], // the Cookie and Set-Cookie headers hold them
+      headersSize: -1,
+      bodySize: -1,
+      ...(step.body === null ? {} : { postData: { mimeType: request.postData.mimeType ?? '', text: step.body } }),
+    },
+    response: {
+      status: step.status,
+      statusText: response?.statusText ?? '',
+      httpVersion: response?.httpVersion ?? '',
+      headers: savedResponseHeaders(response),
+      cookies: [],
+      content: { size: response?.content?.size ?? 0, mimeType: response?.content?.mimeType ?? '', ...(text === undefined ? {} : { text }) },
+      redirectURL: '',
+      headersSize: -1,
+      bodySize: -1,
+    },
+    cache: {},
+    timings: { send: 0, wait: time, receive: 0 },
+  };
+}
+
+const withQueryString = (entry) => ({
+  ...entry,
+  request: { ...entry.request, queryString: [...new URL(entry.request.url).searchParams].map(([name, value]) => ({ name, value })) },
+});
+
+const playwrightTest = (recording) => {
+  const { steps, activeLinks } = chainOf(recording);
+  return GENERATORS.playwright(steps, activeLinks);
+};
+
+/**
+ * The steps of a recording as the text of a HAR file, without the secrets unless `redact` is false.
+ * `removed` is the number of secrets taken out. `isSameScript` is false when the file cannot give the script
+ * the recording gives, because a step sends a removed secret as it was recorded.
+ */
+export function toHar(recording, { version, redact = true }) {
+  const { kept } = chainOf(recording);
+  const plain = kept.map(savedEntry);
+  const isCleaned = redact || recording.isCleaned;
+  // A file that was cleaned before is written as it is.
+  const { entries, removed } = isCleaned && !recording.isCleaned ? removeSecrets(plain) : { entries: plain, removed: 0 };
+  // A key holds the field names of a body, so only keys the saved steps have are written.
+  const keys = new Set(chainOf({ ...recording, entries }).links.map(({ key }) => key));
+  const log = {
+    version: '1.2',
+    creator: { name: 'e2eDaddy', version },
+    entries: entries.map(withQueryString),
+    _e2eDaddy: {
+      version: FILE_VERSION,
+      secrets: isCleaned ? 'removed' : 'kept',
+      origins: recording.origins,
+      untickedLinks: recording.untickedLinks.filter((key) => keys.has(key)),
+    },
+  };
+  const text = `${JSON.stringify({ log }, null, 2)}\n`;
+  return { text, removed, isSameScript: playwrightTest(fromHar(text)) === playwrightTest(recording) };
+}
+
+// ---------- opening ----------
+
+const isMissingOr = (isRight) => (value) => value === undefined || value === null || isRight(value);
+const isText = (value) => typeof value === 'string';
+const isListOf = (isItem) => isMissingOr((value) => Array.isArray(value) && value.every(isItem));
+const isNamedValues = isListOf((item) => isText(item?.name) && isText(item?.value));
+
+// Only what the engine reads is checked.
+const isEntry = (entry) => isText(entry?.request?.method) && isText(entry.request.url) && originOf(entry.request.url) !== null
+  && isNamedValues(entry.request.headers) && isNamedValues(entry.response?.headers) && isNamedValues(entry.response?.cookies);
+
+const textsOf = (value) => (Array.isArray(value) ? value.filter(isText) : []);
+
+function parseHar(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(NOT_A_HAR);
+  }
+}
+
+/** The recording in the text of a HAR file, e2eDaddy's own or another one. Throws an Error with a message for the user when it cannot be opened. */
+export function fromHar(text) {
+  const log = parseHar(text)?.log;
+  const field = log?._e2eDaddy ?? {};
+  if (field.version > FILE_VERSION) throw new Error(TOO_NEW);
+  if (!Array.isArray(log?.entries) || !log.entries.every(isEntry)) throw new Error(NOT_A_HAR);
+  return { entries: log.entries, origins: textsOf(field.origins), untickedLinks: textsOf(field.untickedLinks), isCleaned: field.secrets === 'removed' };
+}

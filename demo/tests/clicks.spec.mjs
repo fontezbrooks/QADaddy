@@ -478,6 +478,8 @@ test('each action and each request has its ×, the requests keep their numbers, 
     await begin();
     await page.evaluate(() => fetch('/api/first'));
     await page.click('button');
+    // Two actions within the 2 ms that the clocks may differ cannot be told apart. No person is that fast.
+    await until(async () => (await list()).length === 2, 'the click');
     await page.focus('input');
     await page.keyboard.type('a');
     await page.click('button');

@@ -44,7 +44,7 @@ The tables are created when the server first opens the database. Delete `demo.db
 npm test
 ```
 
-This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 108 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`) and the replay against a session cookie that changes (`tests/rotation.spec.mjs`), and in a browser the 11 tests of the extension's panel (`tests/panel.spec.mjs`). The panel tests need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 127 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`), the replay against a session cookie that changes (`tests/rotation.spec.mjs`) and the replay as a Playwright test (`tests/playwright.spec.mjs`), and in a browser the 12 tests of the extension's panel (`tests/panel.spec.mjs`). The panel tests need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
 
 The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
@@ -69,6 +69,12 @@ The replay takes the recordings in `../extension/test/fixtures/`, generates the 
 
 - The whole chain runs twice with only `PASSWORD` set. The scripts leave the rename out and send the JSON calls before and after it. Each run makes its own clock and room and adds the one to the other, and the room keeps the name it was created with, because nothing renamed it.
 - While it runs, each script says on stderr which steps it left out: the rename and the two page fetches after the sign-in.
+
+`tests/playwright.spec.mjs` takes the same four recordings, writes the Playwright test of each into a small Playwright project, and starts it with the command the panel shows. It needs no browser.
+
+- Each chain runs twice and leaves new records with new ids each time: the whole chain, also on a site that replaces the session cookie part-way, the chain with only `COOKIE`, both API key chains, the share chain and the chain around the Server Action.
+- Against a small server of its own it checks that a run that fails (a refused request, another status, no answer, the time limit) names the step and prints and writes no password, key, token or cookie, and that every kind of body arrives as it was recorded.
+- The generated files pass a strict `tsc`.
 
 `demo-signin-chain.har.json`, next to them, was recorded before the site asked for a CSRF token. The site refuses its writes now, so it is not replayed; the extension's unit tests still read it.
 
@@ -334,6 +340,7 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 - `tests/actions.spec.mjs`: the Server Action tests. They read the action's id from the build
 - `tests/panel.spec.mjs`: the extension's panel in a browser, fed with a recorded fixture
 - `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixtures against this site
-- `tests/rotation.spec.mjs`: runs them against this site with `AUTH_ROTATE_SESSION=on`, where the session cookie changes part-way
+- `tests/playwright.spec.mjs`: runs the Playwright tests generated from those fixtures with the real test runner
+- `tests/rotation.spec.mjs`: runs the scripts against this site with `AUTH_ROTATE_SESSION=on`, where the session cookie changes part-way
 - `tests/site.mjs`: builds and starts the site for the tests
 - `tests/record-fixture.mjs`: records a fixture (`npm run record`)

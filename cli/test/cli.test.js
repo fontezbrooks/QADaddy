@@ -269,33 +269,79 @@ test('run in a folder without @playwright/test: one line, code 2, and nothing is
   assert.equal(existsSync(join(folder, '.qadaddy')), false);
 });
 
-// ---------- the packed file ----------
+// ---------- the package ----------
 
+// Everything that becomes public with `npm publish`. A published version cannot be taken back, so a new file is added here by hand.
+const PACKED = [
+  'LICENSE', 'README.md', 'cli/qadaddy.js', 'extension/lib/actions.js', 'extension/lib/codegen.js', 'extension/lib/correlate.js', 'extension/lib/fields.js', 'extension/lib/har.js',
+  'extension/lib/playwright.js', 'extension/lib/recorder.js', 'extension/lib/recording.js', 'extension/lib/redact.js', 'package.json',
+];
+const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/i;
+const HOME_FOLDER = /\/(Users|home)\/\w|[A-Z]:\\Users\\/;
+const REPOSITORY_LINK = /github\.com\//i;
+
+// These tests also run inside `npm publish`, which hands its own options down: with --dry-run, `npm pack` would write no file.
+const npmEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^npm_/i.test(name)));
 const npm = (args, cwd) => new Promise((resolve, reject) => {
-  execFile('npm', args, { cwd, shell: process.platform === 'win32' }, (error, stdout, stderr) => (error ? reject(new Error(`npm ${args.join(' ')}: ${stderr}`)) : resolve(stdout)));
+  execFile('npm', args, { cwd, env: npmEnv, shell: process.platform === 'win32' }, (error, stdout, stderr) => (error ? reject(new Error(`npm ${args.join(' ')}: ${stderr}`)) : resolve(stdout)));
 });
+const readJson = (file) => JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
 
-test('the packed file installs without a network or an account, works, and holds the engine of the panel', async () => {
+/** Packs the tool and installs it in an empty folder, once for all tests: { folder, installed, paths }. */
+let packed;
+const installPacked = () => (packed ??= (async () => {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   const [{ filename, files }] = [JSON.parse(await npm(['pack', '--json', '--pack-destination', folder], ROOT))].flat();
   writeFileSync(join(folder, 'package.json'), '{"private":true}');
-
   await npm(['install', '-D', '--offline', '--no-audit', '--no-fund', `./${filename}`], folder);
+  return { folder, installed: join(folder, 'node_modules/qadaddy'), paths: files.map(({ path }) => path).sort() };
+})());
+
+test('the packed file installs in an empty folder without a network or an account, works, and holds the engine of the panel', async () => {
+  const { folder, installed } = await installPacked();
+
   const printed = await npm(['exec', '--offline', '--', 'qadaddy', 'generate', CSRF], folder);
 
   assert.equal(printed, scriptOf(readFileSync(CSRF, 'utf8'), 'playwright'));
   const lib = readdirSync(join(ROOT, 'extension/lib')).sort();
-  const installed = join(folder, 'node_modules/qadaddy');
   assert.deepEqual(readdirSync(join(installed, 'extension/lib')).sort(), lib);
   for (const name of lib) assert.equal(readFileSync(join(installed, 'extension/lib', name), 'utf8'), readFileSync(join(ROOT, 'extension/lib', name), 'utf8'), name);
-  assert.deepEqual(files.map(({ path }) => path).filter((path) => !path.startsWith('extension/lib/')).sort(), ['LICENSE', 'README.md', 'cli/qadaddy.js', 'package.json']);
 });
 
-test('the tool cannot be published by accident, and has the version of the extension', () => {
-  const read = (file) => JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
-  const { name, private: isPrivate, version, dependencies, devDependencies } = read('package.json');
+test('the package holds exactly the files that may become public', async () => {
+  const { paths } = await installPacked();
 
-  assert.deepEqual([name, isPrivate, dependencies, devDependencies], ['qadaddy', true, undefined, undefined]);
-  assert.equal(version, read('extension/manifest.json').version);
+  assert.deepEqual(paths, PACKED);
+});
+
+test('no packed file has an email address, a home folder or a link to the private repository in it', async () => {
+  const { installed } = await installPacked();
+
+  for (const path of PACKED) {
+    const text = readFileSync(join(installed, path), 'utf8');
+    for (const pattern of [EMAIL_ADDRESS, HOME_FOLDER, REPOSITORY_LINK]) assert.doesNotMatch(text, pattern, path);
+  }
+});
+
+// GitHub shows .github/README.md before the one in the root. npm reads the one in the root, for the package and for its page.
+test('the packed README is the one for npm, and nothing in it needs the repository', async () => {
+  const { installed } = await installPacked();
+  const text = readFileSync(join(installed, 'README.md'), 'utf8');
+
+  assert.match(text, /^# qadaddy\n/);
+  assert.match(text, /npm install -D qadaddy @playwright\/test/);
+  assert.doesNotMatch(text, /\]\((?!https:|#)|<img|\bsrc=/, 'a relative link or a picture');
+  assert.match(readFileSync(join(ROOT, '.github/README.md'), 'utf8'), /^# QADaddy\n/);
+});
+
+test('package.json is ready for npm: public, without links to a private page, and the tests run before a publish', () => {
+  const { private: isPrivate, name, version, description, keywords, author, license, engines, scripts, dependencies, devDependencies, ...rest } = readJson('package.json');
+
+  assert.deepEqual([name, isPrivate, author, license, engines], ['qadaddy', undefined, 'appDaddy Studios', 'MIT', { node: '>=22' }]);
+  assert.ok(description.length > 0 && keywords.length > 0);
+  assert.deepEqual([dependencies, devDependencies], [undefined, undefined]);
+  assert.deepEqual(scripts, { test: 'node --test', prepublishOnly: 'npm test' });
+  for (const field of ['repository', 'bugs', 'homepage']) assert.equal(Object.hasOwn(rest, field), false, field);
+  assert.equal(version, readJson('extension/manifest.json').version);
 });

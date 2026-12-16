@@ -1,8 +1,16 @@
 {
   "name": "qadaddy",
   "version": "0.1.0",
-  "description": "Turns a recording saved by the QADaddy panel into a script or a Playwright test, and runs it.",
-  "private": true,
+  "description": "Runs recorded API calls (HAR files) as Playwright API tests, or prints them as a Playwright, TypeScript or bash script.",
+  "keywords": [
+    "api-testing",
+    "har",
+    "playwright",
+    "record-replay",
+    "test-generator",
+    "cli"
+  ],
+  "author": "appDaddy Studios",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -16,6 +24,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "prepublishOnly": "npm test"
   }
 }

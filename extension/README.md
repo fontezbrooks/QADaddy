@@ -17,7 +17,7 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
 
 ## Use it on the demo site
 
-1. Set up and start the demo site as the [root README's quick start](../README.md#quick-start-record-copy-run) says, then open http://localhost:3000. You get the sign-in page. Do not sign in yet.
+1. Set up and start the demo site as the [root README's quick start](../.github/README.md#quick-start-record-copy-run) says, then open http://localhost:3000. You get the sign-in page. Do not sign in yet.
 2. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **QADaddy** tab. It may be behind the `»` menu.
 3. Check **Origins to keep**. It is filled in with the page's origin, `http://localhost:3000`.
 4. Optional: enter a number of seconds in **Stop after** to stop automatically.
@@ -195,7 +195,7 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 
 ### What the command line tool writes
 
-[`qadaddy run`](../README.md#run-recordings-from-the-command-line) writes into `.qadaddy/`, in the folder you start it in:
+[`qadaddy run`](../.github/README.md#run-recordings-from-the-command-line) writes into `.qadaddy/`, in the folder you start it in:
 
 | File | What it is |
 |---|---|
@@ -230,7 +230,7 @@ A left-out step is neither the source nor the target of a link. Its response is 
 
 ## Limits
 
-What this version does not handle is listed in the [root README](../README.md#what-it-doesnt-handle-yet).
+What this version does not handle is listed in the [root README](../.github/README.md#what-it-doesnt-handle-yet).
 
 ## Tests
 

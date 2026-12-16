@@ -371,7 +371,7 @@ export function Dashboard({ email }: { email: string }) {
         <h1>Assets and Rooms</h1>
         <span>{email} <button type="button" onClick={signOut}>Sign out</button></span>
       </div>
-      <p className="lede">Demo target for e2eDaddy. Every action below is a JSON API call, except renaming a room, which is a Server Action; ids come from the server.</p>
+      <p className="lede">Demo target for QADaddy. Every action below is a JSON API call, except renaming a room, which is a Server Action; ids come from the server.</p>
       <p className={message.isError ? 'message error' : 'message'} role="status" aria-live="polite">{message.text}</p>
 
       <div className="columns">

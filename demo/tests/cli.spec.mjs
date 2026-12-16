@@ -1,4 +1,4 @@
-// The command line tool (cli/e2edaddy.js) with the real Playwright, against the built site: recordings saved
+// The command line tool (cli/qadaddy.js) with the real Playwright, against the built site: recordings saved
 // without their secrets are run as a CI job runs them. What it says about wrong calls is in cli/test/cli.test.js.
 // Needs no browser. Run alone:
 //   node --test tests/cli.spec.mjs
@@ -15,7 +15,7 @@ import { fromHar, toHar } from '../../extension/lib/recording.js';
 import { changedSite, filesUnder, listen } from './proxy.mjs';
 import { build, start } from './site.mjs';
 
-const CLI = fileURLToPath(new URL('../../cli/e2edaddy.js', import.meta.url));
+const CLI = fileURLToPath(new URL('../../cli/qadaddy.js', import.meta.url));
 const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
 const CHAINS = ['csrf', 'api-key', 'share', 'action'];
 // The seeded user's password. Local test credentials, printed in the README; not a secret.
@@ -30,7 +30,7 @@ let dir;
 let app;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'e2edaddy-cli-e2e-'));
+  dir = mkdtempSync(join(tmpdir(), 'qadaddy-cli-e2e-'));
   if (!process.env.SKIP_BUILD) build();
   app = await start(join(dir, 'cli.db'), { AUTH_RATE_LIMIT: 'off' });
 });
@@ -63,7 +63,7 @@ function startRun(folder, args, env) {
 const runTool = (folder, args, env) => startRun(folder, args, env).ended;
 
 const ALL = CHAINS.map((chain) => `recordings/${chain}.har.json`);
-const writtenIn = (folder) => filesUnder(join(folder, '.e2edaddy')).map((file) => readFileSync(file, 'utf8')).join('\n');
+const writtenIn = (folder) => filesUnder(join(folder, '.qadaddy')).map((file) => readFileSync(file, 'utf8')).join('\n');
 
 test('four cleaned recordings run twice with only PASSWORD and BASE_URL set, and leave no secret on disk', async () => {
   const folder = makeProject();
@@ -146,7 +146,7 @@ test('a stop in the middle of a run ends Playwright and its worker too', { skip:
     const left = processes();
     assert.deepEqual(started.filter((pid) => left[pid] !== undefined), [], 'none of them is left');
     assert.ok(!(printed + writtenIn(folder)).includes(PASSWORD));
-    assert.ok(existsSync(join(folder, '.e2edaddy/csrf.spec.ts')));
+    assert.ok(existsSync(join(folder, '.qadaddy/csrf.spec.ts')));
   } finally {
     await silent.stop();
   }

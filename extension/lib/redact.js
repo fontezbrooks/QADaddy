@@ -36,7 +36,7 @@ function standInFor(value, number) {
   const expiry = expiryOf(value);
   if (expiry !== null && isLinkable(value)) return `${toBase64Url({ redacted: number })}.${toBase64Url({ exp: expiry })}.redacted`;
   const isSameKind = (candidate) => [isIdLike, isLinkable, (text) => PLAIN_SEGMENT.test(text)].every((is) => is(candidate) === is(value));
-  const idLike = [`e2edaddy-redacted-${number}`, `e2edaddy-redacted-${number}=`, `e2edaddy~redacted-${number}`, `e2edaddy:redacted-${number}`];
+  const idLike = [`qadaddy-redacted-${number}`, `qadaddy-redacted-${number}=`, `qadaddy~redacted-${number}`, `qadaddy:redacted-${number}`];
   return (isLinkable(value) && idLike.find(isSameKind)) || `(redacted ${number})`;
 }
 

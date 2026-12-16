@@ -76,7 +76,7 @@ async function createRoom(cookie, name = 'Boardroom') {
 const nameOf = async (cookie, roomId) => (await api(cookie, 'GET', `/api/rooms/${roomId}`)).json.data.name;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'e2edaddy-actions-'));
+  dir = mkdtempSync(join(tmpdir(), 'qadaddy-actions-'));
   if (!process.env.SKIP_BUILD) build(join(dir, 'build.db'));
   const ids = Object.entries(JSON.parse(readFileSync(MANIFEST, 'utf8')).node ?? {}).filter(([, action]) => action.exportedName === 'renameRoom').map(([id]) => id);
   assert.equal(ids.length, 1, 'the build has one renameRoom Server Action');

@@ -23,7 +23,7 @@ const VARIABLES = ['BASE_URL', 'BASE_URL_2', 'BASE_URL_3', 'COOKIE', 'EMAIL', 'P
 let dir;
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), 'e2edaddy-playwright-'));
+  dir = mkdtempSync(join(tmpdir(), 'qadaddy-playwright-'));
   const standIn = join(dir, 'node_modules/@playwright/test');
   mkdirSync(standIn, { recursive: true });
   writeFileSync(join(standIn, 'package.json'), '{"type":"module","exports":"./index.js"}');

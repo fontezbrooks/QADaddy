@@ -336,10 +336,15 @@ test('a cookie value that an answer holds decoded', () => {
   checkClean(entries, ['ab/12cd+34ef==']);
 });
 
-test('a known token as a field name in an answer', () => {
-  const entries = [harEntry({ url: API, headers: { Authorization: 'Bearer abc123def456' }, response: { users: { abc123def456: { name: 'x' } } } })];
+test('a known token as a field name in an answer, as the first and as the tenth secret', () => {
+  const entry = harEntry({ url: API, headers: { Authorization: 'Bearer abc123def456' }, response: { users: { abc123def456: { name: 'x' } }, carts: { cart_abc123def456: { size: 1 } } }, second: 9 });
+  const others = Array.from({ length: 9 }, (_, index) => harEntry({ url: `${API}/${index}`, headers: { Authorization: `Bearer other${index}abc1` }, second: index }));
 
-  checkClean(entries, ['abc123def456']);
+  for (const [entries, standIn] of [[[entry], 'qadaddy-redacted-1'], [[...others, entry], 'qadaddy-redacted-10']]) {
+    checkClean(entries, ['abc123def456']);
+    const { users, carts } = JSON.parse(opened(entries).entries.at(-1).response.content.text);
+    assert.deepEqual([Object.keys(users), Object.keys(carts)], [[standIn], [`cart_${standIn}`]]);
+  }
 });
 
 test('a token with no digit in it, repeated in an answer', () => {

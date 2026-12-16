@@ -147,6 +147,8 @@ PASSWORD='demo-password' npx playwright test clicks.spec.ts
 
 When someone breaks `POST /api/rooms`, the test fails at `Click "Create room"` and says what was wrong with the call behind it.
 
+![The panel with Browser test chosen, after a sign-in, a new clock and a new room on the demo site. Above the test stand the command that runs it, with a place for PASSWORD, and a line that says the test can fail when the page shows repeated rows](../docs/panel-browser-test.png)
+
 **What is missing for now:**
 
 - **Repeated rows.** The test finds an element by its name. On the demo, sign in, add a clock and add a room: that runs again and again. But every room has its own **Add** button. With the room from your recording still there, the test makes a second one, finds two **Add** buttons and stops. Finding the row by its id comes next.

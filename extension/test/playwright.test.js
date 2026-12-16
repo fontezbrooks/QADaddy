@@ -69,6 +69,7 @@ async function play(text, { env = {}, reply }) {
   const sent = [];
   const send = (method) => async (url, options) => {
     const call = { method: options?.method ?? method, url, headers: options?.headers ?? {}, data: options?.data };
+    for (const [name, value] of Object.entries(call.headers)) if (typeof value !== 'string') throw new Error(`headers.${name}: expected string, got ${typeof value}`); // as Playwright does
     sent.push(call);
     return reply(call, sent.length - 1);
   };
@@ -252,6 +253,15 @@ test('ids from this run are put into the path, the query, a JSON body, a form an
   assert.deepEqual(sent[2].data, { a: ['room-new0001'], same: 7777777, asText: '7777777', asNumber: 8888888 });
   assert.equal(sent[3].data, `x=1+2&product=${encodeURIComponent(live.gid)}`);
   for (const value of Object.values(recorded)) assert.ok(!text.includes(String(value)), `${value} is not in the file`);
+});
+
+test('a number from a response is sent as text in a header', async () => {
+  const steps = [makeStep({ url: `${API}/items`, response: { id: 123456 } }), makeStep({ url: `${API}/next`, headers: [{ name: 'X-Item-Id', value: '123456' }] })];
+
+  const { sent, error } = await play(generate(steps), { reply: () => answer(200, { id: 777777 }) });
+
+  assert.equal(error, null);
+  assert.deepEqual(sent[1].headers, { 'X-Item-Id': '777777' });
 });
 
 test('the ids of the demo recording are not in the file', () => {

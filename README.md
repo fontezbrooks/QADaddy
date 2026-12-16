@@ -97,7 +97,7 @@ Choose **Playwright test** to get the same chain as one `@playwright/test` test.
 ```ts
   const rooms4 = await test.step("4. POST /api/rooms", async () => {
     const response = await request.post(`${BASE_URL}/api/rooms`, {
-      headers: { "Content-Type": "application/json", Origin: BASE_URL, "X-CSRF-Token": csrf2.data.csrfToken },
+      headers: { "Content-Type": "application/json", Origin: BASE_URL, "X-CSRF-Token": String(csrf2.data.csrfToken) },
       data: { name: "Boardroom" },
     }).catch(reasonOnly);
     expect(response.status(), await refusal(response)).toBe(201);

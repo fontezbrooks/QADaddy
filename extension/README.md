@@ -162,6 +162,26 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 - **The HTML and blob reports** hold the URL of each request, so also a secret in a query string, and the headers of a request that got no answer.
 - The list, line, dot, GitHub, JUnit and JSON reports, and `error-context.md` in `test-results/`, hold what the run prints.
 
+### What the command line tool writes
+
+[`e2edaddy run`](../README.md#run-recordings-from-the-command-line) writes into `.e2edaddy/`, in the folder you start it in:
+
+| File | What it is |
+|---|---|
+| `<name>.spec.ts` | One test per recording, named after the file: `my room.har.json` becomes `my-room.spec.ts`. The first line says which recording it comes from |
+| `playwright.config.mjs` | One worker, tracing off, and only the tests of this run |
+| `results/` | What Playwright writes about a failure. Playwright empties it at the start of each run |
+| `.gitignore` | Keeps the folder out of git |
+
+The tests hold no secret, also when the recording does: the values come from the environment. After a failure, `results/` holds what the run printed, so the same rules as above apply: the server's answer to a request it refused is in it as it came.
+
+Two things can hold secrets. They are off unless you ask for them after `--`:
+
+- **A trace** (`--trace on`) holds the password and every token. It is written into `results/`.
+- **The HTML report** (`--reporter=html`) can hold the headers of a request that got no answer. Playwright writes it into `playwright-report/` next to `.e2edaddy/`, so add that folder to your `.gitignore`. After a failure Playwright opens the report and waits until you press Ctrl+C. Set `PLAYWRIGHT_HTML_OPEN=never` to prevent that.
+
+`run` removes and writes over only tests and configs that it made itself. When a file of yours is in the way, it says so and starts nothing. Do not start two runs in one folder at the same time.
+
 ## How links are found
 
 For every request, the recorder looks at each URL path segment, each query parameter value, each field of a JSON body, each field of a form-encoded or multipart body, and each request header except `Cookie`, `Origin`, `Referer`, `Host` and `Content-Length`. If an earlier response's JSON holds exactly the same value, that is a link. For a header such as `Authorization: Bearer abc123def456`, the part after the scheme word is compared, and the script puts the word back. When several earlier responses hold it, the earliest one wins, because that is the step that created it.
@@ -208,7 +228,7 @@ The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`): they 
 - `lib/har.js`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.js`: finds the links, and the values that only a left-out step returned
 - `lib/codegen.js`: works out what a script needs, and writes the TypeScript and bash scripts
-- `lib/playwright.js`: writes the Playwright test
+- `lib/playwright.js`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
 - `lib/fields.js`: the names and types of the fields in each response, and the check the Playwright test makes with them
 - `test/`: the tests and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 

@@ -44,7 +44,7 @@ The tables are created when the server first opens the database. Delete `demo.db
 npm test
 ```
 
-This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 149 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`), the replay against a session cookie that changes (`tests/rotation.spec.mjs`) the replay as a Playwright test (`tests/playwright.spec.mjs`) and the command line tool (`tests/cli.spec.mjs`), and in a browser the 24 tests of the extension's panel (`tests/panel.spec.mjs`). The panel tests need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 172 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`), the replay against a session cookie that changes (`tests/rotation.spec.mjs`) the replay as a Playwright test (`tests/playwright.spec.mjs`) and the command line tool (`tests/cli.spec.mjs`), and in a browser the 24 tests of the extension's panel (`tests/panel.spec.mjs`) and the 23 of recording clicks (`tests/clicks.spec.mjs`). The browser tests need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
 
 The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
@@ -339,6 +339,8 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 - `tests/api.spec.mjs`: the API tests
 - `tests/actions.spec.mjs`: the Server Action tests. They read the action's id from the build
 - `tests/panel.spec.mjs`: the extension's panel in a browser, fed with a recorded fixture
+- `tests/clicks.spec.mjs`: recording clicks: the panel beside a page of this site, or beside small pages made in the test
+- `tests/panel-page.mjs`: the Chromium and the small server that both use
 - `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixtures against this site
 - `tests/playwright.spec.mjs`: runs the Playwright tests generated from those fixtures with the real test runner
 - `tests/rotation.spec.mjs`: runs the scripts against this site with `AUTH_ROTATE_SESSION=on`, where the session cookie changes part-way

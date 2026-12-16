@@ -41,7 +41,7 @@ let app;
 let rotating;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'apidaddy-playwright-e2e-'));
+  dir = mkdtempSync(join(tmpdir(), 'e2edaddy-playwright-e2e-'));
   if (!process.env.SKIP_BUILD) build();
   app = await start(join(dir, 'replay.db'), { AUTH_RATE_LIMIT: 'off' });
   rotating = await start(join(dir, 'rotating.db'), { AUTH_RATE_LIMIT: 'off', AUTH_ROTATE_SESSION: 'on' });

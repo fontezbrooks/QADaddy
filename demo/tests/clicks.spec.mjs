@@ -482,7 +482,7 @@ test('each action and each request has its ×, the requests keep their numbers, 
     await page.keyboard.type('a');
     await page.click('button');
     await until(async () => (await list()).flatMap(([, calls]) => calls).length === 4, 'four calls');
-    await seen('Type "a" in "Search"');
+    await until(async () => (await list()).length === 4, 'the opening, two clicks and the typing');
 
     const tree = await panel.locator('#steps').ariaSnapshot();
     assert.match(tree, /- listitem:\n\s+- text: Click "Buy"\n\s+- 'button "Remove: Click \\"Buy\\""': ×\n\s+- list:\n\s+- listitem:\n\s+- code: POST \/api\/buy/);

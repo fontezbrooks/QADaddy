@@ -4,6 +4,7 @@ import {
   EMPTY, JS_IDENTIFIER, buildPlan, intro, jsAccess, label, nothingToReplay, pathKey, renewal, runCommand, runIntro, stepRefs,
   tsBody, tsHeaders, tsMissing, tsUrl, tsVariables,
 } from './codegen.js';
+import { FIELD_CHANGES, responseShapes } from './fields.js';
 
 // The methods Playwright's request context has a function for. Any other one goes through request.fetch().
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
@@ -28,6 +29,8 @@ const optionalAccess = (path) => path.map((key) => (typeof key === 'string' && J
 // Not toBeTruthy(): 0 can be an id.
 const valueCheck = ({ path, senders }) =>
   `expect(body${optionalAccess(path)} ?? "", ${JSON.stringify(`${jsAccess(path).replace(/^\./, '') || 'the response'}, which ${inWords(senders)}`)}).not.toBe("");`;
+
+const fieldCheck = (shape) => `expect(fieldChanges([body], ${JSON.stringify(shape)}, ""), "fields that changed since the recording").toEqual([]);`;
 
 // The recorded status, an error too. But a redirect is followed, a 304 answered the browser's cache, and 0 is
 // a call that got no answer: there any success will do.
@@ -57,13 +60,17 @@ function requestLines(step, plan) {
 }
 
 // An answer that is not JSON reads as null: the error of json() quotes the answer, which can be a token.
-function testStep(step, index, plan) {
+// `shape` is the one of the recorded answer, or null when its fields are not checked.
+function testStep(step, index, plan, shape) {
   if (step.leftOut) return [`  await test.step.skip(${JSON.stringify(step.leftOut)}, async () => {});`, ''];
   const needed = neededValues(index, plan);
   const lines = [
     ...requestLines(step, plan),
     statusCheck(step, plan),
-    ...(needed.length > 0 ? ['const body = await response.json().catch(() => null);', ...needed.map(valueCheck), 'return body;'] : []),
+    ...(needed.length > 0 || shape !== null ? ['const body = await response.json().catch(() => null);'] : []),
+    ...needed.map(valueCheck),
+    ...(shape === null ? [] : [fieldCheck(shape)]),
+    ...(needed.length > 0 ? ['return body;'] : []),
   ];
   return [
     `  ${needed.length > 0 ? `const ${step.name} = ` : ''}await test.step(${JSON.stringify(title(step, index, plan))}, async () => {`,
@@ -92,12 +99,13 @@ const expiryHelper = (plan, redact) => [
   '}',
 ];
 
-/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
-export function generatePlaywright(steps, links, { redact = true } = {}) {
+/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. */
+export function generatePlaywright(steps, links, { redact = true, skipFields = [] } = {}) {
   if (steps.length === 0) return `// ${EMPTY}\n`;
   const plan = buildPlan(steps, links, redact);
   if (plan.sent.length === 0) return nothingToReplay(plan, '//');
   const missing = tsMissing(plan, redact);
+  const shapes = responseShapes(steps, skipFields);
   return [
     ...intro(plan).map((line) => `// ${line}`),
     `// ${runIntro('playwright')}  ${runCommand('playwright', plan, redact)}`,
@@ -111,10 +119,11 @@ export function generatePlaywright(steps, links, { redact = true } = {}) {
     ...(plan.blocked.length > 0 ? ['  // The test stops here, before it sends anything.', `  throw new Error(${JSON.stringify(plan.blocked.join('\n'))});`, ''] : []),
     ...tsVariables(plan, redact).map((line) => `  ${line}`),
     '',
-    ...plan.steps.flatMap((step, index) => testStep(step, index, plan)).slice(0, -1),
+    ...plan.steps.flatMap((step, index) => testStep(step, index, plan, shapes[index])).slice(0, -1),
     '});',
     '',
     ...missing,
+    ...(shapes.some((shape) => shape !== null) ? FIELD_CHANGES : []),
     '// What the server answered to a request it refused. Empty for a success: that answer can hold a token.',
     'async function refusal(response: APIResponse): Promise<string> {',
     "  return response.ok() ? '' : `The server answered ${response.status()}: ${await response.text()}`;",

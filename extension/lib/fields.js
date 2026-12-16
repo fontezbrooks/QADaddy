@@ -1,0 +1,92 @@
+// Pure: the fields of recorded JSON answers, as shapes, and the helper with which the Playwright test compares
+// an answer to one. A shape holds names and types, never a value:
+//   'string', 'number', 'boolean'   a value of that type
+//   'any'                           there, of any type: null was recorded, or two types
+//   'object'                        an object whose names are ids or dates, so they are not looked at
+//   [shape], []                     a list, with the shape of its items when one was recorded
+//   { name: shape }                 an object with these fields, and maybe others
+import { isIdLike, parseJson } from './correlate.js';
+
+// The place of a whole answer in a failure and in "Fields not to check". A field has a path: data.list[].id.
+const WHOLE = 'the response';
+const FIELD_NAME = /^[@$_A-Za-z][\w$-]*$/;
+// The fields that name a record.
+const NAMING_FIELDS = ['id', 'key', 'name', 'slug', 'username'];
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const kindOf = (value) => (value === null ? 'null' : Array.isArray(value) ? 'list' : typeof value);
+
+// "addressLine1" is id-like too, but an id has digits in more places than one.
+const isIdName = (name) => !FIELD_NAME.test(name) || (isIdLike(name) && name.match(/\d+/g).length > 1);
+
+/** True for an object that is used as a lookup: { [id]: record }. Another run has other names in it. */
+function isLookup(object) {
+  const entries = Object.entries(object);
+  const isUnderOwnName = ([name, value]) => isObject(value) && NAMING_FIELDS.some((field) => value[field] === name);
+  return entries.some(([name]) => isIdName(name)) || (entries.length > 0 && entries.every(isUnderOwnName));
+}
+
+const below = (path, name) => (path === '' ? name : `${path}.${name}`);
+
+// The shape of the values recorded at one place: the items of a list, or the answers to one call.
+function shapeOf(values, path, skipped) {
+  const kinds = new Set(values.map(kindOf));
+  const [kind] = kinds;
+  if (kinds.size > 1 || kind === 'null') return 'any';
+  if (kind === 'list') {
+    const items = values.flat();
+    return items.length === 0 || skipped.has(`${path}[]`) ? [] : [shapeOf(items, `${path}[]`, skipped)];
+  }
+  if (kind !== 'object') return kind;
+  if (values.some(isLookup)) return 'object';
+  const names = Object.keys(values[0]).filter((name) => values.every((value) => Object.hasOwn(value, name)) && !skipped.has(below(path, name)));
+  return Object.fromEntries(names.map((name) => [name, shapeOf(values.map((value) => value[name]), below(path, name), skipped)]));
+}
+
+/** "data.image, data.list[].url" as a list of paths. */
+export const parseFields = (text) => [...new Set(text.split(',').map((path) => path.trim()).filter(Boolean))];
+
+// Steps with the same request and status are one call. What only some of its answers had is not always there.
+const callKey = ({ method, url, body, status }) => JSON.stringify([method, url, body, status]);
+
+// Playwright follows a redirect, so the test sees another answer than the recorded one.
+const isRedirect = ({ status }) => status >= 300 && status < 400 && status !== 304;
+
+/** The shape of the answer of each step, without the fields at the paths `skipFields`. Null for a step whose answer is not checked. */
+export function responseShapes(steps, skipFields = []) {
+  const skipped = new Set(skipFields);
+  if (skipped.has(WHOLE)) return steps.map(() => null);
+  const answers = new Map(); // call -> the JSON values it was answered with
+  const keys = steps.map((step) => {
+    const value = step.leftOut || isRedirect(step) ? undefined : parseJson(step.responseBody);
+    if (value === undefined) return null;
+    const key = callKey(step);
+    answers.set(key, [...(answers.get(key) ?? []), value]);
+    return key;
+  });
+  const shapes = new Map([...answers].map(([key, values]) => [key, shapeOf(values, '', skipped)]));
+  return keys.map((key) => (key === null || shapes.get(key) === 'any' ? null : shapes.get(key)));
+}
+
+/** The helper of the generated test, as lines of TypeScript. */
+export const FIELD_CHANGES = [
+  '// What changed since the recording: a field that is gone, or has another type. Values are not compared and not shown.',
+  '// `found` is every value at one place: one, or one per list item. One item that has the field is enough, because a list can hold other kinds too.',
+  'function fieldChanges(found: unknown[], recorded: any, path: string): string[] {',
+  "  if (found.length === 0 || recorded === 'any') return [];",
+  "  const kindOf = (value: unknown) => (value === null ? (path === '' ? 'not JSON' : 'null') : Array.isArray(value) ? 'list' : typeof value);",
+  "  const kind = Array.isArray(recorded) ? 'list' : typeof recorded === 'string' ? recorded : 'object';",
+  '  // PHP writes an object without fields as [].',
+  "  const isSame = (value: unknown) => kindOf(value) === kind || (kindOf(value) === 'object' && kind === 'list' && recorded.length === 0);",
+  '  const same: any[] = found.filter(isSame);',
+  `  if (same.length === 0) return [\`\${path || ${JSON.stringify(WHOLE)}} is \${[...new Set(found.map(kindOf))].join(' or ')}, recorded as \${kind}\`];`,
+  "  if (typeof recorded === 'string') return [];",
+  "  if (kind === 'list') return recorded.length === 0 ? [] : fieldChanges(same.flat(), recorded[0], `${path}[]`);",
+  '  return Object.entries(recorded).flatMap(([name, shape]) => {',
+  "    const place = path === '' ? name : `${path}.${name}`;",
+  '    const having = same.filter((value) => Object.hasOwn(value, name));',
+  '    return having.length === 0 ? [`${place} is missing`] : fieldChanges(having.map((value) => value[name]), shape, place);',
+  '  });',
+  '}',
+  '',
+];

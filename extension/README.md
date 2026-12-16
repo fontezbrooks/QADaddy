@@ -92,7 +92,7 @@ While **Redact secrets** is on, each secret is replaced by a stand-in such as `e
 - **Request headers:** `Authorization` (the scheme word stays), the secret headers above, and other headers that no script sends and whose name has `auth`, `key`, `token`, `secret`, `session`, `signature`, `credential` or `csrf` in it.
 - **Requests:** the fields that the script reads from a variable, in a query string, a JSON body or a form. Not the address of a sign-in.
 - **Responses:** values under the same names, and under names with `session`, `jwt`, `signature`, `csrf`, `cookie`, `recovery code` or `backup code` in them, or that are exactly `key`, `otp`, `pin`, `sid`, `sig` or `authorization`. Everything inside a field with such a name counts too.
-- **In longer texts:** `"password": "..."`, `token=...`, `<password>...</password>` and the like, inside a link, a GraphQL query, XML, HTML or JSON within a text. Also the query string in `Referer`.
+- **In longer texts:** `"password": "..."`, `token=...`, `<password>...</password>`, `Bearer ...`, `://user:password@` and the like, inside a link, a GraphQL query, XML, HTML or JSON within a text. Also the query string in `Referer`.
 - **JWTs** under any name. The stand-in keeps the expiry time, so the script can still say when the token expires.
 - **The same value elsewhere.** A secret that looks like an id is replaced wherever it appears. A long one (12 characters or more) also inside other texts, and percent-encoded. A short word used as a password is replaced as the password and where a response repeats it, and nowhere else.
 

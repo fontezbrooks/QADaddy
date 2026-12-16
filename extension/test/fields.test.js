@@ -89,7 +89,7 @@ test('an ordinary name with a digit in it is checked, also a long one', async ()
 });
 
 test('names that are not field names make a lookup, and none of them is in the file', async () => {
-  for (const name of [ROOM, '42', '2026-12-14', 'ann@example.com', 'Lobby clock', 'l1wG7nsCYAPWjuV9RdYDkw6Cpcwl99Ox', 'a.b', 'é', '', '"`${1}', 'room:7']) {
+  for (const name of [ROOM, 'abcdefab-abcd-abcd-abcd-abcdefabcdef', '42', '2026-12-14', 'ann@example.com', 'Lobby clock', 'l1wG7nsCYAPWjuV9RdYDkw6Cpcwl99Ox', 'a.b', 'é', '', '"`${1}', 'room:7']) {
     const text = generate([makeStep({ url: `${API}/x`, response: { by: { [name]: { a: 1 } } } })]);
 
     assert.ok(text.includes('{"by":"object"}'), name);

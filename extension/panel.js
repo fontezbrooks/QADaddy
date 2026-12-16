@@ -6,7 +6,7 @@ import { formFields, parseJson } from './lib/correlate.js';
 import { blockerAdvice, blockers, cookieNote, hardCoded, howToRun } from './lib/codegen.js';
 import { parseFields } from './lib/fields.js';
 import { recorderCall } from './lib/recorder.js';
-import { GENERATORS, chainOf, fileName, fromHar, toHar } from './lib/recording.js';
+import { GENERATORS, browserTest, chainOf, fileName, fromHar, toHar } from './lib/recording.js';
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
@@ -19,10 +19,11 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   clicks: $('clicks'), clicksNote: $('clicks-note'), origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'), hidden: $('hidden'),
   save: $('save'), open: $('open'), file: $('file'), saved: $('saved'), redactNote: $('redact-note'), skipFields: $('skip-fields'), skipFieldsRow: $('skip-fields-row'),
-  steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), run: $('run'), output: $('output'),
+  steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), browserNote: $('browser-note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), run: $('run'), output: $('output'),
 };
 
 const NO_MESSAGE = { text: '', isError: false };
+const REPEATED_ROWS = 'This test can fail when the page shows repeated rows, such as two rooms with an "Add" button each. That can happen in its first run, because the records you made while recording are still there.';
 
 // All panel state. Replaced, never mutated in place.
 // `isCleaned` is set for an opened file whose secrets were removed. `session` is a new object for each recording and
@@ -286,21 +287,26 @@ function render() {
       el('input', { type: 'checkbox', checked: !state.disabledLinks.has(link.key), onchange: (event) => toggleLink(link.key, event.target.checked) }),
       el('span', {}, `${describeTarget(link, steps)} ← step ${link.fromStep + 1} response `, el('code', {}, jsonPath(link.fromPath)), ` (recorded value ${shorten(link.value)})`))))));
 
+  const language = document.querySelector('input[name="language"]:checked').value;
+  const options = { redact: ui.redact.checked, skipFields: recording.skipFields };
+  const isBrowser = language === 'browser';
+
   // A step that is sent needs a value only a left-out step returned: the script stops before its first request.
-  const blocking = blockers(steps, activeLinks);
+  // In the browser test the page sends its calls itself, so neither list is about it.
+  const blocking = isBrowser ? [] : blockers(steps, activeLinks);
   ui.unlinked.replaceChildren(
     ...blocking.map((target) =>
       el('li', { className: 'error' }, `Cannot be replayed: ${describeTarget(target, steps)} = ${shorten(target.value)}. ${target.message} The script stops before it sends anything. ${blockerAdvice([target])}`)),
-    ...hardCoded(unlinked, steps, activeLinks).map((target) =>
+    ...(isBrowser ? [] : hardCoded(unlinked, steps, activeLinks)).map((target) =>
       el('li', { className: 'error' }, `Stays hard-coded: ${describeTarget(target, steps)} = ${shorten(target.value)}. No earlier recorded response returned it, so a replay reuses the old record.`)));
 
-  ui.note.textContent = cookieNote(steps);
-
-  const language = document.querySelector('input[name="language"]:checked').value;
-  const options = { redact: ui.redact.checked, skipFields: recording.skipFields };
-  ui.skipFieldsRow.hidden = language !== 'playwright'; // the only output that checks fields
-  ui.output.value = GENERATORS[language](steps, activeLinks, options);
-  const run = howToRun(language, steps, activeLinks, options);
+  const script = isBrowser ? browserTest(recording, options)
+    : { text: GENERATORS[language](steps, activeLinks, options), run: howToRun(language, steps, activeLinks, options), note: cookieNote(steps) };
+  const { run } = script;
+  ui.note.textContent = script.note;
+  ui.browserNote.textContent = isBrowser && run !== null ? REPEATED_ROWS : '';
+  ui.skipFieldsRow.hidden = !['playwright', 'browser'].includes(language); // the outputs that check fields
+  ui.output.value = script.text;
   ui.run.replaceChildren(...(run === null ? [] : [`${run.intro} `, el('code', {}, run.command)]));
 }
 

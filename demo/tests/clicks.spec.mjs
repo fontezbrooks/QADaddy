@@ -1,6 +1,5 @@
 // Recording clicks, in a real Chromium: a page of the demo site (or a small page made here) in one tab, the panel in
-// another. The stand-in for chrome.devtools runs each `eval` of the panel in the page, and hands the panel every call the
-// page makes. What only a real DevTools does (holding an `eval` while a page loads) is done here by `hold`.
+// another. See clicks-page.mjs.
 // Run alone:   node --test tests/clicks.spec.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,23 +9,14 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 import { recorderCall } from '../../extension/lib/recorder.js';
-import { EXTENSION_DIR, executablePath, serve, serveExtension, skip } from './panel-page.mjs';
+import * as clicksPage from './clicks-page.mjs';
+import { EXTENSION_DIR, executablePath, serveExtension, skip } from './panel-page.mjs';
 import { build, start } from './site.mjs';
 
-// The seeded user's password. Local test credentials, printed in the README; not a secret.
-const PASSWORD = 'demo-password';
-const POLL_MS = 50;
-const WAIT_MS = 10_000;
-const SETTLE_MS = 400; // a few reads of the recorder, which runs every 100 ms
-const LANGUAGES = ['typescript', 'bash', 'playwright'];
-const ANOTHER_ADDRESS = 'This page has another address than the one before. If a click led here, it could not be read. Go back to the first address and it is added.';
+const { PASSWORD, create, signIn, smallSite, until } = clicksPage;
 
-const FAKE_CHROME = `
-  window.chrome = { runtime: { getManifest: () => ({ version: '0.1.0' }) }, devtools: {
-    network: { onRequestFinished: { addListener: (listener) => { window.__deliver = listener; }, removeListener: () => { window.__deliver = null; } } },
-    inspectedWindow: { eval: (expression, done) => window.__eval(expression).then(({ value, failure }) => done?.(value, failure)) },
-  } };
-`;
+const SETTLE_MS = 400; // a few reads of the recorder, which runs every 100 ms
+const ANOTHER_ADDRESS = 'This page has another address than the one before. If a click led here, it could not be read. Go back to the first address and it is added.';
 
 // ---------- small pages ----------
 
@@ -53,18 +43,6 @@ const PAGES = {
     <label><input type="radio" name="size" value="s"> Small</label><textarea aria-label="Notes"></textarea><p contenteditable title="Letter">Dear Ann</p>`,
 };
 
-/** A site of small pages. With `csp` it sends the strictest Content-Security-Policy that still lets the page run. */
-const smallSite = () => serve((request, response) => {
-  const url = new URL(request.url, 'http://x');
-  if (url.pathname.startsWith('/api/')) {
-    response.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}');
-    return;
-  }
-  const page = PAGES[url.pathname];
-  const csp = url.searchParams.has('csp') || /csp/.test(request.headers.referer ?? '') ? { 'Content-Security-Policy': "default-src 'none'; require-trusted-types-for 'script'" } : {};
-  response.writeHead(page ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', ...csp }).end(page ? `<!doctype html><title>x</title>${page(url)}` : '');
-});
-
 let dir;
 let app;
 let site;
@@ -77,7 +55,7 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-clicks-'));
   if (!process.env.SKIP_BUILD) build();
   [app, site, elsewhere, extension, browser] = await Promise.all([
-    start(join(dir, 'clicks.db'), { AUTH_RATE_LIMIT: 'off' }), smallSite(), smallSite(), serveExtension(), chromium.launch({ executablePath }),
+    start(join(dir, 'clicks.db'), { AUTH_RATE_LIMIT: 'off' }), smallSite(PAGES), smallSite(PAGES), serveExtension(), chromium.launch({ executablePath }),
   ]);
 });
 
@@ -87,128 +65,7 @@ after(async () => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-async function until(check, what) {
-  const deadline = Date.now() + WAIT_MS;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error(`Waited ${WAIT_MS} ms for: ${what}`);
-    await sleep(POLL_MS);
-  }
-}
-
-const asList = (headers) => Object.entries(headers).map(([name, value]) => ({ name, value }));
-
-/** What Chrome's DevTools hands an extension for a finished call. */
-async function entryOf(request) {
-  const response = await request.response();
-  const type = (await response.allHeaders())['content-type'] ?? '';
-  const text = await response.text().catch(() => undefined);
-  const { startTime, responseEnd } = request.timing();
-  const body = request.postData();
-  return {
-    _resourceType: request.resourceType(),
-    startedDateTime: new Date(startTime).toISOString(),
-    time: Math.max(0, responseEnd),
-    request: { method: request.method(), url: request.url(), headers: asList(await request.allHeaders()), ...(body === null ? {} : { postData: { mimeType: 'application/json', text: body } }) },
-    response: { status: response.status(), headers: asList(await response.allHeaders()), content: { mimeType: type.split(';')[0], text } },
-  };
-}
-
-/**
- * Opens `address` and the panel beside it, and runs `use` with:
- * page, panel, evals (each `eval` as { expression, value }), written() (all that was ever written to the page's storage),
- * hold(isHeld) (an `eval` fails while held, as in DevTools while a page loads), recorded() (waits until the recorder is in
- * the page: a click in the first tenth of a second is missed), and helpers to read the panel.
- */
-async function withPage(address, use) {
-  const [pageContext, panelContext] = await Promise.all([browser.newContext(), browser.newContext()]);
-  const evals = [];
-  let isHeld = false;
-  try {
-    const page = await pageContext.newPage();
-    const panel = await panelContext.newPage();
-    const problems = [];
-    panel.on('pageerror', (error) => problems.push(error.message));
-    // window.name stays when the next page loads, so it can keep what was written just before.
-    await page.addInitScript(() => {
-      const { setItem } = Storage.prototype;
-      Storage.prototype.setItem = function (name, text) {
-        window.name += `${name} ${text}\n`;
-        return setItem.call(this, name, text);
-      };
-    });
-    await page.goto(address);
-    // As DevTools does it. page.evaluate() uses the page's own eval(), which a Content-Security-Policy can forbid.
-    const devtools = await pageContext.newCDPSession(page);
-    const evaluate = (expression) => devtools.send('Runtime.evaluate', { expression, returnByValue: true }).then(
-      ({ result, exceptionDetails }) => (exceptionDetails ? { failure: { isException: true, value: exceptionDetails.exception.description } } : { value: result.value }),
-      () => ({ failure: { isError: true, code: 'E_FAILED' } }),
-    );
-    const recorded = () => until(async () => (await evaluate("window[Symbol.for('QADaddy recorder')] !== undefined")).value, 'the recorder in the page');
-    await panel.exposeFunction('__eval', async (expression) => {
-      if (isHeld) return { failure: { isError: true, code: 'E_FAILED' } };
-      const result = await evaluate(expression);
-      evals.push({ expression, ...result });
-      return result;
-    });
-    page.on('requestfinished', async (request) => {
-      if (!['fetch', 'xhr'].includes(request.resourceType())) return;
-      const entry = await entryOf(request).catch(() => null);
-      if (entry === null || panel.isClosed()) return;
-      await panel.evaluate((item) => window.__deliver?.({ ...item, getContent: (done) => done(item.response.content.text) }), entry).catch(() => {});
-    });
-    await panel.addInitScript(FAKE_CHROME);
-    await panel.goto(`${extension.base}/panel.html`);
-    await until(async () => (await panel.locator('#origins').inputValue()) !== '', 'the address of the page');
-
-    /** The list as [text of the action, [its calls]]. Calls before the first action stand under ''. */
-    const list = () => panel.locator('#steps').evaluate((node) => {
-      const calls = (parent) => [...parent.querySelectorAll(':scope > li:not(.action)')].map((item) => item.querySelector('code').textContent);
-      const first = calls(node);
-      return [...(first.length > 0 ? [['', first]] : []), ...[...node.querySelectorAll(':scope > li.action')].map((item) =>
-        [item.querySelector('.what').textContent, item.querySelector('ol') ? calls(item.querySelector('ol')) : []])];
-    });
-    const actions = async () => (await list()).map(([text]) => text);
-    const seen = (text) => until(async () => (await actions()).includes(text), `"${text}" in the list`);
-    const toggle = () => panel.click('#toggle');
-    const begin = async () => {
-      await toggle();
-      await seen(`Open ${page.url()}`);
-    };
-    const save = async () => {
-      const [download] = await Promise.all([panel.waitForEvent('download'), panel.click('#save')]);
-      return readFileSync(await download.path(), 'utf8');
-    };
-    const outputs = async () => {
-      const texts = [];
-      for (const language of LANGUAGES) {
-        await panel.check(`input[name=language][value=${language}]`);
-        texts.push(await panel.locator('#output').inputValue());
-      }
-      return texts;
-    };
-    const written = async () => (await evaluate('window.name')).value;
-    await use({ page, panel, evals, written, recorded, hold: (value) => { isHeld = value; }, list, actions, seen, toggle, begin, save, outputs });
-    assert.deepEqual(problems, [], 'errors in the panel');
-  } finally {
-    await pageContext.close();
-    await panelContext.close();
-  }
-}
-
-/** Signs in with the keyboard: types the password and presses Enter. */
-async function signIn(page) {
-  await page.getByLabel('Password').click();
-  await page.keyboard.type(PASSWORD);
-  await page.keyboard.press('Enter');
-  await page.getByRole('heading', { name: 'Assets and Rooms' }).waitFor();
-}
-
-async function create(page, name, button) {
-  await page.locator('form', { has: page.getByRole('button', { name: button }) }).getByLabel('Name').click();
-  await page.keyboard.type(name);
-  await page.getByRole('button', { name: button }).click();
-  await page.getByText(`Created ${name}`).waitFor();
-}
+const withPage = (address, use) => clicksPage.withPage({ browser, extension }, address, use);
 
 // ---------- B1: what is noted ----------
 
@@ -625,7 +482,7 @@ test('each action and each request has its ×, the requests keep their numbers, 
     await page.keyboard.type('a');
     await page.click('button');
     await until(async () => (await list()).flatMap(([, calls]) => calls).length === 4, 'four calls');
-    await seen('Type "a" in "Search"');
+    await until(async () => (await list()).length === 4, 'the opening, two clicks and the typing');
 
     const tree = await panel.locator('#steps').ariaSnapshot();
     assert.match(tree, /- listitem:\n\s+- text: Click "Buy"\n\s+- 'button "Remove: Click \\"Buy\\""': ×\n\s+- list:\n\s+- listitem:\n\s+- code: POST \/api\/buy/);

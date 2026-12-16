@@ -3,12 +3,14 @@
 // keep (none keeps all), the keys of the links that are unticked, the paths of the response fields the Playwright test
 // does not check, what was done on the page, and whether its secrets were taken out when it was saved.
 import { readActions, savedAction, typedSecrets, withVariables } from './actions.js';
+import { generateBrowserTest } from './browser-test.js';
 import { correlate } from './correlate.js';
 import { generateBash, generateTypeScript } from './codegen.js';
 import { entryToStep, originOf, selectEntries } from './har.js';
 import { generatePlaywright } from './playwright.js';
 import { removeSecrets } from './redact.js';
 
+// The scripts made from the calls. browserTest() below makes the one from the clicks.
 export const GENERATORS = { typescript: generateTypeScript, bash: generateBash, playwright: generatePlaywright };
 
 // The number changes only when an older QADaddy could no longer read the file. A new name in the field does not change it.
@@ -109,19 +111,34 @@ const playwrightTest = (recording) => {
   return GENERATORS.playwright(steps, activeLinks, { skipFields: recording.skipFields });
 };
 
+/** The entries and the actions of a recording as they are saved, without the secrets unless `redact` is false. `removed` is how many that were. */
+function savedParts(recording, redact) {
+  const { kept, steps, activeLinks } = chainOf(recording);
+  const entries = kept.map(savedEntry);
+  const named = withVariables(recording.actions ?? [], steps, activeLinks);
+  const actions = named.map(savedAction);
+  // A file that was cleaned before is written as it is.
+  if (!redact || recording.isCleaned) return { entries, actions, removed: 0 };
+  return removeSecrets(entries, actions, typedSecrets(recording.actions ?? [], named));
+}
+
+/**
+ * The browser test of a recording: { text, run, note, checked }, see browser-test.js. It is made from what Save would write,
+ * so a secret that the page showed, in the name of a button for example, is not in it, and the saved file gives the same test.
+ */
+export function browserTest(recording, { redact = true } = {}) {
+  const { entries, actions } = savedParts(recording, redact);
+  const { kept, steps, activeLinks } = chainOf({ ...recording, entries });
+  return generateBrowserTest({ actions, kept, steps, links: activeLinks, skipFields: recording.skipFields });
+}
+
 /**
  * The steps of a recording as the text of a HAR file, without the secrets unless `redact` is false.
  * `removed` is the number of secrets taken out. `isSameScript` is false when the file cannot give the script
  * the recording gives, because a step sends a removed secret as it was recorded.
  */
 export function toHar(recording, { version, redact = true }) {
-  const { kept, steps, activeLinks } = chainOf(recording);
-  const plain = kept.map(savedEntry);
-  const named = withVariables(recording.actions ?? [], steps, activeLinks);
-  const done = named.map(savedAction);
-  const isCleaned = redact || recording.isCleaned;
-  // A file that was cleaned before is written as it is.
-  const { entries, actions, removed } = isCleaned && !recording.isCleaned ? removeSecrets(plain, done, typedSecrets(recording.actions ?? [], named)) : { entries: plain, actions: done, removed: 0 };
+  const { entries, actions, removed } = savedParts(recording, redact);
   // A key holds the field names of a body, so only keys the saved steps have are written.
   const keys = new Set(chainOf({ ...recording, entries }).links.map(({ key }) => key));
   const log = {
@@ -130,7 +147,7 @@ export function toHar(recording, { version, redact = true }) {
     entries: entries.map(withQueryString),
     _QADaddy: {
       version: FILE_VERSION,
-      secrets: isCleaned ? 'removed' : 'kept',
+      secrets: redact || recording.isCleaned ? 'removed' : 'kept',
       origins: recording.origins,
       untickedLinks: recording.untickedLinks.filter((key) => keys.has(key)),
       skipFields: recording.skipFields,

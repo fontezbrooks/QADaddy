@@ -33,6 +33,7 @@ const RUN = {
   bash: { file: 'chain.sh', program: 'bash', needs: 'curl 7.76 or newer and jq' },
   // 1.50 has test.step.skip. Playwright runs a test only from the project's test folder.
   playwright: { file: 'chain.spec.ts', where: ' in the test folder of your project', program: 'npx playwright test', needs: '@playwright/test 1.50 or newer' },
+  browser: { file: 'clicks.spec.ts', where: ' in the test folder of your project', program: 'npx playwright test', needs: '@playwright/test 1.50 or newer and its Chromium (npx playwright install chromium)' },
 };
 
 export const EMPTY = 'No requests to replay: none was recorded, or "Origins to keep" hides them all.';
@@ -253,7 +254,7 @@ function hiddenResponses(steps, fields, links, redact) {
   });
 }
 
-const numbered = (name, index) => (index === 0 ? name : `${name}_${index + 1}`);
+export const numbered = (name, index) => (index === 0 ? name : `${name}_${index + 1}`);
 
 /**
  * The targets among `targets` (from correlate's `unlinked` or `blocked`) whose recorded value the script
@@ -423,6 +424,8 @@ export function runCommand(language, plan, redact, token = null) {
   return `${[...names].map((name) => `${name}='${name === token?.name ? token.example : '...'}' `).join('')}${program} ${file}`;
 }
 
+export const runFile = (language) => RUN[language].file;
+
 export const runIntro = (language) => `Save as ${RUN[language].file}${RUN[language].where ?? ''} and run with ${RUN[language].needs}:`;
 
 /** How to run the script that the generator of `language` ('typescript', 'bash' or 'playwright') writes, or null when there is nothing to run. */
@@ -468,7 +471,7 @@ function tsValue(value, path, body, plan) {
   return JSON.stringify(value);
 }
 
-const escapeTemplate = (text) => text.replace(/[\\`]|\$\{/g, '\\$&');
+export const escapeTemplate = (text) => text.replace(/[\\`]|\$\{/g, '\\$&');
 
 // A form or multipart body as a template literal. Line ends are written as \r\n: a real one in a template literal becomes \n.
 function tsParts(body, plan) {

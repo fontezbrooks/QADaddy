@@ -1,6 +1,6 @@
 # QADaddy (Chrome extension)
 
-Records the API calls a page makes while you use it, then writes a script that replays the whole chain: TypeScript, bash, or a Playwright test. The script passes ids from earlier responses to later requests instead of hard-coding them, so it works on a second run.
+Records the API calls a page makes while you use it, then writes a script that replays the whole chain: TypeScript, bash, or a Playwright test. It also records your clicks, and writes a browser test that repeats them. The script passes ids from earlier responses to later requests instead of hard-coding them, so it works on a second run.
 
 Example: on the demo site, create a clock, create a room, add the clock to the room. The generated script creates a new clock and a new room each time and puts that clock in that room.
 
@@ -28,7 +28,7 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
    - `step N URL path ← step M response .data.id` (the room id)
    - `step N body .assetId ← step K response .data.id` (the clock id)
    - `step N header "X-CSRF-Token" ← step J response .data.csrfToken`, once for each of the three writes
-9. Choose **TypeScript**, **bash** or **Playwright test**, click **Copy**, and save the script as `chain.mts`, `chain.sh` or, in the test folder of a Playwright project, `chain.spec.ts`.
+9. Choose **TypeScript**, **bash** or **Playwright test**, click **Copy**, and save the script as `chain.mts`, `chain.sh` or, in the test folder of a Playwright project, `chain.spec.ts`. For **Browser test** see [its own section](#the-browser-test).
 10. Run it with the command shown above the script. The password is redacted, so pass it in. The script signs in by itself and takes the CSRF token from its own `GET /api/csrf` call:
 
 ```sh
@@ -59,13 +59,13 @@ Run it again: you get a second clock and a second room with new ids.
 | "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
 | Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults, and a saved file holds them too. It is ticked and locked after you open a file whose secrets were removed, because there is nothing to show. |
-| TypeScript, bash, Playwright test | What to write. TypeScript is the default. You can change it after recording. |
-| Fields not to check | Shown for the Playwright test only. Paths of response fields that the test does not check, separated by commas, as a failure prints them: `data.image, data[].url`. See [Field checks](#field-checks). |
+| TypeScript, bash, Playwright test, Browser test | What to write. TypeScript is the default. You can change it after recording. |
+| Fields not to check | Shown for the Playwright test and the browser test. Paths of response fields that the test does not check, separated by commas, as a failure prints them: `data.image, data[].url`. See [Field checks](#field-checks). |
 | The line above the script | The name to save the script as, what it needs, and the command that runs it, with a place for each variable that must be set. |
 
 ## Recorded clicks
 
-While **Record clicks** is on, the list shows your actions, and under each the calls that came after it and before the next one. The requests keep their numbers, so they agree with the script. No script is written from the actions yet: they are shown and saved.
+While **Record clicks** is on, the list shows your actions, and under each the calls that came after it and before the next one. The requests keep their numbers, so they agree with the script. [The browser test](#the-browser-test) is written from the actions. The other three outputs do not use them.
 
 | In the list | When |
 |---|---|
@@ -94,7 +94,7 @@ While a page loads, the events the panel has not fetched yet are in the page's `
 
 ## What the script contains
 
-This is for all three outputs. Where the Playwright test differs, [its own section](#the-playwright-test) says how.
+This is for the three outputs that send the calls themselves. Where the Playwright test differs, [its own section](#the-playwright-test) says how. The browser test leaves the calls to the page: [see there](#the-browser-test).
 
 - **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded, and for the page when its API is on another address) and one variable per secret header: `AUTHORIZATION`, `COOKIE`, and `X-...` headers whose name contains `token`, `key`, `secret`, `auth` or `csrf`. When two addresses were sent different values, each has its own: `AUTHORIZATION_2` is for `BASE_URL_2`. Each can be overridden with an environment variable of the same name. A header that is linked to an earlier response gets no variable.
 - **Secrets in a query string, a JSON body or a form.** A query parameter, a JSON body field, or a field of a form-encoded (`application/x-www-form-urlencoded`) or multipart body whose name contains `password`, `passwd`, `passphrase`, `passcode`, `pwd`, `secret`, `token`, `credential`, `api_key`, `access_key` or `private_key` (any case, `apiKey` too) becomes a variable named after it: `password` gives `PASSWORD`, `newPassword` gives `NEW_PASSWORD`, `{ "tokens": { "access": ... } }` gives `TOKENS_ACCESS`, the form field `user[password]` gives `PASSWORD`. Two different values under one name give `PASSWORD` and `PASSWORD_2`. A linked value is never treated as a secret, and only non-empty strings are, so `max_tokens: 1024` stays as recorded in JSON (a form has no numbers, so there `max_tokens=5` becomes a variable). In a form-encoded body the value you supply is percent-encoded for you; in a multipart body it is sent as typed. Uploaded files are not searched. The match is on the name alone: a secret under a plain name such as `key` or `pin` is not caught.
@@ -111,7 +111,7 @@ This is for all three outputs. Where the Playwright test differs, [its own secti
 
 ## Saved recordings
 
-**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked and the fields not to check. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all three scripts are the same as before, byte for byte.
+**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked and the fields not to check. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all four outputs are the same as before, byte for byte.
 
 Record with a test account. The panel says on every save that names, email addresses and other values are still in the file.
 
@@ -124,7 +124,7 @@ While **Redact secrets** is on, each secret is replaced by a stand-in such as `q
 - **Requests:** the fields that the script reads from a variable, in a query string, a JSON body or a form. Not the address of a sign-in.
 - **Responses:** values under the same names, and under names with `session`, `jwt`, `signature`, `csrf`, `cookie`, `recovery code` or `backup code` in them, or that are exactly `key`, `otp`, `pin`, `sid`, `sig` or `authorization`. Everything inside a field with such a name counts too.
 - **In longer texts:** `"password": "..."`, `token=...`, `<password>...</password>`, `Bearer ...`, `://user:password@` and the like, inside a link, a GraphQL query, XML, HTML or JSON within a text. Also the query string in `Referer`.
-- **Recorded clicks:** the same secrets, in the texts you typed, the addresses of the pages and the names of the elements. A password is not in them in the first place.
+- **Recorded clicks:** the same secrets, in the texts you typed, the addresses of the pages, the names of the elements and the way to find them. A password is not in them in the first place.
 - **JWTs** under any name. The stand-in keeps the expiry time, so the script can still say when the token expires.
 - **The same value elsewhere.** A secret that looks like an id is replaced wherever it appears. A long one (12 characters or more) also inside other texts, and percent-encoded. A short word used as a password is replaced as the password and where a response repeats it, and nowhere else.
 
@@ -213,6 +213,42 @@ Two things can hold secrets. They are off unless you ask for them after `--`:
 
 `run` removes and writes over only tests and configs that it made itself. When a file of yours is in the way, it says so and starts nothing. Do not start two runs in one folder at the same time.
 
+## The browser test
+
+One file, `clicks.spec.ts`, with one `test(...)` that opens the page you started on and has one `test.step(...)` per action, in the words of the list. It needs a recording with **Record clicks** on and `@playwright/test` 1.50 or newer with its Chromium. The page sends its calls itself, so cookies, tokens and bodies are its own work. The only variables are the addresses (`BASE_URL` is the page, `BASE_URL_2` for example its API at another address) and the secrets you typed, such as `PASSWORD`. `EMAIL` has the recorded address as its default.
+
+**How an element is found.** The recorder chooses this in the page at the moment of the click, or of the first key. The first rule that finds exactly one element wins:
+
+1. `data-testid`
+2. the role and the name, as a screen reader says them: `getByRole("button", { name: "Create room", exact: true })`
+3. the label. This is the rule for password fields, which have no role
+4. the placeholder
+5. the exact text
+6. a short CSS selector: the id, the `name`, a link's address, or a mark of another test tool such as `data-cy`
+
+When none of them finds one element only, the test takes the first rule that finds several and counts: `.nth(1)`. A comment there says that another run may find another element. An element without any name gets a CSS path of tags and places, which breaks when the page is built differently. Ids of records and generated ids such as `radix-12` are not used. What is in a field is never used either. A checkbox that is drawn with CSS is ticked by its label.
+
+**Which calls are checked.** A call belongs to the action before it, as in the list, so `×` on a request takes it out of this test too.
+
+- Writes (anything but `GET` and `HEAD`) always.
+- Reads when a later address needs an id from the answer, or when the action made no write and the read started within a second.
+- Not: the refresh of a list after a write, left-out steps, calls that got no answer, and the second of two equal calls.
+
+A call is recognised by its method, address and path, for GraphQL also by its operation. The query does not count. An id in the path must be the one of this run. Ids in a body are not checked, because the page chooses them. Then the status and [the fields](#field-checks) are checked. A call that does not come within 10 seconds fails its step.
+
+**When a page moves on right after a call,** as many do after the sign-in, Chrome drops the answer before Playwright can read it. So in Chromium the test reads the answers it checks just before the page gets them. In another browser such a step can fail. Only Chromium was tried.
+
+**What it does not do:**
+
+- It can stop at **repeated rows**: two rooms with an **Add** button each. This can happen in the first run, when the record you made while recording is still there.
+- It starts signed out. Record from the sign-in page. Otherwise the panel and the test say so.
+- A page at another address that a click led to: the click may be missing. The test waits 5 seconds for the page to come there by itself, and then opens the address.
+- Typed names are the same in each run. A field that must be unique fails in the second one.
+- A question of the browser (`confirm()`, such as "Delete this room?") is answered with Cancel, as Playwright does it. To say OK, put `page.on('dialog', (dialog) => dialog.accept());` at the start of the test.
+- The window has the size that Playwright gives it. A page that hides its menu in a smaller window can lack an element.
+
+**What Playwright stores.** A trace holds everything, the password too. The HTML report shows what was typed, so the test types secrets in a way that does not show there, and empties those fields before Playwright writes down what a failed page shows. If the page itself shows a secret, it can be in `test-results/`.
+
 ## How links are found
 
 For every request, the recorder looks at each URL path segment, each query parameter value, each field of a JSON body, each field of a form-encoded or multipart body, and each request header except `Cookie`, `Origin`, `Referer`, `Host` and `Content-Length`. If an earlier response's JSON holds exactly the same value, that is a link. For a header such as `Authorization: Bearer abc123def456`, the part after the scheme word is compared, and the script puts the word back. When several earlier responses hold it, the earliest one wins, because that is the step that created it.
@@ -248,21 +284,22 @@ The end-to-end check against the demo site is in `demo/`: it builds the site, ge
 cd demo && npm install && npm test
 ```
 
-The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and those of the recorded clicks (`demo/tests/clicks.spec.mjs`): they load `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
+The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and those of the recorded clicks (`demo/tests/clicks.spec.mjs`), the way elements are found (`demo/tests/locators.spec.mjs`) and the browser test (`demo/tests/browser.spec.mjs`): they load `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
 
 ## Files
 
 - `manifest.json`, `devtools.html`, `devtools.js`: register the DevTools panel
 - `panel.html`, `panel.js`: the panel. The only code that calls `chrome.*`
 - `lib/recording.js`: from a recording to its steps, links and scripts, and to and from a HAR file
-- `lib/recorder.js`: the recorder that the panel puts into the page. The only code that runs there
+- `lib/recorder.js`: the recorder that the panel puts into the page, with the rules for finding an element again. The only code that runs there
 - `lib/actions.js`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
 - `lib/redact.js`: takes the secrets out of a recording that is saved
 - `lib/har.js`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.js`: finds the links, and the values that only a left-out step returned
 - `lib/codegen.js`: works out what a script needs, and writes the TypeScript and bash scripts
 - `lib/playwright.js`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
-- `lib/fields.js`: the names and types of the fields in each response, and the check the Playwright test makes with them
+- `lib/browser-test.js`: writes the browser test from the actions and their calls
+- `lib/fields.js`: the names and types of the fields in each response, and the check both Playwright tests make with them
 - `test/`: the tests and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
-The `lib/` modules are pure (no `chrome.*`), so they run under `node --test`. The one exception is the function in `recorder.js`, which needs a page.
+The `lib/` modules are pure (no `chrome.*`), so they run under `node --test`. The exceptions are the functions in `recorder.js`, which need a page.

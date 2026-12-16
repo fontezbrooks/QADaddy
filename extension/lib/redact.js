@@ -237,13 +237,15 @@ function cleanEntry(entry, index, fieldKeys, visit) {
   };
 }
 
-// An action of the page (from actions.js): its address, what was typed, and the words on the element. The words are a
-// text for people, not data: only what is known as a secret from elsewhere is replaced in them.
+// An action of the page (from actions.js): its address, what was typed, and the words on the element, which its locator
+// repeats. The words are a text for people, not data: only what is known as a secret from elsewhere is replaced in them.
 const cleanAction = (action, visit) => ({
   ...action,
   page: cleanText(action.page, visit, REQUEST),
   ...(action.value === undefined ? {} : { value: cleanText(action.value, visit, REQUEST) }),
+  ...(action.values === undefined ? {} : { values: action.values.map((value) => cleanText(value, visit, REQUEST)) }),
   ...(action.element === undefined ? {} : { element: { ...action.element, name: visit.known(action.element.name, ANSWER) } }),
+  ...(action.locator === undefined ? {} : { locator: { ...action.locator, name: visit.known(action.locator.name, ANSWER) } }),
 });
 
 // ---------- the two visits ----------

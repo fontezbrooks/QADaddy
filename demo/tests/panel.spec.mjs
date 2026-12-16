@@ -149,7 +149,7 @@ test('choosing Playwright shows the test and the command that runs it, and TypeS
   try {
     const output = () => page.locator('#output').inputValue();
 
-    assert.deepEqual(await page.locator('input[name=language]').evaluateAll((radios) => radios.map(({ value, checked }) => [value, checked])), [['typescript', true], ['bash', false], ['playwright', false]]);
+    assert.deepEqual(await page.locator('input[name=language]').evaluateAll((radios) => radios.map(({ value, checked }) => [value, checked])), [['typescript', true], ['bash', false], ['playwright', false], ['browser', false]]);
     assert.match(await output(), /export async function runChain\(\)/);
 
     await page.getByLabel('Playwright').check();

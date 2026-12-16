@@ -1,0 +1,130 @@
+// Pure: turns steps + links (from correlate.js) into one @playwright/test API test.
+import { parseJson } from './correlate.js';
+import {
+  EMPTY, JS_IDENTIFIER, buildPlan, intro, jsAccess, label, nothingToReplay, pathKey, renewal, runCommand, runIntro, stepRefs,
+  tsBody, tsHeaders, tsMissing, tsUrl, tsVariables,
+} from './codegen.js';
+
+// The methods Playwright's request context has a function for. Any other one goes through request.fetch().
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
+const JSON_TYPE = /^\s*application\/json\s*(;|$)/i;
+
+// Playwright quotes a text body that is sent as application/json and is not JSON. Bytes are sent as they are.
+const needsBytes = ({ headers, body }) => body?.raw !== undefined && parseJson(body.raw) === undefined
+  && headers.some(({ name, value }) => /^content-type$/i.test(name) && JSON_TYPE.test(value));
+
+const inWords = (numbers) => (numbers.length === 1 ? `step ${numbers[0]} sends` : `steps ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} send`);
+
+// The values of a response that later steps send, as [{ path, senders: [step number] }].
+function neededValues(index, plan) {
+  const uses = plan.steps.flatMap((step, at) => stepRefs(step).filter((ref) => ref.step === index).map(({ path }) => ({ path, number: at + 1 })));
+  const paths = new Map(uses.map(({ path }) => [pathKey(path), path]));
+  return [...paths].map(([key, path]) => ({ path, senders: [...new Set(uses.filter((use) => pathKey(use.path) === key).map(({ number }) => number))] }));
+}
+
+// A response may lack the value, so the path to it is read with "?.".
+const optionalAccess = (path) => path.map((key) => (typeof key === 'string' && JS_IDENTIFIER.test(key) ? `?.${key}` : `?.[${JSON.stringify(key)}]`)).join('');
+
+// Not toBeTruthy(): 0 can be an id.
+const valueCheck = ({ path, senders }) =>
+  `expect(body${optionalAccess(path)} ?? "", ${JSON.stringify(`${jsAccess(path).replace(/^\./, '') || 'the response'}, which ${inWords(senders)}`)}).not.toBe("");`;
+
+// The recorded status, an error too. But a redirect is followed, a 304 answered the browser's cache, and 0 is
+// a call that got no answer: there any success will do.
+function statusCheck(step, plan) {
+  const tokens = plan.expiring.filter(({ name }) => step.headers.some(({ secret }) => secret === name));
+  const message = ['await refusal(response)', ...tokens.map(({ name }) => `expiredToken(response, ${JSON.stringify(name)}, ${name})`)].join(' + ');
+  const canDiffer = step.status < 200 || (step.status >= 300 && step.status < 400);
+  return canDiffer ? `expect(response.ok(), ${message}).toBe(true);` : `expect(response.status(), ${message}).toBe(${step.status});`;
+}
+
+// Every path of a GraphQL API is the same, so the operation is named.
+function title(step, index, plan) {
+  const operation = step.body?.json?.operationName;
+  return `${index + 1}. ${label(step, plan)}${typeof operation === 'string' ? ` ${operation}` : ''}`;
+}
+
+function requestLines(step, plan) {
+  const hasFunction = METHODS.includes(step.method);
+  const body = step.body === null ? [] : [needsBytes(step) ? `Buffer.from(${tsBody(step.body, plan)})` : tsBody(step.body, plan)];
+  const options = [
+    ...(hasFunction ? [] : [`method: ${JSON.stringify(step.method)}`]),
+    ...(step.headers.length > 0 ? [`headers: ${tsHeaders(step, plan, (expression) => `String(${expression})`)}`] : []),
+    ...body.map((data) => `data: ${data}`),
+  ];
+  const call = `const response = await request.${hasFunction ? step.method.toLowerCase() : 'fetch'}(${tsUrl(step, plan)}`;
+  return options.length === 0 ? [`${call}).catch(reasonOnly);`] : [`${call}, {`, ...options.map((option) => `  ${option},`), '}).catch(reasonOnly);'];
+}
+
+// An answer that is not JSON reads as null: the error of json() quotes the answer, which can be a token.
+function testStep(step, index, plan) {
+  if (step.leftOut) return [`  await test.step.skip(${JSON.stringify(step.leftOut)}, async () => {});`, ''];
+  const needed = neededValues(index, plan);
+  const lines = [
+    ...requestLines(step, plan),
+    statusCheck(step, plan),
+    ...(needed.length > 0 ? ['const body = await response.json().catch(() => null);', ...needed.map(valueCheck), 'return body;'] : []),
+  ];
+  return [
+    `  ${needed.length > 0 ? `const ${step.name} = ` : ''}await test.step(${JSON.stringify(title(step, index, plan))}, async () => {`,
+    ...lines.map((line) => `    ${line}`),
+    '  });',
+    '',
+  ];
+}
+
+const expiryHelper = (plan, redact) => [
+  '',
+  '// Says that a token has expired when the server refused it. The token itself is not shown.',
+  'function expiredToken(response: APIResponse, name: string, token: string): string {',
+  "  if (![401, 403].includes(response.status())) return '';",
+  '  const renewals: Record<string, string> = {',
+  ...plan.expiring.map((token) => `    ${token.name}: ${JSON.stringify(renewal('playwright', plan, redact, token))},`),
+  '  };',
+  '  try {',
+  "    const [, claims = ''] = token.split('.');",
+  "    const { exp } = JSON.parse(atob(claims.replace(/-/g, '+').replace(/_/g, '/')));",
+  "    if (typeof exp !== 'number' || exp <= 0 || exp * 1000 > Date.now()) return '';",
+  "    return `\\nThe token in ${name} expired at ${new Date(exp * 1000).toISOString().replace(/\\.\\d+/, '')}. ${renewals[name]}`;",
+  '  } catch {',
+  "    return ''; // not a token that says when it expires",
+  '  }',
+  '}',
+];
+
+/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
+export function generatePlaywright(steps, links, { redact = true } = {}) {
+  if (steps.length === 0) return `// ${EMPTY}\n`;
+  const plan = buildPlan(steps, links, redact);
+  if (plan.sent.length === 0) return nothingToReplay(plan, '//');
+  const missing = tsMissing(plan, redact);
+  return [
+    ...intro(plan).map((line) => `// ${line}`),
+    `// ${runIntro('playwright')}  ${runCommand('playwright', plan, redact)}`,
+    '// A Playwright trace holds all this test sends and receives, secrets too, and its HTML report can hold request headers. Share neither.',
+    "import { test, expect, type APIResponse } from '@playwright/test';",
+    '',
+    'declare const process: { env: Record<string, string | undefined> };',
+    ...(plan.sent.some(needsBytes) ? ['declare const Buffer: { from(text: string): any };'] : []),
+    '',
+    "test('replays the recorded chain', async ({ request }) => {",
+    ...(plan.blocked.length > 0 ? ['  // The test stops here, before it sends anything.', `  throw new Error(${JSON.stringify(plan.blocked.join('\n'))});`, ''] : []),
+    ...tsVariables(plan, redact).map((line) => `  ${line}`),
+    '',
+    ...plan.steps.flatMap((step, index) => testStep(step, index, plan)).slice(0, -1),
+    '});',
+    '',
+    ...missing,
+    '// What the server answered to a request it refused. Empty for a success: that answer can hold a token.',
+    'async function refusal(response: APIResponse): Promise<string> {',
+    "  return response.ok() ? '' : `The server answered ${response.status()}: ${await response.text()}`;",
+    '}',
+    ...(plan.expiring.length > 0 ? expiryHelper(plan, redact) : []),
+    '',
+    '// When a request gets no answer, Playwright lists the headers it sent, tokens and cookies too. Only the first line, the reason, is kept.',
+    'function reasonOnly(error: Error): never {',
+    "  throw new Error(error.message.split('\\n')[0]);",
+    '}',
+    '',
+  ].join('\n');
+}

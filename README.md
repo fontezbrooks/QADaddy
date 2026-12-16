@@ -4,7 +4,7 @@ The name reflects where the project is going, an all in one QA automation tool; 
 
 A Chrome DevTools panel that records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`), bash (`curl` and `jq`) or a Playwright API test (`@playwright/test`).
 
-![The e2eDaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script](docs/panel.png)
+![The e2eDaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script. Above the list it says that the recording was saved and that 4 secrets were removed](docs/panel.png)
 
 The panel above shows a recording made on the demo site: sign in, create a clock, create a room, add the clock to the room. With the list refreshes removed, the script it writes is:
 
@@ -119,6 +119,21 @@ PASSWORD='demo-password' npx playwright test chain.spec.ts
 ```
 
 It records no clicks and tests no page: e2eDaddy sees only the API calls. What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](extension/README.md#the-playwright-test).
+
+### Save it for later
+
+Closing DevTools loses a recording. To keep it:
+
+1. Record with a **test account**. A saved file holds names, email addresses and everything else the API answered.
+2. Click **Stop recording**, then **Save**. Chrome downloads `localhost-3000.har.json`, named after the address of the first request.
+3. Read the line under the buttons. It says how many secrets were removed. On the demo site there are four: the password, the session cookie, the token in the sign-in answer and the CSRF token.
+4. Later, open the **e2eDaddy** tab on any page, click **Open** and choose the file. The requests, the links you unticked and the origins are back, and the scripts are the same as before.
+
+The file holds the requests in the list. One you removed with `×`, or one that **Origins to keep** hides, is not in it.
+
+A secret is found by its name, so one under a name e2eDaddy does not know (`pin` in something you typed, or a token in the path of a link) stays in the file. Look through the file before you share it. [What is removed and what stays](extension/README.md#saved-recordings) has the whole list.
+
+The file is a HAR, the usual format for recorded browser traffic, so Chrome's Network tab can import it. The other way round works too: **Open** takes a HAR that the Network tab exported. Nothing is removed from such a file until you save it.
 
 ## On your own site
 

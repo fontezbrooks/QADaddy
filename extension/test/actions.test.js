@@ -1,0 +1,296 @@
+// What was done on the page (lib/actions.js), and how it is saved with a recording. The recorder that runs in the
+// page is tried in a real Chromium, in demo/tests/clicks.spec.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { actionNote, actionText, addEvents, callsByAction, withVariables } from '../lib/actions.js';
+import { generateBash, generateTypeScript } from '../lib/codegen.js';
+import { GENERATORS, chainOf, fileName, fromHar, toHar } from '../lib/recording.js';
+import { harEntry, jwt } from './helpers.js';
+
+const SITE = 'http://localhost:3000';
+const API = 'https://api.test';
+const VERSION = '0.1.0';
+const PASSWORD = 'demo-password';
+const readJson = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const HASHES = readJson('./script-hashes.json');
+const fixtureEntries = (name) => readJson(`./fixtures/${name}`).log.entries;
+
+/** The time `seconds` after the first one of the hand-built entries. */
+const at = (seconds) => new Date(Date.UTC(2026, 11, 14, 18, 0, 0, Math.round(seconds * 1000))).toISOString();
+const event = (kind, seconds, more = {}) => ({ kind, at: at(seconds), page: `${SITE}/`, ...more });
+const open = (seconds, page = `${SITE}/`, more = {}) => event('open', seconds, { page, ...more });
+const click = (seconds, name, more = {}) => event('click', seconds, { element: { tag: 'button', name }, ref: `click:${name}`, ...more });
+const fill = (seconds, name, value, more = {}) => event('fill', seconds, { element: { tag: 'input', name }, ref: `field:${name}`, field: name.toLowerCase(), value, ...more });
+const password = (seconds, field = 'password') => event('fill', seconds, { element: { tag: 'input', name: 'Password' }, ref: 'field:Password', field, isPassword: true });
+const kinds = (actions) => actions.map(({ kind }) => kind);
+
+const recordingOf = (entries, more = {}) => ({ entries, origins: [], untickedLinks: [], skipFields: [], actions: [], isCleaned: false, ...more });
+const save = (recording, options) => toHar(recording, { version: VERSION, ...options });
+const savedActions = (recording, options) => JSON.parse(save(recording, options).text).log._QADaddy.actions;
+const named = (actions, entries) => {
+  const { steps, activeLinks } = chainOf(recordingOf(entries));
+  return withVariables(actions, steps, activeLinks);
+};
+
+// ---------- B1 and B2: from events to actions ----------
+
+test('actions are in the order of their times, also when one arrives late', () => {
+  const first = addEvents([], [open(1), click(5, 'Last')]);
+
+  assert.deepEqual(addEvents(first, [click(3, 'Late')]).map(({ element }) => element?.name), [undefined, 'Late', 'Last']);
+  assert.equal(first.length, 2, 'the list that was given is not changed');
+});
+
+test('an event that is not one is dropped: the page could have written it', () => {
+  const bad = [null, 5, { kind: 'click' }, click(1, 'x', { element: null }), fill(2, 'Name', 5), { ...open(3), at: 'soon' }, { ...open(3), kind: 'hover' }];
+
+  assert.deepEqual(addEvents([], [...bad, click(4, 'Add')]).map(actionText), ['Click "Add"']);
+  assert.equal(withVariables(addEvents([], [password(1, null)]), [], [])[0].secret, 'PASSWORD');
+});
+
+test('a click into a field and typing in it are one action with the final value, at the time of the click', () => {
+  const clicked = addEvents([], [click(1, 'x', { ref: 'field:Name', element: { tag: 'input', name: 'Name' } })]);
+  assert.deepEqual(kinds(clicked), ['click'], 'it shows before anything is typed');
+
+  const [typed, ...rest] = addEvents(clicked, [fill(2, 'Name', 'Lob'), click(2.5, 'x', { ref: 'field:Name' }), fill(3, 'Name', 'Lobby clock')]);
+
+  assert.deepEqual(rest, []);
+  assert.deepEqual([typed.kind, typed.value, typed.at], ['fill', 'Lobby clock', at(1)]);
+});
+
+test('typing in one field, another and the first again are three actions', () => {
+  assert.deepEqual(addEvents([], [fill(1, 'Name', 'a'), fill(2, 'Zone', 'b'), fill(3, 'Name', 'c')]).map(({ value }) => value), ['a', 'b', 'c']);
+});
+
+test('a page that a click loaded is not an opening of its own, and one without a click is', () => {
+  const pages = (events) => addEvents([], events).filter(({ kind }) => kind === 'open').length;
+
+  assert.equal(pages([open(1), click(2, 'Rooms'), open(2.1, `${SITE}/rooms`)]), 1);
+  assert.equal(pages([open(1), click(2, 'Sign out'), open(2.1, `${SITE}/`), open(2.3, `${SITE}/sign-in`)]), 1, 'a redirect by the page');
+  assert.equal(pages([open(1), open(2, `${SITE}/rooms`)]), 2, 'an address that was typed');
+  assert.equal(pages([open(1), click(2, 'Save'), open(60, `${SITE}/rooms`)]), 2, 'long after the click');
+  assert.equal(pages([open(1), fill(2, 'Search', 'x'), open(2.1, `${SITE}/search?q=x`)]), 2, 'Enter in a form without a button: no click is there to repeat');
+  assert.equal(pages([open(1), click(2, 'Rooms'), open(2.1, `${SITE}/rooms`), open(3, `${SITE}/`, { isBack: true })]), 2, 'the Back button of the browser');
+});
+
+// ---------- B3: what could not be recorded ----------
+
+test('a click that left for another address: the new page is an opening with a note, until the click arrives', () => {
+  const actions = addEvents([], [open(1), open(3, 'https://pay.test/checkout')]);
+  assert.deepEqual(kinds(actions), ['open', 'open']);
+  assert.equal(actionNote(actions, 0), '');
+  assert.equal(actionNote(actions, 1), 'This page has another address than the one before. If a click led here, it could not be read. Go back to the first address and it is added.');
+
+  const back = addEvents(actions, [click(2.99, 'Pay'), open(9, `${SITE}/`, { isBack: true })]);
+
+  assert.deepEqual(kinds(back), ['open', 'click', 'open']);
+  assert.equal(back[1].element.name, 'Pay');
+  assert.equal(actionNote(back, 2), '', 'the click is there, so nothing is missing');
+});
+
+test('another click shortly before does not hide that the click to another address is missing', () => {
+  const agree = event('check', 2, { element: { tag: 'input', name: 'I agree' }, ref: 'c', field: '' });
+  const actions = addEvents([], [open(1), agree, open(3, 'https://pay.test/checkout')]);
+
+  assert.deepEqual(kinds(actions), ['open', 'check', 'open']);
+  assert.match(actionNote(actions, 2), /^This page has another address/);
+  assert.deepEqual(kinds(addEvents(actions, [click(2.99, 'Pay')])), ['open', 'check', 'click']);
+});
+
+test('a page opened by hand ends what a click can have loaded', () => {
+  const actions = addEvents([], [open(1), click(2, 'Save'), open(9, `${SITE}/typed`), open(9.5, `${SITE}/again`)]);
+
+  assert.deepEqual(kinds(actions), ['open', 'click', 'open', 'open']);
+});
+
+test('a late click lands at its right place with two pages in between', () => {
+  const actions = addEvents([], [open(1), open(3, 'https://pay.test/a'), open(20, 'https://bank.test/b')]);
+
+  const back = addEvents(actions, [click(2.99, 'Pay'), open(30, `${SITE}/`, { isBack: true })]);
+
+  assert.deepEqual(back.map(({ kind, page }) => `${kind} ${new URL(page).host}`), ['open localhost:3000', 'click localhost:3000', 'open bank.test', 'open localhost:3000']);
+});
+
+test('a frame and a closed shadow root are said in words', () => {
+  const actions = addEvents([], [open(1), event('frame', 2, { element: { tag: 'iframe', name: 'Payment' }, ref: 'f' }), click(3, '', { element: { tag: 'color-box', name: '' }, isHost: true })]);
+
+  assert.equal(actionText(actions[1]), 'Not recorded: what you did in the embedded frame "Payment"');
+  assert.equal(actionText(actions[2]), 'Click <color-box>');
+  assert.equal(actionNote(actions, 2), 'The page hides what is inside this element, so the click is noted on the whole element.');
+});
+
+// ---------- B4: secrets in what was typed ----------
+
+test('a password field gives the name of a variable, made from the name of the field as the scripts make it', () => {
+  const nameFor = (field) => withVariables(addEvents([], [password(1, field)]), [], [])[0].secret;
+
+  assert.deepEqual(['password', 'newPassword', 'user[password]', 'pw', ''].map(nameFor), ['PASSWORD', 'NEW_PASSWORD', 'PASSWORD', 'PW', 'PASSWORD']);
+});
+
+test('typed text that a request sends as a secret becomes the variable of that secret, and the address of a sign-in EMAIL', () => {
+  const entries = [harEntry({ method: 'POST', url: `${API}/login`, headers: { 'X-Api-Key': 'key-5f5f5f5f5f' }, body: { email: 'ann@example.com', password: 'hunter22', label: 'Desk' }, second: 9 })];
+  const actions = named(addEvents([], [fill(1, 'Address', 'ann@example.com'), fill(2, 'Shown', 'hunter22'), fill(3, 'Code', 'key-5f5f5f5f5f'), fill(4, 'Label', 'Desk')]), entries);
+
+  assert.deepEqual(actions.map(({ secret, value }) => secret ?? `text ${value}`), ['EMAIL', 'PASSWORD', 'X_API_KEY', 'text Desk']);
+  assert.doesNotMatch(JSON.stringify(actions), /ann@example|hunter22|key-5f/);
+});
+
+test('a field with a secret name stays a variable when the request that sent it is removed', () => {
+  const [action] = named(addEvents([], [fill(1, 'Token', 'abc123def456', { field: 'apiToken' })]), []);
+
+  assert.equal(action.secret, 'API_TOKEN');
+  assert.equal(action.value, undefined);
+});
+
+test('what an action says: text in quotes, a variable by its name, and long text cut', () => {
+  const say = (more) => actionText({ kind: 'fill', element: { tag: 'input', name: 'Name' }, ...more });
+
+  assert.equal(actionText(open(1, `${SITE}/sign-in`)), `Open ${SITE}/sign-in`);
+  assert.equal(actionText(click(1, 'Create room')), 'Click "Create room"');
+  assert.equal(actionText(click(1, '', { element: { tag: 'a', name: '' } })), 'Click <a>');
+  assert.equal(say({ value: 'Lobby clock' }), 'Type "Lobby clock" in "Name"');
+  assert.equal(say({ value: '' }), 'Empty "Name"');
+  assert.equal(say({ secret: 'PASSWORD' }), 'Type the value of PASSWORD in "Name"');
+  assert.equal(say({ kind: 'select', value: 'Video' }), 'Choose "Video" in "Name"');
+  assert.equal(say({ kind: 'check' }), 'Tick "Name"');
+  assert.equal(say({ kind: 'uncheck' }), 'Untick "Name"');
+  assert.equal(say({ value: 'x'.repeat(200) }), `Type "${'x'.repeat(60)}…" in "Name"`);
+});
+
+// ---------- which click made which call ----------
+
+test('a call belongs to the last action before it, with 2 ms of slack between the two clocks', () => {
+  const entries = [0.5, 2, 3.998, 4.5, 9].map((seconds) => ({ ...harEntry({ url: API }), startedDateTime: at(seconds) }));
+  const actions = addEvents([], [open(1), click(4, 'Create'), click(5, 'Nothing'), click(8, 'Add')]);
+
+  assert.deepEqual(callsByAction(actions, entries), { before: [0], byAction: [[1], [2, 3], [], [4]] });
+  assert.deepEqual(callsByAction([], entries), { before: [0, 1, 2, 3, 4], byAction: [] });
+});
+
+// ---------- B9: the actions in the file ----------
+
+const CHAIN = addEvents([], [
+  open(0, `${SITE}/sign-in`), password(1), click(2, 'Sign in'), fill(3, 'Name', 'Lobby clock'),
+  event('select', 4, { element: { tag: 'select', name: 'Type' }, ref: 's', field: 'type', value: 'Clock' }),
+  event('check', 5, { element: { tag: 'input', name: 'Use this key' }, ref: 'c', field: '' }), click(6, '', { element: { tag: 'my-box', name: '' }, isHost: true }),
+  event('frame', 7, { element: { tag: 'iframe', name: 'Map' }, ref: 'f' }),
+  open(8, 'https://pay.test/', { isBack: true }),
+]);
+const CSRF = fixtureEntries('demo-csrf-chain.har.json');
+
+test('actions are saved field by field and come back, and the file is the same when it is saved again', () => {
+  for (const redact of [true, false]) {
+    const recording = recordingOf(CSRF, { actions: CHAIN });
+    const { text } = save(recording, { redact });
+    const opened = fromHar(text);
+
+    assert.equal(opened.actions.length, CHAIN.length);
+    assert.deepEqual(opened.actions.slice(0, 3), [
+      { at: at(0), page: `${SITE}/sign-in`, kind: 'open' },
+      { at: at(1), page: `${SITE}/`, kind: 'fill', element: { tag: 'input', name: 'Password' }, secret: 'PASSWORD' },
+      { at: at(2), page: `${SITE}/`, kind: 'click', element: { tag: 'button', name: 'Sign in' } },
+    ]);
+    const { steps, activeLinks } = chainOf(recording);
+    assert.deepEqual(opened.actions.map(actionText), withVariables(CHAIN, steps, activeLinks).map(actionText));
+    assert.deepEqual(opened.actions.map((_, index) => actionNote(opened.actions, index)), CHAIN.map((_, index) => actionNote(CHAIN, index)));
+    assert.equal(save(opened, { redact }).text, text);
+  }
+});
+
+test('a recording without actions gives the file it gave before, and such a file opens', () => {
+  const { text } = save(recordingOf(CSRF));
+
+  assert.equal(Object.hasOwn(JSON.parse(text).log._QADaddy, 'actions'), false);
+  assert.deepEqual(fromHar(text).actions, []);
+  assert.equal(save({ entries: CSRF, origins: [], untickedLinks: [], skipFields: [], isCleaned: false }).text, text);
+});
+
+test('a recording of clicks without a call can be saved too, under the address of its page', () => {
+  const recording = recordingOf([], { actions: addEvents([], [open(1), click(2, 'Menu')]) });
+
+  assert.equal(fileName(recording), 'localhost-3000.har.json');
+  assert.equal(fileName(recordingOf([], { actions: addEvents([], [open(1, 'about:blank')]) })), 'recording.har.json');
+  assert.deepEqual(kinds(fromHar(save(recording).text).actions), ['open', 'click']);
+});
+
+test('an action that is not one is left out, and the file still opens', () => {
+  const good = { at: at(1), page: `${SITE}/`, kind: 'click', element: { tag: 'button', name: 'Add' } };
+  const bad = [
+    null, 'click', { kind: 'click' }, { ...good, kind: 'hover' }, { ...good, at: 'soon' }, { ...good, page: 5 }, { ...good, element: undefined }, { ...good, element: { tag: 'a' } },
+    { ...good, kind: 'fill' }, { ...good, kind: 'fill', secret: 'X; process.exit()' }, { ...good, kind: 'select', value: 5 },
+  ];
+  const openWith = (actions) => fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions } } })).actions;
+
+  assert.deepEqual(openWith([...bad, { ...good, more: 'x' }]), [good]);
+  assert.deepEqual(openWith('x'), []);
+});
+
+// ---------- B4: the saved file ----------
+
+test('with Redact secrets on, no secret is in the saved actions: typed, in an address, or in the text of a button', () => {
+  const token = jwt({ sub: 'ann' });
+  const entries = [
+    harEntry({ method: 'POST', url: `${API}/login`, body: { password: 'correct-horse-battery' }, response: { token: 'tok-99aa88bb77cc' }, second: 3 }),
+    harEntry({ url: `${API}/me`, headers: { Authorization: 'Bearer tok-99aa88bb77cc' }, second: 4 }),
+  ];
+  const actions = addEvents([], [
+    open(0, `${SITE}/reset?token=reset-12ab34cd&tab=2#access_token=${token}`), fill(1, 'Note', 'my tok-99aa88bb77cc here'),
+    click(2, 'Copy tok-99aa88bb77cc'), click(2.5, 'Password: correct-horse-battery'),
+  ]);
+  const recording = recordingOf(entries, { actions });
+  const { text, removed } = save(recording);
+
+  for (const secret of ['reset-12ab34cd', token, 'tok-99aa88bb77cc', 'correct-horse-battery']) assert.equal(text.includes(secret), false, secret);
+  assert.equal(removed, 4);
+  const [opened, note] = fromHar(text).actions;
+  assert.match(opened.page, /^http:\/\/localhost:3000\/reset\?token=[^&]+&tab=2#access_token=/);
+  const standIn = fromHar(text).entries[1].request.headers.find(({ name }) => name === 'Authorization').value.replace('Bearer ', '');
+  assert.equal(note.value, `my ${standIn} here`, 'one secret has one stand-in in the whole file');
+
+  assert.match(save(recording, { redact: false }).text, /my tok-99aa88bb77cc here/);
+});
+
+test('a secret that was only typed, and sent by no request in the list, is taken out wherever the actions repeat it', () => {
+  const actions = addEvents([], [
+    fill(1, 'Token', 'private-api-key-82ab56cd', { field: 'apiToken' }), click(2, 'Copy private-api-key-82ab56cd'), fill(3, 'Note', 'use private-api-key-82ab56cd'),
+    open(20, `${SITE}/keys/private-api-key-82ab56cd`), fill(21, 'Address', 'ann@example.com', { ref: 'a' }),
+  ]);
+  const { text, removed } = save(recordingOf([], { actions }));
+
+  assert.doesNotMatch(text, /82ab56cd/);
+  assert.equal(removed, 1);
+  assert.match(text, /ann@example\.com/, 'what is no secret stays');
+  assert.match(save(recordingOf([], { actions }), { redact: false }).text, /Copy private-api-key-82ab56cd/);
+});
+
+test('the address of a sign-in is a variable, not a secret: it stays elsewhere in the file', () => {
+  const entries = [harEntry({ method: 'POST', url: `${API}/login`, body: { email: 'ann@example.com', password: 'hunter22' }, second: 9 })];
+  const { text } = save(recordingOf(entries, { actions: addEvents([], [fill(1, 'Email', 'ann@example.com'), click(2, 'Signed in as ann@example.com')]) }));
+
+  assert.match(text, /"secret": "EMAIL"/);
+  assert.match(text, /Signed in as ann@example\.com/);
+});
+
+test('the password of the recording is not in the actions of a file, with the secrets kept too', () => {
+  for (const redact of [true, false]) assert.doesNotMatch(JSON.stringify(savedActions(recordingOf(CSRF, { actions: CHAIN }), { redact })), new RegExp(PASSWORD));
+});
+
+// ---------- B11: the three scripts do not change ----------
+
+for (const [fixture, hashes] of Object.entries(HASHES)) {
+  test(`${fixture}: the three scripts are the same byte for byte with and without actions, also after saving`, () => {
+    const entries = fixtureEntries(fixture);
+    const [without, withActions] = [recordingOf(entries), recordingOf(entries, { actions: CHAIN })];
+    const scripts = (recording, options) => Object.values(GENERATORS).map((generate) => generate(chainOf(recording).steps, chainOf(recording).activeLinks, options));
+    const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+
+    for (const redact of [true, false]) assert.deepEqual(scripts(withActions, { redact }), scripts(without, { redact }));
+    assert.deepEqual(scripts(fromHar(save(withActions).text)), scripts(without));
+    const { steps, links } = chainOf(withActions);
+    assert.equal(sha256(generateTypeScript(steps, links)), hashes.typescript.redacted);
+    assert.equal(sha256(generateBash(steps, links, { redact: false })), hashes.bash.kept);
+    assert.equal(save(withActions).isSameScript, true);
+  });
+}

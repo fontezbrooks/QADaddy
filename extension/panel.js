@@ -1,19 +1,23 @@
 // The DevTools panel: the only file (with devtools.js) that touches chrome.*.
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
+import { actionNote, actionText, addEvents, callsByAction, withVariables } from './lib/actions.js';
 import { addEntry, hiddenOrigins, isApiEntry, originOf, parseOrigins } from './lib/har.js';
 import { formFields, parseJson } from './lib/correlate.js';
 import { blockerAdvice, blockers, cookieNote, hardCoded, howToRun } from './lib/codegen.js';
 import { parseFields } from './lib/fields.js';
+import { recorderCall } from './lib/recorder.js';
 import { GENERATORS, chainOf, fileName, fromHar, toHar } from './lib/recording.js';
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
+const CLICKS_MS = 100; // how often the clicks are fetched from the page
+const LAST_CLICKS_TRIES = 100; // after Stop, while a page is still loading
 const MAX_VALUE_CHARS = 18;
 const DOWNLOAD_MS = 10_000; // how long the address of a download stays valid
 
 const $ = (id) => document.getElementById(id);
 const ui = {
-  origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'), hidden: $('hidden'),
+  clicks: $('clicks'), clicksNote: $('clicks-note'), origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'), hidden: $('hidden'),
   save: $('save'), open: $('open'), file: $('file'), saved: $('saved'), redactNote: $('redact-note'), skipFields: $('skip-fields'), skipFieldsRow: $('skip-fields-row'),
   steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), run: $('run'), output: $('output'),
 };
@@ -23,8 +27,11 @@ const NO_MESSAGE = { text: '', isError: false };
 // All panel state. Replaced, never mutated in place.
 // `isCleaned` is set for an opened file whose secrets were removed. `session` is a new object for each recording and
 // each opened file, so that a call of an earlier one that arrives late is not added. `saved` is what Save or Open said.
+// `clicksFrom` is the time since which clicks are recorded, and the name the recorder in the page goes by; null without it.
+// `isFinishing` is true after Stop until the last clicks are there. A file saved before that would miss them.
 let state = {
-  entries: [], disabledLinks: new Set(), isCleaned: false, session: {}, saved: NO_MESSAGE, isRecording: false, hasRecorded: false, stopAt: null, timer: null, error: '',
+  entries: [], actions: [], disabledLinks: new Set(), isCleaned: false, session: {}, saved: NO_MESSAGE, isRecording: false, hasRecorded: false, stopAt: null, timer: null, error: '',
+  clicksFrom: null, clicksTimer: null, clicksError: '', isFinishing: false,
 };
 
 function setState(patch) {
@@ -77,11 +84,33 @@ function onRequestFinished(request) {
   });
 }
 
+// One small `eval` puts the recorder into the page when it is not there, and returns the new events. That alone survives
+// page loads. While a page is loading Chrome holds every `eval` and then fails it: the next one gets the events.
+function fetchClicks({ clicksFrom = state.clicksFrom, isLast = false, tries = 1 } = {}) {
+  chrome.devtools.inspectedWindow.eval(recorderCall({ startedAt: clicksFrom, isLast }), (events, failure) => {
+    const isOurs = clicksFrom === state.clicksFrom;
+    if (isOurs) addClicks(Array.isArray(events) ? events : [], failure?.isException ? String(failure.value).split('\n')[0] : '');
+    if (!isLast) return;
+    // Nothing may stay behind in the page, so the last one has to arrive. A new recording cleans up by itself.
+    if (failure?.isError && tries < LAST_CLICKS_TRIES && !state.isRecording) setTimeout(fetchClicks, CLICKS_MS, { clicksFrom, isLast, tries: tries + 1 });
+    else if (isOurs) setState({ isFinishing: false });
+  });
+}
+
+function addClicks(events, clicksError) {
+  if (events.length === 0 && clicksError === state.clicksError) return;
+  state = { ...state, actions: addEvents(state.actions, events), clicksError };
+  renderSoon();
+}
+
 function stopRecording() {
   if (!state.isRecording) return;
   chrome.devtools.network.onRequestFinished.removeListener(onRequestFinished);
   clearInterval(state.timer);
-  setState({ isRecording: false, stopAt: null, timer: null });
+  clearInterval(state.clicksTimer);
+  const isFinishing = state.clicksFrom !== null;
+  setState({ isRecording: false, stopAt: null, timer: null, clicksTimer: null, isFinishing });
+  if (isFinishing) fetchClicks({ isLast: true });
 }
 
 function startRecording() {
@@ -94,18 +123,30 @@ function startRecording() {
   chrome.devtools.network.onRequestFinished.addListener(onRequestFinished);
   const stopAt = text === '' ? null : Date.now() + seconds * 1000;
   const timer = setInterval(() => (stopAt !== null && Date.now() >= stopAt ? stopRecording() : render()), TICK_MS);
-  setState({ entries: [], disabledLinks: new Set(), isCleaned: false, session: {}, saved: NO_MESSAGE, isRecording: true, hasRecorded: true, stopAt, timer, error: '' });
+  const clicksTimer = ui.clicks.checked ? setInterval(fetchClicks, CLICKS_MS) : null;
+  setState({
+    entries: [], actions: [], disabledLinks: new Set(), isCleaned: false, session: {}, saved: NO_MESSAGE, isRecording: true, hasRecorded: true, stopAt, timer, error: '',
+    clicksFrom: ui.clicks.checked ? Date.now() : null, clicksTimer, clicksError: '', isFinishing: false,
+  });
+  if (ui.clicks.checked) fetchClicks();
+}
+
+// While recording, the list starts again on the page that is open now.
+function clearRecording() {
+  const clicksFrom = state.isRecording && state.clicksFrom !== null ? Date.now() : null;
+  setState({ entries: [], actions: [], disabledLinks: new Set(), isCleaned: false, saved: NO_MESSAGE, hasRecorded: false, error: '', clicksFrom, clicksError: '', isFinishing: false });
 }
 
 // ---------- saving and opening ----------
 
 const currentRecording = () => ({
   entries: state.entries, origins: parseOrigins(ui.origins.value).origins, untickedLinks: [...state.disabledLinks], skipFields: parseFields(ui.skipFields.value),
-  isCleaned: state.isCleaned,
+  actions: state.actions, isCleaned: state.isCleaned,
 });
 
 function savedMessage(name, count, { removed, isSameScript }) {
-  const start = `Saved ${requestCount(count)} as ${name}.`;
+  const done = state.actions.length;
+  const start = `Saved ${requestCount(count)}${done === 0 ? '' : ` and ${done} action${done === 1 ? '' : 's'}`} as ${name}.`;
   if (!state.isCleaned && !ui.redact.checked) return { text: `${start} This file holds your password, cookies and tokens. Do not share it.`, isError: true };
   const secrets = state.isCleaned ? 'Its secrets were removed before.' : `${removed} secret${removed === 1 ? ' was' : 's were'} removed.`;
   const text = `${start} ${secrets} Names, email addresses and other values are still in it.`;
@@ -135,10 +176,10 @@ async function openRecording() {
   const [file] = ui.file.files;
   if (!file) return;
   try {
-    const { entries, origins, untickedLinks, skipFields, isCleaned } = fromHar(await file.text());
+    const { entries, origins, untickedLinks, skipFields, actions, isCleaned } = fromHar(await file.text());
     ui.origins.value = origins.join(', ');
     ui.skipFields.value = skipFields.join(', ');
-    setState({ entries, disabledLinks: new Set(untickedLinks), isCleaned, session: {}, hasRecorded: true, error: '', saved: { text: `Opened ${file.name}.`, isError: false } });
+    setState({ entries, actions, disabledLinks: new Set(untickedLinks), isCleaned, session: {}, hasRecorded: true, error: '', clicksFrom: null, clicksError: '', isFinishing: false, saved: { text: `Opened ${file.name}.`, isError: false } });
   } catch (error) {
     setState({ saved: { text: `Could not open ${file.name}: ${error.message}`, isError: true } });
   }
@@ -164,6 +205,8 @@ function removeEntry(entry) {
   setState({ entries: state.entries.filter((candidate) => candidate !== entry), disabledLinks: new Set() });
 }
 
+const removeAction = (index) => setState({ actions: state.actions.toSpliced(index, 1) });
+
 // Adds an address to the filter. The calls are already recorded, so they show at once.
 function keepOrigin(origin) {
   ui.origins.value = [ui.origins.value.trim().replace(/,$/, ''), origin].join(', ');
@@ -185,6 +228,28 @@ function toggleLink(key, isEnabled) {
   setState({ disabledLinks });
 }
 
+const removeButton = (title, ariaLabel, onclick) => el('button', { type: 'button', className: 'remove', title, ariaLabel, onclick }, '×');
+
+function stepItem(step, index, entry, isOneAddress) {
+  const request = [el('code', {}, requestText(step, isOneAddress)), el('span', { className: step.status >= 400 ? 'error' : 'muted' }, ` → ${step.status}`)];
+  // A step the script cannot replay is struck through, and the reason is written out: a strike-through alone is not read aloud.
+  return el('li', { className: step.leftOut ? 'left-out' : '' },
+    ...(step.leftOut ? [el('s', {}, ...request), el('span', {}, ` Left out of the script: ${step.leftOut}.`)] : request),
+    ...(step.bodyLost && !step.leftOut ? [el('span', {}, ' Chrome did not deliver its response body, so no later step can take a value from it.')] : []),
+    removeButton('Leave this request out of the script', `Remove step ${index + 1}`, () => removeEntry(entry)));
+}
+
+// An action with the calls it made in a list of its own, which goes on with the numbers of the steps.
+function actionItem(actions, index, firstStep, calls) {
+  const text = actionText(actions[index]);
+  const note = actionNote(actions, index);
+  return el('li', { className: 'action' },
+    el('span', { className: actions[index].kind === 'frame' ? 'what error' : 'what' }, text),
+    ...(note === '' ? [] : [' ', el('span', { className: 'note muted' }, note)]),
+    removeButton('Remove this action from the list', `Remove: ${text}`, () => removeAction(index)),
+    ...(calls.length === 0 ? [] : [el('ol', { start: firstStep + 1 }, ...calls)]));
+}
+
 function render() {
   const { origins, invalid } = parseOrigins(ui.origins.value);
   const recording = currentRecording();
@@ -196,7 +261,9 @@ function render() {
   ui.toggle.textContent = state.isRecording ? 'Stop recording' : 'Start recording';
   ui.status.textContent = statusText(steps.length, steps.filter(({ leftOut }) => leftOut).length, hidden.reduce((sum, { count }) => sum + count, 0), invalid);
   ui.status.className = state.error || invalid.length > 0 ? 'error' : '';
-  ui.save.disabled = state.isRecording || steps.length === 0;
+  ui.clicks.disabled = state.isRecording;
+  ui.clicksNote.textContent = state.clicksError === '' ? '' : `Clicks on this page are not recorded: ${state.clicksError}`;
+  ui.save.disabled = state.isRecording || state.isFinishing || steps.length + state.actions.length === 0;
   ui.open.disabled = state.isRecording;
   ui.saved.textContent = state.saved.text;
   ui.saved.className = state.saved.isError ? 'error' : '';
@@ -209,14 +276,10 @@ function render() {
     el('li', {}, `${requestCount(count, 'hidden ')} to `, el('code', {}, origin), ' ',
       el('button', { type: 'button', className: 'keep', title: 'Add this address to "Origins to keep"', ariaLabel: `Keep ${origin}`, onclick: () => keepOrigin(origin) }, 'Keep'))));
 
-  ui.steps.replaceChildren(...steps.map((step, index) => {
-    const request = [el('code', {}, requestText(step, isOneAddress)), el('span', { className: step.status >= 400 ? 'error' : 'muted' }, ` → ${step.status}`)];
-    // A step the script cannot replay is struck through, and the reason is written out: a strike-through alone is not read aloud.
-    return el('li', { className: step.leftOut ? 'left-out' : '' },
-      ...(step.leftOut ? [el('s', {}, ...request), el('span', {}, ` Left out of the script: ${step.leftOut}.`)] : request),
-      ...(step.bodyLost && !step.leftOut ? [el('span', {}, ' Chrome did not deliver its response body, so no later step can take a value from it.')] : []),
-      el('button', { type: 'button', className: 'remove', title: 'Leave this request out of the script', ariaLabel: `Remove step ${index + 1}`, onclick: () => removeEntry(kept[index]) }, '×'));
-  }));
+  const actions = withVariables(state.actions, steps, activeLinks);
+  const { before, byAction } = callsByAction(actions, kept);
+  const stepItems = (indexes) => indexes.map((index) => stepItem(steps[index], index, kept[index], isOneAddress));
+  ui.steps.replaceChildren(...stepItems(before), ...byAction.map((calls, index) => actionItem(actions, index, calls[0], stepItems(calls))));
 
   ui.links.replaceChildren(...(links.length === 0 ? [el('li', { className: 'muted' }, 'No links detected yet.')] : links.map((link) =>
     el('li', {}, el('label', { className: 'inline' },
@@ -248,7 +311,7 @@ function copyOutput() {
 }
 
 ui.toggle.addEventListener('click', () => (state.isRecording ? stopRecording() : startRecording()));
-ui.clear.addEventListener('click', () => setState({ entries: [], disabledLinks: new Set(), isCleaned: false, saved: NO_MESSAGE, hasRecorded: false, error: '' }));
+ui.clear.addEventListener('click', clearRecording);
 ui.save.addEventListener('click', saveRecording);
 ui.open.addEventListener('click', () => ui.file.click());
 ui.file.addEventListener('change', openRecording);

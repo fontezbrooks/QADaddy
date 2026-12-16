@@ -1,0 +1,133 @@
+// Pure: what was done on the page, made from the events of recorder.js.
+// An action is { at, page, kind } with, for all but `open`, the element { tag, name } as a person sees it.
+// `fill` and `select` have a `value`, or the name of a variable in `secret`. `isHost` is a click somewhere inside an
+// element that hides its inside, and `isBack` a page that the Back button of the browser opened. `frame` is not an
+// action: it says that something in an embedded frame was not recorded.
+// While recording an action also has `ref` (which element), `field` (its name) and `isPassword`. Those are not saved.
+import { SECRET_FIELD, buildPlan, fieldVariable } from './codegen.js';
+import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
+
+const KINDS = ['open', 'click', 'fill', 'select', 'check', 'uncheck', 'frame'];
+const TYPING = ['fill', 'select'];
+// ponytail: a page that began to load this soon after a click was loaded by the click. Comparing document.referrer
+// would tell an address typed right after a click from a link, if that ever matters.
+const LED_BY = ['click', 'select', 'check', 'uncheck'];
+const LEADS_MS = 5_000;
+// A click that leaves for another address is mostly lost. The click before it must not take its place.
+const LEADS_AWAY_MS = 500;
+const MAX_TEXT = 60;
+const VARIABLE = /^[A-Z][A-Z0-9_]*$/;
+
+const ANOTHER_ADDRESS = 'This page has another address than the one before. If a click led here, it could not be read. Go back to the first address and it is added.';
+const HIDDEN_INSIDE = 'The page hides what is inside this element, so the click is noted on the whole element.';
+
+const timeOf = ({ at }) => Date.parse(at);
+const byTime = (a, b) => timeOf(a) - timeOf(b);
+
+// ---------- from events to actions ----------
+
+const isLedTo = (open, last) => open.kind === 'open' && !open.isBack && LED_BY.includes(last?.kind)
+  && timeOf(open) - timeOf(last) <= (originOf(open.page) === originOf(last.page) ? LEADS_MS : LEADS_AWAY_MS);
+
+// A page that a click loaded is no action. Typed text is one action: the click into the field and typing that was
+// stopped for a moment become a part of it.
+function withAction(actions, action) {
+  const last = actions.at(-1);
+  if (isLedTo(action, last)) return actions;
+  const isSameField = action.ref !== undefined && last?.ref === action.ref && [...TYPING, 'click'].includes(last.kind);
+  return TYPING.includes(action.kind) && isSameField ? withAction(actions.slice(0, -1), { ...action, at: last.at }) : [...actions, action];
+}
+
+const isText = (value) => typeof value === 'string';
+// Events come from the page and actions from a file, so neither can be trusted to be what it should.
+const hasShape = (action) => KINDS.includes(action?.kind) && isText(action.page) && isText(action.at) && !Number.isNaN(timeOf(action))
+  && (action.kind === 'open' || (isText(action.element?.tag) && isText(action.element.name)))
+  && (action.value === undefined || isText(action.value));
+
+/** `actions` with the events of the recorder added. An event can come late, after newer ones: it goes to its place by time. */
+export const addEvents = (actions, events) => [...actions, ...events.filter(hasShape)].toSorted(byTime).reduce(withAction, []);
+
+// "user[newPassword]" -> NEW_PASSWORD, as the scripts name the variable of such a field in a form.
+function variableOf(field) {
+  const keys = String(field ?? '').split(/[[\]]+/).filter(Boolean);
+  const nearest = keys.findLastIndex((key) => SECRET_FIELD.test(key));
+  return keys.length === 0 ? 'PASSWORD' : fieldVariable(keys.slice(nearest)); // -1 takes the last one
+}
+
+/**
+ * `actions` with each typed secret replaced by the name of its variable: what a password field held, what a request of
+ * `steps` sends as a secret, the address of a sign-in (EMAIL), and what was typed into a field with a secret name.
+ */
+export function withVariables(actions, steps, links) {
+  if (actions.length === 0) return actions;
+  const { secrets } = buildPlan(steps, links, true);
+  return actions.map(({ value, ...action }) => {
+    if (action.kind !== 'fill' || action.secret !== undefined) return value === undefined ? action : { ...action, value };
+    const sent = value === '' ? undefined : secrets.find((secret) => secret.value === value)?.name;
+    const isSecret = action.isPassword || (value !== '' && SECRET_FIELD.test(action.field ?? ''));
+    const secret = sent ?? (isSecret ? variableOf(action.field) : undefined);
+    return secret === undefined ? { ...action, value } : { ...action, secret };
+  });
+}
+
+/** What was typed as a secret: the values that `withVariables` left out of `named`. Not the address of a sign-in, which is no secret. */
+export const typedSecrets = (actions, named) =>
+  actions.flatMap(({ value }, index) => (value !== undefined && named[index].secret !== undefined && !/^EMAIL(_\d+)?$/.test(named[index].secret) ? [value] : []));
+
+/**
+ * Which entries each action caused: the last action before a call made it. `before` are the calls before the first
+ * action. Both hold places in `entries`, which are in the order they were sent.
+ */
+export function callsByAction(actions, entries) {
+  const owners = entries.map((entry) => actions.findLastIndex((action) => timeOf(action) <= startedAt(entry) + CLOCK_SLACK_MS));
+  const callsOf = (action) => owners.flatMap((owner, index) => (owner === action ? [index] : []));
+  return { before: callsOf(-1), byAction: actions.map((_, index) => callsOf(index)) };
+}
+
+// ---------- in words ----------
+
+const cut = (text) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
+
+/** What an action is, in words. */
+export function actionText({ kind, page, element, value, secret }) {
+  if (kind === 'open') return `Open ${page}`;
+  const name = element.name === '' ? `<${element.tag}>` : `"${element.name}"`;
+  const typed = secret === undefined ? `"${cut(value ?? '')}"` : `the value of ${secret}`;
+  switch (kind) {
+    case 'fill': return value === '' ? `Empty ${name}` : `Type ${typed} in ${name}`;
+    case 'select': return `Choose ${typed} in ${name}`;
+    case 'check': return `Tick ${name}`;
+    case 'uncheck': return `Untick ${name}`;
+    case 'frame': return `Not recorded: what you did in the embedded frame ${name}`;
+    default: return `Click ${name}`;
+  }
+}
+
+/** What could not be recorded at the action at `index`, or ''. */
+export function actionNote(actions, index) {
+  const action = actions[index];
+  if (action.isHost) return HIDDEN_INSIDE;
+  const before = actions[index - 1];
+  const isElsewhere = action.kind === 'open' && !action.isBack && before !== undefined && originOf(before.page) !== originOf(action.page);
+  return isElsewhere ? ANOTHER_ADDRESS : '';
+}
+
+// ---------- in a file ----------
+
+/** An action as it is saved, field by field, so that nothing else the recorder knew gets into the file. */
+export const savedAction = ({ at, page, kind, element, value, secret, isHost, isBack }) => ({
+  at,
+  page,
+  kind,
+  ...(element === undefined ? {} : { element: { tag: element.tag, name: element.name } }),
+  ...(value === undefined ? {} : { value }),
+  ...(secret === undefined ? {} : { secret }),
+  ...(isHost === true ? { isHost } : {}),
+  ...(isBack === true ? { isBack } : {}),
+});
+
+const isAction = (action) => hasShape(action) && (action.secret === undefined || VARIABLE.test(action.secret))
+  && (!TYPING.includes(action.kind) || action.value !== undefined || action.secret !== undefined);
+
+/** The actions in a file. What is not an action is left out, as an older or a newer QADaddy may have written it. */
+export const readActions = (value) => (Array.isArray(value) ? value.filter(isAction).map(savedAction).toSorted(byTime) : []);

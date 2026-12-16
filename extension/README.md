@@ -1,6 +1,6 @@
 # apiDaddy (Chrome extension)
 
-Records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script passes ids from earlier responses to later requests instead of hard-coding them, so it works on a second run.
+Records the API calls a page makes while you use it, then writes a script that replays the whole chain: TypeScript, bash, or a Playwright test. The script passes ids from earlier responses to later requests instead of hard-coding them, so it works on a second run.
 
 Example: on the demo site, create a clock, create a room, add the clock to the room. The generated script creates a new clock and a new room each time and puts that clock in that room.
 
@@ -28,15 +28,16 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
    - `step N URL path ← step M response .data.id` (the room id)
    - `step N body .assetId ← step K response .data.id` (the clock id)
    - `step N header "X-CSRF-Token" ← step J response .data.csrfToken`, once for each of the three writes
-9. Choose **TypeScript** or **bash**, click **Copy**, and save the script as `chain.mts` or `chain.sh`.
+9. Choose **TypeScript**, **bash** or **Playwright test**, click **Copy**, and save the script as `chain.mts`, `chain.sh` or, in the test folder of a Playwright project, `chain.spec.ts`.
 10. Run it with the command shown above the script. The password is redacted, so pass it in. The script signs in by itself and takes the CSRF token from its own `GET /api/csrf` call:
 
 ```sh
 PASSWORD='demo-password' bash chain.sh
 PASSWORD='demo-password' node chain.mts
+PASSWORD='demo-password' npx playwright test chain.spec.ts
 ```
 
-`node` needs to be 22.18 or newer (on Node 23: 23.6 or newer). `npx ts-node` does not work: it fails with TypeScript 7.
+`node` needs to be 22.18 or newer (on Node 23: 23.6 or newer). `npx ts-node` does not work: it fails with TypeScript 7. The Playwright test needs `@playwright/test` 1.50 or newer in the project, and no browser.
 
 Run it again: you get a second clock and a second room with new ids.
 
@@ -55,9 +56,12 @@ Run it again: you get a second clock and a second room with new ids.
 | "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
 | Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults. |
+| TypeScript, bash, Playwright test | What to write. TypeScript is the default. You can change it after recording. |
 | The line above the script | The name to save the script as, what it needs, and the command that runs it, with a place for each variable that must be set. |
 
 ## What the script contains
+
+This is for all three outputs. Where the Playwright test differs, [its own section](#the-playwright-test) says how.
 
 - **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded, and for the page when its API is on another address) and one variable per secret header: `AUTHORIZATION`, `COOKIE`, and `X-...` headers whose name contains `token`, `key`, `secret`, `auth` or `csrf`. When two addresses were sent different values, each has its own: `AUTHORIZATION_2` is for `BASE_URL_2`. Each can be overridden with an environment variable of the same name. A header that is linked to an earlier response gets no variable.
 - **Secrets in a query string, a JSON body or a form.** A query parameter, a JSON body field, or a field of a form-encoded (`application/x-www-form-urlencoded`) or multipart body whose name contains `password`, `passwd`, `passphrase`, `passcode`, `pwd`, `secret`, `token`, `credential`, `api_key`, `access_key` or `private_key` (any case, `apiKey` too) becomes a variable named after it: `password` gives `PASSWORD`, `newPassword` gives `NEW_PASSWORD`, `{ "tokens": { "access": ... } }` gives `TOKENS_ACCESS`, the form field `user[password]` gives `PASSWORD`. Two different values under one name give `PASSWORD` and `PASSWORD_2`. A linked value is never treated as a secret, and only non-empty strings are, so `max_tokens: 1024` stays as recorded in JSON (a form has no numbers, so there `max_tokens=5` becomes a variable). In a form-encoded body the value you supply is percent-encoded for you; in a multipart body it is sent as typed. Uploaded files are not searched. The match is on the name alone: a secret under a plain name such as `key` or `pin` is not caught.
@@ -71,6 +75,25 @@ Run it again: you get a second clock and a second room with new ids.
 - **A token that expires.** When the recorded value of a secret header is a JWT with an expiry (`exp`), that time is in a comment beside its variable. On a 401 or 403 the script looks at the token it sent: when that has expired, the error says when, and gives the command to pass a new one. The token is never part of that message.
 - **TypeScript.** Runs with plain `node`, 22.18 or newer (on Node 23: 23.6 or newer), saved as `.mts`. Exports `async function runChain()`, which uses `fetch` and returns every response. The last lines run it and print the result; delete them to import `runChain` from other code.
 - **bash.** Needs `curl` 7.76 or newer and `jq`. It prints each step to stderr and the last response to stdout.
+
+## The Playwright test
+
+One file, `chain.spec.ts`, with one `test(...)` for the chain and one `test.step(...)` per request, named after its number, method and path (and the operation of a GraphQL call). It imports `@playwright/test` and nothing else, and passes a strict type check. The variables, the linked values, `Origin`, `EMAIL` and the `COOKIE` mode are those of the TypeScript script. What is different:
+
+- **What each step checks.** The status must be the recorded one, also when that is an error such as 404. There are three exceptions, where a replay can rightly get another answer and any 2xx will do: a recorded redirect (Playwright follows it), a recorded 304 (it answered the browser's cache) and a call that got no answer while recording. A value that a later step sends must be in the response of the step that returns it: `data.id, which step 5 sends`. So a failure points at the step that went wrong.
+- **What a failing run prints.** The step, the status, and the server's answer to a request it refused, as it came: if the server repeats a secret in its error, it shows. An answer that worked is never printed, because it can hold a token. Playwright's own message for a request that got no answer, or that the test's time limit cut off, lists the headers that were sent, cookies and tokens too, so only its first line is kept. For the same reason the test does not use `toBeOK()`, which prints them as well.
+- **Cookies.** Playwright's request context keeps the cookies the server sets and sends them back, also a `Secure` one over `http://localhost`, one for a whole domain and one set on a redirect. Like a browser, it shares them between the ports of one host. In the `COOKIE` mode the header of each step is `COOKIE`, and Playwright then sends no other cookie.
+- **Missing variables.** They are asked for when the test runs, not when the file is loaded, so the other tests of the project still run.
+- **Left-out steps** are skipped steps (`test.step.skip`) at their place, so they are named in the report too. A chain that cannot be replayed fails before its first request.
+- **Settings of your project.** The addresses are in the test, so `baseURL` is not used: set `BASE_URL`. `extraHTTPHeaders` and the cookies of a `storageState` are sent too, the headers to every address in the chain; to start without them, put `test.use({ storageState: { cookies: [], origins: [] }, extraHTTPHeaders: {} })` in the file. The whole chain is one test, so it has to fit in one test `timeout` (30 seconds by default). With `retries`, a retry runs the chain from the start, with new cookies, and creates new records.
+
+### What Playwright stores
+
+The test file holds no secret while **Redact secrets** is on, but Playwright can write down what the test sends:
+
+- **A trace** holds every request and response in full: the password, the tokens, the cookies and the sign-in response. The configuration that `npm init playwright` makes records one on the first retry (`trace: 'on-first-retry'`). Put `test.use({ trace: 'off' })` in the file to have none.
+- **The HTML and blob reports** hold the URL of each request, so also a secret in a query string, and the headers of a request that got no answer.
+- The list, line, dot, GitHub, JUnit and JSON reports, and `error-context.md` in `test-results/`, hold what the run prints.
 
 ## How links are found
 
@@ -101,7 +124,7 @@ node --test
 
 The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`. `run.e2e.test.js` starts each script with its own run command, the TypeScript one also with Node 22.18.0 when nvm has it or `LOWEST_NODE_BIN` points to it. `real-site.e2e.test.js` is a web app with its page on one address and its API on another: a bearer token from the sign-in, REST and GraphQL.
 
-The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts from `test/fixtures/demo-csrf-chain.har.json`, `test/fixtures/demo-api-key-chain.har.json`, `test/fixtures/demo-share-chain.har.json` and `test/fixtures/demo-action-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
+The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts and the Playwright test from `test/fixtures/demo-csrf-chain.har.json`, `test/fixtures/demo-api-key-chain.har.json`, `test/fixtures/demo-share-chain.har.json` and `test/fixtures/demo-action-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
 
 ```sh
 cd demo && npm install && npm test
@@ -115,7 +138,8 @@ The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`): they 
 - `panel.html`, `panel.js`: the panel. The only code that calls `chrome.*`
 - `lib/har.js`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.js`: finds the links, and the values that only a left-out step returned
-- `lib/codegen.js`: writes the TypeScript and bash scripts
+- `lib/codegen.js`: works out what a script needs, and writes the TypeScript and bash scripts
+- `lib/playwright.js`: writes the Playwright test
 - `test/`: the tests and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
-The three `lib/` modules are pure (no `chrome.*`), so they run under `node --test`.
+The `lib/` modules are pure (no `chrome.*`), so they run under `node --test`.

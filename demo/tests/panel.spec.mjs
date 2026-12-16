@@ -123,7 +123,7 @@ test('when a later step needs a value only a left-out step returned, the panel a
     assert.equal(warning.length, 1);
     assert.match(warning[0], /^Cannot be replayed: step 3 URL path = thing-4f9a2c7e11\. Step 3 \(GET \/api\/things\/\{recorded value\}\) sends a value in its URL path that only the response of step 2 returned, and step 2 is left out \(Next\.js Server Action/);
     assert.match(warning[0], /The script stops before it sends anything\. Remove step 3 in the panel/);
-    for (const language of ['typescript', 'bash']) {
+    for (const language of ['typescript', 'bash', 'playwright']) {
       await page.check(`input[name=language][value=${language}]`);
       assert.match(await page.locator('#output').inputValue(), /This chain cannot be replayed as recorded/);
     }
@@ -154,6 +154,30 @@ test('the command that runs the script is shown between the copy button and the 
     assert.match(await text(), /: bash chain\.sh$/);
     await page.click('#clear');
     assert.equal(await text(), '', 'no script, no command');
+  } finally {
+    await page.close();
+  }
+});
+
+test('choosing Playwright shows the test and the command that runs it, and TypeScript is the default', { skip }, async () => {
+  const page = await record(JSON.parse(readFileSync(FIXTURE, 'utf8')).log.entries);
+  try {
+    const output = () => page.locator('#output').inputValue();
+
+    assert.deepEqual(await page.locator('input[name=language]').evaluateAll((radios) => radios.map(({ value, checked }) => [value, checked])), [['typescript', true], ['bash', false], ['playwright', false]]);
+    assert.match(await output(), /export async function runChain\(\)/);
+
+    await page.getByLabel('Playwright').check();
+
+    const text = await output();
+    assert.match(text, /^import \{ test, expect, type APIResponse \} from '@playwright\/test';$/m);
+    assert.equal(text.match(/await test\.step\("/g).length, 15);
+    assert.match(text, /await test\.step\.skip\("13\. Left out: POST \/ \(Next\.js Server Action/);
+    assert.equal(await page.locator('#run').innerText(), "Save as chain.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer: PASSWORD='...' npx playwright test chain.spec.ts");
+
+    await page.uncheck('#redact');
+    assert.match(await page.locator('#run').innerText(), /: npx playwright test chain\.spec\.ts$/);
+    assert.match(await output(), /const PASSWORD = process\.env\.PASSWORD \?\? "/);
   } finally {
     await page.close();
   }

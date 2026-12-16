@@ -1,6 +1,6 @@
 # apiDaddy
 
-A Chrome DevTools panel that records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`) or bash (`curl` and `jq`).
+A Chrome DevTools panel that records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`), bash (`curl` and `jq`) or a Playwright API test (`@playwright/test`).
 
 ![The apiDaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script](docs/panel.png)
 
@@ -76,7 +76,7 @@ Needs Node 22.18 or newer (on Node 23: 23.6 or newer), and `curl` and `jq` for t
 3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **apiDaddy** tab. It may be behind the `»` menu.
 4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
 5. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
-6. Click **Stop recording**, choose **TypeScript** or **bash**, and click **Copy**.
+6. Click **Stop recording**, choose **TypeScript**, **bash** or **Playwright test**, and click **Copy**.
 7. Save the script as `chain.mts` or `chain.sh` and run it with the password. The panel shows the command above the script. It signs in by itself and asks the site for the CSRF token of its new session:
 
 ```sh
@@ -89,6 +89,34 @@ Plain `node` runs the TypeScript script: no flag and nothing to install. Keep th
 Run it again and you get a second clock and a second room with new ids.
 
 The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set it to exactly that. The production build (`npm run build`, then `npm start`) allows 3 sign-ins in 10 seconds; a fourth stops the script with a 429.
+
+### As a Playwright test
+
+Choose **Playwright test** to get the same chain as one `@playwright/test` test. It sends the requests with Playwright's own request context and opens no browser. Each request is a named step that checks the recorded status, and an id or token that a later step needs is checked in the step that returns it:
+
+```ts
+  const rooms4 = await test.step("4. POST /api/rooms", async () => {
+    const response = await request.post(`${BASE_URL}/api/rooms`, {
+      headers: { "Content-Type": "application/json", Origin: BASE_URL, "X-CSRF-Token": String(csrf2.data.csrfToken) },
+      data: { name: "Boardroom" },
+    }).catch(reasonOnly);
+    expect(response.status(), await refusal(response)).toBe(201);
+    const body = await response.json().catch(() => null);
+    expect(body?.data?.id ?? "", "data.id, which step 5 sends").not.toBe("");
+    return body;
+  });
+```
+
+Save it as `chain.spec.ts` in the test folder of a project that has `@playwright/test` 1.50 or newer, and run the command the panel shows. Without such a project, make one first:
+
+```sh
+mkdir chain-test && cd chain-test
+npm init -y && npm install -D @playwright/test
+# save the test here as chain.spec.ts
+PASSWORD='demo-password' npx playwright test chain.spec.ts
+```
+
+It records no clicks and tests no page: apiDaddy sees only the API calls. What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](extension/README.md#the-playwright-test).
 
 ## On your own site
 
@@ -111,7 +139,7 @@ Addresses you do not keep stay out of the script. That is on purpose: a real pag
 - Secrets in a query string, a JSON body, a form-encoded body or the text fields of a multipart body, found by name (`password`, `token`, `api_key`, `secret`...). A recorded sign-in gives a script that reads `PASSWORD` from the environment.
 - Sign-in. When the recording holds the call that signs in, the script signs in itself: it keeps the cookies the server sets and sends them on the later steps, reads `PASSWORD` from the environment, and takes the address from `EMAIL` (optional; the recorded address is the default).
 - The `Origin` header, which many sites check on a sign-in or a write. It follows the base URL of the page, which has a variable of its own when the API is on another address.
-- More than one origin in one chain. A cookie set by one origin is never sent to another, and neither is a token.
+- More than one origin in one chain. A cookie set by one origin is never sent to another, and neither is a token. (The Playwright test follows Playwright's cookie rules, see below.)
 - Values no earlier response returned. The panel marks them in red, so you know the replay would reuse an old record.
 
 ## What it doesn't handle yet
@@ -124,7 +152,9 @@ Addresses you do not keep stay out of the script. That is on purpose: a real pag
 - A GraphQL server answers an error with status 200. The script goes on, and stops at the first later step that needs a value the answer does not have.
 - Form values have no type, so every non-empty form field with a secret-looking name becomes a variable, `max_tokens=5` included. A value typed at run time is sent as UTF-8, whatever charset the form was recorded with.
 - A recording that starts after the sign-in, or whose sign-in Chrome never delivered (the page loaded a new page right after it), cannot sign in. The panel says so, and the script reads a live session cookie from `COOKIE`. With **Redact secrets** off that script contains the recorded session cookie.
-- The cookie jar is small. It keeps what recorded calls set, per origin, and follows `Path`, `Expires`, `Max-Age` and deletion. It does not send cookies the page had before the first recorded call or that the page's own JavaScript set (a CSRF cookie from the page load, an analytics cookie), it does not share a cookie between subdomains or ports (`Domain` is not read), and the TypeScript script misses a cookie set on a redirect.
+- The cookie jar of the TypeScript and bash scripts is small. It keeps what recorded calls set, per origin, and follows `Path`, `Expires`, `Max-Age` and deletion. It does not send cookies the page had before the first recorded call or that the page's own JavaScript set (a CSRF cookie from the page load, an analytics cookie), it does not share a cookie between subdomains or ports (`Domain` is not read), and the TypeScript script misses a cookie set on a redirect. The Playwright test uses Playwright's own cookie store, which does follow `Domain` and redirects. Like a browser it shares cookies between the ports of one host. It does not have the cookies from before the recording or from the page's JavaScript either.
+- The Playwright test checks the status of each step and the values later steps send, and nothing else in a response. A replay that rightly gets another status than the recording (a 200 for a second `PUT` that first gave a 201) fails until you change the number in the test.
+- With Playwright's tracing on, the trace holds every request and response of the test, with the password, the tokens and the cookies. Its HTML report can hold some too. See [what Playwright stores](extension/README.md#what-playwright-stores).
 - `BASE_URL` must be an origin the site trusts, written without a trailing slash, because `Origin` is sent as `BASE_URL`. A site may accept `http://localhost:3000` and refuse `http://127.0.0.1:3000`.
 - A sign-in that is rate limited stops the script with the server's 429 answer. Wait and run it again.
 - A Next.js Server Action, a Next.js page fetch (`?_rsc=...`) and any other call answered with `text/x-component` cannot be replayed: the action's id and the page key change with every build, and the bodies are in a format private to React. The panel shows such a step struck through with the reason, and the script leaves it out and says so. What the action did on the server (a rename, a new record) does not happen in a replay. When a later step needs a value that only such a step returned, the script stops before its first request and the panel says which step to remove. When such a step signed you in, the script needs `COOKIE`.
@@ -161,7 +191,7 @@ node --test
 
 The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them. One set starts the TypeScript script with the lowest Node version it names: it looks for Node 22.18.0 where nvm installs it (`nvm install 22.18.0`), or at `LOWEST_NODE_BIN`, and is skipped when it is not there.
 
-The tests for `demo/` need an install and are run separately. They include the end-to-end check: the scripts generated from a recording of the demo run against the built site.
+The tests for `demo/` need an install and are run separately. They include the end-to-end check: the scripts and the Playwright tests generated from a recording of the demo run against the built site.
 
 ```sh
 cd demo && npm install && npm test

@@ -49,13 +49,15 @@ Run it again: you get a second clock and a second room with new ids.
 | Hidden requests, **Keep** | Recorded calls to an address that is not in **Origins to keep**, counted per address. They are not in the script. **Keep** adds the address, and its calls appear at once. |
 | Stop after | Optional timer in seconds. Empty means record until you click Stop. |
 | Start / Stop recording | Start clears the previous recording. |
+| Save | Downloads the requests in the list as a HAR file, without the secrets while **Redact secrets** is on. Off while recording and when the list is empty. See [Saved recordings](#saved-recordings). |
+| Open | Loads a saved recording, or a HAR of another tool, in place of what is in the panel. Off while recording. |
 | `×` next to a request | Leaves that request out of the script, for example the page's list refreshes. |
 | "Chrome did not deliver its response body" | The page moved on right after the call, so Chrome dropped the answer. The call is replayed, but no later step can take a value from it. |
 | Detected links | Each ticked link replaces a recorded value with the value from an earlier response. Untick a link that is wrong and that value stays as recorded. |
 | A request struck through | A step the script cannot replay: a Next.js Server Action, a Next.js page fetch (`?_rsc=...`) or another call answered with `text/x-component`. The reason is written next to it, and the script leaves it out. It keeps its number, so the numbers in the panel and in the script agree. |
 | "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
-| Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults. |
+| Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults, and a saved file holds them too. It is ticked and locked after you open a file whose secrets were removed, because there is nothing to show. |
 | TypeScript, bash, Playwright test | What to write. TypeScript is the default. You can change it after recording. |
 | The line above the script | The name to save the script as, what it needs, and the command that runs it, with a place for each variable that must be set. |
 
@@ -75,6 +77,40 @@ This is for all three outputs. Where the Playwright test differs, [its own secti
 - **A token that expires.** When the recorded value of a secret header is a JWT with an expiry (`exp`), that time is in a comment beside its variable. On a 401 or 403 the script looks at the token it sent: when that has expired, the error says when, and gives the command to pass a new one. The token is never part of that message.
 - **TypeScript.** Runs with plain `node`, 22.18 or newer (on Node 23: 23.6 or newer), saved as `.mts`. Exports `async function runChain()`, which uses `fetch` and returns every response. The last lines run it and print the result; delete them to import `runChain` from other code.
 - **bash.** Needs `curl` 7.76 or newer and `jq`. It prints each step to stderr and the last response to stdout.
+
+## Saved recordings
+
+**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_e2eDaddy`, with your choices: the origins and the links you unticked. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all three scripts are the same as before, byte for byte.
+
+Record with a test account. The panel says on every save that names, email addresses and other values are still in the file.
+
+### What is removed
+
+While **Redact secrets** is on, each secret is replaced by a stand-in such as `e2edaddy-redacted-3`. The same secret gets the same stand-in everywhere. That is how an opened file still shows that the token in step 10 came from step 6.
+
+- **Cookies:** every value, in `Cookie` and `Set-Cookie`. The names, `Path` and the expiry stay.
+- **Request headers:** `Authorization` (the scheme word stays), the secret headers above, and other headers that no script sends and whose name has `auth`, `key`, `token`, `secret`, `session`, `signature`, `credential` or `csrf` in it.
+- **Requests:** the fields that the script reads from a variable, in a query string, a JSON body or a form. Not the address of a sign-in.
+- **Responses:** values under the same names, and under names with `session`, `jwt`, `signature`, `csrf`, `cookie`, `recovery code` or `backup code` in them, or that are exactly `key`, `otp`, `pin`, `sid`, `sig` or `authorization`. Everything inside a field with such a name counts too.
+- **In longer texts:** `"password": "..."`, `token=...`, `<password>...</password>`, `Bearer ...`, `://user:password@` and the like, inside a link, a GraphQL query, XML, HTML or JSON within a text. Also the query string in `Referer`.
+- **JWTs** under any name. The stand-in keeps the expiry time, so the script can still say when the token expires.
+- **The same value elsewhere.** A secret that looks like an id is replaced wherever it appears. A long one (12 characters or more) also inside other texts, and percent-encoded. A short word used as a password is replaced as the password and where a response repeats it, and nowhere else.
+
+Response headers other than `Content-Type` and `Set-Cookie` are not saved. A user name and password in a URL, and the part after `#`, are not saved. A binary response is saved empty.
+
+### What stays in the file
+
+- Names, email addresses, ids, texts you typed, and everything else in the responses.
+- A secret under a name that is not listed above, for example `pin` or `code` in something you typed, or an `X-Session-Id` header. The script sends such a value as it was recorded, and the file needs it for that.
+- A secret in the path of a URL, unless it is a JWT or the same value is a secret elsewhere in the recording.
+- The name of a file you uploaded, and its text (but see "In longer texts").
+
+So look through a file before you share it.
+
+### What the panel says after Save
+
+- **In red: "This file holds your password, cookies and tokens."** **Redact secrets** was off. Such a file can sign in as you.
+- **In red: "A step sends a removed secret as it was recorded."** The script itself has that secret in it, for example a password inside a GraphQL query. The file is safe, but a script made from it sends the stand-in, and the server will refuse it.
 
 ## The Playwright test
 
@@ -136,6 +172,8 @@ The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`): they 
 
 - `manifest.json`, `devtools.html`, `devtools.js`: register the DevTools panel
 - `panel.html`, `panel.js`: the panel. The only code that calls `chrome.*`
+- `lib/recording.js`: from a recording to its steps, links and scripts, and to and from a HAR file
+- `lib/redact.js`: takes the secrets out of a recording that is saved
 - `lib/har.js`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.js`: finds the links, and the values that only a left-out step returned
 - `lib/codegen.js`: works out what a script needs, and writes the TypeScript and bash scripts

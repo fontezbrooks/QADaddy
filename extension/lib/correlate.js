@@ -26,7 +26,7 @@ export function isIdLike(value) {
 
 // Wider than isIdLike: such a value is linked when an earlier response returned exactly it. It is never
 // reported as hard-coded, because a path or a media type ("application/vnd.api2+json") looks like this too.
-const isLinkable = (value) => isIdLike(value)
+export const isLinkable = (value) => isIdLike(value)
   || (typeof value === 'string' && LINKABLE_CHARS.test(value) && hasLetterAndDigit(value) && !URL_OR_TIME.test(value));
 
 export function parseJson(text) {
@@ -102,7 +102,7 @@ export function formFields(step) {
 // the client works out the rest. ":authority" and ":path" are how HTTP/2 writes the host and the path.
 const UNLINKED_HEADER = /^(cookie|content-length|host|origin|referer|:.*)$/i;
 // "Bearer abc123": one scheme word, one space, then the value. The scheme is kept as the link's `prefix`.
-const SCHEME = /^([A-Za-z][A-Za-z0-9_-]* )(\S+)$/;
+export const SCHEME = /^([A-Za-z][A-Za-z0-9_-]* )(\S+)$/;
 
 // Each header with the part of its value that can come from a response: all of it, or what follows a scheme word.
 function headerValues(step) {

@@ -1,23 +1,30 @@
 // The DevTools panel: the only file (with devtools.js) that touches chrome.*.
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
-import { addEntry, entryToStep, hiddenOrigins, isApiEntry, originOf, parseOrigins, selectEntries } from './lib/har.js';
-import { correlate, formFields, parseJson } from './lib/correlate.js';
-import { blockerAdvice, blockers, cookieNote, generateBash, generateTypeScript, hardCoded, howToRun } from './lib/codegen.js';
-import { generatePlaywright } from './lib/playwright.js';
+import { addEntry, hiddenOrigins, isApiEntry, originOf, parseOrigins } from './lib/har.js';
+import { formFields, parseJson } from './lib/correlate.js';
+import { blockerAdvice, blockers, cookieNote, hardCoded, howToRun } from './lib/codegen.js';
+import { GENERATORS, chainOf, fileName, fromHar, toHar } from './lib/recording.js';
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
 const MAX_VALUE_CHARS = 18;
-const GENERATORS = { typescript: generateTypeScript, bash: generateBash, playwright: generatePlaywright };
+const DOWNLOAD_MS = 10_000; // how long the address of a download stays valid
 
 const $ = (id) => document.getElementById(id);
 const ui = {
   origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'), hidden: $('hidden'),
+  save: $('save'), open: $('open'), file: $('file'), saved: $('saved'), redactNote: $('redact-note'),
   steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), run: $('run'), output: $('output'),
 };
 
+const NO_MESSAGE = { text: '', isError: false };
+
 // All panel state. Replaced, never mutated in place.
-let state = { entries: [], disabledLinks: new Set(), isRecording: false, hasRecorded: false, stopAt: null, timer: null, error: '' };
+// `isCleaned` is set for an opened file whose secrets were removed. `session` is a new object for each recording and
+// each opened file, so that a call of an earlier one that arrives late is not added. `saved` is what Save or Open said.
+let state = {
+  entries: [], disabledLinks: new Set(), isCleaned: false, session: {}, saved: NO_MESSAGE, isRecording: false, hasRecorded: false, stopAt: null, timer: null, error: '',
+};
 
 function setState(patch) {
   state = { ...state, ...patch };
@@ -54,7 +61,9 @@ function describeTarget({ toStep, where, at }, steps) {
 
 function onRequestFinished(request) {
   if (!isApiEntry(request)) return; // origins are applied when rendering, so the filter can be changed afterwards
+  const { session } = state;
   request.getContent((text, encoding) => {
+    if (session !== state.session) return;
     const entry = {
       _resourceType: request._resourceType,
       startedDateTime: request.startedDateTime,
@@ -84,7 +93,53 @@ function startRecording() {
   chrome.devtools.network.onRequestFinished.addListener(onRequestFinished);
   const stopAt = text === '' ? null : Date.now() + seconds * 1000;
   const timer = setInterval(() => (stopAt !== null && Date.now() >= stopAt ? stopRecording() : render()), TICK_MS);
-  setState({ entries: [], disabledLinks: new Set(), isRecording: true, hasRecorded: true, stopAt, timer, error: '' });
+  setState({ entries: [], disabledLinks: new Set(), isCleaned: false, session: {}, saved: NO_MESSAGE, isRecording: true, hasRecorded: true, stopAt, timer, error: '' });
+}
+
+// ---------- saving and opening ----------
+
+const currentRecording = () => ({
+  entries: state.entries, origins: parseOrigins(ui.origins.value).origins, untickedLinks: [...state.disabledLinks], isCleaned: state.isCleaned,
+});
+
+function savedMessage(name, count, { removed, isSameScript }) {
+  const start = `Saved ${requestCount(count)} as ${name}.`;
+  if (!state.isCleaned && !ui.redact.checked) return { text: `${start} This file holds your password, cookies and tokens. Do not share it.`, isError: true };
+  const secrets = state.isCleaned ? 'Its secrets were removed before.' : `${removed} secret${removed === 1 ? ' was' : 's were'} removed.`;
+  const text = `${start} ${secrets} Names, email addresses and other values are still in it.`;
+  return isSameScript ? { text, isError: false } : { text: `${text} A step sends a removed secret as it was recorded. Scripts made from this file will send a stand-in there.`, isError: true };
+}
+
+// A plain download link needs no permission. showSaveFilePicker is refused in a DevTools panel.
+function download(name, text) {
+  const href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  el('a', { href, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(href), DOWNLOAD_MS);
+}
+
+function saveRecording() {
+  try {
+    const recording = currentRecording();
+    const name = fileName(recording);
+    const har = toHar(recording, { version: chrome.runtime.getManifest().version, redact: ui.redact.checked });
+    download(name, har.text);
+    setState({ saved: savedMessage(name, chainOf(recording).steps.length, har) });
+  } catch (error) {
+    setState({ saved: { text: `Could not save the recording: ${error.message}`, isError: true } });
+  }
+}
+
+async function openRecording() {
+  const [file] = ui.file.files;
+  if (!file) return;
+  try {
+    const { entries, origins, untickedLinks, isCleaned } = fromHar(await file.text());
+    ui.origins.value = origins.join(', ');
+    setState({ entries, disabledLinks: new Set(untickedLinks), isCleaned, session: {}, hasRecorded: true, error: '', saved: { text: `Opened ${file.name}.`, isError: false } });
+  } catch (error) {
+    setState({ saved: { text: `Could not open ${file.name}: ${error.message}`, isError: true } });
+  }
+  ui.file.value = ''; // or choosing the same file again would not be noticed
 }
 
 // ---------- rendering ----------
@@ -129,10 +184,7 @@ function toggleLink(key, isEnabled) {
 
 function render() {
   const { origins, invalid } = parseOrigins(ui.origins.value);
-  const kept = selectEntries(state.entries, origins);
-  const steps = kept.map(entryToStep);
-  const { links, unlinked } = correlate(steps);
-  const activeLinks = links.filter((link) => !state.disabledLinks.has(link.key));
+  const { kept, steps, links, activeLinks, unlinked } = chainOf(currentRecording());
 
   const hidden = hiddenOrigins(state.entries, origins);
   const isOneAddress = new Set(steps.map(({ url }) => originOf(url))).size === 1;
@@ -140,6 +192,14 @@ function render() {
   ui.toggle.textContent = state.isRecording ? 'Stop recording' : 'Start recording';
   ui.status.textContent = statusText(steps.length, steps.filter(({ leftOut }) => leftOut).length, hidden.reduce((sum, { count }) => sum + count, 0), invalid);
   ui.status.className = state.error || invalid.length > 0 ? 'error' : '';
+  ui.save.disabled = state.isRecording || steps.length === 0;
+  ui.open.disabled = state.isRecording;
+  ui.saved.textContent = state.saved.text;
+  ui.saved.className = state.saved.isError ? 'error' : '';
+  // Its stand-ins must not become the default values of a script.
+  ui.redact.disabled = state.isCleaned;
+  ui.redact.checked ||= state.isCleaned;
+  ui.redactNote.textContent = state.isCleaned ? 'The opened file has no secrets to show.' : '';
 
   ui.hidden.replaceChildren(...hidden.map(({ origin, count }) =>
     el('li', {}, `${requestCount(count, 'hidden ')} to `, el('code', {}, origin), ' ',
@@ -183,7 +243,10 @@ function copyOutput() {
 }
 
 ui.toggle.addEventListener('click', () => (state.isRecording ? stopRecording() : startRecording()));
-ui.clear.addEventListener('click', () => setState({ entries: [], disabledLinks: new Set(), hasRecorded: false, error: '' }));
+ui.clear.addEventListener('click', () => setState({ entries: [], disabledLinks: new Set(), isCleaned: false, saved: NO_MESSAGE, hasRecorded: false, error: '' }));
+ui.save.addEventListener('click', saveRecording);
+ui.open.addEventListener('click', () => ui.file.click());
+ui.file.addEventListener('change', openRecording);
 ui.copy.addEventListener('click', copyOutput);
 ui.origins.addEventListener('input', render);
 ui.redact.addEventListener('change', render);

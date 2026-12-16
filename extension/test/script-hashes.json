@@ -1,0 +1,62 @@
+{
+  "clock-room-chain.har.json": {
+    "typescript": {
+      "redacted": "6f5d090083a453d8707759d8bc5645be58af8810fe8d28f923533dd1aeef1ff9",
+      "kept": "a4e5931738c4790d5e79e6e2a08831274a5e513087180fb9adb5ead0c2468640"
+    },
+    "bash": {
+      "redacted": "b454a55b525390e5a6110906d9f90ad094d03362275c252f4f7803e0df2568d6",
+      "kept": "9f1e80fe28483aadaa235b4a8d7631be0dd9f84f3656e508d938c2c1d901936d"
+    }
+  },
+  "demo-action-chain.har.json": {
+    "typescript": {
+      "redacted": "35044d5de6b7f014b35414c38647d9cec68b13a2f77eca77482b95212362bbee",
+      "kept": "eb8cfc0e24b87c2007a2873589a1c54bc6521d1f8e5fe7467beb553483889d74"
+    },
+    "bash": {
+      "redacted": "abf5521f08ce60cd3056d90cff705dddacd94bcee84805f3c7404009ed76e0fe",
+      "kept": "c1ab95e444172adcb65c066326a27d4a5aaa7f85fdc0e90c91dd949f0b9fdec3"
+    }
+  },
+  "demo-api-key-chain.har.json": {
+    "typescript": {
+      "redacted": "6ab04505a11f295ded873725946653542cfcf0705eac5441315f2cf679b01a60",
+      "kept": "be4d0aa5f19ae1b4456e72b06d17b46f4401123182215f6d3a45ccbe9f86be1e"
+    },
+    "bash": {
+      "redacted": "bd2523aa3c9e13e97f263cea1befb2dcd734c1a9ded7ee31a79cadb14ccfaaf1",
+      "kept": "4065401a6133c5740eae1a9bb649766a996ec37c2c515fd6aa035b5993da6ea8"
+    }
+  },
+  "demo-csrf-chain.har.json": {
+    "typescript": {
+      "redacted": "4e8feb1a87be157ed791a2da242570f29e6ac936b101de802c9ae25c94e48c33",
+      "kept": "e105b5d0a43416a62171fb7187ce5a0ac7bf1d17fc7fb8038aef728f6bdf3632"
+    },
+    "bash": {
+      "redacted": "0ae3913e5043d5415d14101f935db09b8dbd3eac13153e3afe86ea2e47d21bf3",
+      "kept": "0da4b7b8a0822b592da46526e83d6cd7d2171d3ad44e5d1054067709c99d9166"
+    }
+  },
+  "demo-share-chain.har.json": {
+    "typescript": {
+      "redacted": "9e1fe371bbf50916fdd7a3a05bdc519765a44dc69c7a2f4c10e61ad80fb0f0f6",
+      "kept": "d59593d9974be319e224b547ba878b37c0aa91ad42f9fb7f84c053bbea171811"
+    },
+    "bash": {
+      "redacted": "6666d409b796c15af1e819883cf324454f3ec3138453f1ad588b8d7418439901",
+      "kept": "469d24b1c7c47fb6776fe76fb4759fe70dc14acce5b21322217adaca7058f532"
+    }
+  },
+  "demo-signin-chain.har.json": {
+    "typescript": {
+      "redacted": "dc4a67b2270ba094a7e434436f506e15a918f84773314ab9a1e11af74ecd9bc1",
+      "kept": "65edfd2b5a8f7c8a39984b0108f539fef8f4e71d293d6977e2a4add0f340e21d"
+    },
+    "bash": {
+      "redacted": "75f0dd62fc026688d4b3c6f18ac3d23fa1362e1390ca3eccf59063a2e5970419",
+      "kept": "91676d037db6c488f20164259d87d8eb8d11bb69953b734671f65b628d0de164"
+    }
+  }
+}

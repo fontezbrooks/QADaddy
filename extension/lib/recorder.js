@@ -365,7 +365,8 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
     const field = el.name || el.id;
     const since = typingSince.get(el);
     typingSince.delete(el);
-    if (el.matches('select')) noteElement('select', el, { field, value: [...el.selectedOptions].map(({ label }) => label.trim()).join(', ') });
+    const chosen = [...(el.selectedOptions ?? [])].map(({ label }) => label.trim());
+    if (el.matches('select')) noteElement('select', el, { field, value: chosen.join(', '), ...(el.multiple ? { values: chosen } : {}) });
     else if (el.type === 'checkbox' || el.type === 'radio') noteElement(el.checked ? 'check' : 'uncheck', el);
     else noteElement('fill', el, { field, ...(isPassword(el) ? { isPassword: true } : { value: el.value }) }, since);
   };

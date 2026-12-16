@@ -330,9 +330,9 @@ test('a click that leads to another address by itself is followed, and else the 
 });
 
 test('a GraphQL call, two calls of one action and an id between them, a form, a 304 and a choice of several run as written', { skip }, async () => {
-  const page = `<label>Days <select multiple><option>Mon</option><option>Tue</option><option>Wed</option></select></label><label>Nick <input onchange="fetch('/api/check', { method: 'POST' })"></label>
+  const page = `<label>Days <select multiple><option>Mon, early</option><option>Tue</option><option>Wed</option></select></label><label>Nick <input onchange="fetch('/api/check', { method: 'POST' })"></label>
     <button onclick="go()">Create</button><script>
-    const send = (operationName) => fetch('/graphql', { method: 'POST', body: JSON.stringify({ operationName, query: 'x' }) });
+    const send = (operationName) => fetch('/graphql', { method: 'POST', body: JSON.stringify({ operationName, query: 'x' }, null, 2) });
     const go = async () => { await send('Noise'); await send('Add'); const { id } = await (await fetch('/api/rooms', { method: 'POST' })).json(); await fetch('/api/rooms/' + id + '/assets?x=1', { method: 'POST' }); };</script>`;
   const site = await listen((call, response) => {
     if (call.url === '/graphql') json(response, { data: { [JSON.parse(call.body).operationName]: 1 } });
@@ -341,7 +341,7 @@ test('a GraphQL call, two calls of one action and an id between them, a form, a 
     else html(response, page);
   });
   const graphql = (seconds, name) => entry(seconds, 'POST', '/graphql', { data: { [name]: 1 } }, { body: { operationName: name, query: 'x' } });
-  const pick = action('select', 1, { element: { tag: 'select', name: 'Days' }, value: 'Mon, Wed', locator: role('listbox', 'Days') });
+  const pick = action('select', 1, { element: { tag: 'select', name: 'Days' }, value: 'Mon, early, Wed', values: ['Mon, early', 'Wed'], locator: role('listbox', 'Days') });
   const nick = action('fill', 2, { element: { tag: 'input', name: 'Nick' }, value: 'Ann', locator: role('textbox', 'Nick') });
   const entries = [entry(4.95, 'POST', '/api/check', {}), graphql(5.1, 'Add'), entry(5.2, 'POST', '/api/rooms', { id: ID }, { status: 201 }), entry(5.3, 'POST', `/api/rooms/${ID}/assets?x=1`, {})];
   try {
@@ -349,6 +349,30 @@ test('a GraphQL call, two calls of one action and an id between them, a form, a 
 
     assert.equal(code, 0, printed);
     assert.deepEqual(stepsOf(printed).at(-1), ['Click "Create"', '2. POST /graphql Add', '3. POST /api/rooms', '4. POST /api/rooms/{rooms3.id}/assets']);
+  } finally {
+    await site.stop();
+  }
+});
+
+test('calls to one address at the same time each keep their own answer, in the order they were sent', { skip }, async () => {
+  const ids = [NEW_ID, 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb'];
+  const page = `<button onclick="go()">Create two</button><button onclick="fetch('/api/rooms/${ids[1]}', { method: 'DELETE' })">Delete</button><script>
+    const send = (url, body) => fetch(url, { method: 'POST', body: JSON.stringify(body) });
+    const go = () => { send('/graphql', { operationName: 'Slow' }); send('/graphql', { operationName: 'Fast' }); send('/api/rooms', { n: 0 }); send('/api/rooms', { n: 1 }); };</script>`;
+  const site = await listen((call, response) => {
+    const body = call.body === '' ? {} : JSON.parse(call.body);
+    const isSlow = body.operationName === 'Slow' || body.n === 0;
+    const answer = call.url === '/graphql' ? { data: { [body.operationName]: 1 } } : call.method === 'DELETE' ? {} : { id: ids[body.n], [`only${body.n}`]: 1 };
+    if (call.url === '/sign-in') html(response, page);
+    else setTimeout(() => json(response, answer), isSlow ? 300 : 0);
+  });
+  const graphql = (seconds, name) => entry(seconds, 'POST', '/graphql', { data: { [name]: 1 } }, { body: { operationName: name } });
+  const rooms = [ID, 'cccccccc-1111-4222-8333-dddddddddddd'].map((id, n) => entry(3.1 + n / 100, 'POST', '/api/rooms', { id, [`only${n}`]: 1 }, { body: { n } }));
+  const entries = [graphql(3, 'Slow'), graphql(3.01, 'Fast'), ...rooms, entry(9, 'DELETE', '/api/rooms/cccccccc-1111-4222-8333-dddddddddddd', {})];
+  try {
+    const { code, printed } = await play(makeProject(testOf(entries, [click(2.9, 'Create two'), click(8.9, 'Delete')])), { BASE_URL: site.base }, [`--repeat-each=${TIMES}`]);
+
+    assert.equal(code, 0, printed);
   } finally {
     await site.stop();
   }

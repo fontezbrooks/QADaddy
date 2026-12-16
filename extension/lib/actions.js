@@ -1,6 +1,6 @@
 // Pure: what was done on the page, made from the events of recorder.js.
 // An action is { at, page, kind } with, for all but `open`, the element { tag, name } as a person sees it.
-// `fill` and `select` have a `value`, or the name of a variable in `secret`. `isHost` is a click somewhere inside an
+// `fill` and `select` have a `value`, or the name of a variable in `secret`. A list that takes several has its `values` too. `isHost` is a click somewhere inside an
 // element that hides its inside, and `isBack` a page that the Back button of the browser opened. `frame` is not an
 // action: it says that something in an embedded frame was not recorded. `locator` says how Playwright finds the element:
 // { by, name, role, nth }, see recorder.js. A file saved before there were locators has none.
@@ -123,13 +123,14 @@ export function actionNote(actions, index) {
 const savedLocator = ({ by, role, name, nth }) => ({ by, ...(by === 'role' ? { role } : {}), name, ...(nth === undefined ? {} : { nth }) });
 
 /** An action as it is saved, field by field, so that nothing else the recorder knew gets into the file. */
-export const savedAction = ({ at, page, kind, element, locator, value, secret, isHost, isBack }) => ({
+export const savedAction = ({ at, page, kind, element, locator, value, values, secret, isHost, isBack }) => ({
   at,
   page,
   kind,
   ...(element === undefined ? {} : { element: { tag: element.tag, name: element.name } }),
   ...(isLocator(locator) ? { locator: savedLocator(locator) } : {}),
   ...(value === undefined ? {} : { value }),
+  ...(kind === 'select' && Array.isArray(values) && values.every(isText) ? { values } : {}),
   ...(secret === undefined ? {} : { secret }),
   ...(isHost === true ? { isHost } : {}),
   ...(isBack === true ? { isBack } : {}),

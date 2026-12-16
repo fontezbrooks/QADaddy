@@ -102,7 +102,9 @@ function checkedCalls({ actions, kept, steps, links, neededByPages }) {
   const equalSinceOpened = (index) => made.slice(openers[ownerOf(index)], ownerOf(index) + 1).flat()
     .filter((other) => other <= index && steps[other].status !== 0 && callOf(steps[other]) === callOf(steps[index]));
   // The first call of a kind can be a page that loads slowly. One more that followed from nothing is a timer.
-  const repeated = new Set(steps.flatMap((step, index) => (!caused.has(index) && equalSinceOpened(index).length > 1 ? [callOf(step)] : [])));
+  // Only on that page: on another one the same call can be what a click makes.
+  const onItsPage = (index) => `${openers[ownerOf(index)]} ${callOf(steps[index])}`;
+  const repeated = new Set(steps.flatMap((_, index) => (!caused.has(index) && equalSinceOpened(index).length > 1 ? [onItsPage(index)] : [])));
   const isEarly = (index) => startedAt(kept[index]) - timeOf(actions[ownerOf(index)]) <= CAUSED_MS;
   const needed = new Set(neededByPages);
 
@@ -111,7 +113,7 @@ function checkedCalls({ actions, kept, steps, links, neededByPages }) {
     const owner = ownerOf(index);
     // Nobody repeats what was done in a frame, and a call without an answer has nothing to wait for.
     if (steps[index].leftOut || steps[index].status === 0 || isFrame(actions[owner])) return false;
-    const isItsOwn = !repeated.has(callOf(steps[index])) && (isWrite(index) ? caused.has(index) : isEarly(index) && !made[owner].some(isWrite));
+    const isItsOwn = !repeated.has(onItsPage(index)) && (isWrite(index) ? caused.has(index) : isEarly(index) && !made[owner].some(isWrite));
     if (!isItsOwn && !needed.has(index)) return false;
     for (const { fromStep } of links.filter(({ toStep }) => toStep === index)) needed.add(fromStep);
     return true;
@@ -139,7 +141,7 @@ function checkedCalls({ actions, kept, steps, links, neededByPages }) {
   };
   const calls = made.map((own, at) => own.filter((index) => chosen.has(index)).filter((index, _, list) => isOnce(index, list)).map((index, _, list) => awaited(index, at, list)));
   const skipped = made.map((own, at) => own.filter((index) => isWrite(index) && !chosen.has(index) && !steps[index].leftOut && steps[index].status !== 0 && !isFrame(actions[at]))
-    .map((index) => ({ index, why: repeated.has(callOf(steps[index])) ? 'The page repeats it by itself.' : `It began ${Math.round((startedAt(kept[index]) - timeOf(actions[at])) / 1000)} s after this action, so the page may have made it by itself.` })));
+    .map((index) => ({ index, why: repeated.has(onItsPage(index)) ? 'The page repeats it by itself.' : `It began ${Math.round((startedAt(kept[index]) - timeOf(actions[at])) / 1000)} s after this action, so the page may have made it by itself.` })));
   return { calls, skipped, leads, made };
 }
 

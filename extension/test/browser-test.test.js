@@ -170,6 +170,14 @@ test('a call that the page repeats by itself is not awaited, also when it fell t
   assert.match(text, /\/\/ Not checked: POST \/api\/poll\. The page repeats it by itself\.\n/);
 });
 
+test('a call that one page repeats by itself is still awaited after a click on another page', () => {
+  const save = (seconds) => call(seconds, 'POST', '/api/save');
+  const away = { page: `${SITE}/review` };
+  const text = textOf([save(6), save(11), save(30)], [open(1), click(14, 'Review'), click(29.9, 'Save', away)]);
+
+  assert.deepEqual(waits(text)['Click "Save"'], ['POST /api/save']);
+});
+
 test('a call that can have been sent before the click says which one since the page opened it is', () => {
   const list = (seconds) => call(seconds, 'GET', '/api/lists');
   const text = textOf([list(1.5), list(5), list(9), call(9.1, 'GET', '/api/menu')], [open(1), click(4.9, 'Again'), click(8.9, 'Menu')]);

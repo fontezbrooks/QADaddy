@@ -22,7 +22,7 @@ export async function listen(handle) {
   return { base: `http://127.0.0.1:${server.address().port}`, received, stop };
 }
 
-/** A proxy in front of `site` that passes each JSON answer through `change(call, json)`. `answers` are the texts the test got. */
+/** A proxy in front of `site` that passes each JSON answer through `change(call, json)`, and a page or a script as it is. `answers` are the JSON texts and the cookies it gave. */
 export async function changedSite(site, change) {
   const { hostname, port, host } = new URL(site.base);
   const answers = [];
@@ -33,9 +33,10 @@ export async function changedSite(site, change) {
       const chunks = [];
       for await (const chunk of answer) chunks.push(chunk);
       const { 'content-length': ignored, 'transfer-encoding': alsoIgnored, ...kept } = answer.headers;
-      const text = JSON.stringify(change(call, JSON.parse(Buffer.concat(chunks).toString())));
-      answers.push(text, ...(kept['set-cookie'] ?? []));
-      response.writeHead(answer.statusCode, kept).end(text);
+      const isJson = /json/.test(kept['content-type'] ?? '');
+      const body = isJson ? JSON.stringify(change(call, JSON.parse(Buffer.concat(chunks).toString()))) : Buffer.concat(chunks);
+      answers.push(...(isJson ? [body] : []), ...(kept['set-cookie'] ?? []));
+      response.writeHead(answer.statusCode, kept).end(body);
     });
     forwarded.end(call.body);
   });

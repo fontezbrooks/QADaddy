@@ -1,8 +1,8 @@
 # QADaddy
 
-QADaddy is meant to become an all in one QA tool. Today it does one part of that: it records the API calls of a page and tests the API with them. It does not test the page itself.
+QADaddy is meant to become an all in one QA tool. Today it does one part of that: it records the API calls of a page and your clicks behind them, and tests the API with them. A browser test can repeat the clicks. It does not check what the page shows.
 
-A Chrome DevTools panel that records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`), bash (`curl` and `jq`) or a Playwright API test (`@playwright/test`).
+A Chrome DevTools panel that records the API calls a page makes while you use it, then writes a script that replays the whole chain. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`), bash (`curl` and `jq`), a Playwright API test, or a Playwright browser test that repeats your clicks (`@playwright/test`).
 
 ![The QADaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script. Above the list it says that the recording was saved and that 4 secrets were removed](../docs/panel.png)
 
@@ -78,7 +78,7 @@ Needs Node 22.18 or newer (on Node 23: 23.6 or newer), and `curl` and `jq` for t
 3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **QADaddy** tab. It may be behind the `»` menu.
 4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
 5. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
-6. Click **Stop recording**, choose **TypeScript**, **bash** or **Playwright test**, and click **Copy**.
+6. Click **Stop recording**, choose **TypeScript**, **bash**, **Playwright test** or **Browser test**, and click **Copy**.
 7. Save the script as `chain.mts` or `chain.sh` and run it with the password. The panel shows the command above the script. It signs in by itself and asks the site for the CSRF token of its new session:
 
 ```sh
@@ -121,7 +121,39 @@ PASSWORD='demo-password' npx playwright test chain.spec.ts
 
 When the site stops returning `assetIds`, the status is still 201, but the test fails at step 4 and says `data.assetIds is missing`. Values are never compared, so new ids and dates are fine. To leave a field out, type its path into **Fields not to check** above the test, for example `data.assetIds`. [All the rules](../extension/README.md#field-checks).
 
-It clicks nothing and tests no page: it sends the API calls only, also when the panel [recorded your clicks](#see-which-click-made-which-call). What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](../extension/README.md#the-playwright-test).
+It clicks nothing and tests no page: it sends the API calls only. The [browser test](#as-a-browser-test) clicks. What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](../extension/README.md#the-playwright-test).
+
+### As a browser test
+
+Record with **Record clicks** ticked, from the sign-in page, and choose **Browser test**. You get one `@playwright/test` test that opens a real browser, repeats your clicks and typing, and after each click checks the calls it made: the status, the fields, and the ids in the address.
+
+```ts
+  await test.step("Click \"Create asset\"", async () => {
+    const [response] = await answersTo(page, [`POST ${BASE_URL}/api/assets`], async () => {
+      await page.getByRole("button", { name: "Create asset", exact: true }).click();
+    });
+    expect(response.status(), await refusal(response)).toBe(201);
+    const body = await bodyOf(response);
+    expect(fieldChanges([body], {"data":{"id":"string","type":"string","name":"string","timezone":"string","createdAt":"string"}}, ""), "fields that changed since the recording").toEqual([]);
+  });
+```
+
+Copy it into the test folder of a Playwright project as `clicks.spec.ts`. It needs a browser:
+
+```sh
+npx playwright install chromium
+PASSWORD='demo-password' npx playwright test clicks.spec.ts
+```
+
+When someone breaks `POST /api/rooms`, the test fails at `Click "Create room"` and says what was wrong with the call behind it.
+
+**What is missing for now:**
+
+- **Repeated rows.** The test finds an element by its name. On the demo, sign in, add a clock and add a room: that runs again and again. But every room has its own **Add** button. With the room from your recording still there, the test makes a second one, finds two **Add** buttons and stops. Finding the row by its id comes next.
+- **The command line tool has no browser format yet.** Copy the test from the panel.
+- **Files saved before this version** hold clicks but not how to find the elements. For those the output is a comment that says so. Record again.
+
+How elements are found, which calls are checked and what Playwright stores is in [extension/README.md](../extension/README.md#the-browser-test).
 
 ### See which click made which call
 
@@ -129,7 +161,7 @@ It clicks nothing and tests no page: it sends the API calls only, also when the 
 
 ![The panel after recording on the demo site with Record clicks on. Under Click "Sign in" stand the sign-in call and the page's first calls, under Click "Create asset" the token call and POST /api/assets, under Click "Create room" the call POST /api/rooms. The password is shown as "the value of PASSWORD"](../docs/panel-clicks.png)
 
-- **No browser test is written from the clicks yet.** They are shown and saved, and that is all. The TypeScript, bash and Playwright outputs are the same with the box on or off.
+- **Only the [browser test](#as-a-browser-test) uses them.** The TypeScript, bash and Playwright outputs are the same with the box on or off.
 - **A password is never read.** The list says `Type the value of PASSWORD in "Password"`, with **Redact secrets** on or off.
 - **Other texts you type are kept** as you typed them, in the list and in a saved file. Record with a test account.
 - `×` takes an action out of the list. It does not change the requests.
@@ -194,7 +226,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   npx qadaddy generate recordings/rooms.har.json --format bash > chain.sh
   ```
 
-  The formats are `playwright`, `typescript` and `bash`.
+  The formats are `playwright`, `typescript` and `bash`. The browser test is not one of them yet: copy it from the panel.
 
 `run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
 
@@ -281,6 +313,7 @@ Addresses you do not keep stay out of the script. That is on purpose: a real pag
 - Values typed by the user (names, titles) are replayed as recorded. A field that must be unique will fail on the second run.
 - No support for file uploads (a multipart body is replayed as text, which breaks a binary file), WebSockets, or values that change on every run (nonces, timestamps).
 - Response bodies that are not JSON are not searched.
+- The browser test can fail when the page shows repeated rows with the same button in each, also in its first run. See [As a browser test](#as-a-browser-test). It was tried in Chromium only.
 - Clicks inside an embedded frame, and the last click before the page goes to another address, are not recorded. The panel says so. [What else is missed](../extension/README.md#what-is-missed).
 - A replay creates real data. Point `BASE_URL` at a sandbox.
 
@@ -337,7 +370,7 @@ npm shows the user name and the email address of the account that publishes. Use
    npm whoami
    ```
 
-3. Try it. This runs the tests, lists the files and sends nothing. The list must have 13 files:
+3. Try it. This runs the tests, lists the files and sends nothing. The list must have 14 files:
 
    ```sh
    npm publish --dry-run

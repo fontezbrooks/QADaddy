@@ -41,6 +41,12 @@ const PAGES = {
   '/search': () => '<label>Search <input name="q" oninput="fetch(`/api/search?q=${this.value}`)"></label><button onclick="fetch(`/api/buy`, { method: `POST` })">Buy</button>',
   '/passwords': () => `<label>Plain <input name="a1" type="password"></label><button onclick="document.querySelector('[name=a1]').type = 'text'">Show</button>
     <label>Second <input name="a2" autocomplete="current-password"></label><label>Third <input name="userPassword"></label><label>Other <input name="other"></label>`,
+  '/inner-password': () => `<sign-in></sign-in><script>
+    const form = document.querySelector('sign-in').attachShadow({ mode: 'open' });
+    form.innerHTML = '<pass-field></pass-field><button>Show</button>';
+    const inner = form.querySelector('pass-field').attachShadow({ mode: 'open' });
+    inner.innerHTML = '<label>Plain <input name="a1" type="password"></label>';
+    form.querySelector('button').onclick = () => { inner.querySelector('input').type = 'text'; };</script>`,
   '/names': () => `<button aria-label="Close">x</button><span id="t">Delete it</span><button aria-labelledby="t">x</button><button><img alt="Print" width="20" height="20"></button>
     <input type="submit" value="Send"><input placeholder="City"><a href="#a"> Two
     words </a><div onclick="0">Card</div><div onclick="0" title="Star"><svg width="20" height="20"><rect width="20" height="20"/></svg></div><details><summary>More</summary></details>
@@ -450,6 +456,20 @@ test('a password in a field that is no longer, or never was, of the type passwor
     await seen('Type "plain" in "Other"');
 
     assert.deepEqual((await actions()).slice(1), ['Click "Show"', 'Type the value of A1 in "Plain"', 'Type the value of A2 in "Second"', 'Type the value of USER_PASSWORD in "Third"', 'Type "plain" in "Other"']);
+    assert.doesNotMatch(JSON.stringify(evals), /sesame/);
+  });
+});
+
+test('a password field inside open shadow roots that was shown before typing is not read either', { skip }, async () => {
+  await withPage(`${site.base}/inner-password`, async ({ page, evals, begin, actions, seen }) => {
+    await begin();
+    await page.getByRole('button', { name: 'Show' }).click();
+    await page.getByLabel('Plain').click();
+    await page.keyboard.type('open-inner-sesame');
+    await page.getByRole('button', { name: 'Show' }).click();
+    await until(async () => (await actions()).length === 4, 'the typing and two clicks');
+    await seen('Type the value of A1 in "Plain"');
+
     assert.doesNotMatch(JSON.stringify(evals), /sesame/);
   });
 });

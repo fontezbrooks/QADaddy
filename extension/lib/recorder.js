@@ -84,7 +84,11 @@ function recorder({ startedAt, isLast = false, passwordNames }) {
   const note = (kind, more, at = Date.now()) => events.push({ at: new Date(at).toISOString(), page: location.href, kind, ...more });
   const noteElement = (kind, el, more, at) => note(kind, { element: { tag: el.localName, name: nameOf(el) }, ref: refOf(el), ...more }, at);
 
-  const notePasswords = () => document.querySelectorAll('input[type="password"]').forEach((el) => passwords.add(el));
+  // Also those inside open shadow roots, which a search of the document does not enter.
+  const notePasswords = (root = document) => root.querySelectorAll('*').forEach((el) => {
+    if (el.type === 'password') passwords.add(el);
+    if (el.shadowRoot) notePasswords(el.shadowRoot);
+  });
   const isPassword = (el) => el.type === 'password' || passwords.has(el) || /password/i.test(el.autocomplete ?? '') || PASSWORD_NAME.test(el.name) || PASSWORD_NAME.test(el.id);
 
   // A click in an embedded frame is not seen here. The page only notices that the frame now has the focus.

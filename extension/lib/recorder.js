@@ -6,7 +6,7 @@ import { PASSWORD_FIELD } from './codegen.js';
 /**
  * Makes `locatorOf(element)`, which says how Playwright finds the element again: { by, name, role, nth }. `by` is the first
  * of testid, role, label, placeholder, text and css that finds this one element and no other. `nth` (from 0) is there only
- * when none does. Sent to the page as text too.
+ * when none does. Sent to the page as text too. With `hasTestIds` false it answers as if the page had no test ids.
  * Roles, names and texts are read the way Playwright 1.66 reads them, since a name that differs finds nothing. Left out:
  * names inside a table, figure or fieldset, and `aria-owns`. What is in a field was typed, so no name that holds it is used.
  */
@@ -187,7 +187,7 @@ function locatorRules() {
     return path;
   };
 
-  return (used) => {
+  return (used, { hasTestIds = true } = {}) => {
     const elements = everything();
     const el = reachable(used);
     const texts = new Map();
@@ -221,7 +221,8 @@ function locatorRules() {
       { by: 'placeholder', name: attribute(el, 'placeholder'), isFound: (other, name) => attribute(other, 'placeholder') === name },
       { by: 'text', name: textOf(el), isFound: (other, name) => textOf(other) === name && isInnermost(other, name) },
       ...selectorsOf(el).map((selector) => ({ by: 'css', ...selector })),
-    ].filter(({ name }) => name !== '' && name.length <= MAX_NAME && !name.includes(TYPED) && !RECORD_ID.test(name));
+    ].filter(({ by, name }) => hasTestIds || (by !== 'testid' && !/\[data-/.test(name)))
+      .filter(({ name }) => name !== '' && name.length <= MAX_NAME && !name.includes(TYPED) && !RECORD_ID.test(name));
 
     let numbered = null;
     for (const { isFound, ...locator } of candidates) {
@@ -322,9 +323,9 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
     return refs.get(el);
   };
   const findLocator = makeLocatorOf();
-  const locatorOf = (el) => {
+  const locatorOf = (el, options) => {
     try {
-      return findLocator(el);
+      return findLocator(el, options);
     } catch {
       return undefined; // a page that changed what the rules need. The action is kept, and the browser test says what is missing
     }
@@ -482,13 +483,13 @@ if (!el.matches(BY_CHANGE)) {
   on(window, 'pagehide', onPageHide);
   on(window, 'pageshow', (event) => { if (event.persisted) note('open', { isBack: true }); });
 
-  // For a test of the locator rules: what a click on `el` would be noted for.
-  const lookUp = (el) => {
+  // For a test of the locator rules: what a click on `el` would be noted for. `options` are those of the rules.
+  const lookUp = (el, options) => {
     const path = [];
     for (let node = el; node !== null; node = node.parentElement ?? node.getRootNode().host ?? null) path.push(node);
     const used = usedIn(path);
     const element = (used.matches('label') && used.control) || used;
-    return { element, locator: locatorOf(element) };
+    return { element, locator: locatorOf(element, options) };
   };
 
   const take = (isLastTime) => {

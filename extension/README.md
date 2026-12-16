@@ -59,6 +59,7 @@ Run it again: you get a second clock and a second room with new ids.
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
 | Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults, and a saved file holds them too. It is ticked and locked after you open a file whose secrets were removed, because there is nothing to show. |
 | TypeScript, bash, Playwright test | What to write. TypeScript is the default. You can change it after recording. |
+| Fields not to check | Shown for the Playwright test only. Paths of response fields that the test does not check, separated by commas, as a failure prints them: `data.image, data[].url`. See [Field checks](#field-checks). |
 | The line above the script | The name to save the script as, what it needs, and the command that runs it, with a place for each variable that must be set. |
 
 ## What the script contains
@@ -80,7 +81,7 @@ This is for all three outputs. Where the Playwright test differs, [its own secti
 
 ## Saved recordings
 
-**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_e2eDaddy`, with your choices: the origins and the links you unticked. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all three scripts are the same as before, byte for byte.
+**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_e2eDaddy`, with your choices: the origins, the links you unticked and the fields not to check. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all three scripts are the same as before, byte for byte.
 
 Record with a test account. The panel says on every save that names, email addresses and other values are still in the file.
 
@@ -103,6 +104,7 @@ Response headers other than `Content-Type` and `Set-Cookie` are not saved. A use
 - Names, email addresses, ids, texts you typed, and everything else in the responses.
 - A secret under a name that is not listed above, for example `pin` or `code` in something you typed, or an `X-Session-Id` header. The script sends such a value as it was recorded, and the file needs it for that.
 - A secret in the path of a URL, unless it is a JWT or the same value is a secret elsewhere in the recording.
+- A secret that the site sends back in another encoding, such as base64, under an ordinary name. Percent-encoding and the escapes of JSON are found.
 - The name of a file you uploaded, and its text (but see "In longer texts").
 
 So look through a file before you share it.
@@ -116,12 +118,41 @@ So look through a file before you share it.
 
 One file, `chain.spec.ts`, with one `test(...)` for the chain and one `test.step(...)` per request, named after its number, method and path (and the operation of a GraphQL call). It imports `@playwright/test` and nothing else, and passes a strict type check. The variables, the linked values, `Origin`, `EMAIL` and the `COOKIE` mode are those of the TypeScript script. What is different:
 
-- **What each step checks.** The status must be the recorded one, also when that is an error such as 404. There are three exceptions, where a replay can rightly get another answer and any 2xx will do: a recorded redirect (Playwright follows it), a recorded 304 (it answered the browser's cache) and a call that got no answer while recording. A value that a later step sends must be in the response of the step that returns it: `data.id, which step 5 sends`. So a failure points at the step that went wrong.
+- **What each step checks.** The status must be the recorded one, also when that is an error such as 404. There are three exceptions, where a replay can rightly get another answer and any 2xx will do: a recorded redirect (Playwright follows it), a recorded 304 (it answered the browser's cache) and a call that got no answer while recording. A value that a later step sends must be in the response of the step that returns it: `data.id, which step 5 sends`. The fields of a JSON response must still be there, with the same types: see [Field checks](#field-checks). So a failure points at the step that went wrong.
 - **What a failing run prints.** The step, the status, and the server's answer to a request it refused, as it came: if the server repeats a secret in its error, it shows. An answer that worked is never printed, because it can hold a token. Playwright's own message for a request that got no answer, or that the test's time limit cut off, lists the headers that were sent, cookies and tokens too, so only its first line is kept. For the same reason the test does not use `toBeOK()`, which prints them as well.
 - **Cookies.** Playwright's request context keeps the cookies the server sets and sends them back, also a `Secure` one over `http://localhost`, one for a whole domain and one set on a redirect. Like a browser, it shares them between the ports of one host. In the `COOKIE` mode the header of each step is `COOKIE`, and Playwright then sends no other cookie.
 - **Missing variables.** They are asked for when the test runs, not when the file is loaded, so the other tests of the project still run.
 - **Left-out steps** are skipped steps (`test.step.skip`) at their place, so they are named in the report too. A chain that cannot be replayed fails before its first request.
 - **Settings of your project.** The addresses are in the test, so `baseURL` is not used: set `BASE_URL`. `extraHTTPHeaders` and the cookies of a `storageState` are sent too, the headers to every address in the chain; to start without them, put `test.use({ storageState: { cookies: [], origins: [] }, extraHTTPHeaders: {} })` in the file. The whole chain is one test, so it has to fit in one test `timeout` (30 seconds by default). With `retries`, a retry runs the chain from the start, with new cookies, and creates new records.
+
+### Field checks
+
+Each step whose recorded response was JSON checks that the recorded fields are still there and have the same type. It never compares a value, and a failure shows names and types only:
+
+```
++   "data.name is number, recorded as string",
++   "data.assetIds is missing",
+```
+
+| Recorded | What is checked |
+|---|---|
+| A text, a number, true or false | The field is there with the same type. `5` and `"5"` differ. `null` fails too |
+| `null` | The field is there. Its type can be anything, because `null` does not say what else it can be |
+| An object | Each recorded field. New fields are fine |
+| An object with ids, numbers or dates as names, or with each record under its own `id`, `key`, `name`, `slug` or `username` | Only that it is an object. The names are data |
+| A list with items | The fields that every recorded item has. One item with the field is enough, because a list can hold other kinds of records too. An empty list passes |
+| An empty list | That it is a list. An object passes too, because PHP writes an empty object as `[]` |
+| Items of several types, or a `null` among them | Nothing about the items |
+
+- **The same call, recorded more than once** (the same method, address, body and status): only the fields that all its responses have are checked, and only types that did not change. So a job that answers `pending` first and `done` later does not fail when the replay asks sooner than you did.
+- **Not checked:** responses that are not JSON, that are empty, or that Chrome did not deliver, and redirects, which Playwright follows.
+- **To leave a field out,** type its path into **Fields not to check** as the failure prints it. This also leaves out everything below it, in every step. Type `the response` to check no fields at all. The list is saved with the recording.
+
+When a check can fail although nothing is wrong:
+
+- A field is there only sometimes, and the recording does not show it. Leave it out.
+- A list had one kind of record in the recording, and has only other kinds in the replay.
+- `the response is not JSON`: the site may have answered with a page. The test does not send the browser's `Accept` header, and some sites choose between HTML and JSON by it.
 
 ### What Playwright stores
 
@@ -178,6 +209,7 @@ The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`): they 
 - `lib/correlate.js`: finds the links, and the values that only a left-out step returned
 - `lib/codegen.js`: works out what a script needs, and writes the TypeScript and bash scripts
 - `lib/playwright.js`: writes the Playwright test
+- `lib/fields.js`: the names and types of the fields in each response, and the check the Playwright test makes with them
 - `test/`: the tests and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
 The `lib/` modules are pure (no `chrome.*`), so they run under `node --test`.

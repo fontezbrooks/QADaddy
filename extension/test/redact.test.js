@@ -15,7 +15,7 @@ const MULTIPART = `multipart/form-data; boundary=${BOUNDARY}`;
 const TEXT = { mimeType: 'text/plain' };
 const MAX_SEARCH_MS = 2_000;
 
-const recordingOf = (entries) => ({ entries, origins: [], untickedLinks: [], isCleaned: false });
+const recordingOf = (entries) => ({ entries, origins: [], untickedLinks: [], skipFields: [], isCleaned: false });
 const save = (entries) => toHar(recordingOf(entries), { version: '0.1.0' });
 const opened = (entries) => fromHar(save(entries).text);
 const post = (path, body, more = {}) => harEntry({ method: 'POST', url: `${API}${path}`, body, ...more });

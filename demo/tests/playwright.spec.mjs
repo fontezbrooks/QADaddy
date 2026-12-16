@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -201,6 +201,103 @@ test("a wrong password fails at step 1 with the server's answer, a missing one i
   assert.deepEqual(await serverState(app, cookie), beforeRun);
 });
 
+// ---------- the fields of the answers, against the built site ----------
+
+const CHAINS = { csrf: loadCsrfSteps, 'API key': loadApiKeySteps, share: loadShareSteps, action: loadActionSteps };
+
+/** Creates an asset as the page does, with the cookie of a session. */
+async function createAsset(site, cookie, body) {
+  const { csrfToken } = (await getJson(site, '/api/csrf', cookie)).data;
+  const response = await fetch(`${site.base}/api/assets`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: site.base, Cookie: cookie, 'X-CSRF-Token': csrfToken }, body: JSON.stringify(body),
+  });
+  assert.equal(response.status, 201, await response.text());
+}
+
+/** A proxy in front of `site` that passes each JSON answer through `change(call, json)`. `answers` are the texts the test got. */
+async function changedSite(site, change) {
+  const { hostname, port, host } = new URL(site.base);
+  const answers = [];
+  const proxy = await listen((call, response) => {
+    // The site trusts its own address only.
+    const headers = { ...call.headers, host, 'accept-encoding': 'identity', ...(call.headers.origin ? { origin: site.base } : {}) };
+    const forwarded = httpRequest({ hostname, port, path: call.url, method: call.method, headers }, async (answer) => {
+      const chunks = [];
+      for await (const chunk of answer) chunks.push(chunk);
+      const { 'content-length': ignored, 'transfer-encoding': alsoIgnored, ...kept } = answer.headers;
+      const text = JSON.stringify(change(call, JSON.parse(Buffer.concat(chunks).toString())));
+      answers.push(text, ...(kept['set-cookie'] ?? []));
+      response.writeHead(answer.statusCode, kept).end(text);
+    });
+    forwarded.end(call.body);
+  });
+  return { ...proxy, answers };
+}
+
+test('four chains run three times on one database, also when the lists hold other kinds of items, and no field check fails', async () => {
+  const site = await start(join(dir, 'fields.db'), { AUTH_RATE_LIMIT: 'off' });
+  try {
+    const projects = Object.entries(CHAINS).map(([name, load]) => [name, makeProject(load())]);
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      if (attempt === 3) {
+        const cookie = await signIn(site);
+        await createAsset(site, cookie, { type: 'video', name: 'Welcome', url: 'https://media.example.com/a.mp4', durationSeconds: 30 });
+        await createAsset(site, cookie, { type: 'ip_stream', name: 'Door', url: 'rtsp://10.0.0.5/stream1' });
+      }
+      for (const [name, project] of projects) {
+        assert.match(project.text, /fieldChanges\(\[body\]/);
+        const { code, printed } = await play(project, { PASSWORD: DEMO_USER.password }, { BASE_URL: site.base });
+        assert.equal(code, 0, `${name}, run ${attempt}: ${printed}`);
+      }
+    }
+  } finally {
+    await site.stop();
+  }
+});
+
+const isCall = (call, method, url) => call.method === method && call.url === url;
+// How an answer changes while its status stays the same: [change, the step that fails, what it says]. No step for a change that is fine.
+const CHANGES = {
+  'a field is gone from one answer': [
+    (call, json) => {
+      const { assetIds, ...room } = json.data ?? {};
+      return isCall(call, 'POST', '/api/rooms') ? { data: room } : json;
+    },
+    '10. POST /api/rooms', 'data.assetIds is missing',
+  ],
+  'a field has another type in a list': [
+    (call, json) => (isCall(call, 'GET', '/api/assets') ? { data: json.data.map((asset) => ({ ...asset, name: 5 })) } : json),
+    '8. GET /api/assets', 'data[].name is number, recorded as string',
+  ],
+  'every answer has a new field': [(_call, json) => (Array.isArray(json.data) ? { ...json, total: 1, data: json.data.map((item) => ({ ...item, extra: 1 })) } : { ...json, extra: { a: 1 } })],
+};
+
+for (const [name, [change, step, message]] of Object.entries(CHANGES)) {
+  test(`when ${name}, the chain ${step ? `fails at step ${step} with the name of the field and no value` : 'passes'}`, async () => {
+    const site = await start(join(dir, `${randomUUID()}.db`), { AUTH_RATE_LIMIT: 'off' });
+    const proxy = await changedSite(site, change);
+    try {
+      const project = makeProject(loadCsrfSteps());
+
+      const { code, printed } = await play(project, { PASSWORD: DEMO_USER.password }, { BASE_URL: proxy.base });
+
+      assert.equal(code, step ? 1 : 0, printed);
+      if (!step) return;
+      assert.ok(printed.includes(`› ${step} `) || printed.includes(`› ${step}\n`), printed);
+      assert.match(printed, /fields that changed since the recording/);
+      assert.ok(printed.includes(`"${message}"`), printed);
+      // Every id, token and cookie the test was given, none of which may be in what it prints or writes.
+      const given = new Set(proxy.answers.join('\n').match(/[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/g));
+      assert.ok(given.size >= 4);
+      const written = filesUnder(join(project.folder, 'test-results')).map((file) => readFileSync(file, 'utf8')).join('\n');
+      for (const value of [...given, DEMO_USER.password]) assert.ok(!(printed + written).includes(value), `${value} is printed or written`);
+    } finally {
+      await proxy.stop();
+      await site.stop();
+    }
+  });
+}
+
 // ---------- a local server: failing runs, and the bytes that are sent ----------
 
 /** Starts a server for `handle(call, response)` and returns its address, the calls it got, and `stop`. */
@@ -265,7 +362,7 @@ for (const [name, [answer, message]] of Object.entries(FAILURES)) {
 }
 
 test('a step that no longer returns a value fails itself, and the step that sends the value is not reached', async () => {
-  const server = await listen((call, response) => reply(response, 201, call.url === '/api/rooms' ? { data: {} } : { data: { id: 'asset-0001-new' } }));
+  const server = await listen((call, response) => reply(response, 201, call.url === '/api/rooms' ? { data: {} } : { data: { ...JSON.parse(loadWriteSteps()[0].responseBody).data, id: 'asset-0001-new' } }));
   try {
     const { code, printed } = await play(makeProject(loadWriteSteps()), { AUTHORIZATION: 'Bearer x' }, { BASE_URL: server.base });
 
@@ -377,6 +474,7 @@ test('the generated files pass a strict type check, with secrets redacted or not
   const token = { name: 'Authorization', value: `Bearer ${jwt({ exp: 4102444800 })}` };
   const chains = [
     loadCsrfSteps(), loadCsrfSessionSteps(), loadApiKeySteps(), loadShareSteps(), loadActionSteps(), loadWriteSteps(), secretChain,
+    [makeStep({ url: `${API}/shapes`, response: { none: null, list: [], mixed: [1, 'a'], deep: [{ a: [{ 'b-c': true }] }], by: { 42: 1 }, '@type': 'x', empty: {} } })],
     [{ ...makeStep({ url: `${API}/raw`, method: 'POST', headers: [{ name: 'Content-Type', value: 'application/json' }, token] }), body: 'not json' }],
   ];
   chains.forEach((steps, index) => {

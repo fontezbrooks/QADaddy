@@ -1,0 +1,69 @@
+// A stand-in for @playwright/test and its request context, so that a generated test can run with nothing installed.
+// demo/tests/playwright.spec.mjs runs the tests with the real one.
+import { before, after } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const STAND_IN = `
+export const test = (title, body) => { globalThis.recorded.tests.push({ title, body }); };
+test.step = (title, body) => { globalThis.recorded.titles.push(title); return body(); };
+test.step.skip = (title) => { globalThis.recorded.skipped.push(title); };
+export const expect = (received, message) => {
+  const check = (passed, wanted) => { if (!passed) throw new Error((message || '') + '\\nExpected: ' + wanted + '\\nReceived: ' + received); };
+  const text = JSON.stringify;
+  const toEqual = (expected) => { if (text(received) !== text(expected)) throw new Error((message || '') + '\\n' + [].concat(received).join('\\n')); };
+  return { toEqual, toBe: (expected) => check(Object.is(received, expected), expected), not: { toBe: (other) => check(!Object.is(received, other), 'not ' + other) } };
+};
+`;
+const VARIABLES = ['BASE_URL', 'BASE_URL_2', 'BASE_URL_3', 'COOKIE', 'EMAIL', 'PASSWORD', 'AUTHORIZATION', 'API_KEY', 'X_API_KEY', 'X_CSRF_TOKEN'];
+
+let dir;
+
+before(() => {
+  dir = mkdtempSync(join(tmpdir(), 'e2edaddy-playwright-'));
+  const standIn = join(dir, 'node_modules/@playwright/test');
+  mkdirSync(standIn, { recursive: true });
+  writeFileSync(join(standIn, 'package.json'), '{"type":"module","exports":"./index.js"}');
+  writeFileSync(join(standIn, 'index.js'), STAND_IN);
+});
+
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+/** A response with this status and body: a JSON value, or text that is used as it is. */
+export const answer = (status, body) => {
+  const text = typeof body === 'string' ? body : JSON.stringify(body);
+  return { status: () => status, ok: () => status >= 200 && status < 300, text: async () => text, json: async () => JSON.parse(text) };
+};
+/** Answers each request with what was recorded for it. */
+export const asRecorded = (steps) => {
+  const sent = steps.filter((step) => !step.leftOut);
+  return (_call, index) => answer(sent[index].status, sent[index].responseBody ?? '');
+};
+
+/**
+ * Loads the file, runs its test with `env`, and returns what it sent and how it ended. `reply(call, index)`
+ * makes the response of each request.
+ */
+export async function play(text, { env = {}, reply }) {
+  const file = join(dir, `${randomUUID()}.mts`);
+  writeFileSync(file, text);
+  for (const name of VARIABLES) delete process.env[name];
+  globalThis.recorded = { tests: [], titles: [], skipped: [] };
+  await import(pathToFileURL(file));
+  const { tests, titles, skipped } = globalThis.recorded;
+  const sent = [];
+  const send = (method) => async (url, options) => {
+    const call = { method: options?.method ?? method, url, headers: options?.headers ?? {}, data: options?.data };
+    for (const [name, value] of Object.entries(call.headers)) if (typeof value !== 'string') throw new Error(`headers.${name}: expected string, got ${typeof value}`); // as Playwright does
+    sent.push(call);
+    return reply(call, sent.length - 1);
+  };
+  const methods = ['get', 'post', 'put', 'patch', 'delete', 'head'];
+  const request = { ...Object.fromEntries(methods.map((name) => [name, send(name.toUpperCase())])), fetch: send('GET') };
+  Object.assign(process.env, env);
+  const error = await tests[0].body({ request }).then(() => null, (failure) => failure);
+  return { tests, titles, skipped, sent, error };
+}

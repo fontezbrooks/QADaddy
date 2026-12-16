@@ -3,6 +3,7 @@
 import { addEntry, hiddenOrigins, isApiEntry, originOf, parseOrigins } from './lib/har.js';
 import { formFields, parseJson } from './lib/correlate.js';
 import { blockerAdvice, blockers, cookieNote, hardCoded, howToRun } from './lib/codegen.js';
+import { parseFields } from './lib/fields.js';
 import { GENERATORS, chainOf, fileName, fromHar, toHar } from './lib/recording.js';
 
 const TICK_MS = 1000;
@@ -13,7 +14,7 @@ const DOWNLOAD_MS = 10_000; // how long the address of a download stays valid
 const $ = (id) => document.getElementById(id);
 const ui = {
   origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'), hidden: $('hidden'),
-  save: $('save'), open: $('open'), file: $('file'), saved: $('saved'), redactNote: $('redact-note'),
+  save: $('save'), open: $('open'), file: $('file'), saved: $('saved'), redactNote: $('redact-note'), skipFields: $('skip-fields'), skipFieldsRow: $('skip-fields-row'),
   steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), run: $('run'), output: $('output'),
 };
 
@@ -99,7 +100,8 @@ function startRecording() {
 // ---------- saving and opening ----------
 
 const currentRecording = () => ({
-  entries: state.entries, origins: parseOrigins(ui.origins.value).origins, untickedLinks: [...state.disabledLinks], isCleaned: state.isCleaned,
+  entries: state.entries, origins: parseOrigins(ui.origins.value).origins, untickedLinks: [...state.disabledLinks], skipFields: parseFields(ui.skipFields.value),
+  isCleaned: state.isCleaned,
 });
 
 function savedMessage(name, count, { removed, isSameScript }) {
@@ -133,8 +135,9 @@ async function openRecording() {
   const [file] = ui.file.files;
   if (!file) return;
   try {
-    const { entries, origins, untickedLinks, isCleaned } = fromHar(await file.text());
+    const { entries, origins, untickedLinks, skipFields, isCleaned } = fromHar(await file.text());
     ui.origins.value = origins.join(', ');
+    ui.skipFields.value = skipFields.join(', ');
     setState({ entries, disabledLinks: new Set(untickedLinks), isCleaned, session: {}, hasRecorded: true, error: '', saved: { text: `Opened ${file.name}.`, isError: false } });
   } catch (error) {
     setState({ saved: { text: `Could not open ${file.name}: ${error.message}`, isError: true } });
@@ -184,7 +187,8 @@ function toggleLink(key, isEnabled) {
 
 function render() {
   const { origins, invalid } = parseOrigins(ui.origins.value);
-  const { kept, steps, links, activeLinks, unlinked } = chainOf(currentRecording());
+  const recording = currentRecording();
+  const { kept, steps, links, activeLinks, unlinked } = chainOf(recording);
 
   const hidden = hiddenOrigins(state.entries, origins);
   const isOneAddress = new Set(steps.map(({ url }) => originOf(url))).size === 1;
@@ -230,7 +234,8 @@ function render() {
   ui.note.textContent = cookieNote(steps);
 
   const language = document.querySelector('input[name="language"]:checked').value;
-  const options = { redact: ui.redact.checked };
+  const options = { redact: ui.redact.checked, skipFields: recording.skipFields };
+  ui.skipFieldsRow.hidden = language !== 'playwright'; // the only output that checks fields
   ui.output.value = GENERATORS[language](steps, activeLinks, options);
   const run = howToRun(language, steps, activeLinks, options);
   ui.run.replaceChildren(...(run === null ? [] : [`${run.intro} `, el('code', {}, run.command)]));
@@ -250,6 +255,7 @@ ui.file.addEventListener('change', openRecording);
 ui.copy.addEventListener('click', copyOutput);
 ui.origins.addEventListener('input', render);
 ui.redact.addEventListener('change', render);
+ui.skipFields.addEventListener('input', render);
 for (const radio of document.querySelectorAll('input[name="language"]')) radio.addEventListener('change', render);
 
 // Prefill the origin filter with the inspected page's origin.

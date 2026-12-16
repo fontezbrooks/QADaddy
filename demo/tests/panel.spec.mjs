@@ -411,10 +411,13 @@ test('Open brings back the steps, the origins, the unticked link and the same sc
     };
     await page.fill('#origins', `${ORIGIN}, ${API}`);
     await page.locator('#links input').nth(1).uncheck();
+    await page.check('input[name=language][value=playwright]');
+    await page.getByLabel('Fields not to check').fill('data.assetIds, data[].timezone');
     const before = { steps: await stepTexts(page), unticked: await isUnticked(page), output: await output() };
     const { text } = await save(page);
     await page.click('#clear');
     await page.fill('#origins', '');
+    await page.fill('#skip-fields', '');
     assert.equal(await page.locator('#steps li').count(), 0);
 
     await open(page, text, 'rooms.har.json');
@@ -423,6 +426,8 @@ test('Open brings back the steps, the origins, the unticked link and the same sc
     assert.deepEqual({ steps: await stepTexts(page), unticked: await isUnticked(page), output: await output() }, before);
     assert.equal(before.unticked.filter(Boolean).length, 1);
     assert.equal(await page.locator('#origins').inputValue(), `${ORIGIN}, ${API}`);
+    assert.equal(await page.locator('#skip-fields').inputValue(), 'data.assetIds, data[].timezone');
+    assert.ok(before.output[2].includes('{"data":{"id":"string","name":"string","createdAt":"string"}}'), 'data.assetIds is left out');
     assert.equal(await page.locator('#status').innerText(), 'Stopped. 15 requests kept, 2 of them left out of the script.');
     assert.equal(await page.locator('#saved').innerText(), 'Opened rooms.har.json.');
   });
@@ -509,5 +514,30 @@ test('the message of the last file goes when the panel is cleared or records aga
     await page.click('#clear');
 
     assert.equal(await page.locator('#saved').innerText(), '');
+  });
+});
+
+// ---------- fields not to check ----------
+
+test('Fields not to check is shown for the Playwright test only, and changes the test while you type', { skip }, async () => {
+  await withPanel(CSRF_ENTRIES, async (page) => {
+    const box = page.getByRole('textbox', { name: 'Fields not to check' });
+    const output = () => page.locator('#output').inputValue();
+    for (const language of ['typescript', 'bash']) {
+      await page.check(`input[name=language][value=${language}]`);
+      assert.equal(await box.count(), 0, language);
+    }
+    const bash = await output();
+
+    await page.check('input[name=language][value=playwright]');
+    assert.equal(await box.inputValue(), '');
+    assert.match(await output(), /"name":"string","assetIds":\[\],"createdAt":"string"/);
+    await box.pressSequentially('data.assetIds');
+
+    assert.match(await output(), /"name":"string","createdAt":"string"/);
+    await box.fill('the response');
+    assert.doesNotMatch(await output(), /fieldChanges/);
+    await page.check('input[name=language][value=bash]');
+    assert.equal(await output(), bash, 'the other scripts have no field checks');
   });
 });

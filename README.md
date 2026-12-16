@@ -94,7 +94,7 @@ The site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or set i
 
 ### As a Playwright test
 
-Choose **Playwright test** to get the same chain as one `@playwright/test` test. It sends the requests with Playwright's own request context and opens no browser. Each request is a named step that checks the recorded status, and an id or token that a later step needs is checked in the step that returns it:
+Choose **Playwright test** to get the same chain as one `@playwright/test` test. It sends the requests with Playwright's own request context and opens no browser. Each request is a named step that checks the recorded status and that the answer still has the recorded fields, with the same types. An id or token that a later step needs is checked in the step that returns it:
 
 ```ts
   const rooms4 = await test.step("4. POST /api/rooms", async () => {
@@ -105,6 +105,7 @@ Choose **Playwright test** to get the same chain as one `@playwright/test` test.
     expect(response.status(), await refusal(response)).toBe(201);
     const body = await response.json().catch(() => null);
     expect(body?.data?.id ?? "", "data.id, which step 5 sends").not.toBe("");
+    expect(fieldChanges([body], {"data":{"id":"string","name":"string","assetIds":[],"createdAt":"string"}}, ""), "fields that changed since the recording").toEqual([]);
     return body;
   });
 ```
@@ -117,6 +118,8 @@ npm init -y && npm install -D @playwright/test
 # save the test here as chain.spec.ts
 PASSWORD='demo-password' npx playwright test chain.spec.ts
 ```
+
+When the site stops returning `assetIds`, the status is still 201, but the test fails at step 4 and says `data.assetIds is missing`. Values are never compared, so new ids and dates are fine. To leave a field out, type its path into **Fields not to check** above the test, for example `data.assetIds`. [All the rules](extension/README.md#field-checks).
 
 It records no clicks and tests no page: e2eDaddy sees only the API calls. What the test checks and prints, and which settings of your project it follows, is in [extension/README.md](extension/README.md#the-playwright-test).
 
@@ -131,7 +134,7 @@ Closing DevTools loses a recording. To keep it:
 
 The file holds the requests in the list. One you removed with `×`, or one that **Origins to keep** hides, is not in it.
 
-A secret is found by its name, so one under a name e2eDaddy does not know (`pin` in something you typed, or a token in the path of a link) stays in the file. Look through the file before you share it. [What is removed and what stays](extension/README.md#saved-recordings) has the whole list.
+A secret is found by its name, so one under a name e2eDaddy does not know (`pin` in something you typed, or a token in the path of a link) stays in the file. So does one that the site sends back in another encoding, such as base64. Look through the file before you share it. [What is removed and what stays](extension/README.md#saved-recordings) has the whole list.
 
 The file is a HAR, the usual format for recorded browser traffic, so Chrome's Network tab can import it. The other way round works too: **Open** takes a HAR that the Network tab exported. Nothing is removed from such a file until you save it.
 
@@ -166,11 +169,11 @@ Addresses you do not keep stay out of the script. That is on purpose: a real pag
 - A login form that the browser submits itself, with a full page load, is not recorded: only `fetch` and XHR calls are. Its password never reaches the script, and the script cannot sign in that way.
 - A call that finishes just as the page moves on can arrive from Chrome without its response body, or not at all. The panel says so next to a step without its body; it cannot know about a call it never got.
 - Ids inside a longer text are not found: GraphQL variables sent as JSON in a query string (`GET /graphql?variables=...`) or in a form field, and ids written into the query text itself.
-- A GraphQL server answers an error with status 200. The script goes on, and stops at the first later step that needs a value the answer does not have.
+- A GraphQL server answers an error with status 200. The TypeScript and bash scripts go on, and stop at the first later step that needs a value the answer does not have. The Playwright test fails at the step itself, when fields that were recorded are gone.
 - Form values have no type, so every non-empty form field with a secret-looking name becomes a variable, `max_tokens=5` included. A value typed at run time is sent as UTF-8, whatever charset the form was recorded with.
 - A recording that starts after the sign-in, or whose sign-in Chrome never delivered (the page loaded a new page right after it), cannot sign in. The panel says so, and the script reads a live session cookie from `COOKIE`. With **Redact secrets** off that script contains the recorded session cookie.
 - The cookie jar of the TypeScript and bash scripts is small. It keeps what recorded calls set, per origin, and follows `Path`, `Expires`, `Max-Age` and deletion. It does not send cookies the page had before the first recorded call or that the page's own JavaScript set (a CSRF cookie from the page load, an analytics cookie), it does not share a cookie between subdomains or ports (`Domain` is not read), and the TypeScript script misses a cookie set on a redirect. The Playwright test uses Playwright's own cookie store, which does follow `Domain` and redirects. Like a browser it shares cookies between the ports of one host. It does not have the cookies from before the recording or from the page's JavaScript either.
-- The Playwright test checks the status of each step and the values later steps send, and nothing else in a response. A replay that rightly gets another status than the recording (a 200 for a second `PUT` that first gave a 201) fails until you change the number in the test.
+- The Playwright test checks the status of each step, the names and types of the fields in a JSON response, and that the values later steps send are there. It checks no other value: a room with the wrong name passes. The TypeScript and bash scripts check no fields. A replay that rightly gets another status than the recording (a 200 for a second `PUT` that first gave a 201) fails until you change the number in the test.
 - With Playwright's tracing on, the trace holds every request and response of the test, with the password, the tokens and the cookies. Its HTML report can hold some too. See [what Playwright stores](extension/README.md#what-playwright-stores).
 - `BASE_URL` must be an origin the site trusts, written without a trailing slash, because `Origin` is sent as `BASE_URL`. A site may accept `http://localhost:3000` and refuse `http://127.0.0.1:3000`.
 - A sign-in that is rate limited stops the script with the server's 429 answer. Wait and run it again.

@@ -361,6 +361,7 @@ test('a named secret inside a longer text or another kind of body', () => {
   checkReported([post('/graphql', { query: 'mutation { login(password: "hunter2") { id } }' })], ['hunter2']);
   checkReported([post('/graphql', { variables: '{"password":"hunter2"}' })], ['hunter2']);
   checkReported([post('/soap', '<Login><Password>hunter2</Password></Login>', { type: 'text/xml' })], ['hunter2']);
+  checkReported([post('/soap', '<w:Login><w:Password Type="t">\n<![CDATA[hunter2]]>\n</w:Password></w:Login>', { type: 'text/xml' })], ['hunter2']);
   checkReported([post('/go', `to=${encodeURIComponent(`${APP}/?token=qq11`)}`, { type: FORM })], ['qq11']);
   checkReported([post('/up', multipart([['name="f"; filename=".env"', 'DB_PASSWORD=hunter2\nA=1']]), { type: MULTIPART })], ['hunter2']);
 });

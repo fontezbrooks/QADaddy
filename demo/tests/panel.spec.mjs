@@ -379,6 +379,15 @@ test('with Redact secrets off, Save keeps the secrets and warns in red', { skip 
   });
 });
 
+test('a save that fails says so', { skip }, async () => {
+  await withPanel(CSRF_ENTRIES, async (page) => {
+    await page.evaluate(() => { URL.createObjectURL = () => { throw new Error('no room'); }; });
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    assert.equal(await page.locator('#saved.error').innerText(), 'Could not save the recording: no room');
+  });
+});
+
 test('Save warns in red when a removed secret is in a text that a step sends', { skip }, async () => {
   const call = entry('POST', '/graphql', { headers: [{ name: 'Authorization', value: 'Bearer abc123def456' }] });
   const query = { mimeType: 'application/json', text: '{"query":"mutation { rename(by: \\"abc123def456\\") }"}' };

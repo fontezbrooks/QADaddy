@@ -45,6 +45,9 @@ const NAME = /(?<![\w.$%[\]-])([\w.$%[\]-]+)\\*["']?\s*([:=])\s*/g;
 // <name>value</name>, and <input name="name" value="value"> or <meta name="name" content="value">.
 const ELEMENT = /(<([\w:.-]+)(?:\s[^<>]*)?>\s*(?:<!\[CDATA\[)?)([^<]+?)(?=(?:\]\]>)?\s*<\/)/g;
 const ATTRIBUTE = /(\bname=["']([^"'<>]+)["'][^<>]{0,200}?\s(?:value|content)=["'])([^"'<>]+)/g;
+// "://user:password@", and "Bearer abc123": a value with a digit, so that "basic plan" is not one.
+const USER_INFO = /(:\/\/[^\s/:@"']*:)([^\s/@"']+)(?=@)/g;
+const AFTER_SCHEME = /\b((?:bearer|basic)\s+)(?=[^\s"']*\d)([\w.~+/-]{6,}=*)/gi;
 // JSON in which every quote is written as %22.
 const ENCODED_JSON = /^[^\s"&=?]*%22[^\s"&=?]*$/;
 
@@ -69,8 +72,8 @@ const VALUES = [
   { pattern: /(?!=)([^&\s"'<>#;,\\]+)/y, quote: () => '', decode: decodePercent, encode: encodePercent, isBare: true },
 ];
 
-// What follows a name and is no value: `token: null`, `data: {`.
-const NO_VALUE = /^(null|true|false|undefined|[{[(].*)$/;
+// What follows a name and is no value: `token: null`, `data: {`, `authorization: Bearer abc`.
+const NO_VALUE = /^(null|true|false|undefined|bearer|basic|[{[(].*)$/i;
 
 function valueAt(text, index, isBareAllowed) {
   for (const { pattern, quote, decode, encode, isBare } of VALUES) {
@@ -100,7 +103,9 @@ function cleanNamed(text, visit, { isSecretName, isAnswer }) {
     done = found.end;
   }
   const inMarkup = (whole, before, name, value) => (isSecretName(name) ? `${before}${visit.secret(value)}` : whole);
-  return [...pieces, text.slice(done)].join('').replace(ELEMENT, inMarkup).replace(ATTRIBUTE, inMarkup);
+  const always = (whole, before, value) => `${before}${visit.secret(value)}`;
+  return [...pieces, text.slice(done)].join('')
+    .replace(ELEMENT, inMarkup).replace(ATTRIBUTE, inMarkup).replace(USER_INFO, always).replace(AFTER_SCHEME, always);
 }
 
 // A value that is written in another way there. Text that does not change keeps its exact form.
@@ -137,10 +142,8 @@ function mapJson(value, visit, clean, path = []) {
   return typeof value === 'string' || typeof value === 'number' ? clean(value, path) : value;
 }
 
-function cleanJsonText(text, json, visit, clean) {
-  const cleaned = JSON.stringify(mapJson(json, visit, clean));
-  return cleaned === JSON.stringify(json) ? text : cleaned;
-}
+// Always written anew: a text in which a name is there twice holds a value that the parsed JSON does not have.
+const cleanJson = (json, visit, clean) => JSON.stringify(mapJson(json, visit, clean));
 
 const decodeQuery = (raw) => new URLSearchParams(`v=${raw}`).get('v');
 
@@ -181,7 +184,7 @@ const isPasswordPath = (path) => path.some((key) => typeof key === 'string' && P
 function cleanRequestBody(step, visit, isField) {
   const json = parseJson(step.body);
   if (json !== null && typeof json === 'object') {
-    return cleanJsonText(step.body, json, visit, (value, path) => {
+    return cleanJson(json, visit, (value, path) => {
       const isTyped = isPasswordPath(path);
       if (isField('body', path) || (isTyped && typeof value === 'number')) return visit.secret(value, { isTyped });
       return typeof value === 'string' ? cleanText(value, visit, REQUEST) : visit.known(value);
@@ -203,7 +206,7 @@ function cleanAnswer(text, visit) {
   // An answer that is one value and nothing else: a token, as some sign-ins return it.
   if (json === undefined && isLinkable(only)) return text.replace(only, () => visit.secret(only, { isWeak: true }));
   if (json === undefined) return cleanText(text, visit, ANSWER);
-  return cleanJsonText(text, json, visit, (value, path) => {
+  return cleanJson(json, visit, (value, path) => {
     const names = path.filter((key) => typeof key === 'string');
     const isNamed = names.some(isAnswerSecretName) && (typeof value === 'string' || DIGITS.test(String(value)) || isPasswordPath(path));
     if (isNamed || (path.length === 0 && isLinkable(value))) return visit.secret(value, { isWeak: !names.some(isRequestSecretName) });

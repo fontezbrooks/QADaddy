@@ -43,6 +43,7 @@ test('an action is a step with its locator, and the call it made is awaited and 
   assert.deepEqual(text.match(/from '.*'/g), ["from '@playwright/test'"]);
   assert.ok(text.includes([
     '  await test.step("Open http://localhost:3000/", async () => {',
+    '    newPage(calls);',
     '    await page.goto(`${BASE_URL}/`);',
     '  });',
     '',
@@ -51,7 +52,7 @@ test('an action is a step with its locator, and the call it made is awaited and 
     '  });',
     '',
     '  const rooms1 = await test.step("Click \\"Create room\\"", async () => {',
-    '    const [response] = await answersTo(page, [`POST ${BASE_URL}/api/rooms`], async () => {',
+    '    const [response] = await answersTo(calls, [{ call: `POST ${BASE_URL}/api/rooms`, isNeeded: true }], async () => {',
     '      await page.getByRole("button", { name: "Create room", exact: true }).click();',
     '    });',
     '    expect(response.status(), await refusal(response)).toBe(201);',
@@ -61,7 +62,7 @@ test('an action is a step with its locator, and the call it made is awaited and 
     '    return body;',
     '  });',
   ].join('\n')), text);
-  assert.ok(text.includes('answersTo(page, [`DELETE ${BASE_URL}/api/rooms/${rooms1.data.id}`]'), text);
+  assert.ok(text.includes('answersTo(calls, [`DELETE ${BASE_URL}/api/rooms/${rooms1.data.id}`]'), text);
   assert.equal(text.includes(ID), false, 'no id of the recording');
 });
 
@@ -131,6 +132,68 @@ test('a read is checked when a later address needs an id from its answer, also n
 
   assert.deepEqual(waits(text)['Click "Create"'], ['POST /api/rooms', 'GET /api/rooms']);
   assert.deepEqual(waits(text)['Click "Delete"'], ['DELETE /api/rooms/${rooms2.data[0].id}']);
+});
+
+test('a write that began long after its action is not awaited, and a comment says so: the page may have made it by itself', () => {
+  const text = textOf([call(5, 'POST', '/api/rooms'), call(12, 'POST', `/api/lists/${ID}`), call(13.2, 'GET', '/api/late')], [open(1), click(4.9, 'Create')]);
+
+  assert.deepEqual(waits(text)['Click "Create"'], ['POST /api/rooms']);
+  assert.match(text, /\/\/ Not checked: POST \/api\/lists\/\*\. It began 7 s after this action, so the page may have made it by itself\.\n/);
+  assert.equal(text.includes(ID), false);
+  assert.doesNotMatch(text, /api\/late/, 'a read of that kind is noise, as before');
+});
+
+test('a write that follows on another call of the action is awaited, however long that one took', () => {
+  const slow = { ...call(5, 'GET', '/api/csrf'), time: 6_000 };
+  const text = textOf([slow, call(11.5, 'POST', '/api/rooms')], [open(1), click(4.9, 'Create')]);
+
+  assert.deepEqual(waits(text)['Click "Create"'], ['POST /api/rooms']);
+});
+
+test('a write while typing, or shortly after the field was left, belongs to the typing', () => {
+  const text = textOf([call(8, 'POST', '/api/draft')], [open(1), fill(2, 'Text', 'long', { leftAt: at(7.5) })]);
+
+  assert.deepEqual(waits(text)['Type "long" in "Text"'], ['POST /api/draft']);
+});
+
+test('a call that the page repeats by itself is not awaited, also when it fell together with a click', () => {
+  const poll = (seconds) => call(seconds, 'POST', '/api/poll');
+  const text = textOf([poll(6), poll(11), poll(16), call(16.1, 'POST', '/api/rooms')], [open(1), click(15.9, 'Create')]);
+
+  assert.deepEqual(waits(text)['Click "Create"'], ['POST /api/rooms']);
+  assert.match(text, /\/\/ Not checked: POST \/api\/poll\. The page repeats it by itself\.\n/);
+});
+
+test('a call that can have been sent before the click says which one since the page opened it is', () => {
+  const list = (seconds) => call(seconds, 'GET', '/api/lists');
+  const text = textOf([list(1.5), list(5), list(9), call(9.1, 'GET', '/api/menu')], [open(1), click(4.9, 'Again'), click(8.9, 'Menu')]);
+
+  assert.ok(text.includes('newPage(calls);\n      await page.goto('), text);
+  assert.ok(text.includes('answersTo(calls, [{ call: `GET ${BASE_URL}/api/lists`, nth: 2 }], '), text);
+  assert.ok(text.includes('answersTo(calls, [{ call: `GET ${BASE_URL}/api/lists`, nth: 3 }, `GET ${BASE_URL}/api/menu`], '), text);
+});
+
+test('on a new page the count begins again, and the action that led there still belongs to the page before', () => {
+  const list = (seconds) => call(seconds, 'GET', '/api/lists');
+  const away = { page: `${SITE}/rooms` };
+  const text = textOf([list(1.5), list(5), list(9)], [open(1), click(4.9, 'Rooms'), click(8.9, 'Again', away)]);
+
+  assert.ok(text.includes('answersTo(calls, [{ call: `GET ${BASE_URL}/api/lists`, nth: 2 }], async () => {\n      await page.getByRole("button", { name: "Rooms", exact: true }).click();\n    });\n    newPage(calls, calls.begun);'), text);
+  assert.ok(text.includes('answersTo(calls, [{ call: `GET ${BASE_URL}/api/lists`, nth: 2 }], async () => {\n      await page.getByRole("button", { name: "Again"'), 'the first one after that click, and this one');
+});
+
+test('an answer that gives an id says so, and a read after a write must be sent after it', () => {
+  const created = call(5, 'POST', '/api/rooms', { status: 204, response: '' });
+  const text = textOf([refresh(1.5), created, refresh(5.2), call(19, 'DELETE', `/api/rooms/${OTHER_ID}`)].map((entry, index) => (index === 2 ? { ...entry, response: { ...entry.response, content: { mimeType: 'application/json', text: JSON.stringify({ data: [{ id: OTHER_ID }] }) } } } : entry)), [open(1), click(4.9, 'Create'), click(18.9, 'Delete')]);
+
+  assert.ok(text.includes('[`POST ${BASE_URL}/api/rooms`, { call: `GET ${BASE_URL}/api/rooms`, nth: 2, isNeeded: true, isFresh: true }]'), text);
+});
+
+test('an answer that a later address needs is awaited as much longer as it took in the recording', () => {
+  const job = call(24.9, 'GET', '/api/job', { response: { roomId: ID } });
+  const text = textOf([call(5, 'POST', '/api/start'), job, call(30, 'GET', `/api/rooms/${ID}`)], [open(1), click(4.9, 'Start'), click(29.9, 'Show')]);
+
+  assert.match(text, /\{ call: `GET \$\{BASE_URL\}\/api\/job`, isNeeded: true, isFresh: true, seconds: 20 \}/);
 });
 
 test('an id that only a body sends is not needed: the page chooses it', () => {

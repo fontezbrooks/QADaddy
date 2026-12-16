@@ -3,11 +3,12 @@
 import { addEntry, entryToStep, hiddenOrigins, isApiEntry, originOf, parseOrigins, selectEntries } from './lib/har.js';
 import { correlate, formFields, parseJson } from './lib/correlate.js';
 import { blockerAdvice, blockers, cookieNote, generateBash, generateTypeScript, hardCoded, howToRun } from './lib/codegen.js';
+import { generatePlaywright } from './lib/playwright.js';
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
 const MAX_VALUE_CHARS = 18;
-const GENERATORS = { typescript: generateTypeScript, bash: generateBash };
+const GENERATORS = { typescript: generateTypeScript, bash: generateBash, playwright: generatePlaywright };
 
 const $ = (id) => document.getElementById(id);
 const ui = {

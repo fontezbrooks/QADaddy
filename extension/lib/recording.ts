@@ -180,10 +180,15 @@ const isText = (value: unknown): value is string => typeof value === 'string';
 const isNamedValue = (item: unknown): item is NamedValue => isObject(item) && isText(item.name) && isText(item.value);
 const isNamedValues = (value: unknown): value is NamedValue[] | null | undefined => value === undefined || value === null || (Array.isArray(value) && value.every(isNamedValue));
 
-// Only what the engine reads is checked. A response that is no object is one without headers.
-const isEntry = (entry: unknown): entry is Entry => isObject(entry) && isObject(entry.request)
+const isNumberOrMissing = (value: unknown): value is number | null | undefined => value === undefined || value === null || typeof value === 'number';
+
+// Only what the engine reads is checked. A response that is no object is one without headers. The status becomes code in a test.
+const isEntry = (entry: unknown): entry is Entry => isObject(entry) && isObject(entry.request) && isNumberOrMissing(entry.time)
   && isText(entry.request.method) && isText(entry.request.url) && originOf(entry.request.url) !== null && isNamedValues(entry.request.headers)
-  && (!isObject(entry.response) || (isNamedValues(entry.response.headers) && isNamedValues(entry.response.cookies)));
+  && (!isObject(entry.response) || (isNumberOrMissing(entry.response.status) && isNamedValues(entry.response.headers) && isNamedValues(entry.response.cookies)));
+
+// A version that is no number and no text says nothing, and not each such value can be made a number.
+const isNewer = (version: unknown): boolean => (typeof version === 'number' || isText(version)) && Number(version) > FILE_VERSION;
 
 const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter(isText) : []);
 
@@ -201,7 +206,7 @@ export function fromHar(text: string): Recording {
   const log: Record<string, unknown> = isObject(file) && isObject(file.log) ? file.log : {};
   const field: Record<string, unknown> = isObject(log._QADaddy) ? log._QADaddy : {};
   const { entries } = log;
-  if (Number(field.version) > FILE_VERSION) throw new Error(TOO_NEW);
+  if (isNewer(field.version)) throw new Error(TOO_NEW);
   if (!Array.isArray(entries) || !entries.every(isEntry)) throw new Error(NOT_A_HAR);
   return {
     entries, origins: textsOf(field.origins), untickedLinks: textsOf(field.untickedLinks), skipFields: textsOf(field.skipFields),

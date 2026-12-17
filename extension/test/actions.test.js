@@ -331,6 +331,35 @@ test('an action that is not one is left out, and the file still opens', () => {
   assert.deepEqual(openWith('x'), []);
 });
 
+// What a file can hold and neither the recorder nor Save writes. The other actions of the file stay.
+const ODD_IN_FILE = {
+  'an action whose page is no address': { page: 'rooms' },
+  'an opening whose page is no address': { kind: 'open', page: 'http://' },
+  'an action whose secret is an object without a text form': { kind: 'fill', secret: { toString: 1, valueOf: 1 } },
+  'an action whose secret is a list': { kind: 'fill', secret: ['PASSWORD'] },
+  'a choice that has a secret and no value': { kind: 'select', secret: 'PASSWORD' },
+};
+for (const [what, odd] of Object.entries(ODD_IN_FILE)) {
+  test(`${what} is left out, and the file opens and gives its browser test`, () => {
+    const good = [{ at: at(1), page: `${SITE}/`, kind: 'open' }, { at: at(3), page: `${SITE}/`, kind: 'click', element: { tag: 'button', name: 'Add' }, locator: { by: 'text', name: 'Add' } }];
+    const bad = { ...good[1], at: at(2), ...odd };
+    const opened = (actions) => fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions } } }));
+
+    const recording = opened([good[0], bad, good[1]]);
+
+    assert.deepEqual(recording.actions, good);
+    assert.equal(browserTest(recording).text, browserTest(opened(good)).text);
+    assert.match(browserTest(recording).text, /repeats the recorded clicks/);
+  });
+}
+
+test('a typed secret without a value, and a choice with a value and a secret, stay in the file', () => {
+  const element = { tag: 'input', name: 'N' };
+  const actions = [{ at: at(1), page: `${SITE}/`, kind: 'fill', element, secret: 'PASSWORD' }, { at: at(2), page: `${SITE}/`, kind: 'select', element, value: 'a', secret: 'PASSWORD' }];
+
+  assert.deepEqual(fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions } } })).actions, actions);
+});
+
 // ---------- B4: the saved file ----------
 
 test('with Redact secrets on, no secret is in the saved actions: typed, in an address, or in the text of a button', () => {

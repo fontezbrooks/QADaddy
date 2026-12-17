@@ -1,11 +1,13 @@
 // Pure: turns steps + links (from correlate.ts) into a bash script.
 import { expected } from './correlate.ts';
-import { EMPTY, RUN, buildPlan, expiryComment, intro, label, nothingToReplay, pathKey, renewal, stepRefs } from './plan.ts';
+import { EMPTY, RUN, buildPlan, expiryComment, inComment, intro, label, nothingToReplay, pathKey, renewal, stepRefs } from './plan.ts';
 import type { Json, JsonPath, Link, Plan, PlannedBody, PlannedStep, Ref, Step } from './types.ts';
 
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 const shellQuote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+// A plain word, such as GET, stays as it is.
+const shellWord = (text: string): string => (/^[\w-]+$/.test(text) ? text : shellQuote(text));
 const escapeDoubleQuoted = (text: string): string => text.replace(/[\\"$`]/g, '\\$&');
 
 // ponytail: names come from the JSON path, so "a-b" and "a_b" under one parent would collide.
@@ -54,7 +56,7 @@ function bashBody(body: PlannedBody | null): { setup: string[]; arg: string[] } 
 }
 
 function bashStep(step: PlannedStep, index: number, plan: Plan, extracted: Ref[]): string[] {
-  if (step.leftOut !== undefined) return ['', `# ${step.leftOut}`, `echo ${shellQuote(step.leftOut)} >&2`];
+  if (step.leftOut !== undefined) return ['', `# ${inComment(step.leftOut)}`, `echo ${shellQuote(step.leftOut)} >&2`];
   const url = step.url
     .map((part) => {
       if (typeof part === 'string') return escapeDoubleQuoted(part);
@@ -68,7 +70,7 @@ function bashStep(step: PlannedStep, index: number, plan: Plan, extracted: Ref[]
   });
   const body = bashBody(step.body);
   const jar = step.jar ? [`-b "$${step.jar}" -c "$${step.jar}"`] : [];
-  const curlArgs = [`-X ${step.method} "\${${step.base}}${url}"`, ...jar, ...headers, ...body.arg];
+  const curlArgs = [`-X ${shellWord(step.method)} "\${${step.base}}${url}"`, ...jar, ...headers, ...body.arg];
   return [
     '',
     `echo ${shellQuote(`${index + 1}. ${label(step, plan)}`)} >&2`,

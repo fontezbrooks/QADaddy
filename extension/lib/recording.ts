@@ -182,9 +182,12 @@ const isNamedValues = (value: unknown): value is NamedValue[] | null | undefined
 
 const isNumberOrMissing = (value: unknown): value is number | null | undefined => value === undefined || value === null || typeof value === 'number';
 
+// The signs that HTTP allows in a method. It goes into each script.
+const METHOD = /^[\w!#$%&'*+.^`|~-]+$/;
+
 // Only what the engine reads is checked. A response that is no object is one without headers. The status becomes code in a test.
 const isEntry = (entry: unknown): entry is Entry => isObject(entry) && isObject(entry.request) && isNumberOrMissing(entry.time)
-  && isText(entry.request.method) && isText(entry.request.url) && originOf(entry.request.url) !== null && isNamedValues(entry.request.headers)
+  && isText(entry.request.method) && METHOD.test(entry.request.method) && isText(entry.request.url) && originOf(entry.request.url) !== null && isNamedValues(entry.request.headers)
   && (!isObject(entry.response) || (isNumberOrMissing(entry.response.status) && isNamedValues(entry.response.headers) && isNamedValues(entry.response.cookies)));
 
 // A version that is no number and no text says nothing, and not each such value can be made a number.

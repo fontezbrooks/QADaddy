@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { correlate } from '../lib/correlate.ts';
 import { generateTypeScript, howToRun } from '../lib/codegen.js';
 import { toSteps } from '../lib/har.ts';
-import { generatePlaywright } from '../lib/playwright.js';
+import { generatePlaywright } from '../lib/playwright.ts';
 import { jwt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadWriteSteps, makeStep, responseId } from './helpers.js';
 import { answer, asRecorded, play } from './stand-in.js';
 

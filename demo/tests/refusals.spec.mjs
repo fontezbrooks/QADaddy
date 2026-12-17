@@ -17,7 +17,7 @@ import { brokenSite, filesUnder, listen } from './proxy.mjs';
 import { build, start } from './site.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const CLI = join(ROOT, 'cli/qadaddy.js');
+const CLI = join(ROOT, 'dist/cli/qadaddy.js');
 const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
 const FIRST = { name: 'First', email: 'first@example.com', password: 'first-test-password' };
 const SECOND = { name: 'Second', email: 'second@example.com', password: 'second-test-password' };
@@ -328,12 +328,13 @@ test('the tool works from its packed file, installed in an empty folder: a healt
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   const npmEnv = Object.fromEntries(Object.entries(cleanEnv).filter(([name]) => !/^npm_/i.test(name)));
-  const [{ filename }] = [JSON.parse((await exec('npm', ['pack', '--json', '--pack-destination', folder], { cwd: ROOT, env: npmEnv })).stdout)].flat();
+  // Without --ignore-scripts npm would build dist/ again, under the other spec files that use it at the same time.
+  const [{ filename }] = [JSON.parse((await exec('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', folder], { cwd: ROOT, env: npmEnv })).stdout)].flat();
   writeFileSync(join(folder, 'package.json'), '{"private":true}');
   await exec('npm', ['install', '-D', '--offline', '--no-audit', '--no-fund', `./${filename}`], { cwd: folder, env: npmEnv });
   for (const name of ['@playwright', 'playwright', 'playwright-core']) symlinkSync(join(NODE_MODULES, name), join(folder, 'node_modules', name));
   writeFileSync(join(folder, 'csrf.har.json'), save(fixture('csrf')));
-  const packed = [join(folder, 'node_modules/qadaddy/cli/qadaddy.js')];
+  const packed = [join(folder, 'node_modules/qadaddy/dist/cli/qadaddy.js')];
   const site = await brokenSite(app, 'write');
   try {
     const healthy = await run(folder, ['csrf'], { ...BOTH, BASE_URL: app.base }, [], packed);

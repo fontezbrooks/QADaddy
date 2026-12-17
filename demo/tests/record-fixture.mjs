@@ -31,7 +31,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { freePort, start } from './site.mjs';
 
-const EXTENSION_DIR = fileURLToPath(new URL('../../extension', import.meta.url));
+const EXTENSION_DIR = fileURLToPath(new URL('../../dist/extension', import.meta.url));
 const CHAINS = { 'api-key': 'demo-api-key-chain.har.json', csrf: 'demo-csrf-chain.har.json', share: 'demo-share-chain.har.json', action: 'demo-action-chain.har.json' };
 const KEY_CHAIN = 'api-key';
 const SHARE_CHAIN = 'share';
@@ -235,7 +235,7 @@ try {
   const entries = trim(await record(app.base, executablePath));
   const har = JSON.stringify({ log: { version: '1.2', creator: { name: 'demo/tests/record-fixture.mjs', version: '1' }, entries } }, null, 2);
   writeFileSync(FIXTURE, `${moveOrigin(har, new URL(app.base), new URL(FIXTURE_ORIGIN))}\n`);
-  console.log(`Wrote ${entries.length} entries to ${FIXTURE}. Check them with "node --test" at the repo root.`);
+  console.log(`Wrote ${entries.length} entries to ${FIXTURE}. Check them with "npm test" at the repo root.`);
 } finally {
   await app.stop();
   rmSync(dir, { recursive: true, force: true });

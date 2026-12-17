@@ -6,7 +6,9 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
-export const EXTENSION_DIR = fileURLToPath(new URL('../../extension', import.meta.url));
+// What Chrome loads. `npm test` builds it first; to run one file alone, run `npm run build` in the root after a change there.
+const EXTENSION_DIR = fileURLToPath(new URL('../../dist/extension', import.meta.url));
+export const FIXTURES_DIR = fileURLToPath(new URL('../../extension/test/fixtures', import.meta.url));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
 
 export const executablePath = process.env.CHROMIUM ?? chromium.executablePath();
@@ -23,7 +25,7 @@ export async function serve(handler) {
   return { base: `http://127.0.0.1:${server.address().port}`, stop };
 }
 
-/** Serves the folder of the extension as it is, so panel.html runs as a page. */
+/** Serves the built folder of the extension as it is, so panel.html runs as a page. */
 export const serveExtension = () => serve((request, response) => {
   const file = join(EXTENSION_DIR, normalize(new URL(request.url, 'http://x').pathname));
   if (!file.startsWith(EXTENSION_DIR) || !existsSync(file)) {

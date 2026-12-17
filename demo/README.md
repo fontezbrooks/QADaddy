@@ -40,11 +40,13 @@ The tables are created when the server first opens the database. Delete `demo.db
 
 ## Tests
 
+The tests use the extension and the command line tool as they are built, and build them first. So run `npm ci` in the root of the repo once, with Node 22.18 or newer. Then, in this folder:
+
 ```sh
 npm test
 ```
 
-This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 331 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`), the replay against a session cookie that changes (`tests/rotation.spec.mjs`), the replay as a Playwright test (`tests/playwright.spec.mjs`), the command line tool (`tests/cli.spec.mjs`) and the 14 of the refusal test (`tests/refusals.spec.mjs`), and in a browser the 27 tests of the extension's panel (`tests/panel.spec.mjs`), the 24 of recording clicks (`tests/clicks.spec.mjs`), the 33 of presses that give no usable click (`tests/presses.spec.mjs`), the 48 of finding an element again (`tests/locators.spec.mjs`), the 54 of the written browser test (`tests/browser.spec.mjs`) and the 6 of that test from the command line (`tests/cli-browser.spec.mjs`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This also builds the app once, starts it with `next start` on a free port with a temporary database, and runs 331 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`), the replay against a session cookie that changes (`tests/rotation.spec.mjs`), the replay as a Playwright test (`tests/playwright.spec.mjs`), the command line tool (`tests/cli.spec.mjs`) and the 14 of the refusal test (`tests/refusals.spec.mjs`), and in a browser the 27 tests of the extension's panel (`tests/panel.spec.mjs`), the 24 of recording clicks (`tests/clicks.spec.mjs`), the 33 of presses that give no usable click (`tests/presses.spec.mjs`), the 48 of finding an element again (`tests/locators.spec.mjs`), the 54 of the written browser test (`tests/browser.spec.mjs`) and the 6 of that test from the command line (`tests/cli-browser.spec.mjs`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. `npm test` at the repo root does not run these tests.
 
 The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
@@ -90,14 +92,14 @@ After a change to the page or the API, record the fixtures again:
 
 ```sh
 npx playwright-core install chromium   # once
-npm run build
+npm run build             # this site; `npm run record` builds the extension
 npm run record            # demo-api-key-chain.har.json
 npm run record -- csrf    # demo-csrf-chain.har.json
 npm run record -- share   # demo-share-chain.har.json
 npm run record -- action  # demo-action-chain.har.json
 ```
 
-`tests/record-fixture.mjs` starts the site on an empty temporary database, opens Chromium with `../extension` loaded and DevTools open, and uses the page.
+`tests/record-fixture.mjs` starts the site on an empty temporary database, opens Chromium with `../dist/extension` loaded and DevTools open, and uses the page.
 
 - `csrf`: sign in as the demo user, create a clock, create a room, add the clock to the room. The page asks for its CSRF token before the first write, so that call is recorded too.
 - `share`: the `csrf` chain, then open **Share this room**, create an invite, check it and revoke it.
@@ -112,7 +114,7 @@ What is written:
 - `http://localhost:3000` in place of the address the site ran on
 - the session cookie, the CSRF token and the API key of the recording, which open nothing: the script revokes the key, signs that session out and checks both are refused before it writes the file, the database is deleted, and the cookie and the token were made with a secret only the tests use
 
-Then run `node --test` at the repo root and `npm test` here.
+Then run `npm test` at the repo root and here.
 
 ## Sign-in
 

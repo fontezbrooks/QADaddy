@@ -17,7 +17,7 @@ import { fromHar, toHar } from '../../extension/lib/recording.js';
 import { changedSite, filesUnder, listen } from './proxy.mjs';
 import { build, start } from './site.mjs';
 
-const CLI = fileURLToPath(new URL('../../cli/qadaddy.js', import.meta.url));
+const CLI = fileURLToPath(new URL('../../dist/cli/qadaddy.js', import.meta.url));
 const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
 const CHAINS = ['csrf', 'api-key', 'share', 'action'];
 // The seeded user's password. Local test credentials, printed in the README; not a secret.

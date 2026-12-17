@@ -8,9 +8,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { fromHar, refusalTest } from '../../extension/lib/recording.js';
-import { EXTENSION_DIR, executablePath, serveExtension, skip } from './panel-page.mjs';
+import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.mjs';
 
-const FIXTURE = join(EXTENSION_DIR, 'test/fixtures/demo-action-chain.har.json');
+const FIXTURE = join(FIXTURES_DIR, 'demo-action-chain.har.json');
 const ORIGIN = 'http://localhost:3000';
 
 // What panel.js uses of chrome.devtools: the listener it adds is kept, so the test can call it.
@@ -293,7 +293,7 @@ test('a burst of calls is drawn once, not once per call, so a busy site does not
 
 // ---------- saving and opening ----------
 
-const CSRF_ENTRIES = JSON.parse(readFileSync(join(EXTENSION_DIR, 'test/fixtures/demo-csrf-chain.har.json'), 'utf8')).log.entries;
+const CSRF_ENTRIES = JSON.parse(readFileSync(join(FIXTURES_DIR, 'demo-csrf-chain.har.json'), 'utf8')).log.entries;
 const PASSWORD = 'demo-password';
 const API_CALLS = 15;
 

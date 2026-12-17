@@ -8,7 +8,7 @@ import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.js';
 import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from './har.ts';
 import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.js';
 import { NEW_ID, RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.js';
-import { timerCalls } from './timers.js';
+import { timerCalls } from './timers.ts';
 
 const READ_METHODS = ['GET', 'HEAD'];
 // A call that starts later than this after an action, and after the calls the action made, is most likely made by a timer.

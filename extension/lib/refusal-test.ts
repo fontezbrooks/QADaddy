@@ -3,7 +3,7 @@
 // the same call by the second user with its own records. So a delete is tried while the record is there, and the calls after it
 // prove that the refusal was about the one thing that was wrong.
 import { isGraphql, isRead, itemAt, sentAt } from './browser-plan.ts';
-import { EMPTY, buildPlan, jsAccess, nothingToReplay, pathKey, planBody, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsVariables } from './codegen.ts';
+import { EMPTY, buildPlan, inComment, jsAccess, nothingToReplay, pathKey, planBody, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsVariables } from './codegen.ts';
 import { expected } from './correlate.ts';
 import { REASON_ONLY, REFUSAL, around, expiryHelper, needsBytes, neededValues, optionalAccess, requestCall, requestLines, statusCheck, timeLimit, title, valueCheck } from './playwright.ts';
 import { DEFAULT_STATUSES, KINDS, NO_CHOICES, planRefusals } from './refusals.ts';
@@ -331,7 +331,7 @@ async function asSecond(run: Run, call: Call, needs: unknown[], send: () => Prom
 
 // ---------- the test ----------
 
-const noTest = (reason: string): RefusalTest => ({ text: `// No refusal test: ${reason}\n`, run: null, calls: [], notes: [], noSignIn: '', counts: null, summary: '', second: { calls: 0, reason: '', firstAddress: null }, needed: [] });
+const noTest = (reason: string): RefusalTest => ({ text: `// No refusal test: ${inComment(reason)}\n`, run: null, calls: [], notes: [], noSignIn: '', counts: null, summary: '', second: { calls: 0, reason: '', firstAddress: null }, needed: [] });
 
 /** Who the first user is: the `name` of the variable for the address, or null, and the address as it was recorded. */
 interface FirstAddress { name: string | null; value: string }
@@ -406,7 +406,7 @@ export function generateRefusalTest(steps: Step[], links: Link[], { redact = tru
     '// A Playwright trace holds all this test sends and receives, secrets too, and its HTML report can hold request headers. Share neither.',
     `// ${summary}`,
     ...(noSignIn === '' ? [] : [`// ${noSignIn}`]),
-    ...(notes.length > 0 ? ['// Not tested:', ...notes.map((note) => `//   ${note}`)] : []),
+    ...(notes.length > 0 ? ['// Not tested:', ...notes.map((note) => `//   ${inComment(note)}`)] : []),
     "import { test, expect, type APIResponse } from '@playwright/test';",
     '',
     'declare const process: { env: Record<string, string | undefined> };',

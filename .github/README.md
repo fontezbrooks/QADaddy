@@ -152,7 +152,6 @@ When someone breaks `POST /api/rooms`, the test fails at `Click "Create room"` a
 **What is missing for now:**
 
 - **Rows without an id.** Every room on the demo has its own **Add** button. The test finds the right one by the id of the room, so the chain runs again and again. Where a row holds no id, the test takes the same number in the list and the report warns when the number of rows has changed.
-- **The command line tool has no browser format yet.** Copy the test from the panel.
 - **Files saved before this version** hold clicks but not how to find the elements. For those the output is a comment that says so. Record again.
 
 How elements are found, which calls are checked and what Playwright stores is in [extension/README.md](../extension/README.md#the-browser-test).
@@ -188,9 +187,9 @@ The file is a HAR, the usual format for recorded browser traffic, so Chrome's Ne
 
 ## Run recordings from the command line
 
-`qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without Chrome and without the panel. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
+`qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without the panel: as API tests, or as clicks in a browser. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
-1. Install it with Playwright, in the project that will hold the tests. No browser is needed:
+1. Install it with Playwright, in the project that will hold the tests. API tests need no browser:
 
    ```sh
    cd ~/my-project
@@ -214,6 +213,15 @@ The file is a HAR, the usual format for recorded browser traffic, so Chrome's Ne
 Each recording is one test. The command ends with Playwright's exit code: 0 when all pass, 1 when one fails. When the command itself is wrong, it starts nothing, says why in one line and ends with 2.
 
 - **Another address:** set `BASE_URL`, for example `BASE_URL='https://staging.example.com'`, without a slash at the end.
+- **In a browser:** `--browser` repeats the recorded [clicks](#as-a-browser-test) instead of the calls alone. Install the browser once:
+
+  ```sh
+  npx playwright install chromium
+  PASSWORD='demo-password' npx qadaddy run --browser recordings/*.har.json
+  ```
+
+  A file without clicks ends it with 2, and so does a value that is not set, such as `PASSWORD`, or a missing browser. Then nothing is started.
+- **Another database:** a room that was there before the recording has a variable at the top of the browser test, such as `ROOM_ID`. Set it to the id of a room in that database. Without it the test looks for the recorded one.
 - **Variables:** each recording asks for the ones it needs, such as `PASSWORD`. All recordings of one command read the same ones, so two accounts need two commands, one after the other.
 - **Options for Playwright** go after `--`:
 
@@ -228,7 +236,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   npx qadaddy generate recordings/rooms.har.json --format bash > chain.sh
   ```
 
-  The formats are `playwright`, `typescript` and `bash`. The browser test is not one of them yet: copy it from the panel.
+  The formats are `playwright`, `typescript`, `bash` and `browser`.
 
 `run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
 
@@ -255,9 +263,29 @@ jobs:
           PASSWORD: ${{ secrets.PASSWORD }}
 ```
 
+For the browser tests, save this as `.github/workflows/browser-tests.yml`. The step before the run installs the browser and what it needs on Linux:
+
+```yaml
+name: Browser tests
+on: push
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx qadaddy run --browser recordings/*.har.json
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+          PASSWORD: ${{ secrets.PASSWORD }}
+```
+
 Both values must be set. Without `BASE_URL` the run fails with `Invalid URL`. Set them in the repository under **Settings**, **Secrets and variables**, **Actions**: `PASSWORD` as a secret and `BASE_URL` as a variable. `BASE_URL` has to be an address that GitHub can reach, so not `localhost`, and a test system, because each run creates real records.
 
-This workflow has not run on GitHub yet. Its two commands were tried in a clean folder on a Mac.
+These workflows have not run on GitHub yet. Their commands were tried in a clean folder on a Mac, except `--with-deps`, which is for Linux.
 
 ### Without npm
 

@@ -9,13 +9,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { GENERATORS, chainOf, fromHar, toHar } from '../../extension/lib/recording.js';
+import { GENERATORS, browserTest, chainOf, fromHar, toHar } from '../../extension/lib/recording.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = join(ROOT, 'cli/qadaddy.js');
 const FIXTURES = join(ROOT, 'extension/test/fixtures');
 const CSRF = join(FIXTURES, 'demo-csrf-chain.har.json');
-const USAGE = /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\], or qadaddy run <file\.\.\.> \[-- <Playwright options>\]\n$/;
+const USAGE = /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\], or qadaddy run \[--browser\] <file\.\.\.> \[-- <Playwright options>\]\n$/;
 const POLL_MS = 50;
 const START_MS = 5_000;
 
@@ -31,6 +31,17 @@ if (process.env.FAKE_WAIT) {
 }
 `;
 
+// What the tool asks of Playwright itself: to start a browser once. FAKE_LAUNCH is what goes wrong then.
+const FAKE_LIBRARY = `
+const { writeFileSync } = require('node:fs');
+const launch = async () => {
+  writeFileSync('launched.txt', 'x');
+  if (process.env.FAKE_LAUNCH) throw new Error(process.env.FAKE_LAUNCH);
+  return { close: async () => {} };
+};
+module.exports = { chromium: { launch, executablePath: () => process.env.FAKE_HEADED ?? __filename } };
+`;
+
 let dir;
 before(() => { dir = mkdtempSync(join(tmpdir(), 'qadaddy-cli-')); });
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -41,7 +52,8 @@ function makeProject({ hasPlaywright = true } = {}) {
   const fake = join(folder, 'node_modules/@playwright/test');
   mkdirSync(hasPlaywright ? fake : folder, { recursive: true });
   if (hasPlaywright) {
-    writeFileSync(join(fake, 'package.json'), '{"name":"@playwright/test","version":"1.66.0","exports":{"./cli":"./cli.js"}}');
+    writeFileSync(join(fake, 'package.json'), '{"name":"@playwright/test","version":"1.66.0","exports":{".":"./index.js","./cli":"./cli.js"}}');
+    writeFileSync(join(fake, 'index.js'), FAKE_LIBRARY);
     writeFileSync(join(fake, 'cli.js'), FAKE_PLAYWRIGHT);
   }
   return folder;
@@ -64,6 +76,26 @@ const scriptOf = (text, format) => {
 };
 /** The CSRF recording as the panel saves it, with choices. */
 const saved = (more = {}, options = {}) => toHar({ ...fromHar(readFileSync(CSRF, 'utf8')), ...more }, { version: '0.1.0', ...options }).text;
+
+/** The CSRF recording with clicks, as the panel saves it: the password is typed, then "Sign in" is pressed. */
+const clicked = (more = {}, options = {}) => {
+  const { entries } = fromHar(readFileSync(CSRF, 'utf8'));
+  const signIn = entries.findIndex(({ request }) => request.url.includes('/sign-in'));
+  const at = (seconds) => new Date(Date.parse(entries[signIn].startedDateTime) - seconds * 1000).toISOString();
+  const page = 'http://localhost:3000/sign-in';
+  const actions = [
+    { at: at(9), page, kind: 'open' },
+    { at: at(2), page, kind: 'fill', element: { tag: 'input', name: 'Password' }, field: 'password', isPassword: true, value: 'demo-password', locator: { by: 'label', name: 'Password' } },
+    { at: at(0.1), page, kind: 'click', element: { tag: 'button', name: 'Sign in' }, locator: { by: 'role', role: 'button', name: 'Sign in' } },
+  ];
+  return saved({ actions, ...more }, options);
+};
+/** A recording of step 1, when the clicks had no locators yet. */
+const withoutLocators = () => {
+  const { log } = JSON.parse(clicked());
+  return JSON.stringify({ log: { ...log, _QADaddy: { ...log._QADaddy, actions: log._QADaddy.actions.map(({ locator, ...action }) => action) } } });
+};
+const browserTextOf = (text) => browserTest(fromHar(text)).text;
 
 // ---------- generate ----------
 
@@ -109,6 +141,18 @@ test('a file that starts with a byte order mark opens, as it does in the panel',
   write(folder, 'a.har', `\uFEFF${saved()}`);
 
   assert.equal((await cli(['generate', 'a.har'], { cwd: folder })).stdout, scriptOf(saved(), 'playwright'));
+});
+
+test('generate --format browser prints the browser test that the panel shows with Redact secrets on, also for a file that holds its secrets', async () => {
+  const folder = makeProject();
+  for (const [name, text] of [['cleaned.har.json', clicked()], ['kept.har.json', clicked({}, { redact: false })]]) {
+    const { code, stdout, stderr } = await cli(['generate', write(folder, name, text), '--format', 'browser'], { cwd: folder });
+
+    assert.deepEqual([code, stderr], [0, ''], name);
+    assert.equal(stdout, browserTextOf(text), name);
+    assert.match(stdout, /test\('repeats the recorded clicks'/);
+    assert.doesNotMatch(stdout, /demo-password|session_token=/, name);
+  }
 });
 
 // ---------- run ----------
@@ -210,6 +254,71 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   });
 }
 
+// ---------- run --browser ----------
+
+const NO_BROWSER = "browserType.launch: Executable doesn't exist at /somewhere/chrome-headless-shell\\n║ Please run the following command ║";
+
+test('run --browser writes one browser test per file and starts the Playwright of the project with them', async () => {
+  const folder = makeProject();
+  const files = [write(folder, 'recordings/rooms.har.json', clicked()), write(folder, 'recordings/more.har.json', clicked({}, { redact: false }))];
+  await cli(['run', files[0]], { cwd: folder });
+
+  for (const args of [['run', '--browser', ...files], ['run', ...files, '--browser']]) {
+    const { code, stdout, stderr } = await cli([...args, '--', '--retries', '2'], { cwd: folder, env: { PASSWORD: 'x' } });
+
+    assert.deepEqual([code, stderr], [0, '']);
+    assert.deepEqual(JSON.parse(stdout).args, ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--retries', '2']);
+    assert.deepEqual(readdirSync(join(folder, '.qadaddy')).sort(), ['.gitignore', 'more.spec.ts', 'playwright.config.mjs', 'rooms.spec.ts']);
+    const [first, ...rest] = readFileSync(join(folder, '.qadaddy/rooms.spec.ts'), 'utf8').split('\n');
+    assert.equal(first, '// Made by "qadaddy run" from recordings/rooms.har.json, and made again on each run.');
+    assert.equal(rest.join('\n'), browserTextOf(clicked()));
+    assert.doesNotMatch(readFileSync(join(folder, '.qadaddy/more.spec.ts'), 'utf8'), /demo-password|session_token=/);
+    const { default: config } = await import(`${join(folder, '.qadaddy/playwright.config.mjs')}?${randomUUID()}`);
+    assert.deepEqual([config.workers, config.use], [1, { trace: 'off' }]);
+  }
+});
+
+test('run --browser ends with the exit code of Playwright, and run without it needs no browser', async () => {
+  const folder = makeProject();
+  write(folder, 'a.har.json', clicked());
+
+  for (const code of [0, 1, 7]) assert.equal((await cli(['run', '--browser', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: String(code) } })).code, code);
+  rmSync(join(folder, 'launched.txt'));
+  assert.equal((await cli(['run', 'a.har.json'], { cwd: folder, env: { FAKE_LAUNCH: NO_BROWSER } })).code, 0);
+  assert.equal(existsSync(join(folder, 'launched.txt')), false);
+});
+
+test('run --browser without the browser of Playwright: one line with the command that installs it, code 2, and nothing is written', async () => {
+  const folder = makeProject();
+  write(folder, 'a.har.json', clicked());
+  for (const [args, env] of [[[], { FAKE_LAUNCH: NO_BROWSER }], [['--', '--headed'], { FAKE_HEADED: '/not/there' }]]) {
+    const { code, stdout, stderr } = await cli(['run', '--browser', 'a.har.json', ...args], { cwd: folder, env: { PASSWORD: 'x', ...env } });
+
+    assert.deepEqual([code, stdout], [2, '']);
+    assert.equal(stderr, 'qadaddy: The browser of Playwright is not installed. Run: npx playwright install chromium\n');
+    assert.equal(existsSync(join(folder, '.qadaddy')), false);
+  }
+});
+
+test('a browser that does not start for another reason, or another browser, is left to Playwright, which says what is wrong', async () => {
+  const folder = makeProject();
+  write(folder, 'a.har.json', clicked());
+  assert.equal((await cli(['run', '--browser', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_LAUNCH: 'Host system is missing dependencies' } })).code, 0);
+  assert.equal((await cli(['run', '--browser', 'a.har.json', '--', '--browser=firefox'], { cwd: folder, env: { PASSWORD: 'x', FAKE_LAUNCH: NO_BROWSER } })).code, 0);
+});
+
+test('run --browser names a value that is not set before it starts a browser, also an empty one: code 2, and nothing is written', async () => {
+  const folder = makeProject();
+  for (const name of ['a.har.json', 'b.har.json']) write(folder, name, clicked());
+  for (const PASSWORD of [undefined, '']) {
+    const { code, stdout, stderr } = await cli(['run', '--browser', 'a.har.json', 'b.har.json'], { cwd: folder, env: { PASSWORD } });
+
+    assert.deepEqual([code, stdout], [2, '']);
+    assert.equal(stderr, 'qadaddy: Not set in the environment: PASSWORD. A recorded secret is never in a test.\n');
+    assert.equal(existsSync(join(folder, 'launched.txt')) || existsSync(join(folder, '.qadaddy')), false);
+  }
+});
+
 // ---------- wrong calls ----------
 
 const NO_STEPS = JSON.stringify({ log: { entries: [] } });
@@ -222,11 +331,19 @@ const WRONG = [
   ['generate with two files', ['generate', 'a.har.json', 'b.har.json'], USAGE],
   ['run without a file', ['run'], USAGE],
   ['run with Playwright options only', ['run', '--', '--headed'], USAGE],
-  ['an unknown format', ['generate', 'a.har.json', '--format', 'python'], /^qadaddy: Unknown format "python"\. Use playwright, typescript or bash\.\n$/],
+  ['an unknown format', ['generate', 'a.har.json', '--format', 'python'], /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash or browser\.\n$/],
   ['a format without a value', ['generate', 'a.har.json', '--format'], /^qadaddy: .*--format.*\n$/],
   ['a name every object has', ['generate', 'a.har.json', '--format', 'constructor'], /^qadaddy: Unknown format "constructor"/],
   ['an unknown option', ['generate', 'a.har.json', '--fast'], /^qadaddy: .*--fast.*\n$/],
   ['a Playwright option without "--"', ['run', 'a.har.json', '--headed'], /^qadaddy: .*--headed.*\n$/],
+  ['an option for Playwright before "--", with --browser', ['run', '--browser', 'clicks.har.json', '--headed'], /^qadaddy: .*--headed.*\n$/],
+  ...[['generate', '--format', 'browser'], ['run', '--browser']].flatMap((command) => [
+    [`${command.join(' ')}: a file without clicks`, [...command, 'a.har.json'], /^qadaddy: a\.har\.json: No browser test: no clicks were recorded\. Tick "Record clicks" and record again\.\n$/],
+    [`${command.join(' ')}: clicks from before there were locators`, [...command, 'old.har.json'], /^qadaddy: old\.har\.json: No browser test: 2 of the 2 recorded actions have no locator, .* Record it again\.\n$/],
+    [`${command.join(' ')}: a file that is not a HAR`, [...command, 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
+  ]),
+  ['run --browser: a file without clicks after a good one', ['run', '--browser', 'clicks.har.json', 'a.har.json'], /^qadaddy: a\.har\.json: No browser test: no clicks/],
+  ['run --browser: two files of one name', ['run', '--browser', 'clicks.har.json', 'folder/clicks.har.json'], /would both become clicks\.spec\.ts/],
   ...['generate', 'run'].flatMap((command) => [
     [`${command}: a file that is missing`, [command, 'recordings/*.har.json'], /^qadaddy: recordings\/\*\.har\.json: There is no such file\.\n$/],
     [`${command}: a folder`, [command, 'folder'], /^qadaddy: folder: This is a folder, not a file\.\n$/],
@@ -246,11 +363,12 @@ for (const [reason, args, message] of WRONG) {
     const leftOut = fromHar(readFileSync(join(FIXTURES, 'demo-action-chain.har.json'), 'utf8')).entries.filter(({ request }) => request.url.includes('_rsc'));
     const files = {
       'a.har.json': saved(), 'b.har.json': saved(), 'folder/a.har.json': saved(), 'my room.har.json': saved(), 'folder/My-Room.har': saved(), 'not.har.json': 'hello',
+      'clicks.har.json': clicked(), 'folder/clicks.har.json': clicked(), 'old.har.json': withoutLocators(),
       'newer.har.json': '{"log":{"entries":[],"_QADaddy":{"version":2}}}', 'none.har.json': NO_STEPS, 'left-out.har.json': JSON.stringify({ log: { entries: leftOut } }),
     };
     for (const [name, text] of Object.entries(files)) write(folder, name, text);
 
-    const { code, stdout, stderr } = await cli(args, { cwd: folder });
+    const { code, stdout, stderr } = await cli(args, { cwd: folder, env: { PASSWORD: 'x' } });
 
     assert.deepEqual([code, stdout], [2, ''], stderr);
     assert.match(stderr, message);
@@ -273,8 +391,8 @@ test('run in a folder without @playwright/test: one line, code 2, and nothing is
 
 // Everything that becomes public with `npm publish`. A published version cannot be taken back, so a new file is added here by hand.
 const PACKED = [
-  'LICENSE', 'README.md', 'cli/qadaddy.js', 'extension/lib/actions.js', 'extension/lib/browser-test.js', 'extension/lib/codegen.js', 'extension/lib/correlate.js', 'extension/lib/fields.js', 'extension/lib/har.js',
-  'extension/lib/playwright.js', 'extension/lib/recorder.js', 'extension/lib/recording.js', 'extension/lib/redact.js', 'package.json',
+  'LICENSE', 'README.md', 'cli/qadaddy.js', 'extension/lib/actions.js', 'extension/lib/browser-test.js', 'extension/lib/calls.js', 'extension/lib/codegen.js', 'extension/lib/correlate.js', 'extension/lib/fields.js', 'extension/lib/har.js',
+  'extension/lib/playwright.js', 'extension/lib/recorder.js', 'extension/lib/recording.js', 'extension/lib/records.js', 'extension/lib/redact.js', 'package.json',
 ];
 const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/i;
 const HOME_FOLDER = /\/(Users|home)\/\w|[A-Z]:\\Users\\/;

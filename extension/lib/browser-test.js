@@ -202,6 +202,19 @@ const sourcesOf = ({ fromStep, before }) => (before === undefined ? [fromStep] :
 const valuesAt = (body, path) => path.reduce((found, key) => found.flatMap((value) => (typeof key === 'number' ? (Array.isArray(value) ? value : []) : value?.[key] === undefined ? [] : [value[key]])), [body]);
 
 /**
+ * Whether the list at `path` of the answer of a step holds records that the step made. A search can be sent by POST too, and
+ * answer 200 like a creation. It returns another number of records than were sent, or is sent again.
+ */
+function madeRecords(index, path, steps) {
+  const step = steps[index];
+  if (isRead(step)) return false;
+  if (step.status === 201 || operationsOf(step).some((operation) => typeof operation?.query === 'string')) return true;
+  const sent = parseJson(step.body);
+  const isAgain = steps.some((other, at) => at !== index && callOf(other) === callOf(step));
+  return !isAgain && valuesAt(parseJson(step.responseBody), path).length === (Array.isArray(sent) ? sent.length : 1);
+}
+
+/**
  * `links` without those to a record that was there before the recording: the same one has the same id in every run, and its
  * place in a list can change. An id that is new in a list, compared with the answer `before`, is the `nth` new one.
  */
@@ -209,7 +222,7 @@ function lastingLinks(links, steps, actionOf) {
   return links.flatMap((link) => {
     const { fromStep, fromPath, value } = link;
     const source = steps[fromStep];
-    if (!fromPath.some((key) => typeof key === 'number') || (!isRead(source) && source.status === 201)) return [link];
+    if (!fromPath.some((key) => typeof key === 'number') || madeRecords(fromStep, fromPath, steps)) return [link];
     const valuesOf = (index) => valuesAt(parseJson(steps[index].responseBody), fromPath).map(String);
     const wrote = (from) => steps.some((step, index) => index > from && index < fromStep && !isRead(step) && step.status !== 0);
     const before = steps.findLastIndex((step, index) => index < fromStep && !step.leftOut && callOf(step) === callOf(source) && parseJson(step.responseBody) !== undefined);

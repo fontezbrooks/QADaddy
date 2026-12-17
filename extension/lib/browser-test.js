@@ -7,7 +7,7 @@ import { correlate, isIdLike, isLinkable, leaves, parseJson, safeDecode } from '
 import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.ts';
 import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from './har.ts';
 import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.js';
-import { NEW_ID, RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.js';
+import { NEW_ID, RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.ts';
 import { timerCalls } from './timers.ts';
 
 const READ_METHODS = ['GET', 'HEAD'];

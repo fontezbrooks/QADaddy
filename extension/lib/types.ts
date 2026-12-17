@@ -83,21 +83,32 @@ export type Link = Target & Source;
 /** A value that only the answer of a left-out step gave. */
 export type Blocked = Target & Pick<Source, 'fromStep'>;
 
-// ---------- the plan of a script, see buildPlan() in codegen.js ----------
+/** A value that a request sends in its query, its JSON body or its form, with the names it stands under. */
+export type RequestField = ({ where: 'query' | 'form'; at: number } | { where: 'body'; at: JsonPath }) & { keys: string[]; value: Leaf['value'] };
+/** A field that a script reads from the variable `name`. `key` names its place in the whole chain. An `optional` one has the recorded value as its default. */
+export interface SecretField { key: string; name: string; value: string; optional?: true }
+
+// ---------- the plan of a script, see buildPlan() in plan.ts ----------
 
 /** The value at `path` in the response of step `step`. */
 export interface Ref { step: number; path: JsonPath; cast: string | null; asNumber: boolean; encoded?: boolean; secret?: undefined }
 /** A value that the script reads from the variable `secret`. */
-export interface SecretPart { secret: string; path?: undefined }
+export interface SecretPart { secret: string; path?: undefined; encoded?: undefined }
 export type PlanPart = string | Ref | SecretPart;
 
-/** A header: a linked value (`ref`), a variable (`secret`), the address of the page (`base`), or as it was recorded (`value`). */
-export interface PlannedHeader { name: string; value?: string; secret?: string | undefined; base?: string | undefined; ref?: Ref; prefix?: string }
+/** A header whose value an earlier answer gave. */
+export interface LinkedHeader { name: string; ref: Ref; prefix: string; value?: undefined; secret?: undefined; base?: undefined }
+/** A header that reads a variable (`secret`), is the address of the page (`base`), or is sent as it was recorded (`value`). */
+export interface OwnHeader { name: string; value?: string; secret?: string | undefined; base?: string | undefined; ref?: undefined; prefix?: undefined }
+export type PlannedHeader = LinkedHeader | OwnHeader;
 
-export type PlannedBody =
-  | { json: Json; refs: Map<string, Ref>; secrets: Map<string, string>; raw?: undefined; parts?: undefined }
-  | { parts: PlanPart[]; encoded: boolean; json?: undefined; raw?: undefined }
-  | { raw: string; json?: undefined; parts?: undefined };
+/** The value of a JSON body. `refs` and `secrets` say by pathKey() what is put into it. */
+export interface JsonBody { json: Json; refs: Map<string, Ref>; secrets: Map<string, string>; raw?: undefined; parts?: undefined; encoded?: undefined }
+/** A form or multipart body with values put into it. */
+export interface PartsBody { parts: PlanPart[]; encoded: boolean; json?: undefined; refs?: undefined; raw?: undefined }
+/** A body that is sent as it was recorded. */
+export interface RawBody { raw: string; json?: undefined; refs?: undefined; parts?: undefined; encoded?: undefined }
+export type PlannedBody = JsonBody | PartsBody | RawBody;
 
 /** `name` is the variable for the answer, and `hidden` says why that is not printed. */
 export interface SentStep {
@@ -119,9 +130,14 @@ export type PlannedStep = SentStep | LeftOutStep;
 /** A token with the time it ends. `example` is how a new one looks in a command. */
 export interface ExpiringToken { name: string; header: string; expires: string; example: string }
 
+/** An address that is sent requests. Its cookies are kept in a `jar`, or read from the variable `cookie`, or there are none. */
+export interface PlannedBase { name: string; origin: string; jar: { name: string; file: number } | null; cookie: string | null }
+/** A variable with its recorded value. */
+export interface PlannedSecret { name: string; value: string; optional: boolean }
+
 export interface Plan {
-  bases: { name: string; origin: string; jar: { name: string; file: number } | null; cookie: string | null }[];
-  secrets: { name: string; value: string; optional: boolean }[];
+  bases: PlannedBase[];
+  secrets: PlannedSecret[];
   variables: Map<string, string>;
   expiring: ExpiringToken[];
   steps: PlannedStep[];
@@ -130,6 +146,11 @@ export interface Plan {
   hasUrlSecret: boolean;
   needsUrlencode: boolean;
 }
+
+/** The scripts and tests that QADaddy writes. */
+export type Output = 'typescript' | 'bash' | 'playwright' | 'refusals' | 'browser';
+/** How a person runs a script: the file to save it as, a sentence, and the command. */
+export interface HowToRun { file: string; intro: string; command: string }
 
 // ---------- the Playwright tests ----------
 
@@ -140,7 +161,7 @@ export interface NeededValue { path: JsonPath; senders: number[] }
 /** A record that was there before the recording, and the variable for its id. */
 export interface NamedRecord { id: string; name: string }
 
-// ---------- what was done on the page, see actions.js ----------
+// ---------- what was done on the page, see actions.ts ----------
 
 interface Found { name: string; nth?: number; of?: number; isShown?: true }
 /** How Playwright finds an element. */
@@ -154,12 +175,16 @@ export interface Row { rows: RowPart[]; locator?: Locator }
 /** A question of the browser that an action led to. */
 export interface Dialog { type: 'alert' | 'confirm' | 'prompt'; isAccepted: boolean; at: string }
 
+interface PageElement { tag: string; name: string }
+type ElementKind = 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'frame';
+
 interface Done { at: string; page: string; dialogs?: Dialog[] }
+/** An action as it is saved. */
 export type Action =
   | (Done & { kind: 'open'; isBack?: true })
   | (Done & {
-    kind: 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'frame';
-    element: { tag: string; name: string };
+    kind: ElementKind;
+    element: PageElement;
     locator?: Locator;
     value?: string;
     values?: string[];
@@ -168,8 +193,32 @@ export type Action =
     row?: Row;
     isHost?: true;
   });
-/** An action while it is recorded, with what is not saved: which element, its name, and the ways to find its row. */
-export type RecordedAction = Action & { ref?: string; field?: string; isPassword?: true; ways?: Row[] };
+
+/**
+ * What else can be in an event of the page or in an action of a file. Any page can send anything, and nobody has checked these, so
+ * each is looked at where it is used. The first four are never saved: which element it was, the name of its field, whether that
+ * is for a password, and the ways to find its row.
+ */
+interface Unchecked {
+  ref?: unknown;
+  field?: unknown;
+  isPassword?: unknown;
+  ways?: unknown;
+  locator?: unknown;
+  values?: unknown;
+  secret?: unknown;
+  leftAt?: unknown;
+  row?: unknown;
+  dialogs?: unknown;
+  isHost?: unknown;
+  isBack?: unknown;
+}
+/** An action while it is recorded. It is no `Action`: only savedAction() makes one of it, field by field. */
+export type RecordedAction = Unchecked & { at: string; page: string; value?: string } & (
+  | { kind: 'open'; element?: unknown }
+  | { kind: ElementKind; element: PageElement });
+/** The event of a question of the browser. It belongs to the action before it. */
+export interface DialogEvent extends Dialog { kind: 'dialog' }
 
 // ---------- a recording ----------
 
@@ -182,7 +231,7 @@ export interface Recording {
   untickedLinks: string[];
   skipFields: string[];
   refusals: Choices;
-  actions: Action[];
+  actions: RecordedAction[];
   isCleaned: boolean;
 }
 

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
-import { blockers, generateBash, generateTypeScript } from '../lib/codegen.js';
+import { blockers, generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { isDemoWrite, isSignIn, loadActionEntries, loadActionSteps, responseId } from './helpers.js';
 
 const steps = loadActionSteps();

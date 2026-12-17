@@ -27,7 +27,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { correlate } from '../../extension/lib/correlate.ts';
-import { generateBash, generateTypeScript } from '../../extension/lib/codegen.js';
+import { generateBash, generateTypeScript } from '../../extension/lib/codegen.ts';
 import {
   isDemoWrite, isKeyCreate, isSignIn, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, loadKeyOnlySteps, loadShareSteps,
   responseId,

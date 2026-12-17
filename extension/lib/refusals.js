@@ -4,7 +4,7 @@
 // left out, and `notes` says why.
 import { isGraphql, isRead } from './browser-test.js';
 import { PASSWORD_FIELD, SECRET_FIELD, fieldKey, requestFields } from './codegen.js';
-import { SCHEME, isIdLike, leaves, parseJson, safeDecode } from './correlate.js';
+import { SCHEME, formFields, isIdLike, leaves, parseJson, safeDecode } from './correlate.js';
 
 // `mark` is what a failure prints and "Calls not to check" takes.
 export const KINDS = [
@@ -51,7 +51,7 @@ const CSRF = /csrf|xsrf/i;
 const COOKIE = /^cookie$/i;
 // An address, or the name of a field, with which somebody can be signed in without a password.
 const SIGNS_IN = /(log|sign)[-_]?(in|on)|auth|sso|saml|callback|session|token|verif|activat|magic|invit/i;
-const CODE_FIELD = /code|otp|pin|ticket|nonce|^t$/i;
+const CODE_FIELD = /code|otp|pin|ticket|nonce|sess|sid$|hash|sig|^t$/i;
 const SIGN_OUT = /(log|sign)[-_]?(out|off)\b/i;
 // A header that can say who is calling.
 const IDENTITY = /auth|key|token|session|secret|jwt|credential/i;
@@ -86,6 +86,50 @@ const operationNames = (step) => [parseJson(step.body) ?? []].flat().map((operat
 function callName(step, linked) {
   const path = segmentsOf(step).map((segment, at) => (linked.has(at) || isIdLike(safeDecode(segment)) || DIGITS.test(segment) ? '*' : segment.replaceAll(',', '%2C'))).join('/');
   return [step.method, path, ...operationNames(step)].join(' ');
+}
+
+// ---------- what surely holds no secret ----------
+
+// Only what is known to be harmless counts as such. What cannot be read, or is not known, can be a secret: a call is then tested, which at worst
+// is a false alarm. The other way round a hole would stay unseen.
+
+// What a browser adds by itself. Cookies are looked at on their own.
+const BROWSER_HEADER = /^(:.*|accept(-.*)?|cache-control|connection|content-(length|type)|cookie|dnt|host|if-(modified-since|none-match)|origin|pragma|priority|referer|sec-.*|te|upgrade-insecure-requests|user-agent)$/i;
+// The network adds it, and the Cookie with it. Chrome records some requests without both, and then nobody knows whether there was a cookie.
+const FROM_NETWORK = /^accept-encoding$/i;
+
+// One or two words, or a number below 1000. A code, an address for mail, a sentence or JSON is none of these.
+const isPlain = (value) => value === null || value === undefined || typeof value === 'boolean' || /^(\d{1,3}|[a-z]{1,20}([-_][a-z]{1,20})?)$/i.test(String(value));
+const isPlainPart = (segment) => /^([a-z._-]*|v\d{1,3})$/i.test(segment);
+const isPlainName = (name) => !isIdLike(name) && !isSecretName(name) && !IDENTITY.test(name) && !CODE_FIELD.test(name);
+
+// Where a field holds the text of a GraphQL operation: in the body, in a part of a batch, or in the address.
+const isTextField = ({ where, at, keys }) => keys.length === 1 && keys[0] === 'query' && (where !== 'body' || at.length === 1 || (at.length === 2 && typeof at[0] === 'number'));
+const graphqlTexts = (step) => requestFields(step).filter(isTextField).map(({ value }) => String(value));
+
+/** True for a GraphQL query in which every argument is a variable. A text, a number or a word in it can be a secret, and so can what is no query. */
+function isPlainQuery(text) {
+  const outside = text.replace(/\([^()]*\)/g, ' ');
+  const inside = (text.match(/\([^()]*\)/g) ?? []).map((list) => list.slice(1, -1));
+  const rest = inside.map((list) => list.replace(/\$\w+\s*:\s*\[*[a-z_]\w*[\]!]*/gi, '').replace(/\b\w+\s*:\s*\$\w+/g, ''));
+  return /^\s*(query\b|fragment\b|\{)/.test(text) && /^[\w\s{},:.@]*$/.test(outside) && rest.every((list) => /^[\s,]*$/.test(list))
+    && inside.every((list) => (list.match(/\b\w+(?=\s*:)/g) ?? []).every(isPlainName));
+}
+
+function isPlainField(field) {
+  const { keys, value } = field;
+  const name = keys.at(-1) ?? '';
+  if (!keys.every(isPlainName)) return false;
+  if (value === '') return /^[a-z_-]+$/i.test(name); // "?x7Kp": the name itself can be a code
+  if (name === 'operationName') return /^\w+$/.test(value);
+  return isPlain(value) || (isTextField(field) && isPlainQuery(String(value)));
+}
+
+/** True when every part of a call can be read and none of them can say who is calling. Its cookies are not looked at. */
+function isHarmless(step) {
+  const canBeRead = !step.body || parseJson(step.body) !== undefined || formFields(step)?.encoded === true;
+  return canBeRead && segmentsOf(step).map(safeDecode).every(isPlainPart) && requestFields(step).every(isPlainField)
+    && step.headers.every(({ name, value }) => BROWSER_HEADER.test(name) || (!IDENTITY.test(name) && !CSRF.test(name) && isPlain(value)));
 }
 
 // ---------- whose record an id is ----------
@@ -196,10 +240,8 @@ function readSteps(steps, links, plan) {
 
   // ---------- a recording without its sign-in ----------
 
-  // A read that holds nothing secret cannot sign anybody in. So a cookie that its answer sets is one that everybody gets.
-  const holdsSecret = (index) => !isRead(steps[index]) || SIGNS_IN.test(names[index]) || headersOf(index, 'token', 'identity', 'app').length > 0
-    || segmentsOf(steps[index]).some((segment) => isIdLike(safeDecode(segment)))
-    || fieldsOf(index).some(({ keys, value }) => isIdLike(value) || /^\d{4,}$/.test(value) || keys.some((key) => isSecretName(key) || CODE_FIELD.test(key)));
+  // A read of which every part is known to be harmless cannot sign anybody in. So a cookie that its answer sets is one that everybody gets.
+  const canSignIn = (index) => !isRead(steps[index]) || SIGNS_IN.test(names[index]) || graphqlTexts(steps[index]).some((text) => SIGNS_IN.test(text)) || !isHarmless(steps[index]);
   /** For each step what its cookies say: 'none', 'everybody' (only such as everybody gets), or 'unknown'. */
   const cookiesSay = (() => {
     const given = new Map(); // address -> the names of the cookies that everybody gets
@@ -207,7 +249,8 @@ function readSteps(steps, links, plan) {
       const known = given.get(originOf(step)) ?? new Set();
       const sent = cookieNames(step);
       const says = sent.length > 0 ? (sent.every((name) => known.has(name)) ? 'everybody' : 'unknown') : known.size > 0 ? 'unknown' : 'none';
-      const isForEverybody = !step.leftOut && says !== 'unknown' && !holdsSecret(index);
+      const hadNone = says === 'none' && step.headers.some(({ name }) => FROM_NETWORK.test(name));
+      const isForEverybody = !step.leftOut && (says === 'everybody' || hadNone) && !canSignIn(index);
       const set = step.setCookies ?? [];
       given.set(originOf(step), new Set(isForEverybody ? [...known, ...set] : [...known].filter((name) => !set.includes(name))));
       return says;
@@ -217,6 +260,7 @@ function readSteps(steps, links, plan) {
   // The steps that the page surely sent before it was signed in, when the recording holds no sign-in. All of this has to be so, or the step stays
   // in the test: its cookies are such as everybody gets; every later call to the address, reads too, has a token or a key; and no recorded
   // answer gave that one, so it came from a sign-in elsewhere.
+  // Nothing else in it can say who is calling.
   const withTokens = steps.map((_, index) => headersOf(index, 'token', 'identity').length > 0);
   const hasToken = (index) => withTokens[index];
   const isBeforeToken = (index) => {
@@ -226,7 +270,7 @@ function readSteps(steps, links, plan) {
     const withToken = later.slice(from);
     return withToken.every(hasToken) && withToken.filter((at) => isRead(steps[at])).length > 1 && headersOf(withToken[0], 'token', 'identity').every(({ ref }) => ref === undefined);
   };
-  const isBeforeSignIn = (index) => start === -1 && cookiesSay[index] === 'everybody' && !hasToken(index) && secretsIn(index, true).length === 0 && isBeforeToken(index);
+  const isBeforeSignIn = (index) => start === -1 && cookiesSay[index] === 'everybody' && isHarmless(steps[index]) && isBeforeToken(index);
 
   // Without a name its text tells one GraphQL operation from another.
   const callKeys = steps.map((step, index) => JSON.stringify([originOf(step), names[index], ...(isGraphql(step) && operationNames(step).length === 0 ? [parseJson(step.body)].flat().map((operation) => operation?.query) : [])]));

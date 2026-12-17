@@ -67,7 +67,7 @@ export function requestCall(step, plan, { client = 'request', more = [], headerP
 /** `lines` with `before` in front of the first one and `after` behind the last one. */
 export const around = (before, lines, after) => lines.map((line, index) => `${index === 0 ? before : ''}${line}${index === lines.length - 1 ? after : ''}`);
 
-export const requestLines = (step, plan, client) => around('const response = await ', requestCall(step, plan, { client }), '.catch(reasonOnly);');
+export const requestLines = (step, plan, client, more) => around('const response = await ', requestCall(step, plan, { client, more }), '.catch(reasonOnly);');
 
 // An answer that is not JSON reads as null: the error of json() quotes the answer, which can be a token.
 // `shape` is the one of the recorded answer, or null when its fields are not checked.

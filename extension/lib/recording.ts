@@ -1,7 +1,7 @@
 // Pure: a recording as the panel holds it, the chain it gives, and the HAR file it is saved to and opened from.
 // A recording is { entries, origins, untickedLinks, skipFields, refusals, actions, isCleaned }: the HAR entries, the addresses to
 // keep (none keeps all), the keys of the links that are unticked, the paths of the response fields the Playwright test
-// does not check, the choices for the refusal test (see refusals.js), what was done on the page, and whether its secrets were
+// does not check, the choices for the refusal test (see refusals.ts), what was done on the page, and whether its secrets were
 // taken out when it was saved.
 import { readActions, savedAction, typedSecrets, withRows, withVariables } from './actions.ts';
 import { generateBrowserTest } from './browser-test.ts';
@@ -10,9 +10,10 @@ import { generateBash, generateTypeScript } from './codegen.ts';
 import { entryToStep, originOf, selectEntries } from './har.ts';
 import { generatePlaywright } from './playwright.ts';
 import { removeSecrets } from './redact.ts';
-import { generateRefusalTest } from './refusal-test.js';
-import { NO_CHOICES, hasChoices, readChoices } from './refusals.js';
+import { generateRefusalTest } from './refusal-test.ts';
+import { NO_CHOICES, hasChoices, readChoices } from './refusals.ts';
 import type { BrowserTest } from './browser-test.ts';
+import type { RefusalTest } from './refusal-test.ts';
 import type { Action, Cookie, Entry, EntryResponse, Link, NamedValue, Recording, SavedEntry, SavedFile, Step, Target } from './types.ts';
 
 // The scripts made from the calls. browserTest() below makes the one from the clicks, and refusalTest() the one that asks for what must be refused.
@@ -141,8 +142,8 @@ export function browserTest(recording: Recording, { redact = true }: { redact?: 
   return generateBrowserTest({ actions, kept, steps, links: activeLinks, skipFields: recording.skipFields, typedSecrets: typed });
 }
 
-/** The refusal test of a recording: { text, run, calls, notes, second, needed }, see refusal-test.js. */
-export function refusalTest(recording: Recording, { redact = true }: { redact?: boolean } = {}): ReturnType<typeof generateRefusalTest> {
+/** The refusal test of a recording: { text, run, calls, notes, second, needed }, see refusal-test.ts. */
+export function refusalTest(recording: Recording, { redact = true }: { redact?: boolean } = {}): RefusalTest {
   const { steps, activeLinks } = chainOf(recording);
   return generateRefusalTest(steps, activeLinks, { redact, choices: recording.refusals });
 }

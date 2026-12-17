@@ -4,6 +4,8 @@ Runs recorded API calls as tests, in a terminal and on every push. It can also r
 
 You give it a recording of what a page asked its API: sign in, create a room, add a clock to the room. `qadaddy` turns that into a Playwright API test and runs it. Ids and tokens from earlier answers go into the later requests, so each run creates new records instead of reusing the recorded ones. Each step checks the status, and that the answer still has the recorded fields with the same types.
 
+With `--refusals` it also checks that the API **refuses** what it must refuse: calls without sign-in, without the CSRF token, and from another user who asks for your records.
+
 With `--browser` it opens a browser, repeats the clicks and the typing of the recording, and checks the API calls behind them. It does not check what the page shows.
 
 ## Install
@@ -38,6 +40,20 @@ PASSWORD='...' npx qadaddy run recordings/*.har.json
 - **Options for Playwright** go after `--`, for example `npx qadaddy run recordings/*.har.json -- --reporter=junit`.
 - **Exit code:** 0 when all tests pass, 1 when one fails, 2 when the command itself is wrong. Then nothing is started.
 
+Check that the API refuses what it must refuse:
+
+```sh
+PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx qadaddy run --refusals recordings/*.har.json
+```
+
+- **What it sends:** the recorded calls, and next to them calls that should be refused. Without sign-in: no cookie, no token, no key. Without the CSRF token: signed in, but a write without its token. As another user: a second account signs in, makes its own records, and then asks for those of the first.
+- **Use a test system only, with accounts made for testing.** A call that should be refused and is not does its work: it can change or delete something. Each run also creates real records, under both accounts.
+- **A failure names the call,** for example `Step 13, POST /api/rooms/*/assets, was NOT refused as another user`, with what it means and what to do when the call is meant to be open. One run names every such call.
+- **The second account** is optional. Without `EMAIL_2` and `PASSWORD_2` the other tests run, and the command and the report say what was not tested. The two accounts must not share anything, such as a team.
+- **What counts as refused:** 401 or 403 without sign-in, also a redirect to a sign-in page. 403 or 419 without the token. 403 or 404 as another user. Other statuses, and calls that are meant to be open, are set in the QADaddy panel and saved with the recording. 400, 422, 429 and 5xx never count.
+- **The recording** has to begin at the sign-in page, and to make the records that it uses. A file with nothing to test ends the command with code 2 and the reason.
+- **The HTML report** (`--reporter=html`) holds the headers of a call that got no answer, cookies and tokens too. Do not share it.
+
 Repeat the recorded clicks in a browser:
 
 ```sh
@@ -56,9 +72,10 @@ Print a script, and run nothing:
 npx qadaddy generate recordings/rooms.har.json > rooms.spec.ts
 npx qadaddy generate recordings/rooms.har.json --format bash > rooms.sh
 npx qadaddy generate recordings/rooms.har.json --format browser > clicks.spec.ts
+npx qadaddy generate recordings/rooms.har.json --format refusals > refusals.spec.ts
 ```
 
-The formats are `playwright` (the default), `typescript`, `bash` and `browser`.
+The formats are `playwright` (the default), `typescript`, `bash`, `browser` and `refusals`.
 
 ## On every push
 

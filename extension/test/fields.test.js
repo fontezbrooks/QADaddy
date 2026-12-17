@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
-import { parseFields } from '../lib/fields.js';
+import { parseFields } from '../lib/fields.ts';
 import { generatePlaywright } from '../lib/playwright.js';
 import { makeStep } from './helpers.js';
 import { answer, play } from './stand-in.js';

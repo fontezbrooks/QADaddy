@@ -4,7 +4,7 @@ import {
   EMPTY, JS_IDENTIFIER, buildPlan, intro, jsAccess, label, nothingToReplay, pathKey, renewal, runCommand, runIntro, stepRefs,
   tsBody, tsHeaders, tsMissing, tsUrl, tsVariables,
 } from './codegen.js';
-import { FIELD_CHANGES, responseShapes } from './fields.js';
+import { FIELD_CHANGES, responseShapes } from './fields.ts';
 
 // The methods Playwright's request context has a function for. Any other one goes through request.fetch().
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];

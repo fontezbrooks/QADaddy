@@ -1,10 +1,10 @@
 # qadaddy
 
-Runs recorded API calls as tests, in a terminal and on every push, without a browser.
+Runs recorded API calls as tests, in a terminal and on every push. It can also repeat the recorded clicks in a real browser.
 
 You give it a recording of what a page asked its API: sign in, create a room, add a clock to the room. `qadaddy` turns that into a Playwright API test and runs it. Ids and tokens from earlier answers go into the later requests, so each run creates new records instead of reusing the recorded ones. Each step checks the status, and that the answer still has the recorded fields with the same types.
 
-It tests API calls only. It does not click, and it does not test the page itself. The QADaddy panel can write a browser test that repeats your clicks, but this tool has no format for it yet.
+With `--browser` it opens a browser, repeats the clicks and the typing of the recording, and checks the API calls behind them. It does not check what the page shows.
 
 ## Install
 
@@ -12,14 +12,18 @@ It tests API calls only. It does not click, and it does not test the page itself
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. You do not have to install a browser. In a new folder, run `npm init -y` first.
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. Only `--browser` needs a browser:
+
+```sh
+npx playwright install chromium
+```
 
 ## Recordings
 
 A recording is a HAR file, the usual format for recorded browser traffic. Put yours into a folder such as `recordings/`. There are two ways to get one:
 
 - **Save** in the QADaddy panel for Chrome DevTools. It takes the secrets out of the file. The panel is not on npm.
-- The export of Chrome's Network tab. Every `fetch` and XHR call in it is replayed, also those to other addresses. `qadaddy` does not take secrets out of such a file, so do not commit it as it is.
+- The export of Chrome's Network tab. It has no clicks in it, so it gives no browser test. Every `fetch` and XHR call in it is replayed, also those to other addresses. `qadaddy` does not take secrets out of such a file, so do not commit it as it is.
 
 ## Commands
 
@@ -34,6 +38,16 @@ PASSWORD='...' npx qadaddy run recordings/*.har.json
 - **Options for Playwright** go after `--`, for example `npx qadaddy run recordings/*.har.json -- --reporter=junit`.
 - **Exit code:** 0 when all tests pass, 1 when one fails, 2 when the command itself is wrong. Then nothing is started.
 
+Repeat the recorded clicks in a browser:
+
+```sh
+PASSWORD='...' npx qadaddy run --browser recordings/*.har.json
+```
+
+- **The recording** needs clicks in it: tick **Record clicks** in the QADaddy panel and begin at the sign-in page. A file without clicks ends the command with code 2.
+- **Another database:** a record that was there before the recording has a variable at the top of the test, such as `ROOM_ID`. Without it the test looks for the recorded record. `npx qadaddy generate <file> --format browser` shows the names. All files of one command read the same variables, so run two files that both have a `ROOM_ID` one after the other.
+- **With a window:** `npx qadaddy run --browser recordings/rooms.har.json -- --headed`.
+
 `run` writes the tests into `.qadaddy/`, which git ignores. It does not use your own `playwright.config.ts`.
 
 Print a script, and run nothing:
@@ -41,9 +55,10 @@ Print a script, and run nothing:
 ```sh
 npx qadaddy generate recordings/rooms.har.json > rooms.spec.ts
 npx qadaddy generate recordings/rooms.har.json --format bash > rooms.sh
+npx qadaddy generate recordings/rooms.har.json --format browser > clicks.spec.ts
 ```
 
-The formats are `playwright` (the default), `typescript` and `bash`.
+The formats are `playwright` (the default), `typescript`, `bash` and `browser`.
 
 ## On every push
 
@@ -61,6 +76,26 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
       - run: npx qadaddy run recordings/*.har.json
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+          PASSWORD: ${{ secrets.PASSWORD }}
+```
+
+For the browser tests, save this as `.github/workflows/browser-tests.yml`. It installs the browser first:
+
+```yaml
+name: Browser tests
+on: push
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx qadaddy run --browser recordings/*.har.json
         env:
           BASE_URL: ${{ vars.BASE_URL }}
           PASSWORD: ${{ secrets.PASSWORD }}

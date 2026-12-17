@@ -118,18 +118,19 @@ function savedParts(recording, redact) {
   const named = withVariables(recording.actions ?? [], steps, activeLinks);
   const actions = withRows(named, steps, kept).map(savedAction);
   // A file that was cleaned before is written as it is.
-  if (!redact || recording.isCleaned) return { entries, actions, removed: 0 };
-  return removeSecrets(entries, actions, typedSecrets(recording.actions ?? [], named));
+  const typed = typedSecrets(recording.actions ?? [], named);
+  if (!redact || recording.isCleaned) return { entries, actions, removed: 0, typed };
+  return { ...removeSecrets(entries, actions, typed), typed };
 }
 
 /**
- * The browser test of a recording: { text, run, note, checked }, see browser-test.js. It is made from what Save would write,
+ * The browser test of a recording: { text, run, note, checked, calls, needed }, see browser-test.js. It is made from what Save would write,
  * so a secret that the page showed, in the name of a button for example, is not in it, and the saved file gives the same test.
  */
 export function browserTest(recording, { redact = true } = {}) {
-  const { entries, actions } = savedParts(recording, redact);
+  const { entries, actions, typed } = savedParts(recording, redact);
   const { kept, steps, activeLinks } = chainOf({ ...recording, entries });
-  return generateBrowserTest({ actions, kept, steps, links: activeLinks, skipFields: recording.skipFields });
+  return generateBrowserTest({ actions, kept, steps, links: activeLinks, skipFields: recording.skipFields, typedSecrets: typed });
 }
 
 /**

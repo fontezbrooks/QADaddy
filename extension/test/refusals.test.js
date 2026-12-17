@@ -93,6 +93,17 @@ test('refusals count only when the real call works: the run stops there and does
   assert.equal(problems.filter((problem) => /NOT refused/.test(problem)).length, 0);
 });
 
+test('a real call that is sent on to the sign-in page did not work, for the first user and for the second one', async () => {
+  const toSignIn = (who) => ({ real: (call, caller) => (caller === who && call.method === 'GET' ? { status: 302, location: '/login' } : undefined) });
+
+  const first = await runNotes([SIGN_IN, MAKE, READ], REFUSE, toSignIn('a'));
+  const second = await runNotes([SIGN_IN, MAKE, READ], REFUSE, toSignIn('b'));
+
+  assert.match(first.error?.message ?? 'passed', /The server answered 302.*Expected: 200\s+Received: 302/s);
+  assert.equal(second.problems.length, 1);
+  assert.match(second.problems[0], /^NOT tested as another user: step 3, .*could not do step 3 \(GET \/notes\/\*\) itself: the site answered 302\./s);
+});
+
 test('a delete is tried while the record is still there, and the real delete comes right after', async () => {
   const { text } = refusalTest(fixture('share'));
 

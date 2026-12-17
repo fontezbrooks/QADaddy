@@ -56,6 +56,10 @@ function callCode(index, context) {
 
 const ONCE = ['...ONCE'];
 
+// Followed, a redirect to the sign-in page would look like a call that worked. Only a step that was recorded with a redirect follows one.
+const isRedirect = ({ status }) => status >= 300 && status < 400 && status !== 304;
+const answeredItself = (step) => (isRedirect(step) ? [] : ['maxRedirects: 0']);
+
 function firstUsersAttempt({ index, kind }, context) {
   const { plan, refusals } = context;
   const step = plan.steps[index];
@@ -90,7 +94,7 @@ function secondUsersCalls(index, context) {
   const start = `if (hasSecond) own.${step.name} = await asSecond(run, call, [${ownValues(step, own, own).join(', ')}], () => `;
   return {
     before: attempts.length === 0 ? [] : ['const isAsked = hasSecond && await askForOthers(run, call, [', ...indent(lines), ']);'],
-    after: around(start, requestCall(step, own, { client: 'second', headerPlan: own }), attempts.length === 0 ? ');' : ', isAsked);'),
+    after: around(start, requestCall(step, own, { client: 'second', headerPlan: own, more: answeredItself(step) }), attempts.length === 0 ? ');' : ', isAsked);'),
   };
 }
 
@@ -109,7 +113,7 @@ function stepLines(step, index, context) {
     ...(attempts.length > 0 || refusals.own.has(index) ? [`const call = ${callCode(index, context)};`] : []),
     ...attempts.filter(({ foreign }) => foreign === undefined).flatMap((attempt) => firstUsersAttempt(attempt, context)),
     ...second.before,
-    ...requestLines(step, plan, 'first'),
+    ...requestLines(step, plan, 'first', attempts.length > 0 ? answeredItself(step) : []),
     ...(needed.length > 0
       ? [`if (${isWrong} && ${afterLeak}) throw new Error(${quote(`The test stops here: later steps need the answer of step ${index + 1}.`)});`, statusCheck(step, plan)]
       : [`if (${isRight} || !${afterLeak}) ${statusCheck(step, plan)}`]),

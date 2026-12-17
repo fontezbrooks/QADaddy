@@ -403,25 +403,29 @@ test('what counts as refused: the setting changes one kind, and takes no status 
   assert.deepEqual(DEFAULT_STATUSES, { noSignIn: [401, 403], noToken: [403, 419], otherUser: [403, 404] });
 });
 
-test('GraphQL: errors and an empty answer are told from data', async () => {
-  const signIn = SIGN_IN;
-  const ask = (query, operationName, second, response, variables = {}) => harEntry({ method: 'POST', url: `${API}/graphql`, headers: BEARER, body: { operationName, query, variables }, response, second });
-  const entries = [signIn, ask('mutation AddNote { addNote { id } }', 'AddNote', 2, { data: { addNote: { id: UUID } } }), ask('query Note($id: ID!) { note(id: $id) { text } }', 'Note', 3, { data: { note: { text: 'hi' } } }, { id: UUID })];
-  assert.deepEqual(callsOf(entries), ['no sign-in: POST /graphql AddNote', 'no sign-in: POST /graphql Note', 'other user: POST /graphql Note']);
+const ask = (query, operationName, second, response, variables = {}) => harEntry({ method: 'POST', url: `${API}/graphql`, headers: BEARER, body: { operationName, query, variables }, response, second });
+const GRAPHQL = [SIGN_IN, ask('mutation AddNote { addNote { id } }', 'AddNote', 2, { data: { addNote: { id: UUID } } }), ask('query Note($id: ID!) { note(id: $id) { text } }', 'Note', 3, { data: { note: { text: 'hi' } } }, { id: UUID })];
+const UNAUTHENTICATED = JSON.stringify({ errors: [{ message: 'x', extensions: { code: 'UNAUTHENTICATED' } }], data: null });
 
-  const run = (body) => {
-    let id = 0;
-    const answerTo = (call) => {
-      const ok = (value) => ({ status: 200, body: JSON.stringify(value) });
-      if (call.url.endsWith('/login')) return ok({ accessToken: `token-for-${call.data.password}-0000000001` });
-      if (!call.headers.Authorization) return ok({ errors: [{ message: 'x', extensions: { code: 'UNAUTHENTICATED' } }], data: null });
-      if (call.data.operationName === 'AddNote') return ok({ data: { addNote: { id: `44444444-4444-4444-8444-00000000000${(id += 1)}` } } });
-      // The first user makes its record first: 1 is the first user's, 2 the second one's.
-      const isForeign = call.headers.Authorization.includes('token-for-b') && call.data.variables.id.endsWith('1');
-      return ok(isForeign ? body : { data: { note: { text: 'hi' } } });
-    };
-    return runRefusals(made(entries).text, { answerTo }, { env: { PASSWORD: 'a', EMAIL_2: 'b@example.com', PASSWORD_2: 'b' } });
+/** Runs the GraphQL chain on a site that answers with the text `alone` without sign-in, and `foreign` to the second user who asks for the first one's note. */
+function runGraphql({ alone = UNAUTHENTICATED, foreign = '{"data":{"note":null}}' }) {
+  let id = 0;
+  const answerTo = (call) => {
+    const ok = (value) => ({ status: 200, body: JSON.stringify(value) });
+    if (call.url.endsWith('/login')) return ok({ accessToken: `token-for-${call.data.password}-0000000001` });
+    if (!call.headers.Authorization) return { status: 200, body: alone };
+    if (call.data.operationName === 'AddNote') return ok({ data: { addNote: { id: `44444444-4444-4444-8444-00000000000${(id += 1)}` } } });
+    // The first user makes its record first: 1 is the first user's, 2 the second one's.
+    const isForeign = call.headers.Authorization.includes('token-for-b') && call.data.variables.id.endsWith('1');
+    return isForeign ? { status: 200, body: foreign } : ok({ data: { note: { text: 'hi' } } });
   };
+  return runRefusals(made(GRAPHQL).text, { answerTo }, { env: { PASSWORD: 'a', EMAIL_2: 'b@example.com', PASSWORD_2: 'b' } });
+}
+
+test('GraphQL: errors and an empty answer are told from data', async () => {
+  assert.deepEqual(callsOf(GRAPHQL), ['no sign-in: POST /graphql AddNote', 'no sign-in: POST /graphql Note', 'other user: POST /graphql Note']);
+
+  const run = (body) => runGraphql({ foreign: JSON.stringify(body) });
   for (const body of [{ data: { note: null } }, { errors: [{ message: 'Not found' }], data: { note: null } }, { errors: [{ message: 'no', extensions: { code: 'FORBIDDEN' } }] }]) {
     assert.deepEqual((await run(body)).problems, [], JSON.stringify(body));
   }
@@ -430,6 +434,63 @@ test('GraphQL: errors and an empty answer are told from data', async () => {
   for (const body of [{ errors: [{ message: "Cannot access 'x' before initialization" }] }, { errors: [{ message: 'Forbidden' }], data: { note: { text: 'x' } } }]) {
     assert.match((await run(body)).problems[0], /not clear/, JSON.stringify(body));
   }
+});
+
+const NO_GRAPHQL_ANSWER = {
+  HTML: '<!doctype html><title>Sign in</title>',
+  'broken JSON': '{"data":{"note":',
+  'an empty body': '',
+  null: 'null',
+  'a text': '"not allowed"',
+  'an empty object': '{}',
+  'an object without data and errors': '{"message":"not allowed"}',
+  'an empty list': '[]',
+  'a batch with one part that is no answer': '[{"data":{"note":null}},{"message":"x"}]',
+  'a batch with one part that is null': '[{"errors":[{"message":"not allowed"}]},null]',
+  'errors that are no list': '{"errors":"not allowed"}',
+  'errors that are no list, next to null': '{"errors":{"message":"not allowed"},"data":null}',
+  'an empty list of errors and no data': '{"errors":[]}',
+  'data that is an empty list': '{"data":[]}',
+};
+for (const [name, body] of Object.entries(NO_GRAPHQL_ANSWER)) {
+  test(`GraphQL: ${name} proves no refusal, for a query and for a mutation`, async () => {
+    const { problems } = await runGraphql({ alone: body, foreign: body });
+
+    const starts = ['Step 2, POST /graphql AddNote: it is not clear whether this is refused without sign-in.', 'Step 3, POST /graphql Note: it is not clear whether this is refused without sign-in.', 'Step 3, POST /graphql Note: it is not clear whether this is refused as another user.'];
+    assert.deepEqual(problems.map((problem) => problem.split('\n')[0]), starts);
+    for (const problem of problems) assert.match(problem, /It is no GraphQL answer, perhaps an error page/);
+  });
+}
+
+test('GraphQL: null for all that was asked is a refusal of a query, and not clear for a mutation', async () => {
+  for (const body of ['{"data":null}', '{"data":{"x":null}}', '{"data":null,"errors":null}', '[{"data":null},{"data":{"x":null}}]']) {
+    const { problems } = await runGraphql({ alone: body, foreign: body });
+
+    assert.equal(problems.length, 1, body);
+    assert.match(problems[0], /^Step 2, POST \/graphql AddNote: it is not clear whether this is refused without sign-in\..*It holds no data and no error\./s);
+  }
+});
+
+test('GraphQL: errors that say "not allowed" are a refusal of a query and of a mutation, and real data is let through', async () => {
+  for (const body of ['{"errors":[{"message":"You are not allowed to do this"}]}', '[{"errors":[{"message":"not allowed"}],"data":null},{"data":{"x":null},"errors":[{"message":"Forbidden"}]}]']) {
+    assert.deepEqual((await runGraphql({ alone: body, foreign: body })).problems, [], body);
+  }
+  for (const body of ['{"data":{"note":{"text":"secret"}}}', '{"data":{"note":{"text":"secret"}},"errors":[]}', '[{"data":{"note":{"text":"secret"}}},{"data":null}]']) {
+    const { problems } = await runGraphql({ alone: body, foreign: body });
+    assert.equal(problems.filter((problem) => /was NOT refused/.test(problem)).length, 3, body);
+  }
+});
+
+test('the second user goes on after a search that has a field "query" and is no GraphQL', async () => {
+  const found = (text) => ({ results: [], searchToken: `search-${text}-0123456789` });
+  const search = harEntry({ method: 'POST', url: `${API}/search`, headers: BEARER, body: { query: 'hi' }, response: found('abcdef'), second: 2 });
+  const make = harEntry({ method: 'POST', url: `${API}/notes`, headers: BEARER, body: { text: 'hi', searchToken: found('abcdef').searchToken }, status: 201, response: { id: UUID }, second: 3 });
+  const read = harEntry({ url: `${API}/notes/${UUID}`, headers: BEARER, response: { id: UUID, text: 'hi' }, second: 4 });
+
+  const { sent, problems } = await runNotes([SIGN_IN, search, make, read], REFUSE, { real: (call, who) => (call.url.endsWith('/search') ? { status: 200, body: JSON.stringify(found(who)) } : undefined) });
+
+  assert.deepEqual(problems, []);
+  assert.ok(sent.some(({ data }) => data?.searchToken === found('b').searchToken), 'the second user sends what its own search gave');
 });
 
 // ---------- N5: calls that may be open ----------

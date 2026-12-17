@@ -206,11 +206,11 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 | `results/` | What Playwright writes about a failure. Playwright empties it at the start of each run |
 | `.gitignore` | Keeps the folder out of git |
 
-The tests hold no secret, also when the recording does: the values come from the environment. After a failure, `results/` holds what the run printed, so the same rules as above apply: the server's answer to a request it refused is in it as it came.
+With `--browser` the files are the same, and the tests are browser tests. The tests hold no secret, also when the recording does: the values come from the environment. After a failure, `results/` holds what the run printed, so the same rules as above apply: the server's answer to a request it refused is in it as it came.
 
 Two things can hold secrets. They are off unless you ask for them after `--`:
 
-- **A trace** (`--trace on`) holds the password and every token. It is written into `results/`.
+- **A trace** (`--trace on`), and in a browser a screenshot or a video too, hold what was typed and shown. A trace holds the password and every token. It is written into `results/`.
 - **The HTML report** (`--reporter=html`) can hold the headers of a request that got no answer. Playwright writes it into `playwright-report/` next to `.qadaddy/`, so add that folder to your `.gitignore`. After a failure Playwright opens the report and waits until you press Ctrl+C. Set `PLAYWRIGHT_HTML_OPEN=never` to prevent that.
 
 `run` removes and writes over only tests and configs that it made itself. When a file of yours is in the way, it says so and starts nothing. Do not start two runs in one folder at the same time.
@@ -233,7 +233,7 @@ When none of them finds one element only, the test takes the first rule that fin
 **Repeated rows.** When the element is in a row (`li`, `tr`, `article`, or the role `listitem`, `row` or `treeitem`), or holds an id itself, the recorder looks for the id of the record: in the text of the row, in the addresses of its links, and in the attributes `id` and `data-*`. An id counts only when an answer from before the click returned it. **The file keeps that id, where it stood and the kind of row, and nothing else of the row.** So press **Start** before the list is loaded.
 
 - The record was **made while you recorded**: the test takes the id of this run, from the answer of the call that made it. When that answer had no id, it takes the record that is new in the list: in the answer to the same call, with the same query or variables.
-- The record was **there before**: the test finds that same record again, wherever it stands in the list now. Its id is then in the test, also in the addresses the test waits for. On another database it is not there.
+- The record was **there before**: the test finds that same record again, wherever it stands in the list now. Its id is then a variable at the top of the test, with the recorded id as its default: `const ROOM_ID = recordId("ROOM_ID", "e2fe…")`. The test uses it in the row and in the addresses it waits for. On another database, set `ROOM_ID` to the id of a record there. A value that is no id, with a quote or a slash in it, is refused. The name comes from the address or the list the id stands in, and each record has its own: `ROOM_ID`, `ROOM_ID_2`.
 - **Not certain:** a record was first seen after a write, but holds no text that the write sent. Many pages note each visit with a small write, so this alone does not make the record new. The test keeps the recorded id, and a comment says so. When that record is gone, the test fails. It does not open another one without a word.
 - A row in a row, a row that is clicked itself, a menu of a row that is drawn elsewhere, and a list that draws only the rows in sight (the test scrolls) work too. A row may take 20 seconds. When its list took longer than 5 seconds in the recording, it may take twice that time and 10 seconds more.
 - **Without an id** the test takes the same number in the list. A comment says so, and the report warns when there are more or fewer than in the recording.
@@ -244,14 +244,14 @@ When none of them finds one element only, the test takes the first rule that fin
 **Which calls are checked.** A call belongs to the action before it, as in the list, so `×` on a request takes it out of this test too.
 
 - Writes (anything but `GET`, `HEAD` and a GraphQL query) that started within a second of the action, or within a second of another call that did.
-- Reads that started within a second of the action.
+- Reads that started within a second of the action, or at once (200 milliseconds) after another call that belongs to it. Not later: a page also reads when you scroll or move the mouse over a link, and the recorder does not see that.
 - Any call from whose answer a later address needs an id.
-- Not: a read that the page had already made before a write of the same action, with the same query or variables. That is a refresh, and how often a page does it depends on its speed. Nor left-out steps, calls that got no answer, and the second of two equal calls.
+- Not: a read that the page had already made before a write of the same action, with the same query or variables. That is a refresh, and how often a page does it depends on its speed. Nor left-out steps, calls that got no answer, and the second of two equal calls. Calls are equal when they ask for the same: a date, a time or a random value in them does not count.
 - Not: a write that started later, and a call that the page repeats on a timer. The page may have made those by itself. A line at the top of the test counts all calls that are not checked, by reason. A comment names each such write: `// Not checked: POST /api/ping. It began 7 s after this action, ...`.
 
 **When the page makes a call by itself,** on load or on a timer, it can come before the click in a slow run and after it in a fast one. The test allows both. It knows how many such calls there were since the page was opened (`nth: 2`), so it still fails when a click no longer makes its call. An id is taken from a call that was sent after the action, and from an older one only when no newer one comes within 2 seconds.
 
-A call is recognised by its method, address and path, for GraphQL also by its operation. The query does not count. An id in the path must be the one of this run. Ids in a body are not checked, because the page chooses them. Then the status and [the fields](#field-checks) are checked. A call that does not come within 10 seconds fails its step, or within 20 seconds after the page was opened, when that is later. One that took longer than 5 seconds in the recording gets twice that time on top of the 10 seconds.
+A call is recognised by its method, address and path, for GraphQL also by its operation. **Several calls with one name**, with another query or other variables, are told apart by what they ask for. The test names the few variables that differ and stay the same in each run (`like: {"variables.kind":"count"}`), never a date, a random value or a secret. When no call has them, the test takes one that is none of the others, and its report says that the fields of that answer were not compared. When nothing tells two calls apart, the test checks only what both answers have, and a comment says so. An id in the path must be the one of this run. Ids in a body are not checked, because the page chooses them. Then the status and [the fields](#field-checks) are checked. A call that does not come within 10 seconds fails its step, or within 20 seconds after the page was opened, when that is later. One that took longer than 5 seconds in the recording gets twice that time on top of the 10 seconds.
 
 **When a page moves on right after a call,** as many do after the sign-in, Chrome drops the answer before Playwright can read it. So in Chromium the test reads the answers it checks just before the page gets them. In another browser such a step can fail. Only Chromium was tried.
 
@@ -315,6 +315,8 @@ The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and th
 - `lib/har.js`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.js`: finds the links, and the values that only a left-out step returned
 - `lib/codegen.js`: works out what a script needs, and writes the TypeScript and bash scripts
+- `lib/calls.js`: which recorded calls are equal, and how the browser test tells calls with one name apart
+- `lib/records.js`: the variables of the browser test for records that were there before
 - `lib/playwright.js`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
 - `lib/browser-test.js`: writes the browser test from the actions and their calls
 - `lib/fields.js`: the names and types of the fields in each response, and the check both Playwright tests make with them

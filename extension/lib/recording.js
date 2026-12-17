@@ -124,7 +124,7 @@ function savedParts(recording, redact) {
 }
 
 /**
- * The browser test of a recording: { text, run, note, checked, needed }, see browser-test.js. It is made from what Save would write,
+ * The browser test of a recording: { text, run, note, checked, calls, needed }, see browser-test.js. It is made from what Save would write,
  * so a secret that the page showed, in the name of a button for example, is not in it, and the saved file gives the same test.
  */
 export function browserTest(recording, { redact = true } = {}) {

@@ -124,3 +124,15 @@ export const SHOW_ROW = [
   '}',
   '',
 ];
+
+export const NEW_ID = [
+  '// The id of a record that is new in a list: in `after` and not in `before`, an older answer to the same call. `nth` counts the new ones.',
+  'function newId(after: any, before: any, path: (string | number)[], nth: number): string {',
+  "  const valuesAt = (body: any) => path.reduce<any[]>((found, key) => found.flatMap((value) => (typeof key === 'number' ? (Array.isArray(value) ? value : []) : value?.[key] === undefined ? [] : [value[key]])), [body]);",
+  '  const known = new Set(valuesAt(before));',
+  '  const id = valuesAt(after).filter((value) => !known.has(value))[nth];',
+  "  if (id === undefined) throw new Error('The list has no new record, and the recording had one.');",
+  '  return String(id);',
+  '}',
+  '',
+];

@@ -1,14 +1,14 @@
 // Pure: turns steps + links (from correlate.ts) into a TypeScript script. bash.ts writes the bash script and playwright.ts the
 // Playwright test, from the same plan. What plan.ts and bash.ts give is handed on here, so this file is the one to import from.
 import {
-  EMPTY, JS_IDENTIFIER, answerName, buildPlan, expiryComment, intro, jsAccess, label, nothingToReplay, pathKey, renewal, requiredNames, runCommand, runIntro,
+  EMPTY, JS_IDENTIFIER, answerName, buildPlan, expiryComment, inComment, intro, jsAccess, label, nothingToReplay, pathKey, renewal, requiredNames, runCommand, runIntro,
 } from './plan.ts';
 import type { Json, JsonBody, JsonPath, Link, LinkedHeader, PartsBody, Plan, PlannedBase, PlannedBody, PlannedStep, Ref, SecretPart, SentStep, Step } from './types.ts';
 
 export { generateBash } from './bash.ts';
 export {
   EMPTY, JS_IDENTIFIER, LOWEST_NODE, PASSWORD_FIELD, PLAIN_SEGMENT, SECRET_FIELD, SECRET_HEADER, blockerAdvice, blockers, buildPlan, cookieNote,
-  fieldKey, fieldVariable, hardCoded, howToRun, intro, isHardCodedHeader, jsAccess, label, nothingToReplay, numbered, pathKey, planBody, renewal,
+  fieldKey, fieldVariable, hardCoded, howToRun, inComment, intro, isHardCodedHeader, jsAccess, label, nothingToReplay, numbered, pathKey, planBody, renewal,
   requestFields, requiredNames, runCommand, runFile, runIntro, secretFields, stepRefs,
 } from './plan.ts';
 
@@ -69,10 +69,10 @@ export function tsHeaders(step: Pick<SentStep, 'headers'>, plan: Plan, asText = 
 export const tsBody = (body: PlannedBody, plan: Plan): string => (body.raw !== undefined ? JSON.stringify(body.raw) : body.parts ? tsParts(body, plan) : tsValue(body.json, [], body, plan));
 
 function tsStep(step: PlannedStep, index: number, plan: Plan): string[] {
-  if (step.leftOut !== undefined) return [`  // ${step.leftOut}`, `  console.error(${JSON.stringify(step.leftOut)});`];
+  if (step.leftOut !== undefined) return [`  // ${inComment(step.leftOut)}`, `  console.error(${JSON.stringify(step.leftOut)});`];
   const body = step.body === null ? [] : [tsBody(step.body, plan)];
   const args = [JSON.stringify(step.method), tsUrl(step, plan), tsHeaders(step, plan), ...body];
-  return [`  // ${index + 1}. ${label(step, plan)}`, `  const ${step.name} = await call(${args.join(', ')});`];
+  return [`  // ${index + 1}. ${inComment(label(step, plan))}`, `  const ${step.name} = await call(${args.join(', ')});`];
 }
 
 /** A `const` for each base URL and each secret, read from the environment. `missing` comes from tsMissing. */

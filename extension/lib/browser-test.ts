@@ -4,7 +4,7 @@ import { actionNote, actionText } from './actions.ts';
 import { ANSWERS_TO, ANSWER_DIALOGS, FILL_SECRET, KEEP_ANSWERS, SAME_NUMBER, WAIT_UNTIL, refusalHelper } from './browser-helpers.ts';
 import { isFrame, isOpen, itemAt, planTest, sentAt, timeOf } from './browser-plan.ts';
 import { operationOf } from './calls.ts';
-import { cookieNote, escapeTemplate, label, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.ts';
+import { cookieNote, escapeTemplate, inComment, label, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.ts';
 import { expected, isIdLike, safeDecode } from './correlate.ts';
 import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.ts';
 import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from './har.ts';
@@ -181,12 +181,12 @@ const stepLines = (names: string, title: string, lines: string[]): string[] => [
 // The address of a call for a comment: no id of the recording, and no query.
 const plainCall = (step: Step): string => `${step.method} ${new URL(step.url).pathname.split('/').map((part) => (isIdLike(safeDecode(part)) ? '*' : part)).join('/')}${operationOf(step)}`;
 
-const skippedLines = ({ steps, plan }: Context, index: number): string[] => [...new Set(itemAt(plan.skipped, index).map((call) => `// Not checked: ${plainCall(itemAt(steps, call.index))}. ${call.why}`))];
+const skippedLines = ({ steps, plan }: Context, index: number): string[] => [...new Set(itemAt(plan.skipped, index).map((call) => `// Not checked: ${inComment(plainCall(itemAt(steps, call.index)))}. ${call.why}`))];
 
 /** What a step waits for: `POST ${BASE_URL}/api/rooms`, with what else has to hold when the call alone does not say it. */
 function wantedCode({ index, like, unlike, ...more }: CheckedCall, { steps, plan }: Context, isSameAction: (step: number) => boolean): string {
   const recorded = itemAt(steps, index);
-  const call = `\`${recorded.method} ${addressText(sentAt(plan, index), plan, (step) => !isSameAction(step))}${operationOf(recorded)}\``;
+  const call = `\`${escapeTemplate(recorded.method)} ${addressText(sentAt(plan, index), plan, (step) => !isSameAction(step))}${operationOf(recorded)}\``;
   // The id of a record that was there before is the value of its variable here too.
   const askCode = (asks: CheckedCall['like' | 'unlike']): string => plan.records.reduce((code, { id, name }) => code.replaceAll(`:${quote(id)}`, `:${name}`), JSON.stringify(asks));
   const extras = [...Object.entries(more).map(([name, value]) => `${name}: ${value}`), ...(like === undefined ? [] : [`like: ${askCode(like)}`, `unlike: ${askCode(unlike)}`])];

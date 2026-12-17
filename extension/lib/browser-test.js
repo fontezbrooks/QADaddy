@@ -561,7 +561,7 @@ const SHOW_ROW = [
 const SAME_NUMBER = [
   '// The element was found by its number. When there are more or fewer than in the recording, it may be another one: the report says so.',
   'async function sameNumber(alike: Locator, recorded: number): Promise<void> {',
-  '  await alike.first().waitFor();',
+  "  await alike.first().waitFor({ state: 'attached' }); // some of them can be hidden",
   '  const found = await alike.count();',
   "  if (found !== recorded) test.info().annotations.push({ type: 'warning', description: `${found} elements look like this one, ${recorded} in the recording. The test may have used another one: ${alike}` });",
   '}',

@@ -23,7 +23,7 @@ const ui = {
 };
 
 const NO_MESSAGE = { text: '', isError: false };
-const REPEATED_ROWS = 'This test can fail when the page shows repeated rows, such as two rooms with an "Add" button each. That can happen in its first run, because the records you made while recording are still there.';
+const REPEATED_ROWS = 'A repeated row, such as one of two rooms with an "Add" button each, is found by the id of its record. The file keeps that id and nothing else of the row. When the row shows no id that an answer returned, the test can press in another row.';
 
 // All panel state. Replaced, never mutated in place.
 // `isCleaned` is set for an opened file whose secrets were removed. `session` is a new object for each recording and

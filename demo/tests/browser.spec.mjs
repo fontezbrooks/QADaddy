@@ -20,7 +20,7 @@ import { executablePath, serveExtension, skip } from './panel-page.mjs';
 import { changedSite, filesUnder, listen } from './proxy.mjs';
 import { build, start } from './site.mjs';
 
-const { PASSWORD, checkLocator, create, signIn, surveyLocators, until } = clicksPage;
+const { PASSWORD, checkLocator, create, signIn, surveyLocators, surveyRows, until } = clicksPage;
 const run = promisify(execFile);
 const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
 const { PASSWORD: ignored, EMAIL: alsoIgnored, ...cleanEnv } = process.env;
@@ -131,7 +131,7 @@ test('a chain recorded on the demo: each locator finds the one element that was 
 
   assert.match(shown, /^Save as clicks\.spec\.ts in the test folder of your project .*PASSWORD='\.\.\.' npx playwright test clicks\.spec\.ts$/);
   assert.equal(note, '');
-  assert.match(hint, /can fail when .*two rooms/);
+  assert.match(hint, /is found by the id of its record\. The file keeps that id and nothing else of the row\./);
   assert.equal(hasSkipFields, true);
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     const { code, printed } = await play(folder, { PASSWORD }, ['--reporter=json']);
@@ -155,6 +155,10 @@ test('every element of the demo that can be used has a locator that finds it alo
     await create(page, 'Boardroom', 'Create room');
     await page.locator('.keys > summary').click();
     all.push(await surveyLocators(page));
+    const { data } = await (await page.request.get(`${app.base}/api/rooms`)).json();
+    const rows = await surveyRows(page, new Set(data.map(({ id }) => id)));
+    assert.ok(rows.some(({ kind, places, isKnown, result }) => kind === 'li' && places.includes('text') && isKnown && result === 'right'), JSON.stringify(rows));
+    assert.deepEqual(rows.filter(({ result }) => ['none', 'several', 'wrong'].includes(result)), []);
 
     assert.ok(all[0].length >= 8 && all[1].length >= 30, `${all.map(({ length }) => length)}`);
     assert.deepEqual(all.flat().filter(({ result }) => result !== 'right'), []);
@@ -639,9 +643,9 @@ test('a list that draws only the rows in sight is scrolled until the row is ther
 });
 
 test('rows without an id: the test presses the same number, and the report warns when there are more of them', { skip }, async () => {
-  const site = await listSite("(r) => `<li>${r.name}<button onclick=\"press('x')\">Open</button></li>`");
+  const site = await listSite("(r) => `<li>${r.name}<button onclick=\"press('x')\">Open</button></li>`", { around: '<p hidden><a>Open</a></p><ul id="list"></ul>' });
   try {
-    const { text } = await recordOnSite(site, (page) => page.locator('button:text("Open") >> nth=2').click());
+    const { text } = await recordOnSite(site, (page) => page.locator('li:has-text("Same") button >> nth=2').click());
     const same = await play(makeProject(text), {}, ['--reporter=json']);
     site.records.unshift({ id: uuid(99), name: 'Same' });
     const more = await play(makeProject(text), {}, ['--reporter=json']);

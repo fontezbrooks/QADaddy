@@ -936,6 +936,33 @@ test('a call whose variables are others than in the recording is still taken, an
   }
 });
 
+test('the only call of its name is taken, also when it asks for what another one asked for before, and so are two that ask for the same', { skip }, async () => {
+  let isByDate = false; // the site remembers how the list was sorted
+  const toggling = await listen((call, response) => {
+    if (call.url.startsWith('/api/')) json(response, { names: [] });
+    else {
+      html(response, `<button onclick="sort()">Sort</button><script>let isByDate = ${isByDate}; const load = () => fetch('/api/list?by=' + (isByDate ? 'date' : 'name')); load(); const sort = () => { isByDate = !isByDate; load(); };</script>`);
+      isByDate = !isByDate;
+    }
+  });
+  const site = await pairSite([gql('list'), gql('count')]);
+  try {
+    const { text } = await recordOnSite(toggling, (page) => page.getByRole('button').click());
+    assert.match(text, /like: \{"\?by"/);
+    const sorted = await play(makeProject(text), {}, ['--repeat-each=2']);
+    assert.equal(sorted.code, 0, sorted.printed.slice(0, 2000));
+
+    const pair = makeProject((await recordPair(site)).text);
+    for (const kind of ['list', 'count']) {
+      site.send = [gql(kind), gql(kind)];
+      const same = await play(pair, {}, ['--repeat-each=2']);
+      assert.equal(same.code, 0, `${kind}: ${same.printed.slice(0, 2000)}`);
+    }
+  } finally {
+    await Promise.all([toggling.stop(), site.stop()]);
+  }
+});
+
 test('two calls that only ids of this run tell apart: a healthy site passes, whichever answer comes first', { skip }, async () => {
   let made = 0;
   const site = await listen((call, response) => {

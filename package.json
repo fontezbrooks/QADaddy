@@ -14,17 +14,30 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "qadaddy": "cli/qadaddy.js"
+    "qadaddy": "dist/cli/qadaddy.js"
+  },
+  "exports": {
+    "./extension/lib/*.js": "./dist/extension/lib/*.js",
+    "./cli/qadaddy.js": "./dist/cli/qadaddy.js",
+    "./package.json": "./package.json"
   },
   "files": [
-    "cli/qadaddy.js",
-    "extension/lib"
+    "dist/cli",
+    "dist/extension/lib"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test",
+    "build": "rm -rf dist.new && tsc -p tsconfig.build.json && cp extension/manifest.json extension/devtools.html extension/panel.html dist.new/extension/ && rm -rf dist && mv dist.new dist",
+    "typecheck": "tsc && tsc -p tsconfig.browser.json",
+    "test": "npm run typecheck && npm run build && node --test --experimental-test-coverage --test-coverage-include=\"extension/**\" --test-coverage-include=\"dist/cli/**\" --test-coverage-exclude=\"extension/test/**\" --test-coverage-exclude=\"extension/lib/recorder.*\" --test-coverage-lines=99 --test-coverage-branches=97 --test-coverage-functions=99 \"extension/test/**/*.test.{js,ts}\" \"cli/test/**/*.test.{js,ts}\" \"test/**/*.test.ts\"",
+    "prepack": "npm run build",
     "prepublishOnly": "npm test"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3"
   }
 }

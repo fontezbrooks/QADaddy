@@ -1,19 +1,20 @@
-// The command line tool, started as a person starts it. `run` is tried here with a stand-in for Playwright that
+// The command line tool as `npm run build` makes it, started as a person starts it. `run` is tried here with a stand-in for Playwright that
 // says how it was started; demo/tests/cli.spec.mjs runs it with the real one against the built demo site.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { GENERATORS, browserTest, chainOf, fromHar, refusalTest, toHar } from '../../extension/lib/recording.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const CLI = join(ROOT, 'cli/qadaddy.js');
+const CLI = join(ROOT, 'dist/cli/qadaddy.js');
 const FIXTURES = join(ROOT, 'extension/test/fixtures');
 const CSRF = join(FIXTURES, 'demo-csrf-chain.har.json');
 const USAGE = /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\] <file\.\.\.> \[-- <Playwright options>\]\n$/;
@@ -535,10 +536,8 @@ test('run in a folder without @playwright/test: one line, code 2, and nothing is
 // ---------- the package ----------
 
 // Everything that becomes public with `npm publish`. A published version cannot be taken back, so a new file is added here by hand.
-const PACKED = [
-  'LICENSE', 'README.md', 'cli/qadaddy.js', 'extension/lib/actions.js', 'extension/lib/browser-test.js', 'extension/lib/calls.js', 'extension/lib/codegen.js', 'extension/lib/correlate.js', 'extension/lib/fields.js', 'extension/lib/har.js',
-  'extension/lib/playwright.js', 'extension/lib/recorder.js', 'extension/lib/recording.js', 'extension/lib/records.js', 'extension/lib/redact.js', 'extension/lib/refusal-test.js', 'extension/lib/refusals.js', 'extension/lib/timers.js', 'package.json',
-];
+const LIB = ['actions', 'browser-test', 'calls', 'codegen', 'correlate', 'fields', 'har', 'playwright', 'recorder', 'recording', 'records', 'redact', 'refusal-test', 'refusals', 'timers'];
+const PACKED = ['LICENSE', 'README.md', 'package.json', ...['cli/qadaddy', ...LIB.map((name) => `extension/lib/${name}`)].flatMap((path) => [`dist/${path}.js`, `dist/${path}.d.ts`])].sort();
 const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/i;
 const HOME_FOLDER = /\/(Users|home)\/\w|[A-Z]:\\Users\\/;
 const REPOSITORY_LINK = /github\.com\//i;
@@ -550,12 +549,15 @@ const npm = (args, cwd) => new Promise((resolve, reject) => {
 });
 const readJson = (file) => JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
 
-/** Packs the tool and installs it in an empty folder, once for all tests: { folder, installed, paths }. */
+/**
+ * Packs the tool and installs it in an empty folder, once for all tests: { folder, installed, paths }. `npm test` has just built
+ * it. Without --ignore-scripts npm would build it again, under the tests that use it at the same time.
+ */
 let packed;
 const installPacked = () => (packed ??= (async () => {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
-  const [{ filename, files }] = [JSON.parse(await npm(['pack', '--json', '--pack-destination', folder], ROOT))].flat();
+  const [{ filename, files }] = [JSON.parse(await npm(['pack', '--json', '--ignore-scripts', '--pack-destination', folder], ROOT))].flat();
   writeFileSync(join(folder, 'package.json'), '{"private":true}');
   await npm(['install', '-D', '--offline', '--no-audit', '--no-fund', `./${filename}`], folder);
   return { folder, installed: join(folder, 'node_modules/qadaddy'), paths: files.map(({ path }) => path).sort() };
@@ -567,9 +569,26 @@ test('the packed file installs in an empty folder without a network or an accoun
   const printed = await npm(['exec', '--offline', '--', 'qadaddy', 'generate', CSRF], folder);
 
   assert.equal(printed, scriptOf(readFileSync(CSRF, 'utf8'), 'playwright'));
-  const lib = readdirSync(join(ROOT, 'extension/lib')).sort();
-  assert.deepEqual(readdirSync(join(installed, 'extension/lib')).sort(), lib);
-  for (const name of lib) assert.equal(readFileSync(join(installed, 'extension/lib', name), 'utf8'), readFileSync(join(ROOT, 'extension/lib', name), 'utf8'), name);
+  const lib = readdirSync(join(ROOT, 'dist/extension/lib')).sort();
+  assert.deepEqual(readdirSync(join(installed, 'dist/extension/lib')).sort(), lib);
+  for (const name of lib) assert.equal(readFileSync(join(installed, 'dist/extension/lib', name), 'utf8'), readFileSync(join(ROOT, 'dist/extension/lib', name), 'utf8'), name);
+});
+
+test('a project can import each path that it could before the tool was built: the engine, the tool and package.json', async () => {
+  const { folder, installed } = await installPacked();
+  const engine = LIB.map((name) => `qadaddy/extension/lib/${name}.js`);
+  const code = `
+    const names = await Promise.all(${JSON.stringify(engine)}.map(async (path) => Object.keys(await import(path))));
+    const { default: { name } } = await import('qadaddy/package.json', { with: { type: 'json' } });
+    console.log(JSON.stringify({ names, name, tool: import.meta.resolve('qadaddy/cli/qadaddy.js') }));`;
+
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', code], { cwd: folder });
+
+  const { names, name, tool } = JSON.parse(stdout);
+  const own = await Promise.all(LIB.map(async (file) => Object.keys(await import(`../../extension/lib/${file}.js`))));
+  assert.deepEqual(names, own);
+  assert.equal(name, 'qadaddy');
+  assert.equal(realpathSync(fileURLToPath(tool)), realpathSync(join(installed, 'dist/cli/qadaddy.js')));
 });
 
 test('the package holds exactly the files that may become public', async () => {
@@ -598,13 +617,15 @@ test('the packed README is the one for npm, and nothing in it needs the reposito
   assert.match(readFileSync(join(ROOT, '.github/README.md'), 'utf8'), /^# QADaddy\n/);
 });
 
-test('package.json is ready for npm: public, without links to a private page, and the tests run before a publish', () => {
+test('package.json is ready for npm: public, without links to a private page, and the tests and the build run before a publish', () => {
   const { private: isPrivate, name, version, description, keywords, author, license, engines, scripts, dependencies, devDependencies, ...rest } = readJson('package.json');
 
   assert.deepEqual([name, isPrivate, author, license, engines], ['qadaddy', undefined, 'appDaddy Studios', 'MIT', { node: '>=22' }]);
   assert.ok(description.length > 0 && keywords.length > 0);
-  assert.deepEqual([dependencies, devDependencies], [undefined, undefined]);
-  assert.deepEqual(scripts, { test: 'node --test', prepublishOnly: 'npm test' });
+  assert.equal(dependencies, undefined);
+  assert.deepEqual(devDependencies, { '@types/chrome': '0.3.10', '@types/node': '26.6.12', typescript: '6.0.3' });
+  assert.deepEqual([scripts.prepublishOnly, scripts.prepack], ['npm test', 'npm run build']);
+  assert.match(scripts.test, /^npm run typecheck && npm run build && node --test /);
   for (const field of ['repository', 'bugs', 'homepage']) assert.equal(Object.hasOwn(rest, field), false, field);
   assert.equal(version, readJson('extension/manifest.json').version);
 });

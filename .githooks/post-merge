@@ -1,0 +1,12 @@
+#!/bin/sh
+# Builds the panel and the command line tool after each "git pull", so that Chrome does not load an old panel.
+# Turn it on once for a clone: git config core.hooksPath .githooks
+
+install_first() {
+  # npm writes the second file last, so without it an install was never made or did not end.
+  [ ! -f node_modules/.package-lock.json ] || ! git diff --quiet ORIG_HEAD HEAD -- package-lock.json
+}
+
+if install_first; then
+  npm ci --no-audit --no-fund --loglevel=error
+fi && npm run build --silent || echo 'QADaddy: the panel was not built, dist/ is as it was before. To try again: npm ci && npm run build' >&2

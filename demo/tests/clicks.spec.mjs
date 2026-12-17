@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 import { recorderCall } from '../../extension/lib/recorder.js';
 import * as clicksPage from './clicks-page.mjs';
-import { EXTENSION_DIR, executablePath, serveExtension, skip } from './panel-page.mjs';
+import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.mjs';
 import { build, start } from './site.mjs';
 
 const { PASSWORD, create, signIn, smallSite, until } = clicksPage;
@@ -354,7 +354,7 @@ test('with Record clicks off, the page is not touched: the only eval is the one 
 });
 
 test('the three outputs are the same byte for byte with the box on and off', { skip }, async () => {
-  const { entries } = JSON.parse(readFileSync(join(EXTENSION_DIR, 'test/fixtures/demo-csrf-chain.har.json'), 'utf8')).log;
+  const { entries } = JSON.parse(readFileSync(join(FIXTURES_DIR, 'demo-csrf-chain.har.json'), 'utf8')).log;
   const results = [];
   for (const isOn of [true, false]) {
     await withPage(`${site.base}/links?n=1`, async ({ page, panel, toggle, actions, outputs, seen }) => {

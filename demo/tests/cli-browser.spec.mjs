@@ -18,7 +18,7 @@ import { filesUnder, listen } from './proxy.mjs';
 import { build, start } from './site.mjs';
 
 const { PASSWORD, create, signIn, until } = clicksPage;
-const CLI = fileURLToPath(new URL('../../cli/qadaddy.js', import.meta.url));
+const CLI = fileURLToPath(new URL('../../dist/cli/qadaddy.js', import.meta.url));
 const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
 const { PASSWORD: ignored, EMAIL: ignoredEmail, BASE_URL: ignoredBase, ROOM_ID: ignoredRoom, CI: ignoredCi, ...cleanEnv } = process.env;
 

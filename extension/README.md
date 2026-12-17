@@ -220,7 +220,7 @@ Two things can hold secrets. They are off unless you ask for them after `--`:
 
 One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the Playwright test does, and next to its steps sends calls that the API must refuse. A run names every call that was let through.
 
-**These are calls that should not work.** One that is not refused does its work: it can change or delete something. So use a test system only, with accounts made for testing. The test uses only records that it has just made. Each run leaves new records behind under both accounts, as any replay does.
+**These are calls that should not work.** One that is not refused does its work: it can change or delete something. So use a test system only, with accounts made for testing. The test uses only records that it has just made, with one exception: a setting that has an id of its own looks like a new record in a recording, so the test can change it. Each run leaves new records behind under both accounts, as any replay does.
 
 **One thing is wrong at a time.** At each step the refused calls go out first, then the real call, then the same call by the second user with its own records. When the real call fails, its refusals prove nothing and the run fails at that step.
 
@@ -254,11 +254,13 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 
 - a step that was recorded with an error or a redirect
 - a write to a record that was there before the run, also when its id comes from a list, and another user's access to such a record: record its creation too. A `POST` that makes a new record below an old one is tested
+- a write that names no record of the run and whose recorded answer gave no id of a new one, such as `PUT /me/settings`, a GraphQL mutation that saves a setting, or a batch with such a part: it can change something that was there before the run. `PUT`, `PATCH` and `DELETE` without an id are always left out. A search by `POST` and a GraphQL call without its text can be among them, because nothing shows that they only read
 - without sign-in: a call with a password or a token in its body, and the sign-out
 - as another user: a call that needs a token of the first user which no recorded answer gave
 
 **What it cannot see:**
 
+- That a `POST` changed a setting with an id of its own. In the recording it looks like a new record, so the call is tested, and it changes the setting when the site does not refuse it. The same goes for one GraphQL mutation that changes a record of the run and a setting at once. So use a test system only. To leave such a call out, put it into **Calls not to check**.
 - An API that answers 200 and says "not allowed" in its text. It is reported as let through.
 - A CSRF token in a form field. Only a header is taken out.
 - A site that refuses a call without its CSRF token with 400, as some frameworks do. It is reported as not clear. Put the call into **Calls not to check**.

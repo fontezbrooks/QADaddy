@@ -329,6 +329,82 @@ test('which steps get a test: a write to a record from a list is sent to nobody 
   ]));
 });
 
+const WITH_TOKEN = { ...BEARER, 'X-CSRF-Token': 'csrf-abc123def456' };
+const TOKEN = harEntry({ url: `${API}/csrf`, headers: BEARER, response: { csrfToken: 'csrf-abc123def456' }, second: 2 });
+/** A write at second 4, after a sign-in, a token and a note with the id UUID. */
+const writeOf = (method, path, body, response, more = {}) => harEntry({ method, url: `${API}${path}`, headers: WITH_TOKEN, body, response, second: 4, ...more });
+const mutation = (operationName, text, variables = {}) => ({ operationName, query: `mutation ${operationName} { ${text} }`, variables });
+const SET_THEME = mutation('SetTheme', 'setTheme(theme: "dark") { theme }');
+const THEME_SET = { data: { setTheme: { theme: 'dark' } } };
+const CHANGE_NOTE = { ...mutation('ChangeNote', 'changeNote(id: $id) { id }', { id: UUID }), query: 'mutation ChangeNote($id: ID!) { changeNote(id: $id) { id } }' };
+const NOTE_CHANGED = { data: { changeNote: { id: UUID } } };
+const ADD_NOTE = mutation('AddNote', 'addNote { id }');
+const NOTE_ADDED = { data: { addNote: { id: OTHER_UUID } } };
+/** What the refusal test does with the last of these writes: the kinds it sends, and the notes about it. */
+function handled(write) {
+  const { calls, notes } = made([SIGN_IN, TOKEN, MAKE, write]);
+  return { kinds: [...new Set(calls.filter(({ index }) => index === 3).map(({ kind }) => kind))], notes: notes.join('\n') };
+}
+
+const NAMES_NO_RECORD = {
+  'a PUT without an id': writeOf('PUT', '/me/settings', { theme: 'dark' }, { theme: 'dark' }),
+  'a PATCH without an id': writeOf('PATCH', '/profile', { name: 'Sam' }, { name: 'Sam' }),
+  'a PUT whose answer has an id that was not seen before': writeOf('PUT', '/me/settings', { theme: 'dark' }, { id: OTHER_UUID, theme: 'dark' }),
+  'a DELETE without an id': writeOf('DELETE', '/cart', undefined, {}),
+  'a POST that saves a setting': writeOf('POST', '/settings', { theme: 'dark' }, { ok: true }),
+  'a POST whose answer has only an id that was seen before': writeOf('POST', '/settings', { theme: 'dark' }, { id: UUID }),
+  'a POST whose answer has only the id of a person': writeOf('POST', '/settings', { theme: 'dark' }, { theme: 'dark', user: { id: OTHER_UUID } }),
+  'a POST whose answer has only the id of the request': writeOf('POST', '/settings', { theme: 'dark' }, { theme: 'dark', requestId: OTHER_UUID }),
+  'a POST with an empty answer': writeOf('POST', '/seen', {}, '', { status: 204 }),
+  'a POST whose answer was lost': writeOf('POST', '/seen', {}, undefined, { text: undefined }),
+  'a sign-out': writeOf('POST', '/auth/sign-out', {}, {}),
+  'a GraphQL mutation without an id': writeOf('POST', '/graphql', SET_THEME, THEME_SET),
+  'a GraphQL mutation with the id in its text': writeOf('POST', '/graphql', mutation('ChangeNote', `changeNote(id: "${UUID}") { id }`), NOTE_CHANGED),
+  'a batch that changes a record of the run and a setting': writeOf('POST', '/graphql', [CHANGE_NOTE, SET_THEME], [NOTE_CHANGED, THEME_SET]),
+  'a batch that makes a record and changes a setting': writeOf('POST', '/graphql', [ADD_NOTE, SET_THEME], [NOTE_ADDED, THEME_SET]),
+  'a batch that makes a record and changes one whose id stands in its text': writeOf('POST', '/graphql', [ADD_NOTE, mutation('ChangeNote', `changeNote(id: "${UUID}") { id }`)], [NOTE_ADDED, NOTE_CHANGED]),
+  'a batch that got one answer for all': writeOf('POST', '/graphql', [ADD_NOTE, ADD_NOTE], NOTE_ADDED),
+};
+for (const [name, write] of Object.entries(NAMES_NO_RECORD)) {
+  test(`which steps get a test: ${name} names no record and makes none, so it is sent to nobody and listed`, () => {
+    const { kinds, notes } = handled(write);
+
+    assert.deepEqual(kinds, []);
+    assert.match(notes, /no CSRF token: .*: it names no record that the run made, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting/);
+    assert.match(notes, name === 'a sign-out' ? /no sign-in: .*: it ends the session/ : /no sign-in: .*: it names no record that the run made/);
+  });
+}
+
+const BOTH_KINDS = ['no sign-in', 'no CSRF token'];
+const ALL_KINDS = [...BOTH_KINDS, 'other user'];
+const STILL_TESTED = {
+  'a POST that makes a record': [writeOf('POST', '/pages', {}, { id: OTHER_UUID }), BOTH_KINDS],
+  'a POST that makes a record with a short number as its id, also when an earlier answer has that number in a time': [writeOf('POST', '/pages', {}, { id: 42 }), BOTH_KINDS],
+  'a POST that makes a record below one of the run': [writeOf('POST', `/notes/${UUID}/pages`, {}, { id: OTHER_UUID }), ALL_KINDS],
+  'a change of a record of the run': [writeOf('PATCH', `/notes/${UUID}`, { text: 'ho' }, { ok: true }), ALL_KINDS],
+  'a DELETE of a record of the run, with an empty answer': [writeOf('DELETE', `/notes/${UUID}`, undefined, '', { status: 204 }), ALL_KINDS],
+  'a GraphQL mutation that makes a record': [writeOf('POST', '/graphql', ADD_NOTE, NOTE_ADDED), BOTH_KINDS],
+  'a GraphQL mutation that changes a record of the run': [writeOf('POST', '/graphql', CHANGE_NOTE, NOTE_CHANGED), ALL_KINDS],
+  'a batch that changes a record of the run, makes one and reads': [writeOf('POST', '/graphql', [CHANGE_NOTE, ADD_NOTE, { query: 'query Me { me { name } }' }], [NOTE_CHANGED, NOTE_ADDED, { data: { me: { name: 'Sam' } } }]), ALL_KINDS],
+  'a GET without an id': [harEntry({ url: `${API}/me/settings`, headers: BEARER, response: { theme: 'dark' }, second: 4 }), ['no sign-in']],
+  'a GraphQL query sent by POST': [harEntry({ method: 'POST', url: `${API}/graphql`, headers: BEARER, body: { query: 'query Me { me { name } }' }, response: { data: { me: { name: 'Sam' } } }, second: 4 }), ['no sign-in']],
+};
+for (const [name, [write, wanted]] of Object.entries(STILL_TESTED)) {
+  test(`which steps get a test: ${name} is tested`, () => {
+    const { calls, notes } = made([SIGN_IN, { ...TOKEN, response: { ...TOKEN.response, content: { mimeType: 'application/json', text: '{"csrfToken":"csrf-abc123def456","at":"2026-12-14T18:00:42Z"}' } } }, MAKE, write]);
+
+    assert.deepEqual(new Set(calls.filter(({ index }) => index === 3).map(({ kind }) => kind)), new Set(wanted));
+    assert.deepEqual(notes, []);
+  });
+}
+
+test('which steps get a test: a POST whose answer has a short number as its id that a list had before makes nothing', () => {
+  const list = harEntry({ url: `${API}/pages`, headers: BEARER, response: [{ id: 42 }], second: 3 });
+
+  assert.ok(!callsOf([SIGN_IN, list, writeOf('POST', '/settings', { theme: 'dark' }, { id: 42 })]).includes('no sign-in: POST /settings'));
+  assert.ok(callsOf([SIGN_IN, list, writeOf('POST', '/pages', {}, { id: 43 })]).includes('no sign-in: POST /pages'));
+});
+
 test('a long chain in which each record hangs under the two before it is planned at once', () => {
   const id = (number) => `11111111-1111-4111-8111-${String(number).padStart(12, '0')}`;
   const chain = Array.from({ length: 45 }, (_, at) => harEntry({ method: 'POST', url: `${API}/notes`, headers: BEARER, body: { firstId: at > 0 ? id(at - 1) : 'none', secondId: at > 1 ? id(at - 2) : 'none' }, response: { id: id(at) }, second: at + 2 }));

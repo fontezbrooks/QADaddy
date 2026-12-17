@@ -8,9 +8,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { correlate } from '../lib/correlate.js';
+import { correlate } from '../lib/correlate.ts';
 import { blockers, cookieNote, generateBash, generateTypeScript } from '../lib/codegen.js';
-import { leftOutReason, toSteps } from '../lib/har.js';
+import { leftOutReason, toSteps } from '../lib/har.ts';
 import { makeStep } from './helpers.js';
 
 const run = promisify(execFile);

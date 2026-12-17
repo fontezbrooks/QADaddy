@@ -1,5 +1,5 @@
 // Pure: turns steps + links (from correlate.js) into a TypeScript or bash script. playwright.js writes the third output from the same plan.
-import { correlate, formFields, isIdLike, leaves, parseJson } from './correlate.js';
+import { correlate, formFields, isIdLike, leaves, parseJson } from './correlate.ts';
 
 export const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/i;
 // ponytail: a query parameter, JSON body field or form field is a secret by its name alone. "tokenType" is

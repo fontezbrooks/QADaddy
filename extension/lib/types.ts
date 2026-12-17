@@ -1,0 +1,205 @@
+// The types that more than one module uses. Types only: nothing here runs, and the built file is empty.
+
+// ---------- JSON ----------
+
+export type JsonScalar = string | number | boolean | null;
+export type Json = JsonScalar | Json[] | { [key: string]: Json };
+/** The keys and places that lead to a value: ['data', 0, 'id']. */
+export type JsonPath = (string | number)[];
+/** A value that holds no others, with its path. `undefined` is the one leaf of a text that is not JSON. */
+export interface Leaf { value: JsonScalar | undefined; path: JsonPath }
+
+// ---------- a recorded call, as Chrome and HAR files have it ----------
+// Only what is read. A list can be null: some tools write that for an empty one, and such a file opens.
+
+export interface NamedValue { name: string; value: string }
+export interface Cookie extends NamedValue { path?: string; expires?: string }
+export interface PostData { mimeType?: string; text?: string; params?: Partial<NamedValue>[] }
+export interface Content { size?: number; mimeType?: string; text?: string | undefined; encoding?: string | undefined }
+
+export interface EntryRequest {
+  method: string;
+  url: string;
+  httpVersion?: string;
+  headers?: NamedValue[] | null;
+  postData?: PostData;
+}
+
+export interface EntryResponse {
+  status?: number;
+  statusText?: string;
+  httpVersion?: string;
+  headers?: NamedValue[] | null;
+  cookies?: Cookie[] | null;
+  content?: Content | undefined;
+  _fetchedViaServiceWorker?: boolean;
+  _serviceWorkerResponseSource?: string;
+}
+
+/** An entry of a HAR file. `isMerged` is ours: the page's call and the copy of it that a service worker sent, see addEntry(). */
+export interface Entry {
+  request: EntryRequest;
+  response?: EntryResponse;
+  startedDateTime?: string;
+  time?: number;
+  _resourceType?: string;
+  isMerged?: true;
+}
+
+// ---------- a step, and the links between steps ----------
+
+/** One call of the chain. `leftOut` says why a script cannot send it, and `bodyLost` that Chrome did not deliver its answer. */
+export interface Step {
+  method: string;
+  url: string;
+  headers: NamedValue[];
+  body: string | null;
+  status: number;
+  responseBody: string | null;
+  bodyLost: boolean;
+  setCookies: string[];
+  leftOut: string | null;
+}
+
+/** A field of a form body. Its value sits at body.slice(start, end). */
+export interface FormField extends NamedValue { start: number; end: number }
+/** `encoded` says that the values are percent-encoded in the body. */
+export interface FormBody { encoded: boolean; fields: FormField[] }
+
+/**
+ * Where a request holds a value. `at` is the path-segment index, the query-parameter index, the JSON path in the body, the
+ * form-field index, or the index of the header in `step.headers`. `prefix` is the scheme word before the value ("Bearer "), or ''.
+ */
+export type Place =
+  | { where: 'path' | 'query' | 'form'; at: number }
+  | { where: 'body'; at: JsonPath }
+  | { where: 'header'; at: number; prefix: string };
+
+/** A value that a request sends. `key` names its place in the whole chain, and `toType` is the type it has there. */
+export type Target = Place & { key: string; toStep: number; toType: string; value: string };
+/** The answer that gave a value. */
+export interface Source { fromStep: number; fromPath: JsonPath; fromType: string }
+export type Link = Target & Source;
+/** A value that only the answer of a left-out step gave. */
+export type Blocked = Target & Pick<Source, 'fromStep'>;
+
+// ---------- the plan of a script, see buildPlan() in codegen.js ----------
+
+/** The value at `path` in the response of step `step`. */
+export interface Ref { step: number; path: JsonPath; cast: string | null; asNumber: boolean; encoded?: boolean; secret?: undefined }
+/** A value that the script reads from the variable `secret`. */
+export interface SecretPart { secret: string; path?: undefined }
+export type PlanPart = string | Ref | SecretPart;
+
+/** A header: a linked value (`ref`), a variable (`secret`), the address of the page (`base`), or as it was recorded (`value`). */
+export interface PlannedHeader { name: string; value?: string; secret?: string | undefined; base?: string | undefined; ref?: Ref; prefix?: string }
+
+export type PlannedBody =
+  | { json: Json; refs: Map<string, Ref>; secrets: Map<string, string>; raw?: undefined; parts?: undefined }
+  | { parts: PlanPart[]; encoded: boolean; json?: undefined; raw?: undefined }
+  | { raw: string; json?: undefined; parts?: undefined };
+
+/** `name` is the variable for the answer, and `hidden` says why that is not printed. */
+export interface SentStep {
+  name: string;
+  method: string;
+  status: number;
+  base: string;
+  jar: string | null;
+  hidden: string | null;
+  url: PlanPart[];
+  headers: PlannedHeader[];
+  body: PlannedBody | null;
+  leftOut?: undefined;
+}
+/** `leftOut` is the line that says which step it is and why. */
+export interface LeftOutStep { name: string; leftOut: string; hidden: null; url: PlanPart[]; headers: PlannedHeader[]; body: null }
+export type PlannedStep = SentStep | LeftOutStep;
+
+/** A token with the time it ends. `example` is how a new one looks in a command. */
+export interface ExpiringToken { name: string; header: string; expires: string; example: string }
+
+export interface Plan {
+  bases: { name: string; origin: string; jar: { name: string; file: number } | null; cookie: string | null }[];
+  secrets: { name: string; value: string; optional: boolean }[];
+  variables: Map<string, string>;
+  expiring: ExpiringToken[];
+  steps: PlannedStep[];
+  sent: SentStep[];
+  blocked: string[];
+  hasUrlSecret: boolean;
+  needsUrlencode: boolean;
+}
+
+// ---------- the Playwright tests ----------
+
+/** The fields of an answer, see fields.ts: the name of a type, a list with the shape of its items, or an object. */
+export type Shape = string | Shape[] | { [name: string]: Shape };
+/** A value of an answer that later steps send, and the numbers of those steps. */
+export interface NeededValue { path: JsonPath; senders: number[] }
+/** A record that was there before the recording, and the variable for its id. */
+export interface NamedRecord { id: string; name: string }
+
+// ---------- what was done on the page, see actions.js ----------
+
+interface Found { name: string; nth?: number; of?: number; isShown?: true }
+/** How Playwright finds an element. */
+export type Locator =
+  | (Found & { by: 'role'; role: string })
+  | (Found & { by: 'testid' | 'label' | 'placeholder' | 'text' | 'css' });
+
+/** An element around the one that was used, with the id of its record: in its text, or in the attribute `in`. */
+export interface RowPart { kind: string; in: string; isOwn?: true; id: string; isShown?: true }
+export interface Row { rows: RowPart[]; locator?: Locator }
+/** A question of the browser that an action led to. */
+export interface Dialog { type: 'alert' | 'confirm' | 'prompt'; isAccepted: boolean; at: string }
+
+interface Done { at: string; page: string; dialogs?: Dialog[] }
+export type Action =
+  | (Done & { kind: 'open'; isBack?: true })
+  | (Done & {
+    kind: 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'frame';
+    element: { tag: string; name: string };
+    locator?: Locator;
+    value?: string;
+    values?: string[];
+    secret?: string;
+    leftAt?: string;
+    row?: Row;
+    isHost?: true;
+  });
+/** An action while it is recorded, with what is not saved: which element, its name, and the ways to find its row. */
+export type RecordedAction = Action & { ref?: string; field?: string; isPassword?: true; ways?: Row[] };
+
+// ---------- a recording ----------
+
+/** The choices for the refusal test, see refusals.js. `statuses` has only the kinds whose statuses differ from the default. */
+export interface Choices { statuses: { noSignIn?: number[]; noToken?: number[]; otherUser?: number[] }; openCalls: string[] }
+
+export interface Recording {
+  entries: Entry[];
+  origins: string[];
+  untickedLinks: string[];
+  skipFields: string[];
+  refusals: Choices;
+  actions: Action[];
+  isCleaned: boolean;
+}
+
+/** A recording as it is saved: a HAR file with one field of our own. */
+export interface SavedFile {
+  log: {
+    version: '1.2';
+    creator: { name: 'QADaddy'; version: string };
+    entries: Entry[];
+    _QADaddy: {
+      version: 1;
+      secrets: 'removed' | 'kept';
+      origins: string[];
+      untickedLinks: string[];
+      skipFields: string[];
+      refusals?: Choices;
+      actions?: Action[];
+    };
+  };
+}

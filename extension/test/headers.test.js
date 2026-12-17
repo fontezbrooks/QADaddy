@@ -2,7 +2,7 @@
 // like an id in the URL or the body: the script reads it from that response when it runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { correlate } from '../lib/correlate.js';
+import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript, isHardCodedHeader } from '../lib/codegen.js';
 import { loadSteps, makeStep } from './helpers.js';
 

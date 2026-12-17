@@ -2,8 +2,8 @@
 // the same one everywhere, so the engine still finds where a value came from and the file gives the same script.
 // The entries are walked twice by the same code: once to note the secrets, once to replace them.
 import { PASSWORD_FIELD, PLAIN_SEGMENT, SECRET_FIELD, SECRET_HEADER, hardCoded, isHardCodedHeader, secretFields } from './codegen.js';
-import { SCHEME, correlate, formFields, isIdLike, isLinkable, leaves, parseJson } from './correlate.js';
-import { entryToStep } from './har.js';
+import { SCHEME, correlate, formFields, isIdLike, isLinkable, leaves, parseJson } from './correlate.ts';
+import { entryToStep } from './har.ts';
 
 // Names that hold a secret in an answer. Not in a request: a script sends such a value as it was recorded.
 const SECRET_ANSWER_FIELD = /session|jwt|signature|csrf|xsrf|cookie|(backup|recovery).?code|^(authorization|key|otp|pin|sid|sig)$/i;

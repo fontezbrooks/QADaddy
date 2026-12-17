@@ -68,6 +68,9 @@ export function startedAt(entry) {
   return Number.isNaN(time) ? 0 : time;
 }
 
+/** When a call had its whole answer, in ms. */
+export const endOf = (entry) => startedAt(entry) + (entry.time ?? 0);
+
 /** The entries that become steps, in the order they were sent. */
 export function selectEntries(entries, origins = []) {
   return entries.filter((entry) => isApiEntry(entry, origins)).toSorted((a, b) => startedAt(a) - startedAt(b));

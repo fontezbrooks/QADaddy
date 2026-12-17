@@ -241,7 +241,7 @@ test('a site whose sign-in is at another address: the call that the page sent be
   const TOKEN = 'Bearer token-from-elsewhere-123';
   const ask = (operationName, at, isSignedIn, data, setCookie) => ({
     startedDateTime: new Date(Date.UTC(2026, 11, 14, 18, 0, at)).toISOString(), time: 5,
-    request: { method: 'POST', url: 'http://localhost:3000/graphql', headers: [{ name: 'Content-Type', value: 'application/json' }, ...(at > 0 ? [{ name: 'Cookie', value: 'visit=abc' }] : []), ...(isSignedIn ? [{ name: 'Authorization', value: TOKEN }] : [])], postData: { mimeType: 'application/json', text: JSON.stringify({ operationName, query: `query ${operationName} { x }`, variables: { at } }) } },
+    request: { method: 'POST', url: 'http://localhost:3000/graphql', headers: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Accept-Encoding', value: 'gzip' }, ...(at > 0 ? [{ name: 'Cookie', value: 'visit=abc' }] : []), ...(isSignedIn ? [{ name: 'Authorization', value: TOKEN }] : [])], postData: { mimeType: 'application/json', text: JSON.stringify({ operationName, query: `query ${operationName} { x }`, variables: { at } }) } },
     response: { status: 200, headers: setCookie ? [{ name: 'Set-Cookie', value: setCookie }] : [], content: { mimeType: 'application/json', text: JSON.stringify({ data }) } },
   });
   const entries = [ask('Hello', 0, false, { a: 1 }, 'visit=abc; Path=/'), ask('Flags', 1, false, { a: 1 }), ask('Me', 2, true, { a: 1 }), ask('Notes', 3, true, { a: 1 }), ask('Flags', 4, true, { a: 1 })];

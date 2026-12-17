@@ -140,7 +140,7 @@ export interface NeededValue { path: JsonPath; senders: number[] }
 /** A record that was there before the recording, and the variable for its id. */
 export interface NamedRecord { id: string; name: string }
 
-// ---------- what was done on the page, see actions.js ----------
+// ---------- what was done on the page, see actions.ts ----------
 
 interface Found { name: string; nth?: number; of?: number; isShown?: true }
 /** How Playwright finds an element. */
@@ -154,12 +154,16 @@ export interface Row { rows: RowPart[]; locator?: Locator }
 /** A question of the browser that an action led to. */
 export interface Dialog { type: 'alert' | 'confirm' | 'prompt'; isAccepted: boolean; at: string }
 
+interface PageElement { tag: string; name: string }
+type ElementKind = 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'frame';
+
 interface Done { at: string; page: string; dialogs?: Dialog[] }
+/** An action as it is saved. */
 export type Action =
   | (Done & { kind: 'open'; isBack?: true })
   | (Done & {
-    kind: 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'frame';
-    element: { tag: string; name: string };
+    kind: ElementKind;
+    element: PageElement;
     locator?: Locator;
     value?: string;
     values?: string[];
@@ -168,8 +172,32 @@ export type Action =
     row?: Row;
     isHost?: true;
   });
-/** An action while it is recorded, with what is not saved: which element, its name, and the ways to find its row. */
-export type RecordedAction = Action & { ref?: string; field?: string; isPassword?: true; ways?: Row[] };
+
+/**
+ * What else can be in an event of the page or in an action of a file. Any page can send anything, and nobody has checked these, so
+ * each is looked at where it is used. The first four are never saved: which element it was, the name of its field, whether that
+ * is for a password, and the ways to find its row.
+ */
+interface Unchecked {
+  ref?: unknown;
+  field?: unknown;
+  isPassword?: unknown;
+  ways?: unknown;
+  locator?: unknown;
+  values?: unknown;
+  secret?: unknown;
+  leftAt?: unknown;
+  row?: unknown;
+  dialogs?: unknown;
+  isHost?: unknown;
+  isBack?: unknown;
+}
+/** An action while it is recorded. It is no `Action`: only savedAction() makes one of it, field by field. */
+export type RecordedAction = Unchecked & { at: string; page: string; value?: string } & (
+  | { kind: 'open'; element?: unknown }
+  | { kind: ElementKind; element: PageElement });
+/** The event of a question of the browser. It belongs to the action before it. */
+export interface DialogEvent extends Dialog { kind: 'dialog' }
 
 // ---------- a recording ----------
 
@@ -182,7 +210,7 @@ export interface Recording {
   untickedLinks: string[];
   skipFields: string[];
   refusals: Choices;
-  actions: Action[];
+  actions: RecordedAction[];
   isCleaned: boolean;
 }
 

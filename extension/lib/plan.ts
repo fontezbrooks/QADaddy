@@ -72,7 +72,7 @@ function mergeStrings(parts: PlanPart[]): PlanPart[] {
 const joinParts = (groups: PlanPart[][], separator: string): PlanPart[] => groups.flatMap((group, index) => (index === 0 ? group : [separator, ...group]));
 
 // The variable for the value at a place of a step, when that is a secret.
-type SecretAt = (where: Place['where'], at: JsonPath | number) => string | undefined;
+export type SecretAt = (where: Place['where'], at: JsonPath | number) => string | undefined;
 
 // The URL after the origin as a list of literal strings, refs and secrets ({ secret: variable name }).
 function urlParts(step: Step, stepLinks: Link[], secretAt: SecretAt): PlanPart[] {

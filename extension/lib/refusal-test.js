@@ -138,7 +138,8 @@ type Kind = keyof typeof REFUSED;
 type Call = { step: number; call: string; isWrite: boolean; isGraphql?: true };
 // What went on so far. leaks: the writes that were not refused, so they did their work. untested: what the second user
 // could not be used for, because of problem.
-type Run = { leaks: string[]; untested: string[]; problem: string; isSecondOut: boolean };
+// alone: what the site answered to the last call without sign-in.
+type Run = { alone: string; leaks: string[]; untested: string[]; problem: string; isSecondOut: boolean };
 type Attempt = { of: number[]; same: [unknown, unknown][]; needs: unknown[]; send: () => Promise<APIResponse> };
 
 const ABOUT = {
@@ -206,17 +207,35 @@ async function judge(response: APIResponse, kind: Kind, { isWrite, isGraphql }: 
   return { result: 'unclear', why: status >= 500 ? 'That means that the site itself failed.' : REASONS[status] ?? '' };
 }
 
+// An answer without what differs each time: the time, the number of the request.
+const withoutNumbers = (text: string) => text.replace(/[0-9a-f]{8,}|\d+/gi, '');
+
+// A site can look at the token before it looks at the sign-in. The token of a session that is not there is wrong too, so the
+// call without sign-in was then refused for that.
+function reportTokenFirst(step: number, call: string): string {
+  report('unclear', [
+    'Step ' + step + ', ' + call + ': it is not clear whether this is refused without sign-in.', 'The site gave the same answer as to the call without the CSRF token, so it may have looked at the token only.',
+    'Look at the site by hand. To leave the call out, add this to "Calls not to check" in the QADaddy panel and save the recording again:\n  no sign-in: ' + call,
+  ].join('\n'));
+  return 'refused';
+}
+
 // Sends a call that the site must refuse, and reports it when the site does not. of are the steps that made the records of the first user.
 async function mustRefuse(run: Run, kind: Kind, { step, call, ...more }: Call, send: () => Promise<APIResponse>, of: number[] = []): Promise<string> {
   const about = ABOUT[kind];
   const record = of.length === 0 ? '' : ' with the record of the first user from step ' + of.join(' and step ');
   return test.step(about.name + (record === '' ? '' : ',' + record), async () => {
     let status = 0;
-    const { result, why } = await send().then((response) => {
+    let isSameAnswer = false;
+    const { result, why } = await send().then(async (response) => {
       status = response.status();
+      const answer = step + ' ' + status + ' ' + withoutNumbers(await response.text().catch(() => ''));
+      isSameAnswer = answer === run.alone;
+      if (kind === 'no sign-in') run.alone = answer;
       return judge(response, kind, { step, call, ...more });
     }, (error: Error) => ({ result: 'unclear', why: 'The reason: ' + error.message.split('\n')[0] }));
-    if (result === 'refused') return result;
+    if (result === 'refused' && (kind !== 'no CSRF token' || !isSameAnswer)) return result;
+    if (result === 'refused') return reportTokenFirst(step, call);
 
     const answered = 'It was sent ' + about.sent + record + (status === 0 ? ', and there was no answer.' : ', and the site answered ' + status + '.') + ' A refusal is ' + REFUSED[kind].join(' or ') + '.';
     const mark = 'add this to "Calls not to check" in the QADaddy panel and save the recording again:\n  ' + kind + ': ' + call;
@@ -344,7 +363,7 @@ export function generateRefusalTest(steps, links, { redact = true, choices = NO_
         "const PASSWORD_2 = process.env.PASSWORD_2 ?? '';",
         `if (EMAIL_2.trim().toLowerCase() === ${address.name ?? quote(address.value)}.trim().toLowerCase()) throw new Error(${quote(SAME_ACCOUNT)});`,
       ] : []),
-      "const run: Run = { leaks: [], untested: [], problem: '', isSecondOut: false };",
+      "const run: Run = { alone: '', leaks: [], untested: [], problem: '', isSecondOut: false };",
       'const newContext = playwright.request.newContext.bind(playwright.request);',
       'const first = await newContext(CLEAN);',
       ...(kinds.includes('no sign-in') ? ['const nobody = () => newContext(CLEAN);'] : []),

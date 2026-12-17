@@ -232,6 +232,7 @@ function whyNotAlone(index, { secretsIn, names }) {
 // Why no refusal of a call could be told from its real answer, or ''.
 function whyUnusable(step) {
   if (!hasWorked(step)) return `it was recorded with the status ${step.status}, so nothing shows that the call is right`;
+  if (step.status >= 300 && step.status !== 304) return 'it was recorded with a redirect, and a refusal can look the same';
   return isGraphql(step) && !hasGraphqlAnswer(step) ? 'its recorded answer holds no data, so a refusal would look the same' : '';
 }
 
@@ -245,7 +246,7 @@ function kindsAt(index, steps, facts, noSecond) {
 
   const blocked = [...neededBy(index, linksOf)].map((at) => [at, noSecond === '' ? secondCannot(at, facts, steps) : '']).find(([, reason]) => reason !== '');
   const sets = foreignSets(index, facts);
-  const reason = blocked ? `step ${blocked[0] + 1} ${blocked[1]}` : sets.length === 0 ? 'its record was not made in this recording' : '';
+  const reason = blocked ? `step ${blocked[0] + 1} ${blocked[1]}` : sets.length === 0 ? 'no POST of this recording gave its id, so nothing shows whose record it is' : '';
   const hasId = recordLinks[index].length > 0 || hasOldId[index];
   return [{ kind: NO_SIGN_IN, reason: old || whyNotAlone(index, facts), sets: [undefined] }, ...noToken, ...(hasId && noSecond === '' ? [{ kind: OTHER_USER, reason, sets }] : [])];
 }

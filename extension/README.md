@@ -238,6 +238,7 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 | A redirect to an address with `login`, `sign-in`, `auth`, `sso` or the like in it, without sign-in | Refused. The test does not follow it |
 | 2xx | **Let through:** `was NOT refused` |
 | 400, 408, 422, 429, 5xx, no answer | Never a refusal. The report says `it is not clear whether this is refused` |
+| The same answer to a write without sign-in and without the token | Not clear without sign-in: the site may have looked at the token only |
 | Anything else | Not clear, until you add the status |
 | GraphQL: 200 with errors | Refused when no data came and each error says so, such as `FORBIDDEN` or "not found". Else not clear |
 | GraphQL: 200 with nothing but `null` | Refused for a query. Not clear for a mutation |
@@ -250,7 +251,7 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 
 **Not tested.** The panel and the first lines of the file list these with the reason:
 
-- a step that was recorded with an error
+- a step that was recorded with an error or a redirect
 - a write with an id that only the recording knows, and another user's access to a record that was there before: record its creation too
 - without sign-in: a call with a password or a token in its body, and the sign-out
 - as another user: a call that needs a token of the first user which no recorded answer gave

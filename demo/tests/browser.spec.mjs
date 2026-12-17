@@ -500,6 +500,42 @@ for (const [speed, env] of Object.entries(SPEEDS)) {
   });
 }
 
+// The sign-in leads to a page that reads and notes something every 12 seconds. The clicks came right before the timer fired. The page
+// before it notes the same thing every 5 seconds, and on the new page a button does.
+function homeSite(isBroken = false) {
+  const every = (seconds, calls) => `<script>setInterval(() => { ${calls} }, ${seconds * 1000});</script>`;
+  const note = "fetch('/api/note', { method: 'POST' })";
+  return listen((call, response) => {
+    if (call.url.startsWith('/api/')) json(response, {});
+    else if (call.url === '/home') html(response, `<button onclick="fetch('/api/menu')">Menu</button><button onclick="fetch('/api/more')">More</button><button onclick="${isBroken ? '' : note}">Note</button>${every(12, "fetch('/api/unread')")}`);
+    else html(response, `<button onclick="fetch('/api/sign-in', { method: 'POST' }).then(() => { location.href = '/home'; })">Sign in</button>${every(5, note)}`);
+  });
+}
+const atHome = (seconds, name) => ({ ...click(seconds, name), page: `${SITE}/home` });
+const HOME = testOf([
+  ...[5, 10].map((seconds) => entry(seconds, 'POST', '/api/note', {})), entry(13, 'POST', '/api/sign-in', {}), ...[25.3, 37.3, 49.3, 61.3].map((seconds) => entry(seconds, 'GET', '/api/unread', {})),
+  entry(49.28, 'GET', '/api/menu', {}), entry(61.28, 'GET', '/api/more', {}), entry(70, 'POST', '/api/note', {}),
+], [click(12.9, 'Sign in'), atHome(49.27, 'Menu'), atHome(61.27, 'More'), atHome(69.9, 'Note')]);
+
+for (const [speed, env] of Object.entries(SPEEDS)) {
+  test(`a ${speed} run does not wait for a timer of the page behind the sign-in that fired right after a click, and still checks what a click there makes`, { skip }, async () => {
+    const [site, broken] = await Promise.all([homeSite(), homeSite(true)]);
+    const folder = makeProject(HOME);
+    try {
+      const { code, printed } = await play(folder, { BASE_URL: site.base, ...env });
+      assert.equal(code, 0, printed);
+      assert.doesNotMatch(HOME, /api\/unread/);
+
+      const failed = await play(folder, { BASE_URL: broken.base, ...env });
+      assert.equal(failed.code, 1);
+      assert.match(failed.printed, /› Click "Note"/);
+      assert.match(failed.printed, /no answer to POST .*\/api\/note/);
+    } finally {
+      await Promise.all([site.stop(), broken.stop()]);
+    }
+  });
+}
+
 test('a list that is read after one write, while another write is still under way, is taken as it comes', { skip }, async () => {
   const site = await listen((call, response) => {
     if (call.url === '/sign-in') html(response, `<button onclick="go()">Create</button><button onclick="fetch('/api/rooms/' + room)">Show</button><script>let room;
@@ -553,10 +589,11 @@ test('the chain with Add on the demo passes 20 times on one database, with ever 
   }
 });
 
-/** Records `use(page)` on a small site, writes the test and gives its text and the calls the recording made. */
-async function recordOnSite(site, use) {
+/** Records `use(page)` on a small site, writes the test and gives its text and the calls the recording made. `api` is the address of its API, if that is another one. */
+async function recordOnSite(site, use, api = '') {
   let text;
   await withPage(`${site.base}/`, async ({ page, panel, begin, toggle }) => {
+    if (api) await panel.fill('#origins', `${site.base}, ${api}`);
     await begin();
     await page.reload(); // what the page loaded before the recording is in no recorded answer
     await page.getByRole('button').first().waitFor();
@@ -738,6 +775,24 @@ test('the reads that a slow page sends after its first answer are checked, at bo
   }
 });
 
+test('reads that follow an answer from another address are checked, also when the browser first had to ask that address for leave', { skip }, async () => {
+  const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+  const api = await listen((call, response) => {
+    const answer = () => response.writeHead(200, { ...CORS, 'Content-Type': 'application/json' }).end('{"ok":true}');
+    setTimeout(answer, { OPTIONS: 300 }[call.method] ?? (call.url === '/api/me' ? 1400 : 0));
+  });
+  const site = await listen((call, response) => html(response, `<button onclick="go()">Open</button><p></p><script>const get = (path, headers) => fetch('${api.base}/api/' + path, { headers }).then((r) => r.json());
+    const go = async () => { await get('me', { 'X-Team': '1' }); await Promise.all(['team', 'plan', 'menu'].map((path) => get(path))); document.querySelector('p').textContent = 'Done'; };</script>`));
+  try {
+    const { text } = await recordPair(site, api.base);
+    assert.match(text, /checks the 4 calls behind/);
+    const { code, printed } = await play(makeProject(text), {});
+    assert.equal(code, 0, printed);
+  } finally {
+    await Promise.all([site.stop(), api.stop()]);
+  }
+});
+
 test('a list that loads each part as it comes into sight is not scrolled past faster than it loads, and its hidden copy is left alone', { skip }, async () => {
   const site = await listen((call, response) => {
     const from = Number(new URL(call.url, 'http://x').searchParams.get('from'));
@@ -877,10 +932,10 @@ async function pairSite(pair) {
   return Object.assign(site, { base: server.base, received: server.received, stop: server.stop });
 }
 
-const recordPair = (site) => recordOnSite(site, async (page) => {
+const recordPair = (site, api) => recordOnSite(site, async (page) => {
   await page.getByRole('button').click();
   await page.getByText('Done').waitFor();
-});
+}, api);
 
 for (const [name, pair] of Object.entries(PAIRS)) {
   test(`two calls with one name, told apart by ${name}: both are checked, and a healthy site passes 50 times`, { skip }, async () => {

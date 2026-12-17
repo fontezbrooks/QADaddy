@@ -247,7 +247,7 @@ When none of them finds one element only, the test takes the first rule that fin
 - Reads that started within a second of the action, or at once (200 milliseconds) after another call that belongs to it. Not later: a page also reads when you scroll or move the mouse over a link, and the recorder does not see that.
 - Any call from whose answer a later address needs an id.
 - Not: a read that the page had already made before a write of the same action, with the same query or variables. That is a refresh, and how often a page does it depends on its speed. Nor left-out steps, calls that got no answer, and the second of two equal calls. Calls are equal when they ask for the same: a date, a time or a random value in them does not count.
-- Not: a write that started later, and a call that the page repeats on a timer. The page may have made those by itself. A line at the top of the test counts all calls that are not checked, by reason. A comment names each such write: `// Not checked: POST /api/ping. It began 7 s after this action, ...`.
+- Not: a write that started later, and a call that the page repeats on a timer. The page may have made those by itself. The timer is known on the next page too, by the time between its calls. A line at the top of the test counts all calls that are not checked, by reason. A comment names each such write: `// Not checked: POST /api/ping. It began 7 s after this action, ...`.
 
 **When the page makes a call by itself,** on load or on a timer, it can come before the click in a slow run and after it in a fast one. The test allows both. It knows how many such calls there were since the page was opened (`nth: 2`), so it still fails when a click no longer makes its call. An id is taken from a call that was sent after the action, and from an older one only when no newer one comes within 2 seconds.
 
@@ -317,6 +317,7 @@ The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and th
 - `lib/codegen.js`: works out what a script needs, and writes the TypeScript and bash scripts
 - `lib/calls.js`: which recorded calls are equal, and how the browser test tells calls with one name apart
 - `lib/records.js`: the variables of the browser test for records that were there before
+- `lib/timers.js`: which recorded calls came from a timer of the page
 - `lib/playwright.js`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
 - `lib/browser-test.js`: writes the browser test from the actions and their calls
 - `lib/fields.js`: the names and types of the fields in each response, and the check both Playwright tests make with them

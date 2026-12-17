@@ -1,24 +1,28 @@
 // Pure: the records that a browser test uses and that were there before the recording. The test has a variable for the id of
 // each, with the recorded id as its default, so that it can run on another database too.
 import { escapeTemplate, fieldVariable, numbered } from './codegen.js';
-import { isIdLike, leaves, parseJson, safeDecode } from './correlate.ts';
+import { expected, isIdLike, leaves, parseJson, safeDecode } from './correlate.ts';
+import type { NamedRecord, Step } from './types.ts';
 
 export const ROW_S = 20; // how long a row may take, when its list was not slow: it can have to be scrolled through
 // Words of an address or an answer that do not say what a record is.
 const SAYS_NOTHING = /^(api|rest|graphql|query|search|find|list|lists?ing|index|all|app|data|items?|results?|records?|rows?|nodes?|edges|entries|entities|content|contents|value|values|payload|response|body|page|v\d+)$/i;
 const OWN_ID = /^(.*?)[_-]?(id|uuid|guid)$/i; // "id", "roomId", "room_id"
 
-const isWord = (text) => typeof text === 'string' && /[a-z]{2}/i.test(text) && !isIdLike(text) && !SAYS_NOTHING.test(text);
+const isWord = (text: unknown): text is string => typeof text === 'string' && /[a-z]{2}/i.test(text) && !isIdLike(text) && !SAYS_NOTHING.test(text);
 
 // "categories" -> "category". Only the usual endings: a name that is a little odd still works.
-const singular = (word) => (/ies$/i.test(word) ? word.replace(/ies$/i, 'y') : /(ss|us|is)$/i.test(word) ? word : /(ss|x|ch|sh)es$/i.test(word) ? word.slice(0, -2) : word.replace(/s$/i, ''));
+const singular = (word: string): string => (/ies$/i.test(word) ? word.replace(/ies$/i, 'y') : /(ss|us|is)$/i.test(word) ? word : /(ss|x|ch|sh)es$/i.test(word) ? word.slice(0, -2) : word.replace(/s$/i, ''));
+
+/** An id, with the word before it when that says something. */
+interface FoundId { id: string; word?: string }
 
 /** The ids in the text of an address, each with the word before it, as { id, word }: "/rooms/<id>" -> { id, word: "rooms" }. */
-function idsInAddress(text, isOld) {
+function idsInAddress(text: string, isOld: (value: string) => boolean): FoundId[] {
   const [path, ...more] = text.split(/(?=[?#])/);
-  const inPath = path.split('/').map(safeDecode);
+  const inPath = expected(path, 'the path of an address').split('/').map(safeDecode);
   const inRest = more.join('').split(/[/?&=#]/).map(safeDecode);
-  const pick = (parts, isWanted) => parts.flatMap((id, at) => {
+  const pick = (parts: string[], isWanted: (part: string) => boolean): FoundId[] => parts.flatMap((id, at) => {
     if (!isWanted(id)) return [];
     const word = OWN_ID.exec(parts[at - 1] ?? '')?.[1] || parts[at - 1];
     return [{ id, ...(isWord(word) ? { word } : {}) }];
@@ -28,7 +32,7 @@ function idsInAddress(text, isOld) {
 }
 
 /** What the first answer with `id` calls it: the name of its field, of the list around it, or the address. */
-function wordInAnswers(id, steps) {
+function wordInAnswers(id: string, steps: Step[]): string | undefined {
   for (const { url, responseBody } of steps) {
     const path = leaves(parseJson(responseBody)).find(({ value }) => String(value) === id)?.path;
     if (path === undefined) continue;
@@ -42,32 +46,32 @@ function wordInAnswers(id, steps) {
  * The records among `places`, the ids and addresses of a test in their order: { id } or { address }. Returns [{ id, name }] with
  * a name for each, such as ROOM_ID. None of `taken` is used. `isOld` tells of a value whether an answer returned it.
  */
-export function namedRecords(places, { steps, isOld, taken }) {
-  const found = places.flatMap(({ id, address }) => (address === undefined ? [{ id }] : idsInAddress(address, isOld)));
-  return [...new Set(found.map(({ id }) => id))].reduce((records, id) => {
+export function namedRecords(places: ({ id: string } | { address: string })[], { steps, isOld, taken }: { steps: Step[]; isOld: (value: string) => boolean; taken: string[] }): NamedRecord[] {
+  const found = places.flatMap((place): FoundId[] => ('id' in place ? [place] : idsInAddress(place.address, isOld)));
+  return [...new Set(found.map(({ id }) => id))].reduce<NamedRecord[]>((records, id) => {
     const word = found.find((one) => one.id === id && one.word !== undefined)?.word ?? wordInAnswers(id, steps) ?? 'record';
     const name = `${fieldVariable([singular(word)]).replace(/^SECRET_.*/, 'RECORD')}_ID`;
-    const isFree = (candidate) => !taken.includes(candidate) && records.every((other) => other.name !== candidate);
+    const isFree = (candidate: string): boolean => !taken.includes(candidate) && records.every((other) => other.name !== candidate);
     const at = Array.from({ length: taken.length + records.length + 1 }, (_, index) => index).find((index) => isFree(numbered(name, index)));
-    return [...records, { id, name: numbered(name, at) }];
+    return [...records, { id, name: numbered(name, expected(at, 'a name that is free')) }];
   }, []);
 }
 
-const escapePattern = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const escapePattern = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
 /**
  * `text`, an address, with the ids of `records` replaced by what `write` makes of their name and of the function that writes the
  * id as it was recorded there. A site can send "a=" as it is, or as "a%3D".
  */
-export function withRecords(text, records, write = (name, encode) => `\${${encode}(${name})}`) {
-  const forms = records.flatMap(({ id, name }) => [[encodeURIComponent(id), write(name, 'encodeURIComponent')], [id, write(name, 'encodeURI')]])
+export function withRecords(text: string, records: NamedRecord[], write = (name: string, encode: string): string => `\${${encode}(${name})}`): string {
+  const forms = records.flatMap(({ id, name }): [form: string, code: string][] => [[encodeURIComponent(id), write(name, 'encodeURIComponent')], [id, write(name, 'encodeURI')]])
     .filter(([form], at, all) => all.findIndex(([other]) => other === form) === at).toSorted(([a], [b]) => b.length - a.length);
   if (forms.length === 0) return text;
-  return text.replace(new RegExp(`(?<=[/=&])(${forms.map(([form]) => escapePattern(form)).join('|')})(?=$|[/?&#])`, 'g'), (form) => forms.find(([one]) => one === form)[1]);
+  return text.replace(new RegExp(`(?<=[/=&])(${forms.map(([form]) => escapePattern(form)).join('|')})(?=$|[/?&#])`, 'g'), (form) => expected(forms.find(([one]) => one === form), 'the id that was found')[1]);
 }
 
 /** `text` as code, with each of `ids` ([{ id, code }]) in it replaced by its code: `a[href="/rooms/${ROOM_ID}"]`. */
-export function textWithIds(text, ids) {
+export function textWithIds(text: string, ids: { id: string; code: string }[]): string {
   const known = ids.filter(({ id }) => text.includes(id)).toSorted((a, b) => b.id.length - a.id.length); // an id can begin with another one
   if (known.length === 0) return JSON.stringify(text);
   const parts = text.split(new RegExp(`(${known.map(({ id }) => escapePattern(id)).join('|')})`));
@@ -75,7 +79,7 @@ export function textWithIds(text, ids) {
 }
 
 /** The variables of `records`, for the top of the test. */
-export const recordVariables = (records) => records.map(({ id, name }) => `const ${name} = recordId(${JSON.stringify(name)}, ${JSON.stringify(id)});`);
+export const recordVariables = (records: NamedRecord[]): string[] => records.map(({ id, name }) => `const ${name} = recordId(${JSON.stringify(name)}, ${JSON.stringify(id)});`);
 
 export const RECORD_ID = [
   '// The id of a record that was there before the recording. Another database has others: set the variable to the id of one of',

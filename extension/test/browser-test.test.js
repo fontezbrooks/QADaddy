@@ -328,6 +328,21 @@ test('a record that was there before is found again by its own id, in its row an
   assert.doesNotMatch(text, /data\[1\]/);
 });
 
+test('a list that a write answers with 200 holds new records when it made them, and old ones when it only searched', () => {
+  const answer = (...ids) => ({ response: { data: ids.map((id) => ({ id })) } });
+  const isOfThisRun = (...calls) => {
+    const text = textOf([...calls, call(9.1, 'DELETE', `/api/rooms/${ID}`)], [open(1), click(4.9, 'Go'), click(9, 'Delete', inRow(byText(ID)))]);
+    assert.equal(text.includes(ID), !/data\[\d\]\.id/.test(text));
+    return !text.includes(ID);
+  };
+
+  assert.equal(isOfThisRun(call(5, 'POST', '/api/rooms', { body: { name: 'A' }, ...answer(ID) })), true);
+  assert.equal(isOfThisRun(call(5, 'POST', '/api/rooms', { body: [{ name: 'A' }, { name: 'B' }], ...answer(OTHER_ID, ID) })), true);
+  assert.equal(isOfThisRun(call(5, 'POST', '/graphql', { body: { query: 'mutation M { add { id } }' }, ...answer(OTHER_ID, ID) })), true);
+  assert.equal(isOfThisRun(call(5, 'POST', '/api/search', { body: { name: 'A' }, ...answer(OTHER_ID, ID) })), false);
+  assert.equal(isOfThisRun(call(1.5, 'POST', '/api/search', { body: {}, ...answer(ID) }), call(5, 'POST', '/api/search', { body: {}, ...answer(ID) })), false);
+});
+
 test('a row in a row, an id in a link, and a row that is clicked itself', () => {
   const made = [call(5, 'POST', '/api/rooms', { status: 201, response: room }), call(6, 'POST', '/api/assets', { status: 201, response: { data: { id: OTHER_ID } } })];
   const nested = textOf(made, [open(1), click(4.9, 'Create'), click(9, 'Remove', inRow([byText(ID), { kind: '[role="listitem"]', in: 'href', id: OTHER_ID }]))]);

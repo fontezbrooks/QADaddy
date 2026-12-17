@@ -12,7 +12,8 @@ export const test = (title, body) => { globalThis.recorded.tests.push({ title, b
 test.step = (title, body) => { globalThis.recorded.titles.push(title); return body(); };
 test.step.skip = (title) => { globalThis.recorded.skipped.push(title); };
 test.skip = (title) => { globalThis.recorded.skippedTests.push(title); };
-test.setTimeout = () => {};
+test.info = () => ({ timeout: globalThis.recorded.timeout });
+test.setTimeout = (limit) => { globalThis.recorded.limits.push(limit); };
 export const expect = (received, message) => {
   const check = (passed, wanted) => { if (!passed) throw new Error((message || '') + '\\nExpected: ' + wanted + '\\nReceived: ' + received); };
   const text = JSON.stringify;
@@ -55,18 +56,19 @@ export async function load(text, env = {}) {
   writeFileSync(file, text);
   for (const name of VARIABLES) delete process.env[name];
   Object.assign(process.env, env);
-  globalThis.recorded = { tests: [], titles: [], skipped: [], skippedTests: [], soft: [] };
+  globalThis.recorded = { tests: [], titles: [], skipped: [], skippedTests: [], soft: [], limits: [], timeout: 30_000 };
   await import(pathToFileURL(file));
   return globalThis.recorded;
 }
 
 /**
  * Loads the file, runs its test with `env`, and returns what it sent and how it ended. `reply(call, index)`
- * makes the response of each request.
+ * makes the response of each request. `timeout` is the time limit that the project sets.
  */
-export async function play(text, { env = {}, reply }) {
+export async function play(text, { env = {}, reply, timeout = 30_000 }) {
   await load(text);
-  const { tests, titles, skipped } = globalThis.recorded;
+  globalThis.recorded.timeout = timeout;
+  const { tests, titles, skipped, limits } = globalThis.recorded;
   const sent = [];
   const send = (method) => async (url, options) => {
     const call = { method: options?.method ?? method, url, headers: options?.headers ?? {}, data: options?.data };
@@ -78,5 +80,5 @@ export async function play(text, { env = {}, reply }) {
   const request = { ...Object.fromEntries(methods.map((name) => [name, send(name.toUpperCase())])), fetch: send('GET') };
   Object.assign(process.env, env);
   const error = await tests[0].body({ request }).then(() => null, (failure) => failure);
-  return { tests, titles, skipped, sent, error };
+  return { tests, titles, skipped, limits, sent, error };
 }

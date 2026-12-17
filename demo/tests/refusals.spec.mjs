@@ -235,6 +235,42 @@ test('a fault that only looks like a refusal is found: without its own token the
   }
 });
 
+// ---------- a recording without its sign-in ----------
+
+test('a site whose sign-in is at another address: the call that the page sent before it is no false alarm, and a hole behind it is found', async () => {
+  const TOKEN = 'Bearer token-from-elsewhere-123';
+  const ask = (operationName, at, isSignedIn, data, setCookie) => ({
+    startedDateTime: new Date(Date.UTC(2026, 11, 14, 18, 0, at)).toISOString(), time: 5,
+    request: { method: 'POST', url: 'http://localhost:3000/graphql', headers: [{ name: 'Content-Type', value: 'application/json' }, ...(at > 0 ? [{ name: 'Cookie', value: 'visit=abc' }] : []), ...(isSignedIn ? [{ name: 'Authorization', value: TOKEN }] : [])], postData: { mimeType: 'application/json', text: JSON.stringify({ operationName, query: `query ${operationName} { x }`, variables: { at } }) } },
+    response: { status: 200, headers: setCookie ? [{ name: 'Set-Cookie', value: setCookie }] : [], content: { mimeType: 'application/json', text: JSON.stringify({ data }) } },
+  });
+  const entries = [ask('Hello', 0, false, { a: 1 }, 'visit=abc; Path=/'), ask('Flags', 1, false, { a: 1 }), ask('Me', 2, true, { a: 1 }), ask('Notes', 3, true, { a: 1 }), ask('Flags', 4, true, { a: 1 })];
+  const folder = makeProject({});
+  writeFileSync(join(folder, 'app.har.json'), save(fromHar(JSON.stringify({ log: { entries } }))));
+  const siteWith = (open) => listen((call, response) => {
+    const { operationName } = JSON.parse(call.body);
+    const isOpen = call.headers.authorization === TOKEN || open.includes(operationName);
+    response.writeHead(200, { 'Content-Type': 'application/json', ...(operationName === 'Hello' ? { 'Set-Cookie': 'visit=new; Path=/' } : {}) }).end(isOpen ? '{"data":{"a":1}}' : '{"errors":[{"message":"Unauthorized"}]}');
+  });
+  const play = async (open) => {
+    const site = await siteWith(open);
+    try { return await run(folder, ['app'], { AUTHORIZATION: TOKEN, BASE_URL: site.base }); } finally { await site.stop(); }
+  };
+
+  const strict = await play(['Hello']);
+  const healthy = await play(['Hello', 'Flags']);
+  const broken = await play(['Hello', 'Flags', 'Me']);
+
+  // The recording shows that the page gets Flags before the sign-in. A site that refuses it there fails at the real call, not at a refused one.
+  assert.doesNotMatch(strict.printed, /was NOT refused/);
+  assert.match(healthy.printed, /qadaddy: app\.har\.json: The recording holds no sign-in/);
+  assert.match(healthy.printed, /Of 5 recorded calls 3 are tested\. 1 is left out, and the reasons are listed\. 1 was sent without a session/);
+  assert.deepEqual(healthy.printed.match(/Step \d+, .* was NOT refused .*/g), ['Step 5, POST /graphql Flags, was NOT refused without sign-in.']);
+  assert.match(healthy.printed, /The page sends this call before the sign-in too, so it may be open on purpose\./);
+  assert.deepEqual(broken.printed.match(/Step \d+, .* was NOT refused .*/g), ['Step 3, POST /graphql Me, was NOT refused without sign-in.', 'Step 5, POST /graphql Flags, was NOT refused without sign-in.']);
+  assert.equal(broken.printed.match(/The page sends this call before the sign-in too/g).length, 1);
+});
+
 // ---------- accounts, and a site that does not answer ----------
 
 test('the wrong password of the second account, and one account twice, are said in a clear line', async () => {

@@ -2,9 +2,10 @@
 // says how it was started; demo/tests/cli.spec.mjs runs it with the real one against the built demo site.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -334,13 +335,15 @@ test('generate --format refusals prints the refusal test of the panel, without t
   }
 });
 
+const NUMBERS = 'Of 15 recorded calls 6 are tested. 6 more are exactly the same as a tested one. 1 is the sign-in. 2 cannot be replayed.';
+
 test('run --refusals writes one refusal test per file, starts the Playwright of the project and ends with its exit code', async () => {
   const folder = makeProject();
   write(folder, 'a.har.json', saved());
   for (const exit of [0, 1]) {
     const { code, stdout, stderr } = await cli(['run', '--refusals', 'a.har.json', '--', '--reporter=junit'], { cwd: folder, env: { PASSWORD: 'x', ...SECOND, FAKE_EXIT: String(exit) } });
 
-    assert.deepEqual([code, stderr], [exit, '']);
+    assert.deepEqual([code, stderr], [exit, `qadaddy: a.har.json: ${NUMBERS}\n`]);
     assert.deepEqual(JSON.parse(stdout).args, ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--reporter=junit']);
     const [, ...rest] = readFileSync(join(folder, '.qadaddy/a.spec.ts'), 'utf8').split('\n');
     assert.equal(rest.join('\n'), refusalTest(fromHar(saved())).text);
@@ -354,7 +357,7 @@ test('run --refusals without a second account runs the other tests and says what
     const { code, stderr } = await cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', ...env } });
 
     assert.equal(code, 0);
-    assert.equal(stderr, `qadaddy: a.har.json: NOT tested as another user: 3 calls. Set ${names} to a second test account.\n`);
+    assert.equal(stderr, `qadaddy: a.har.json: ${NUMBERS}\nqadaddy: a.har.json: NOT tested as another user: 3 calls. Set ${names} to a second test account.\n`);
   }
 });
 
@@ -368,10 +371,13 @@ test('run --refusals says when a recording has no sign-in for a second user, and
   const { code, stderr } = await cli(['run', '--refusals', 'late.har.json', 'lost.har.json'], { cwd: folder, env: { PASSWORD: 'x', COOKIE: 'x', ...SECOND } });
 
   assert.equal(code, 0);
-  const [late, another, notes, end] = stderr.split('\n');
+  const [missing, lateNumbers, late, numbers, another, end] = stderr.split('\n');
+  assert.match(missing, /^qadaddy: late\.har\.json: The recording holds no sign-in .* cannot tell for sure which calls were sent signed in.*another address.*"Origins to keep"/);
+  assert.match(lateNumbers, /^qadaddy: late\.har\.json: Of 14 recorded calls \d+ are tested\./);
   assert.equal(late, 'qadaddy: late.har.json: NOT tested as another user: the recording has no sign-in call with an address and a password. Record again from the sign-in page.');
   assert.match(another, /^qadaddy: lost\.har\.json: NOT tested as another user: no call sends the id of a record/);
-  assert.equal(notes, `qadaddy: lost.har.json: 3 more tests could not be made. The reasons are at the top of ${join('.qadaddy', 'lost.spec.ts')}.`);
+  assert.match(numbers, /^qadaddy: lost\.har\.json: Of 10 recorded calls \d+ are tested\./);
+  assert.ok(numbers.endsWith(`What is not tested, and why, is at the top of ${join('.qadaddy', 'lost.spec.ts')}.`));
   assert.equal(end, '');
 });
 
@@ -392,6 +398,51 @@ test('run --refusals starts nothing when a value is missing, when both accounts 
 
     assert.deepEqual([code, stdout, stderr], [2, '', `qadaddy: ${message}\n`]);
     assert.equal(existsSync(join(folder, '.qadaddy')), false);
+  }
+});
+
+// ---------- a certificate that Node does not trust ----------
+
+/** A server with a certificate of its own, made for this run by openssl. Nobody trusts it unless told to. */
+async function ownCertificate(folder) {
+  const [key, cert] = [join(folder, 'key.pem'), join(folder, 'cert.pem')];
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (_request, response) => response.end('{}'));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { base: `https://localhost:${server.address().port}`, cert, stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
+}
+
+test('a run that failed names an address whose certificate Node does not trust, and the setting that helps', async () => {
+  const folder = makeProject();
+  const site = await ownCertificate(folder);
+  write(folder, 'a.har.json', saved());
+  const run = (args, env) => cli(['run', ...args, 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_EXTRA_CA_CERTS: '', NODE_OPTIONS: '', ...SECOND, ...env } });
+  try {
+    for (const args of [[], ['--refusals']]) {
+      const { code, stderr } = await run(args);
+
+      assert.equal(code, 1);
+      assert.match(stderr, /qadaddy: Node does not trust the certificate of localhost:\d+, so no call got through to it\. .*(NODE_USE_SYSTEM_CA=1|NODE_OPTIONS=--use-system-ca).*NODE_EXTRA_CA_CERTS=<file>.*\.\n$/);
+      assert.doesNotMatch(stderr, /REJECT_UNAUTHORIZED|ignoreHTTPSErrors/);
+    }
+    assert.match((await run([], { NODE_USE_SYSTEM_CA: '1' })).stderr, /The computer does not trust it either\. Set NODE_EXTRA_CA_CERTS=<file>/);
+
+    const trusted = await run([], { NODE_EXTRA_CA_CERTS: site.cert });
+    const passed = await run([], { FAKE_EXIT: '0' });
+    const inBrowser = await cli(['run', '--browser', write(folder, 'b.har.json', clicked())], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL: site.base } });
+    for (const { stderr } of [trusted, passed, inBrowser]) assert.equal(stderr, '');
+  } finally {
+    await site.stop();
+  }
+});
+
+test('a run that failed for another reason says nothing about certificates: no answer, a page without one, an address that is none', async () => {
+  const folder = makeProject();
+  write(folder, 'a.har.json', saved());
+  for (const BASE_URL of ['https://127.0.0.1:1', 'http://127.0.0.1:1', 'not-an-address']) {
+    const { code, stderr } = await cli(['run', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL } });
+
+    assert.deepEqual([code, stderr], [1, ''], BASE_URL);
   }
 });
 

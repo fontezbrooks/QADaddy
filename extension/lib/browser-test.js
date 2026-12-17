@@ -2,10 +2,11 @@
 // real browser and checks the calls. The cookies, the headers and the bodies are the page's own work here.
 import { actionNote, actionText, callsByAction } from './actions.js';
 import { buildPlan, cookieNote, escapeTemplate, label, numbered, pathKey, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.js';
-import { correlate, isIdLike, leaves, parseJson, safeDecode } from './correlate.js';
+import { correlate, isIdLike, isLinkable, leaves, parseJson, safeDecode } from './correlate.js';
 import { FIELD_CHANGES, responseShapes } from './fields.js';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
 import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.js';
+import { RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.js';
 
 const READ_METHODS = ['GET', 'HEAD'];
 // A call that starts later than this after an action, and after the calls the action made, is most likely made by a timer.
@@ -15,7 +16,6 @@ const START_S = 30;
 const ACTION_S = 5;
 // What took longer than this in the recording may take twice that time, and 10 seconds more, in a run.
 const SLOW_S = 5;
-const ROW_S = 20; // for a row, whose list can also have to be scrolled through
 const OPERATION_NAME = /^\w+$/;
 const ADDRESS_OF_SIGN_IN = /^EMAIL(_\d+)?$/;
 
@@ -34,21 +34,22 @@ const isSecret = ({ secret }) => secret !== undefined && !ADDRESS_OF_SIGN_IN.tes
 // ---------- an action ----------
 
 const FINDERS = {
-  testid: ({ name }) => `getByTestId(${quote(name)})`,
-  role: ({ role, name }) => `getByRole(${quote(role)}, { name: ${quote(name)}, exact: true })`,
-  label: ({ name }) => `getByLabel(${quote(name)}, { exact: true })`,
-  placeholder: ({ name }) => `getByPlaceholder(${quote(name)}, { exact: true })`,
-  text: ({ name }) => `getByText(${quote(name)}, { exact: true })`,
-  css: ({ name }) => `locator(${quote(name)})`,
+  testid: (name) => `getByTestId(${name})`,
+  role: (name, { role }) => `getByRole(${quote(role)}, { name: ${name}, exact: true })`,
+  label: (name) => `getByLabel(${name}, { exact: true })`,
+  placeholder: (name) => `getByPlaceholder(${name}, { exact: true })`,
+  text: (name) => `getByText(${name}, { exact: true })`,
+  css: (name) => `locator(${name})`,
 };
 
 // Some pages keep a hidden copy of a list, which Playwright would find as well.
 const COPIES = '[aria-hidden="true"], [aria-hidden="true"] *, [inert], [inert] *';
 const shownCode = ({ isShown }) => (isShown === true ? `.and(page.locator(${quote(`:not(${COPIES})`)}))` : '');
-const finderCode = (locator) => `${FINDERS[locator.by](locator)}${shownCode(locator)}`;
+// `ids` are the ids that a name can hold, with their code, see textWithIds().
+const finderCode = (locator, ids = []) => `${FINDERS[locator.by](textWithIds(locator.name, ids), locator)}${shownCode(locator)}`;
 
 /** A locator of recorder.js as Playwright code: page.getByRole("button", { name: "Add", exact: true }) */
-export const locatorCode = (locator) => `page.${finderCode(locator)}${locator.nth === undefined ? '' : `.nth(${locator.nth})`}`;
+export const locatorCode = (locator, ids) => `page.${finderCode(locator, ids)}${locator.nth === undefined ? '' : `.nth(${locator.nth})`}`;
 
 const optionCode = (text) => `{ label: ${quote(text)} }`;
 const optionsCode = ({ value, values }) => (values === undefined ? optionCode(value) : `[${values.map(optionCode).join(', ')}]`);
@@ -315,16 +316,31 @@ function planTest({ actions, kept, steps, links }) {
     const link = part.path === undefined ? undefined : used.find((one) => one.toStep === toStep && one.before !== undefined && one.fromStep === part.step && pathKey(one.fromPath) === pathKey(part.path));
     return link === undefined ? part : { secret: `newId(${nameOf(link.fromStep)}, ${nameOf(link.before)}, ${JSON.stringify(link.fromPath)}, ${link.nth})`, sources: sourcesOf(link) };
   });
-  const secrets = typedVariables(actions, steps, links);
+  const typedSecrets = typedVariables(actions, steps, links);
+  const secrets = [...typedSecrets, ...plan.secrets.filter(({ name }) => !typedSecrets.some((secret) => secret.name === name))];
+  const bases = origins.map((origin, index) => ({ name: numbered('BASE_URL', index), origin }));
+  const placeOf = (action) => steps.length + pages.indexOf(action);
+  const placeOfId = (part) => steps.length + pages.length + ids.findIndex((one) => one.part === part);
+
+  // The ids that no answer of this run gives. Each is the id of a record that was there before.
+  const literalOf = (index) => plan.steps[index].url.filter((part) => typeof part === 'string').join(' ');
+  const places = actions.flatMap((action, at) => [
+    ...(isOpen(action) ? [{ address: `${literalOf(placeOf(action))}${new URL(action.page).hash}` }] : []),
+    ...(action.row?.rows ?? []).filter((part) => plan.steps[placeOfId(part)].url.every((piece) => typeof piece === 'string')).map(({ id }) => ({ id })),
+    ...chosen.calls[at].map(({ index }) => ({ address: literalOf(index) })),
+  ]);
+  const returned = new Set(steps.flatMap((step) => leaves(parseJson(step.responseBody)).map(({ value }) => String(value)).filter(isLinkable)));
+  const records = namedRecords(places, { steps, isOld: (value) => returned.has(value), taken: [...bases, ...secrets].map(({ name }) => name) });
   return {
     ...plan,
     ...chosen,
     given: new Set(used.filter(({ before }) => before !== undefined).flatMap(sourcesOf)), // whose whole answers newId() compares
-    placeOf: (action) => steps.length + pages.indexOf(action),
-    placeOfId: (part) => steps.length + pages.length + ids.findIndex((one) => one.part === part),
-    bases: origins.map((origin, index) => ({ name: numbered('BASE_URL', index), origin })),
+    placeOf,
+    placeOfId,
+    bases,
+    records,
     steps: plan.steps.map((step, index) => (step.leftOut ? step : { ...step, base: baseOf(step.base), url: withNewIds(step.url, index) })),
-    secrets: [...secrets, ...plan.secrets.filter(({ name }) => !secrets.some((secret) => secret.name === name))],
+    secrets,
     unsure,
   };
 }
@@ -335,11 +351,11 @@ const indent = (lines) => lines.map((line) => `  ${line}`);
 
 /** The address of a step as the text of a template literal. An id of a step that `isKnown` denies is a "*". */
 const addressText = (step, plan, isKnown) =>
-  tsUrl({ ...step, url: step.url.map((part) => ((part.sources ?? (part.path === undefined ? [] : [part.step])).every(isKnown) ? part : '*')) }, plan).slice(1, -1);
+  withRecords(tsUrl({ ...step, url: step.url.map((part) => ((part.sources ?? (part.path === undefined ? [] : [part.step])).every(isKnown) ? part : '*')) }, plan).slice(1, -1), plan.records);
 
 function openLines({ actions, plan }, index) {
   const { page } = actions[index];
-  const address = `\`${addressText(plan.steps[plan.placeOf(actions[index])], plan, () => true)}${escapeTemplate(new URL(page).hash)}\``;
+  const address = `\`${addressText(plan.steps[plan.placeOf(actions[index])], plan, () => true)}${withRecords(escapeTemplate(new URL(page).hash), plan.records)}\``;
   const before = actions.slice(0, index).findLast((action) => !isFrame(action));
   const unsure = plan.unsure.has(plan.placeOf(actions[index])) ? [UNSURE] : [];
   if (actionNote(actions, index) === '' || before === undefined || isOpen(before)) return [...unsure, `await page.goto(${address});`];
@@ -351,11 +367,15 @@ function openLines({ actions, plan }, index) {
   ];
 }
 
-// The id of a record for a template literal: one of this run, or the recorded one when the record was there before.
+// The record of a row that was there before the recording, or undefined for one of this run.
+const recordOf = (part, plan) => (plan.steps[plan.placeOfId(part)].url.every((piece) => typeof piece === 'string') ? plan.records.find(({ id }) => id === part.id) : undefined);
+
+// The id of a record for a template literal: one of this run, or the variable of one that was there before.
 function idText(part, plan) {
+  const record = recordOf(part, plan);
+  if (record !== undefined) return `\${${record.name}}`;
   const step = plan.steps[plan.placeOfId(part)];
-  const text = addressText(step, plan, () => true).slice(`\${${step.base}}/`.length);
-  return step.url.every((piece) => typeof piece === 'string') ? escapeTemplate(part.id) : text.replace(/\$\{encodeURIComponent\((.*)\)\}/, '${$1}');
+  return addressText(step, plan, () => true).slice(`\${${step.base}}/`.length).replace(/\$\{encodeURIComponent\((.*)\)\}/, '${$1}');
 }
 
 // The seconds that passed in the recording between an action and the answer with the record of the row.
@@ -377,16 +397,19 @@ function doneLines({ actions, kept, plan }, index) {
   const action = actions[index];
   const { row, locator } = action;
   const took = row === undefined ? 0 : rowTook({ actions, kept, plan }, index);
-  const element = row === undefined ? locatorCode(locator) : `row${row.locator === undefined ? '' : `.${finderCode(row.locator)}`}`;
+  const parts = row?.rows ?? [];
+  const ids = [...parts.map((part) => ({ id: part.id, code: idText(part, plan) })), ...plan.records.map(({ id, name }) => ({ id, code: `\${${name}}` }))];
+  const names = parts.flatMap((part) => recordOf(part, plan)?.name ?? []);
+  const element = row === undefined ? locatorCode(locator, ids) : `row${row.locator === undefined ? '' : `.${finderCode(row.locator, ids)}`}`;
   // fill() does not leave the field, and some pages send a call then. Only for such a call: it also closes a list of suggestions.
   const isLeft = action.leftAt !== undefined && plan.calls[index].length > 0 && plan.made[index].some((call) => startedAt(kept[call]) >= Date.parse(action.leftAt) - CLOCK_SLACK_MS);
   return [
     ...(row === undefined ? [] : [
       ...(row.rows.some((part) => plan.unsure.has(plan.placeOfId(part))) ? [UNSURE] : []),
       `const row = ${rowCode(row, plan)};`,
-      `await showRow(row, page.locator(${quote(row.rows[0].kind)})${took === 0 ? '' : `, ${took}`});`,
+      `await showRow(row, page.locator(${quote(row.rows[0].kind)})${took === 0 && names.length === 0 ? '' : `, ${took}`}${names.length === 0 ? '' : `, ${quote(names.join(' and '))}`});`,
     ]),
-    ...(row !== undefined || locator.nth === undefined ? [] : [LOOKS_ALIKE, ...(locator.of === undefined ? [] : [`await sameNumber(${locatorCode({ ...locator, nth: undefined })}, ${locator.of});`])]),
+    ...(row !== undefined || locator.nth === undefined ? [] : [LOOKS_ALIKE, ...(locator.of === undefined ? [] : [`await sameNumber(${locatorCode({ ...locator, nth: undefined }, ids)}, ${locator.of});`])]),
     `await ${doneCode(action, element)};`,
     ...(isLeft ? [`await ${element}.blur();`] : []),
   ];
@@ -413,7 +436,7 @@ function checkOf(index, { plan, shapes }, isSameAction) {
   const isNewId = [...stepRefs(step).map((ref) => ref.step), ...step.url.flatMap(({ sources }) => sources ?? [])].some(isSameAction);
   const lines = [
     statusLine(step, plan),
-    ...(isNewId ? [`expect(new URL(response.url()).pathname, "the address of the call, with the id of this run").toBe(new URL(${tsUrl(step, plan)}).pathname);`] : []),
+    ...(isNewId ? [`expect(new URL(response.url()).pathname, "the address of the call, with the id of this run").toBe(new URL(\`${addressText(step, plan, () => true)}\`).pathname);`] : []),
     ...(isGiven || shapes[index] !== null ? ['const body = await bodyOf(response);'] : []),
     ...needed.map((value) => valueCheck(value, 'a later step needs')),
     ...(shapes[index] === null ? [] : [fieldCheck(shapes[index])]),
@@ -461,7 +484,7 @@ function actionStep(context, index) {
   const names = checks.flatMap(({ name }) => name ?? []).join(', ');
   const inner = checks.flatMap(({ name, lines }, at) => {
     const step = calls[at].index;
-    return stepLines(name ?? '', `${step + 1}. ${label(plan.steps[step], plan)}${operationOf(steps[step])}`, [`const response = responses[${at}];`, ...lines]);
+    return stepLines(name ?? '', `${step + 1}. ${withRecords(label(plan.steps[step], plan), plan.records, (name) => `{${name}}`)}${operationOf(steps[step])}`, [`const response = responses[${at}];`, ...lines]);
   });
   return stepLines(names === '' ? '' : `{ ${names} }`, title, [...doAndWait('responses'), ...inner, ...(names === '' ? [] : [`return { ${names} };`])]);
 }
@@ -619,40 +642,6 @@ const KEEP_ANSWERS = [
   '',
 ];
 
-const SHOW_ROW = [
-  '// Waits for a row. A long list draws only the rows in sight, so a second after the list should be there each list of such rows',
-  '// is scrolled through. Some lists load what comes into sight, so that gets its time. took: the seconds until the list was there',
-  '// in the recording.',
-  'async function showRow(row: Locator, rows: Locator, took = 0): Promise<void> {',
-  '  const startedAt = Date.now();',
-  '  const page = rows.page();',
-  '  const loading = new Set<Request>(); // since the last scroll',
-  '  let [scrolledAt, loadedAt] = [0, 0];',
-  "  const onRequest = (request: Request) => { if (['fetch', 'xhr'].includes(request.resourceType())) loading.add(request); };",
-  '  const onEnd = (request: Request) => { if (loading.delete(request)) loadedAt = Date.now(); };',
-  "  page.on('request', onRequest).on('requestfinished', onEnd).on('requestfailed', onEnd);",
-  '  await expect.poll(async () => {',
-  '    if (await row.count() > 0) return true;',
-  '    const isLoading = (loading.size > 0 || Date.now() - loadedAt < 200) && Date.now() - scrolledAt < 5_000;',
-  '    if (isLoading || Date.now() - startedAt < (took + 1) * 1_000) return false;',
-  '    loading.clear();',
-  '    scrolledAt = Date.now();',
-  '    await rows.evaluateAll((elements) => {',
-  '      const scrolls = (node: Element) => node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY);',
-  '      const listOf = (node: Element | null): Element => (node === null ? document.scrollingElement! : scrolls(node) ? node : listOf(node.parentElement));',
-  `      const usable = elements.filter((element) => element.closest('[aria-hidden="true"], [inert]') === null); // not a hidden copy of the list`,
-  '      for (const list of new Set((usable.length > 0 ? usable : elements).map((element) => listOf(element.parentElement)))) {',
-  '        const isAtEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;',
-  '        list.scrollTop = isAtEnd ? 0 : list.scrollTop + list.clientHeight * 0.8;',
-  '      }',
-  '    }).catch(() => {}); // the list was drawn anew meanwhile',
-  '    return false;',
-  `  }, { message: 'no row with the id of this record', timeout: Math.max(${ROW_S}, 10 + 2 * took) * 1_000, intervals: [100] }).toBe(true);`,
-  "  page.off('request', onRequest).off('requestfinished', onEnd).off('requestfailed', onEnd);",
-  '}',
-  '',
-];
-
 const SAME_NUMBER = [
   '// The element was found by its number. When there are more or fewer than in the recording, it may be another one: the report says so.',
   'async function sameNumber(alike: Locator, recorded: number): Promise<void> {',
@@ -766,13 +755,14 @@ export function generateBrowserTest({ actions: recorded, kept, steps, links, ski
     '',
     "test('repeats the recorded clicks', async ({ page }) => {",
     `  test.setTimeout(${START_S + ACTION_S * actions.length + slowSeconds}_000);`,
-    ...indent(tsVariables(plan, true)),
+    ...indent([...tsVariables(plan, true), ...recordVariables(plan.records)]),
     ...(checked.length === 0 ? [] : ['  const calls = watchCalls(page);']),
     ...(addresses.length === 0 ? [] : [`  await keepAnswers(page, [${addresses.join(', ')}]);`]),
     ...actions.flatMap((_, index) => ['', ...indent(actionStep(context, index))]),
     '});',
     '',
     ...tsMissing(plan, true),
+    ...(plan.records.length > 0 ? RECORD_ID : []),
     ...(hasSecret ? FILL_SECRET : []),
     ...(hasRows ? SHOW_ROW : []),
     ...(isCounted ? SAME_NUMBER : []),

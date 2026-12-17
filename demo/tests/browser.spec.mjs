@@ -739,6 +739,36 @@ test('a list that loads each part as it comes into sight is not scrolled past fa
   }
 });
 
+test('a record that was there before: on another database its id is set from the environment, and without that its row is missed by name', { skip }, async () => {
+  const site = await listSite("(r) => `<li data-record=\"${r.id}\">${r.name}<button onclick=\"press('${r.id}')\">Open</button></li>`");
+  try {
+    const { text } = await recordOnSite(site, (page) => page.locator(`${onlyOne(uuid(2))} button`).click());
+    const folder = makeProject(text);
+    const same = await play(folder, { RECORD_ID: '' }); // as GitHub Actions gives a variable that is not set
+    assert.equal(same.code, 0, same.printed);
+    assert.deepEqual(writesOf(site), [`PUT /api/records/${uuid(2)}`]);
+
+    site.records.splice(0, 4, ...[11, 12, 13].map((n) => ({ id: uuid(n), name: 'Same' })));
+    const set = await play(folder, { RECORD_ID: uuid(12) });
+    assert.equal(set.code, 0, set.printed);
+    assert.deepEqual(writesOf(site), [`PUT /api/records/${uuid(12)}`]);
+
+    const other = await play(folder, {});
+    assert.equal(other.code, 1);
+    assert.match(other.printed, /› Click "Open"/);
+    assert.match(other.printed, /no row with the id of this record in RECORD_ID\. Is this another database\? Then set RECORD_ID to the id of a record there/);
+
+    for (const id of ['x"], li, [y="', `${uuid(12)}"`, 'a b c d e', '12345', 'one/../two', '${uuid}']) {
+      const refused = await play(folder, { RECORD_ID: id });
+      assert.equal(refused.code, 1, id);
+      assert.match(refused.printed, /Error: RECORD_ID cannot be used as an id\. It must have 6 characters or more/, id);
+    }
+    assert.deepEqual(writesOf(site), [], 'nothing was pressed');
+  } finally {
+    await site.stop();
+  }
+});
+
 test('rows without an id: the test presses the same number, and the report warns when there are more of them', { skip }, async () => {
   const site = await listSite("(r) => `<li>${r.name}<button onclick=\"press('x')\">Open</button></li>`", { around: '<p hidden><a>Open</a></p><ul id="list"></ul>' });
   try {
@@ -799,6 +829,7 @@ test('the written tests pass a strict type check', { skip }, async () => {
     testOf([], all),
     testOf([entry(3, 'POST', '/api/a', { id: ID }), entry(3.1, 'POST', `/api/a/${ID}`, { id: 1 }), entry(3.2, 'POST', '/api/c', '', { status: 204 })], all),
     testOf([entry(3, 'POST', '/api/a', '', { status: 204 })], all),
+    testOf([entry(1, 'GET', '/api/rooms', { data: [OLD] }), entry(5, 'DELETE', `/api/rooms/${ID}`, {})], [{ ...click(4.9, 'Delete'), row: { rows: [{ kind: 'li', in: 'text', id: ID }], locator: role('button', 'Delete') } }]),
     testOf([entry(1, 'GET', '/api/r', { data: [OLD] }), entry(3, 'POST', '/api/r', '', { status: 204 }), entry(3.1, 'GET', '/api/r', { data: [NEW, OLD] }), entry(5, 'POST', '/graphql', {}, { body: { query: '{ a }' } })], [
       { ...click(2.9, 'Go'), dialogs: [{ type: 'confirm', isAccepted: true, at: at(2.95) }] }, { ...click(4.9, 'Open'), row: { rows: [{ kind: 'li', in: 'text', id: NEW_ID }], locator: role('button', 'Open') } }, { ...click(6, 'Add'), locator: { ...role('button', 'Add'), nth: 1, of: 2 } },
     ]),

@@ -1,7 +1,7 @@
 // Pure: the records that a browser test uses and that were there before the recording. The test has a variable for the id of
 // each, with the recorded id as its default, so that it can run on another database too.
 import { escapeTemplate, fieldVariable, numbered } from './codegen.js';
-import { isIdLike, leaves, parseJson, safeDecode } from './correlate.js';
+import { isIdLike, leaves, parseJson, safeDecode } from './correlate.ts';
 
 export const ROW_S = 20; // how long a row may take, when its list was not slow: it can have to be scrolled through
 // Words of an address or an answer that do not say what a record is.

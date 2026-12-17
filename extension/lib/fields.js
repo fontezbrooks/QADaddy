@@ -5,7 +5,7 @@
 //   'object'                        an object whose names are ids or dates, so they are not looked at
 //   [shape], []                     a list, with the shape of its items when one was recorded
 //   { name: shape }                 an object with these fields, and maybe others
-import { isIdLike, parseJson } from './correlate.js';
+import { isIdLike, parseJson } from './correlate.ts';
 
 // The place of a whole answer in a failure and in "Fields not to check". A field has a path: data.list[].id.
 const WHOLE = 'the response';

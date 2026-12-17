@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { correlate, isIdLike } from '../lib/correlate.js';
+import { correlate, isIdLike } from '../lib/correlate.ts';
 import { isApiEntry, parseOrigins, toSteps } from '../lib/har.js';
 import { DEMO_ORIGIN, loadEntries, loadSteps, loadWriteSteps, makeStep, responseId } from './helpers.js';
 

@@ -1,5 +1,5 @@
 // Pure: turns steps + links (from correlate.js) into one @playwright/test API test.
-import { parseJson } from './correlate.js';
+import { parseJson } from './correlate.ts';
 import {
   EMPTY, JS_IDENTIFIER, buildPlan, intro, jsAccess, label, nothingToReplay, pathKey, renewal, runCommand, runIntro, stepRefs,
   tsBody, tsHeaders, tsMissing, tsUrl, tsVariables,

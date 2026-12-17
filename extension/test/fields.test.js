@@ -2,7 +2,7 @@
 // test from a recorded answer and runs it against another one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { correlate } from '../lib/correlate.js';
+import { correlate } from '../lib/correlate.ts';
 import { parseFields } from '../lib/fields.js';
 import { generatePlaywright } from '../lib/playwright.js';
 import { makeStep } from './helpers.js';

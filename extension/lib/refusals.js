@@ -4,7 +4,7 @@
 // left out, and `notes` says why.
 import { isGraphql, isRead } from './browser-test.js';
 import { PASSWORD_FIELD, SECRET_FIELD, fieldKey, requestFields } from './codegen.js';
-import { SCHEME, formFields, isIdLike, leaves, parseJson, safeDecode } from './correlate.js';
+import { SCHEME, formFields, isIdLike, leaves, parseJson, safeDecode } from './correlate.ts';
 
 // `mark` is what a failure prints and "Calls not to check" takes.
 export const KINDS = [

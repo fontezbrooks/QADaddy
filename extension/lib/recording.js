@@ -5,7 +5,7 @@
 // taken out when it was saved.
 import { readActions, savedAction, typedSecrets, withRows, withVariables } from './actions.js';
 import { generateBrowserTest } from './browser-test.js';
-import { correlate } from './correlate.js';
+import { correlate } from './correlate.ts';
 import { generateBash, generateTypeScript } from './codegen.js';
 import { entryToStep, originOf, selectEntries } from './har.js';
 import { generatePlaywright } from './playwright.js';

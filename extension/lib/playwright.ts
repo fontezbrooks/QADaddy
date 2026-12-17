@@ -1,18 +1,19 @@
-// Pure: turns steps + links (from correlate.js) into one @playwright/test API test.
-import { parseJson } from './correlate.ts';
+// Pure: turns steps + links (from correlate.ts) into one @playwright/test API test.
+import { expected, isObject, parseJson } from './correlate.ts';
 import {
   EMPTY, JS_IDENTIFIER, buildPlan, intro, jsAccess, label, nothingToReplay, pathKey, renewal, runCommand, runIntro, stepRefs,
   tsBody, tsHeaders, tsMissing, tsUrl, tsVariables,
 } from './codegen.js';
 import { FIELD_CHANGES, responseShapes } from './fields.ts';
+import type { JsonPath, Link, NeededValue, Plan, PlannedStep, SentStep, Shape, Step } from './types.ts';
 
 // The methods Playwright's request context has a function for. Any other one goes through request.fetch().
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
 const JSON_TYPE = /^\s*application\/json\s*(;|$)/i;
 
 // Playwright quotes a text body that is sent as application/json and is not JSON. Bytes are sent as they are.
-export const needsBytes = ({ headers, body }) => body?.raw !== undefined && parseJson(body.raw) === undefined
-  && headers.some(({ name, value }) => /^content-type$/i.test(name) && JSON_TYPE.test(value));
+export const needsBytes = ({ headers, body }: PlannedStep): boolean => body?.raw !== undefined && parseJson(body.raw) === undefined
+  && headers.some(({ name, value }) => /^content-type$/i.test(name) && JSON_TYPE.test(value ?? ''));
 
 // Playwright gives a whole test 30 seconds. That is a second for each of 30 calls; with more of them a slow but healthy API can need longer.
 const START_S = 30;
@@ -20,29 +21,29 @@ const CALL_S = 2;
 const CALLS_WITHOUT_LIMIT = 30;
 
 /** The line that gives a test time for this many calls. A longer limit of the project stays, and 0, which is none. */
-export const timeLimit = (calls) => `test.setTimeout(test.info().timeout && Math.max(test.info().timeout, ${START_S + CALL_S * calls}_000));`;
+export const timeLimit = (calls: number): string => `test.setTimeout(test.info().timeout && Math.max(test.info().timeout, ${START_S + CALL_S * calls}_000));`;
 
-const inWords = (numbers) => (numbers.length === 1 ? `step ${numbers[0]} sends` : `steps ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} send`);
+const inWords = (numbers: number[]): string => (numbers.length === 1 ? `step ${numbers[0]} sends` : `steps ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} send`);
 
 /** The values of a response that later steps send, as [{ path, senders: [step number] }]. */
-export function neededValues(index, plan) {
+export function neededValues(index: number, plan: Plan): NeededValue[] {
   const uses = plan.steps.flatMap((step, at) => stepRefs(step).filter((ref) => ref.step === index).map(({ path }) => ({ path, number: at + 1 })));
   const paths = new Map(uses.map(({ path }) => [pathKey(path), path]));
   return [...paths].map(([key, path]) => ({ path, senders: [...new Set(uses.filter((use) => pathKey(use.path) === key).map(({ number }) => number))] }));
 }
 
 // A response may lack the value, so the path to it is read with "?.".
-export const optionalAccess = (path) => path.map((key) => (typeof key === 'string' && JS_IDENTIFIER.test(key) ? `?.${key}` : `?.[${JSON.stringify(key)}]`)).join('');
+export const optionalAccess = (path: JsonPath): string => path.map((key) => (typeof key === 'string' && JS_IDENTIFIER.test(key) ? `?.${key}` : `?.[${JSON.stringify(key)}]`)).join('');
 
 // Not toBeTruthy(): 0 can be an id. `use` says what it is needed for.
-export const valueCheck = ({ path, senders }, use = inWords(senders)) =>
+export const valueCheck = ({ path, senders }: NeededValue, use = inWords(senders)): string =>
   `expect(body${optionalAccess(path)} ?? "", ${JSON.stringify(`${jsAccess(path).replace(/^\./, '') || 'the response'}, which ${use}`)}).not.toBe("");`;
 
-export const fieldCheck = (shape) => `expect(fieldChanges([body], ${JSON.stringify(shape)}, ""), "fields that changed since the recording").toEqual([]);`;
+export const fieldCheck = (shape: Shape): string => `expect(fieldChanges([body], ${JSON.stringify(shape)}, ""), "fields that changed since the recording").toEqual([]);`;
 
 // The recorded status, an error too. But a redirect is followed, a 304 answered the browser's cache, and 0 is
 // a call that got no answer: there any success will do.
-export function statusCheck(step, plan) {
+export function statusCheck(step: SentStep, plan: Plan): string {
   const tokens = plan.expiring.filter(({ name }) => step.headers.some(({ secret }) => secret === name));
   const message = ['await refusal(response)', ...tokens.map(({ name }) => `expiredToken(response, ${JSON.stringify(name)}, ${name})`)].join(' + ');
   const canDiffer = step.status < 200 || (step.status >= 300 && step.status < 400);
@@ -50,21 +51,24 @@ export function statusCheck(step, plan) {
 }
 
 // Every path of a GraphQL API is the same, so the operation is named.
-export function title(step, index, plan) {
-  const operation = step.body?.json?.operationName;
+export function title(step: PlannedStep, index: number, plan: Plan): string {
+  const json = step.body?.json;
+  const operation = isObject(json) ? json.operationName : undefined;
   return `${index + 1}. ${label(step, plan)}${typeof operation === 'string' ? ` ${operation}` : ''}`;
 }
+
+interface CallOptions { client?: string | undefined; more?: string[] | undefined; headerPlan?: Plan }
 
 /**
  * The call that sends a step, as lines: `request.post(url, { ... })`. `client` sends it, `more` are options of its own. The
  * headers take their linked values from `headerPlan`, which can be another user's.
  */
-export function requestCall(step, plan, { client = 'request', more = [], headerPlan = plan } = {}) {
+export function requestCall(step: SentStep, plan: Plan, { client = 'request', more = [], headerPlan = plan }: CallOptions = {}): string[] {
   const hasFunction = METHODS.includes(step.method);
   const body = step.body === null ? [] : [needsBytes(step) ? `Buffer.from(${tsBody(step.body, plan)})` : tsBody(step.body, plan)];
   const options = [
     ...(hasFunction ? [] : [`method: ${JSON.stringify(step.method)}`]),
-    ...(step.headers.length > 0 ? [`headers: ${tsHeaders(step, headerPlan, (expression) => `String(${expression})`)}`] : []),
+    ...(step.headers.length > 0 ? [`headers: ${tsHeaders(step, headerPlan, (expression: string) => `String(${expression})`)}`] : []),
     ...body.map((data) => `data: ${data}`),
     ...more,
   ];
@@ -73,14 +77,14 @@ export function requestCall(step, plan, { client = 'request', more = [], headerP
 }
 
 /** `lines` with `before` in front of the first one and `after` behind the last one. */
-export const around = (before, lines, after) => lines.map((line, index) => `${index === 0 ? before : ''}${line}${index === lines.length - 1 ? after : ''}`);
+export const around = (before: string, lines: string[], after: string): string[] => lines.map((line, index) => `${index === 0 ? before : ''}${line}${index === lines.length - 1 ? after : ''}`);
 
-export const requestLines = (step, plan, client, more) => around('const response = await ', requestCall(step, plan, { client, more }), '.catch(reasonOnly);');
+export const requestLines = (step: SentStep, plan: Plan, client?: string, more?: string[]): string[] => around('const response = await ', requestCall(step, plan, { client, more }), '.catch(reasonOnly);');
 
 // An answer that is not JSON reads as null: the error of json() quotes the answer, which can be a token.
 // `shape` is the one of the recorded answer, or null when its fields are not checked.
-function testStep(step, index, plan, shape) {
-  if (step.leftOut) return [`  await test.step.skip(${JSON.stringify(step.leftOut)}, async () => {});`, ''];
+function testStep(step: PlannedStep, index: number, plan: Plan, shape: Shape | null): string[] {
+  if (step.leftOut !== undefined) return [`  await test.step.skip(${JSON.stringify(step.leftOut)}, async () => {});`, ''];
   const needed = neededValues(index, plan);
   const lines = [
     ...requestLines(step, plan),
@@ -98,7 +102,7 @@ function testStep(step, index, plan, shape) {
   ];
 }
 
-export const expiryHelper = (plan, redact) => [
+export const expiryHelper = (plan: Plan, redact: boolean): string[] => [
   '',
   '// Says that a token has expired when the server refused it. The token itself is not shown.',
   'function expiredToken(response: APIResponse, name: string, token: string): string {',
@@ -134,9 +138,9 @@ export const REASON_ONLY = [
 ];
 
 /** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. */
-export function generatePlaywright(steps, links, { redact = true, skipFields = [] } = {}) {
+export function generatePlaywright(steps: Step[], links: Link[], { redact = true, skipFields = [] }: { redact?: boolean; skipFields?: string[] } = {}): string {
   if (steps.length === 0) return `// ${EMPTY}\n`;
-  const plan = buildPlan(steps, links, redact);
+  const plan: Plan = buildPlan(steps, links, redact);
   if (plan.sent.length === 0) return nothingToReplay(plan, '//');
   const missing = tsMissing(plan, redact);
   const shapes = responseShapes(steps, skipFields);
@@ -154,7 +158,7 @@ export function generatePlaywright(steps, links, { redact = true, skipFields = [
     ...(plan.blocked.length > 0 ? ['  // The test stops here, before it sends anything.', `  throw new Error(${JSON.stringify(plan.blocked.join('\n'))});`, ''] : []),
     ...tsVariables(plan, redact).map((line) => `  ${line}`),
     '',
-    ...plan.steps.flatMap((step, index) => testStep(step, index, plan, shapes[index])).slice(0, -1),
+    ...plan.steps.flatMap((step, index) => testStep(step, index, plan, expected(shapes[index], 'a shape or null for each step'))).slice(0, -1),
     '});',
     '',
     ...missing,

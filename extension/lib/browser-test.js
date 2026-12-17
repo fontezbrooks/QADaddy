@@ -6,7 +6,7 @@ import { buildPlan, cookieNote, escapeTemplate, label, numbered, pathKey, requir
 import { correlate, isIdLike, isLinkable, leaves, parseJson, safeDecode } from './correlate.ts';
 import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.ts';
 import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from './har.ts';
-import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.js';
+import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.ts';
 import { NEW_ID, RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.ts';
 import { timerCalls } from './timers.ts';
 

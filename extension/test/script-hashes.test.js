@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { generateBash, generateTypeScript } from '../lib/codegen.js';
 import { correlate } from '../lib/correlate.ts';
 import { toSteps } from '../lib/har.ts';
-import { generatePlaywright } from '../lib/playwright.js';
+import { generatePlaywright } from '../lib/playwright.ts';
 import { browserTest, fromHar } from '../lib/recording.js';
 
 const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));

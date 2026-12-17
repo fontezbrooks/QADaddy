@@ -1,0 +1,314 @@
+// Pure: which calls of a recording must be refused when something is missing, and how each is sent: without sign-in,
+// without the CSRF token, or as another user. refusal-test.js writes the test from this.
+// A refusal that comes for another reason proves nothing, so a call that cannot be sent with one thing wrong only is
+// left out, and `notes` says why.
+import { isGraphql, isRead } from './browser-test.js';
+import { PASSWORD_FIELD, SECRET_FIELD, fieldKey, requestFields } from './codegen.js';
+import { SCHEME, isIdLike, parseJson, safeDecode } from './correlate.js';
+
+// `mark` is what a failure prints and "Calls not to check" takes.
+export const KINDS = [
+  { id: 'noSignIn', mark: 'no sign-in' },
+  { id: 'noToken', mark: 'no CSRF token' },
+  { id: 'otherUser', mark: 'other user' },
+];
+const [NO_SIGN_IN, NO_TOKEN, OTHER_USER] = KINDS;
+export const DEFAULT_STATUSES = { noSignIn: [401, 403], noToken: [403, 419], otherUser: [403, 404] };
+
+// ---------- the choices of the person ----------
+
+// What a site answers when the call was wrong in another way, too early, or when it broke.
+const PROVES_NOTHING = [400, 408, 422, 429];
+const canRefuse = (status) => Number.isInteger(status) && status >= 300 && status < 500 && !PROVES_NOTHING.includes(status);
+
+/** "401, 404" as { statuses, invalid }. `invalid` are the words that are no status of a refusal. */
+export function parseStatuses(text) {
+  const words = text.split(/[\s,]+/).filter(Boolean);
+  return { statuses: [...new Set(words.map(Number).filter(canRefuse))], invalid: words.filter((word) => !canRefuse(Number(word))) };
+}
+
+/** No choice made: `statuses` holds only the kinds whose statuses differ from the default. */
+export const NO_CHOICES = { statuses: {}, openCalls: [] };
+
+/** The choices in a saved file. What is no choice is left out. */
+export function readChoices(field) {
+  const openCalls = Array.isArray(field?.openCalls) ? field.openCalls.filter((call) => typeof call === 'string') : [];
+  const statuses = KINDS.flatMap(({ id }) => {
+    const list = field?.statuses?.[id];
+    const usable = Array.isArray(list) ? list.filter(canRefuse) : [];
+    return usable.length === 0 ? [] : [[id, usable]];
+  });
+  return { statuses: Object.fromEntries(statuses), openCalls };
+}
+
+export const hasChoices = ({ statuses, openCalls }) => openCalls.length > 0 || Object.keys(statuses).length > 0;
+
+const plain = (call) => call.replace(/\s+/g, ' ').trim();
+
+// ---------- what a request holds ----------
+
+const CSRF = /csrf|xsrf/i;
+const COOKIE = /^cookie$/i;
+const SIGN_OUT = /(log|sign)[-_]?(out|off)\b/i;
+// A header that can say who is calling.
+const IDENTITY = /auth|key|token|session|secret|jwt|credential/i;
+const ACCOUNT_FIELD = /^(e-?mail(_?address)?|user(_?(name|id|email))?|login(_?(id|name|email))?|identifier|account(_?name)?|phone(_?number)?)$/i;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const DIGITS = /^\d+$/;
+const isIdName = (name) => /(^|[_-])(id|uuid|guid|gid)s?$/i.test(name) || /[a-z](Id|ID|Uuid|UUID|Guid)s?$/.test(name);
+const isSecretName = (name) => SECRET_FIELD.test(name) || CSRF.test(name);
+
+const segmentsOf = (step) => new URL(step.url).pathname.split('/');
+const isGiven = (value) => value !== '' && value !== null && typeof value !== 'boolean';
+
+/** Every value that a step sends, as text: to tell what was known before an answer gave it. */
+const sentValues = (step) => [
+  ...segmentsOf(step).map(safeDecode),
+  ...requestFields(step).map(({ value }) => String(value)),
+  ...step.headers.flatMap(({ value }) => [value, SCHEME.exec(value)?.[2] ?? value]),
+];
+
+const operationNames = (step) => [parseJson(step.body) ?? []].flat().map((operation) => operation?.operationName).filter((name) => typeof name === 'string');
+
+/** A call in words that stay the same in the next recording: GET /api/rooms/*, and the operation of GraphQL. */
+function callName(step, linked) {
+  const path = segmentsOf(step).map((segment, at) => (linked.has(at) || isIdLike(safeDecode(segment)) || DIGITS.test(segment) ? '*' : segment.replaceAll(',', '%2C'))).join('/');
+  return [step.method, path, ...operationNames(step)].join(' ');
+}
+
+// ---------- whose record an id is ----------
+
+// Parts of an answer that name somebody or something else than the record that the call made.
+const OTHERS = /^(owner|user|author|creator|createdby|updatedby|member|account|org|organi[sz]ation|tenant|team|workspace|company|customer|parent|profile|me|viewer)s?$/i;
+const bare = (text) => text.toLowerCase().replace(/[^a-z]/g, '');
+
+/** True when the value at `path` of the answer to `step` is the id of what the step made, and not of its owner. */
+function isOwnId(path, step) {
+  const address = bare([segmentsOf(step).join(' '), ...operationNames(step)].join(' '));
+  const names = path.filter((key) => typeof key === 'string');
+  const last = names.at(-1) ?? 'id';
+  const [, stem] = /^(.+?)_?(?:id|uuid|guid|gid)$/i.exec(last) ?? [];
+  if (stem !== undefined && bare(stem) !== '' && !address.includes(bare(stem))) return false;
+  return names.slice(0, -1).every((name) => !OTHERS.test(bare(name)) || address.includes(bare(name).replace(/s$/, '')));
+}
+
+// ---------- the steps ----------
+
+const hasWorked = (step) => !step.leftOut && step.status < 400;
+
+// A sign-in sends a password and an address. Without the address nobody else can be signed in.
+function findSignIn(steps) {
+  const typed = (step) => requestFields(step).filter(({ where, value }) => where !== 'query' && typeof value === 'string' && value !== '');
+  const passwordsOf = (step) => typed(step).filter(({ keys }) => keys.some((key) => PASSWORD_FIELD.test(key)));
+  const accountOf = (step) => typed(step).find(({ keys }) => ACCOUNT_FIELD.test(keys.at(-1) ?? ''));
+  const index = steps.findIndex((step) => hasWorked(step) && step.status > 0 && passwordsOf(step).length > 0 && accountOf(step) !== undefined);
+  return index === -1 ? null : { index, account: accountOf(steps[index]), passwords: passwordsOf(steps[index]) };
+}
+
+const cookieNames = (step) => step.headers.filter(({ name }) => COOKIE.test(name)).flatMap(({ value }) => value.split(';').map((pair) => pair.split('=')[0].trim()));
+
+// What GraphQL answers to a call that worked. Without data a refusal could not be told from it.
+const givesValue = (value) => (value !== null && typeof value === 'object' ? Object.entries(value).some(([key, item]) => key !== '__typename' && givesValue(item)) : value !== null && value !== undefined);
+const hasGraphqlAnswer = (step) => [parseJson(step.responseBody) ?? {}].flat().every((answer) => !answer?.errors?.length && givesValue(answer?.data));
+
+/** What the steps of a recording tell, as questions about the step at a place. `plan` comes from buildPlan(). */
+function readSteps(steps, links, plan) {
+  const signIn = findSignIn(steps);
+  const start = signIn?.index ?? -1;
+  const originOf = (step) => new URL(step.url).origin;
+  const linksOf = steps.map((_, index) => (plan.steps[index].leftOut ? [] : links.filter(({ toStep, fromStep }) => toStep === index && !steps[fromStep].leftOut)));
+  const linkAt = (index, where, at) => linksOf[index].find((link) => link.where === where && JSON.stringify(link.at) === JSON.stringify(at));
+  const names = steps.map((step, index) => callName(step, new Set(linksOf[index].filter(({ where }) => where === 'path').map(({ at }) => at))));
+
+  // What was sent with the sign-in, or before it, belongs to the app and not to the user.
+  const early = new Set(steps.slice(0, start + 1).filter((step) => !step.leftOut).flatMap(sentValues));
+  const isApps = (value, link) => (link ? link.fromStep < start : early.has(String(value)));
+
+  // The headers of a step, in the words of `plan`, by what they say.
+  const headerKind = (index, { name, value }) => {
+    if (COOKIE.test(name)) return 'cookie';
+    if (CSRF.test(name)) return 'token';
+    if (!IDENTITY.test(name)) return 'plain';
+    const at = steps[index].headers.findIndex((header) => header.name.toLowerCase() === name.toLowerCase());
+    return isApps(value ?? steps[index].headers[at].value, linkAt(index, 'header', at)) ? 'app' : 'identity';
+  };
+  const headersOf = (index, ...kinds) => plan.steps[index].headers.filter((header) => kinds.includes(headerKind(index, header)));
+
+  // The cookies of the session: those that the sign-in or a later answer set. When none did, any cookie can be it, but
+  // after a sign-in that gave a token the cookies are something else.
+  const session = start === -1 ? new Set() : new Set(steps.slice(start).filter((step) => !step.leftOut).flatMap((step) => step.setCookies ?? []));
+  const hasTokens = start !== -1 && steps.some((step, index) => index > start && !step.leftOut && headersOf(index, 'identity').length > 0);
+  const isSession = (name) => (session.size > 0 ? session.has(name) : !hasTokens);
+  const sendsSession = (index) => {
+    const sent = cookieNames(steps[index]);
+    if (sent.length > 0) return sent.some(isSession);
+    // Chrome records some requests without their Cookie header.
+    if (headersOf(index, 'cookie').length > 0) return session.size > 0 || !hasTokens;
+    return steps.slice(0, index).some((step, at) => at >= start && !step.leftOut && originOf(step) === originOf(steps[index]) && (step.setCookies ?? []).length > 0);
+  };
+
+  const fieldsOf = (index) => requestFields(steps[index]).filter(({ value }) => isGiven(value)).map((field) => ({ ...field, link: linkAt(index, field.where, field.at) }));
+  // Tokens in the address are taken out of a call without sign-in. A body without its token would be another call.
+  const secretsIn = (index, inQuery) => fieldsOf(index).filter(({ where, keys, value, link }) =>
+    (where === 'query') === inQuery && typeof value === 'string' && keys.some((key) => SECRET_FIELD.test(key) && !CSRF.test(key)) && (keys.some((key) => PASSWORD_FIELD.test(key)) || !isApps(value, link)));
+
+  const isToken = ({ where, at, fromPath, toStep }) => where === 'header' || isSecretName(String(fromPath.findLast((key) => typeof key === 'string') ?? ''))
+    || (where !== 'path' && fieldsOf(toStep).some((field) => field.where === where && JSON.stringify(field.at) === JSON.stringify(at) && field.keys.some(isSecretName)));
+  const recordLinks = linksOf.map((own) => own.filter((link) => !isToken(link)));
+
+  // An id that the recording sends as it was: the record was there before this run.
+  const hasOldId = steps.map((step, index) => {
+    if (plan.steps[index].leftOut) return false;
+    const inPath = segmentsOf(step).some((segment, at) => segment !== '' && !linkAt(index, 'path', at) && (DIGITS.test(segment) || isIdLike(safeDecode(segment))) && !isApps(safeDecode(segment)));
+    return inPath || fieldsOf(index).some(({ keys, value, link }) => !link && !isApps(value) && (UUID.test(value) || (isIdName(keys.at(-1) ?? '') && (DIGITS.test(value) || isIdLike(value)))));
+  });
+
+  // The record was made by this run: the answer to a POST gave its id, and no call had sent the id before.
+  const isMade = ({ fromStep, fromPath, value }) => fromStep > start && hasWorked(steps[fromStep]) && steps[fromStep].method === 'POST' && !isRead(steps[fromStep])
+    && isOwnId(fromPath, steps[fromStep]) && !steps.slice(0, fromStep + 1).some((step) => !step.leftOut && sentValues(step).includes(value));
+
+  return { signIn, start, names, linksOf, recordLinks, headersOf, sendsSession, secretsIn, fieldsOf, hasOldId, isMade, isApps };
+}
+
+// ---------- another user ----------
+
+/**
+ * The records of the first user to ask for at a step, as lists of the steps that made them. In each list one record is the
+ * wrong one, with those it hangs under: an invite with its room. All others are the second user's own. A room
+ * without its own invite is not asked for, because such a pair is never found.
+ */
+function foreignSets(index, { recordLinks, isMade }) {
+  const above = (at) => new Set(recordLinks[at].flatMap(({ fromStep }) => [fromStep, ...above(fromStep)]));
+  const here = [...new Set(recordLinks[index].map(({ fromStep }) => fromStep))];
+  const made = here.filter((step) => recordLinks[index].filter(({ fromStep }) => fromStep === step).every(isMade));
+  const withParents = (step) => [...here.filter((other) => above(step).has(other)), step];
+  const singles = made.filter((step) => !here.some((other) => above(other).has(step))).flatMap((step) => [withParents(step), [step]]);
+  const all = [...new Set(made.flatMap(withParents))];
+  const sets = (made.length === 0 ? [] : [all, ...singles]).map((set) => set.toSorted((a, b) => a - b));
+  return [...new Map(sets.map((set) => [set.join(), set])).values()];
+}
+
+/** Why the second user cannot send a step itself, or ''. */
+function secondCannot(index, facts, steps) {
+  const { signIn, hasOldId, headersOf, secretsIn } = facts;
+  const unknown = headersOf(index, 'token', 'identity').find(({ name, ref }) => ref === undefined && !facts.isApps(steps[index].headers.find((header) => header.name === name)?.value));
+  if (unknown) return `sends ${unknown.name}, and no recorded answer gave its value`;
+  if (index === signIn.index) return '';
+  if (hasOldId[index]) return 'sends an id from the recording, and that record is the first user\'s';
+  if ([...secretsIn(index, true), ...secretsIn(index, false)].some(({ link }) => !link)) return 'sends a password or a token that no recorded answer gave';
+  return '';
+}
+
+// Every step that has to come first, so that `index` can be sent: those whose answers it takes values from.
+function neededBy(index, linksOf, seen = new Set()) {
+  if (seen.has(index)) return seen;
+  seen.add(index);
+  for (const { fromStep } of linksOf[index]) neededBy(fromStep, linksOf, seen);
+  return seen;
+}
+
+const NO_SECOND_SIGN_IN = 'the recording has no sign-in call with an address and a password. Record again from the sign-in page.';
+const NO_RECORDS = 'no call sends the id of a record that an earlier call of the recording made.';
+
+// Why no step can be sent by a second user, or ''.
+function whyNoSecond(facts, plan, steps) {
+  if (facts.signIn === null) return NO_SECOND_SIGN_IN;
+  const reason = secondCannot(facts.signIn.index, facts, steps);
+  if (reason !== '') return `the sign-in ${reason}.`;
+  const taken = plan.secrets.find(({ name }) => ['EMAIL_2', 'PASSWORD_2'].includes(name));
+  return taken ? `the recording itself signs in with two accounts and needs ${taken.name}.` : '';
+}
+
+// ---------- all of it ----------
+
+const OLD_RECORD = 'it changes something with an id from the recording, and only records that the run made are used';
+
+// Why a call cannot be sent without sign-in, or ''.
+function whyNotAlone(index, { secretsIn, names }) {
+  if (secretsIn(index, false).length > 0) return 'it has a password or a token in its body';
+  return SIGN_OUT.test(names[index]) ? 'it ends the session, and most sites answer the same without one' : '';
+}
+
+// Why no refusal of a call could be told from its real answer, or ''.
+function whyUnusable(step) {
+  if (!hasWorked(step)) return `it was recorded with the status ${step.status}, so nothing shows that the call is right`;
+  return isGraphql(step) && !hasGraphqlAnswer(step) ? 'its recorded answer holds no data, so a refusal would look the same' : '';
+}
+
+/** The kinds of refusal that fit the step at `index`, as { kind, reason, sets }. `reason` is why it cannot be tested, or ''. */
+function kindsAt(index, steps, facts, noSecond) {
+  const { headersOf, fieldsOf, hasOldId, recordLinks, linksOf } = facts;
+  const isWrite = !isRead(steps[index]);
+  const old = isWrite && hasOldId[index] ? OLD_RECORD : '';
+  const hasTokenTwice = fieldsOf(index).some(({ keys }) => keys.some((key) => CSRF.test(key)));
+  const noToken = isWrite && headersOf(index, 'token').length > 0 ? [{ kind: NO_TOKEN, reason: old || (hasTokenTwice ? 'it has the token in its address or its body too' : ''), sets: [undefined] }] : [];
+
+  const blocked = [...neededBy(index, linksOf)].map((at) => [at, noSecond === '' ? secondCannot(at, facts, steps) : '']).find(([, reason]) => reason !== '');
+  const sets = foreignSets(index, facts);
+  const reason = blocked ? `step ${blocked[0] + 1} ${blocked[1]}` : sets.length === 0 ? 'its record was not made in this recording' : '';
+  const hasId = recordLinks[index].length > 0 || hasOldId[index];
+  return [{ kind: NO_SIGN_IN, reason: old || whyNotAlone(index, facts), sets: [undefined] }, ...noToken, ...(hasId && noSecond === '' ? [{ kind: OTHER_USER, reason, sets }] : [])];
+}
+
+// The steps that the second user sends itself, so that it can send those at `indexes`.
+function ownSteps(indexes, steps, facts) {
+  if (indexes.length === 0) return new Set();
+  const { signIn, linksOf } = facts;
+  // A step that sets a cookie can be a part of the sign-in, or choose what the session sees.
+  const setsCookie = steps.flatMap((step, index) => (index < indexes.at(-1) && hasWorked(step) && (step.setCookies ?? []).length > 0 ? [index] : []))
+    .filter((index) => [...neededBy(index, linksOf)].every((at) => secondCannot(at, facts, steps) === ''));
+  return new Set([signIn.index, ...setsCookie, ...indexes].flatMap((index) => [...neededBy(index, linksOf)]));
+}
+
+// The calls that a person marked as open. `isOpen` notes which marks were used.
+function readMarks(openCalls) {
+  const marks = openCalls.map(plain).filter(Boolean);
+  const used = new Set();
+  const isOpen = (kind, call) => {
+    const fitting = marks.filter((mark) => [call, `${kind.mark}: ${call}`].includes(mark));
+    fitting.forEach((mark) => used.add(mark));
+    return fitting.length > 0;
+  };
+  return { marks, used, isOpen };
+}
+
+/**
+ * What the refusal test of a recording sends. `calls` are the calls that must be refused: { index, kind, call, foreign },
+ * `index` is the place in `steps` and `foreign` are the steps whose records are the first user's. `own` are the steps that the second user
+ * sends itself. `second` is { calls, reason }: how many calls need the second account, and why none can be made.
+ * `notes` are the calls that are not tested, with the reason.
+ */
+export function planRefusals(steps, links, plan, { openCalls } = NO_CHOICES) {
+  const facts = readSteps(steps, links, plan);
+  const { signIn, start, names, headersOf, sendsSession, secretsIn } = facts;
+  const { marks, used, isOpen } = readMarks(openCalls);
+  const noSecond = whyNoSecond(facts, plan, steps);
+  const isSignedIn = (index) => headersOf(index, 'identity').length > 0 || secretsIn(index, true).length > 0 || sendsSession(index);
+
+  // One entry for each test and for each note: { index, kind, call, foreign } or { note }.
+  const found = steps.flatMap((step, index) => {
+    if (step.leftOut || index <= start || !isSignedIn(index)) return [];
+    const unusable = whyUnusable(step);
+    if (unusable !== '') return [{ note: `${names[index]}: ${unusable}` }];
+    return kindsAt(index, steps, facts, noSecond).flatMap(({ kind, reason, sets }) => {
+      if (isOpen(kind, names[index])) return [];
+      return reason === '' ? sets.map((foreign) => ({ index, kind: kind.mark, call: names[index], foreign })) : [{ note: `${kind.mark}: ${names[index]}: ${reason}` }];
+    });
+  });
+
+  // The same call needs one test.
+  const tested = found.filter(({ note }) => note === undefined);
+  const keys = tested.map(({ index, kind, foreign }) => JSON.stringify([kind, steps[index].method, steps[index].url, steps[index].body, foreign]));
+  const calls = tested.filter((_, at) => keys.indexOf(keys[at]) === at);
+  const others = calls.filter(({ foreign }) => foreign !== undefined);
+  const unused = marks.filter((mark) => !used.has(mark)).map((mark) => `"${mark}" in "Calls not to check" fits no call.`);
+  const isMarked = [...used].some((mark) => ![NO_SIGN_IN, NO_TOKEN].some((kind) => mark.startsWith(`${kind.mark}:`)));
+  return {
+    calls, own: ownSteps(others.map(({ index }) => index), steps, facts), signIn, names, headersOf,
+    notes: [...new Set([...found.flatMap(({ note }) => note ?? []), ...unused])],
+    isAllOpen: calls.length === 0 && used.size > 0,
+    second: { calls: others.length, reason: noSecond || (others.length === 0 && !isMarked ? NO_RECORDS : '') },
+    queryTokens: (index) => secretsIn(index, true).map(({ keys: [name] }) => name),
+    fieldKey: (index, { where, at }) => fieldKey(index, where, at),
+  };
+}

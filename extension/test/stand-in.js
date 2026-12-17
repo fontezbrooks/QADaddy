@@ -11,14 +11,20 @@ const STAND_IN = `
 export const test = (title, body) => { globalThis.recorded.tests.push({ title, body }); };
 test.step = (title, body) => { globalThis.recorded.titles.push(title); return body(); };
 test.step.skip = (title) => { globalThis.recorded.skipped.push(title); };
+test.skip = (title) => { globalThis.recorded.skippedTests.push(title); };
+test.setTimeout = () => {};
 export const expect = (received, message) => {
   const check = (passed, wanted) => { if (!passed) throw new Error((message || '') + '\\nExpected: ' + wanted + '\\nReceived: ' + received); };
   const text = JSON.stringify;
   const toEqual = (expected) => { if (text(received) !== text(expected)) throw new Error((message || '') + '\\n' + [].concat(received).join('\\n')); };
   return { toEqual, toBe: (expected) => check(Object.is(received, expected), expected), not: { toBe: (other) => check(!Object.is(received, other), 'not ' + other) } };
 };
+// A soft check that fails is noted, and the test goes on.
+expect.soft = (received, message) => ({ toBe: (expected) => {
+  try { expect(received, message).toBe(expected); } catch (error) { globalThis.recorded.soft.push(error.message); }
+} });
 `;
-const VARIABLES = ['BASE_URL', 'BASE_URL_2', 'BASE_URL_3', 'COOKIE', 'EMAIL', 'PASSWORD', 'AUTHORIZATION', 'API_KEY', 'X_API_KEY', 'X_CSRF_TOKEN'];
+const VARIABLES = ['BASE_URL', 'BASE_URL_2', 'BASE_URL_3', 'COOKIE', 'EMAIL', 'PASSWORD', 'AUTHORIZATION', 'API_KEY', 'X_API_KEY', 'X_CSRF_TOKEN', 'EMAIL_2', 'PASSWORD_2'];
 
 let dir;
 
@@ -43,16 +49,23 @@ export const asRecorded = (steps) => {
   return (_call, index) => answer(sent[index].status, sent[index].responseBody ?? '');
 };
 
+/** Loads the file with `env` set and returns what it noted: its tests, and later their steps. */
+export async function load(text, env = {}) {
+  const file = join(dir, `${randomUUID()}.mts`);
+  writeFileSync(file, text);
+  for (const name of VARIABLES) delete process.env[name];
+  Object.assign(process.env, env);
+  globalThis.recorded = { tests: [], titles: [], skipped: [], skippedTests: [], soft: [] };
+  await import(pathToFileURL(file));
+  return globalThis.recorded;
+}
+
 /**
  * Loads the file, runs its test with `env`, and returns what it sent and how it ended. `reply(call, index)`
  * makes the response of each request.
  */
 export async function play(text, { env = {}, reply }) {
-  const file = join(dir, `${randomUUID()}.mts`);
-  writeFileSync(file, text);
-  for (const name of VARIABLES) delete process.env[name];
-  globalThis.recorded = { tests: [], titles: [], skipped: [] };
-  await import(pathToFileURL(file));
+  await load(text);
   const { tests, titles, skipped } = globalThis.recorded;
   const sent = [];
   const send = (method) => async (url, options) => {

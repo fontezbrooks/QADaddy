@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
+import { fromHar, refusalTest } from '../../extension/lib/recording.js';
 import { EXTENSION_DIR, executablePath, serveExtension, skip } from './panel-page.mjs';
 
 const FIXTURE = join(EXTENSION_DIR, 'test/fixtures/demo-action-chain.har.json');
@@ -149,7 +150,7 @@ test('choosing Playwright shows the test and the command that runs it, and TypeS
   try {
     const output = () => page.locator('#output').inputValue();
 
-    assert.deepEqual(await page.locator('input[name=language]').evaluateAll((radios) => radios.map(({ value, checked }) => [value, checked])), [['typescript', true], ['bash', false], ['playwright', false], ['browser', false]]);
+    assert.deepEqual(await page.locator('input[name=language]').evaluateAll((radios) => radios.map(({ value, checked }) => [value, checked])), [['typescript', true], ['bash', false], ['playwright', false], ['browser', false], ['refusals', false]]);
     assert.match(await output(), /export async function runChain\(\)/);
 
     await page.getByLabel('Playwright').check();
@@ -524,5 +525,64 @@ test('Fields not to check is shown for the Playwright test only, and changes the
     assert.doesNotMatch(await output(), /fieldChanges/);
     await page.check('input[name=language][value=bash]');
     assert.equal(await output(), bash, 'the other scripts have no field checks');
+  });
+});
+
+// ---------- the refusal test ----------
+
+test('Refusal test: the panel shows the test, the command, what it sends and what it cannot test', { skip }, async () => {
+  await withPanel(CSRF_ENTRIES, async (page) => {
+    assert.equal(await page.locator('#refusals-row').isVisible(), false);
+    await page.getByRole('radio', { name: 'Refusal test' }).check();
+
+    assert.equal(await page.locator('#output').inputValue(), refusalTest(fromHar(JSON.stringify({ log: { entries: CSRF_ENTRIES } }))).text);
+    assert.equal(await page.locator('#run code').innerText(), "PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx playwright test refusals.spec.ts");
+    const notes = await page.getByRole('list', { name: 'What the refusal test sends' }).locator('li').allInnerTexts();
+    assert.deepEqual(notes, ['Sends 6 calls without sign-in, 3 calls without the CSRF token, 3 calls as another user, with the account in EMAIL_2 and PASSWORD_2. One that is not refused does its work: use a test system only, with accounts made for testing.']);
+    assert.equal(await page.locator('#skip-fields-row').isVisible(), false);
+
+    await page.getByRole('button', { name: 'Remove step 1', exact: true }).click();
+    assert.match(await page.locator('#refusal-notes').innerText(), /Not tested as another user: the recording has no sign-in call/);
+    await page.getByRole('radio', { name: 'Playwright test' }).check();
+    assert.equal(await page.locator('#refusals-row').isVisible(), false);
+  });
+});
+
+test('Refusal test: the statuses and the open calls change the test at once, and are saved and opened with the recording', { skip }, async () => {
+  await withPanel(CSRF_ENTRIES, async (page) => {
+    const text = () => page.locator('#output').inputValue();
+    const status = page.getByRole('textbox', { name: "Another user's record" });
+    const openCalls = page.getByRole('textbox', { name: 'Calls not to check' });
+    await page.getByRole('radio', { name: 'Refusal test' }).check();
+    assert.equal(await status.getAttribute('placeholder'), '403, 404');
+    assert.match(await text(), /"other user": \[403, 404\]/);
+
+    await status.fill('404, 200, 429');
+    await openCalls.fill('no sign-in: GET /api/csrf');
+
+    assert.match(await text(), /"other user": \[404\]/);
+    assert.match(await page.locator('#statuses-error').innerText(), /^Not the status of a refusal: 200, 429\./);
+    assert.match(await page.locator('#refusal-notes').innerText(), /Sends 5 calls without sign-in/);
+    const saved = await save(page);
+    assert.deepEqual(JSON.parse(saved.text).log._QADaddy.refusals, { statuses: { otherUser: [404] }, openCalls: ['no sign-in: GET /api/csrf'] });
+    await status.fill('');
+    await openCalls.fill('');
+    assert.match(await text(), /"other user": \[403, 404\]/);
+    const before = await text();
+
+    await open(page, saved.text);
+    await page.getByText('Opened saved.har.json.').waitFor();
+
+    assert.deepEqual([await status.inputValue(), await openCalls.inputValue()], ['404', 'no sign-in: GET /api/csrf']);
+    assert.notEqual(await text(), before);
+  });
+});
+
+test('Refusal test: a recording in which nobody is signed in says why there is no test', { skip }, async () => {
+  await withPanel([entry('GET', '/api/open')], async (page) => {
+    await page.getByRole('radio', { name: 'Refusal test' }).check();
+
+    assert.match(await page.locator('#output').inputValue(), /^\/\/ No refusal test: no call was sent with a session, a token or a key after a sign-in\.\n$/);
+    assert.equal(await page.locator('#run code').count(), 0);
   });
 });

@@ -15,7 +15,8 @@ import { browserTest, fromHar } from '../lib/recording.js';
 const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const GENERATORS = { typescript: generateTypeScript, bash: generateBash, playwright: generatePlaywright };
-const { browser: browserHash, ...recorded } = read('./script-hashes.json');
+const recorded = read('./script-hashes.json');
+const BROWSER_HASH = '2c94cdc9ead522cf442d9652020835a02a772bee7f17f87b68106223528a7877';
 
 /** { typescript: { redacted, kept }, bash: { redacted, kept }, playwright: { redacted, kept } } for one recording, every address kept. */
 function hashesOf(fixture) {
@@ -50,5 +51,5 @@ function withClicks() {
 }
 
 test('the browser test of a recording with clicks is the same byte for byte', () => {
-  assert.equal(sha256(browserTest(withClicks()).text), browserHash);
+  assert.equal(sha256(browserTest(withClicks()).text), BROWSER_HASH);
 });

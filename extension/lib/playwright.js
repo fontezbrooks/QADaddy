@@ -11,7 +11,7 @@ const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
 const JSON_TYPE = /^\s*application\/json\s*(;|$)/i;
 
 // Playwright quotes a text body that is sent as application/json and is not JSON. Bytes are sent as they are.
-const needsBytes = ({ headers, body }) => body?.raw !== undefined && parseJson(body.raw) === undefined
+export const needsBytes = ({ headers, body }) => body?.raw !== undefined && parseJson(body.raw) === undefined
   && headers.some(({ name, value }) => /^content-type$/i.test(name) && JSON_TYPE.test(value));
 
 const inWords = (numbers) => (numbers.length === 1 ? `step ${numbers[0]} sends` : `steps ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} send`);
@@ -24,7 +24,7 @@ export function neededValues(index, plan) {
 }
 
 // A response may lack the value, so the path to it is read with "?.".
-const optionalAccess = (path) => path.map((key) => (typeof key === 'string' && JS_IDENTIFIER.test(key) ? `?.${key}` : `?.[${JSON.stringify(key)}]`)).join('');
+export const optionalAccess = (path) => path.map((key) => (typeof key === 'string' && JS_IDENTIFIER.test(key) ? `?.${key}` : `?.[${JSON.stringify(key)}]`)).join('');
 
 // Not toBeTruthy(): 0 can be an id. `use` says what it is needed for.
 export const valueCheck = ({ path, senders }, use = inWords(senders)) =>
@@ -42,22 +42,32 @@ export function statusCheck(step, plan) {
 }
 
 // Every path of a GraphQL API is the same, so the operation is named.
-function title(step, index, plan) {
+export function title(step, index, plan) {
   const operation = step.body?.json?.operationName;
   return `${index + 1}. ${label(step, plan)}${typeof operation === 'string' ? ` ${operation}` : ''}`;
 }
 
-function requestLines(step, plan) {
+/**
+ * The call that sends a step, as lines: `request.post(url, { ... })`. `client` sends it, `more` are options of its own. The
+ * headers take their linked values from `headerPlan`, which can be another user's.
+ */
+export function requestCall(step, plan, { client = 'request', more = [], headerPlan = plan } = {}) {
   const hasFunction = METHODS.includes(step.method);
   const body = step.body === null ? [] : [needsBytes(step) ? `Buffer.from(${tsBody(step.body, plan)})` : tsBody(step.body, plan)];
   const options = [
     ...(hasFunction ? [] : [`method: ${JSON.stringify(step.method)}`]),
-    ...(step.headers.length > 0 ? [`headers: ${tsHeaders(step, plan, (expression) => `String(${expression})`)}`] : []),
+    ...(step.headers.length > 0 ? [`headers: ${tsHeaders(step, headerPlan, (expression) => `String(${expression})`)}`] : []),
     ...body.map((data) => `data: ${data}`),
+    ...more,
   ];
-  const call = `const response = await request.${hasFunction ? step.method.toLowerCase() : 'fetch'}(${tsUrl(step, plan)}`;
-  return options.length === 0 ? [`${call}).catch(reasonOnly);`] : [`${call}, {`, ...options.map((option) => `  ${option},`), '}).catch(reasonOnly);'];
+  const call = `${client}.${hasFunction ? step.method.toLowerCase() : 'fetch'}(${tsUrl(step, plan)}`;
+  return options.length === 0 ? [`${call})`] : [`${call}, {`, ...options.map((option) => `  ${option},`), '})'];
 }
+
+/** `lines` with `before` in front of the first one and `after` behind the last one. */
+export const around = (before, lines, after) => lines.map((line, index) => `${index === 0 ? before : ''}${line}${index === lines.length - 1 ? after : ''}`);
+
+export const requestLines = (step, plan, client) => around('const response = await ', requestCall(step, plan, { client }), '.catch(reasonOnly);');
 
 // An answer that is not JSON reads as null: the error of json() quotes the answer, which can be a token.
 // `shape` is the one of the recorded answer, or null when its fields are not checked.
@@ -80,7 +90,7 @@ function testStep(step, index, plan, shape) {
   ];
 }
 
-const expiryHelper = (plan, redact) => [
+export const expiryHelper = (plan, redact) => [
   '',
   '// Says that a token has expired when the server refused it. The token itself is not shown.',
   'function expiredToken(response: APIResponse, name: string, token: string): string {',
@@ -97,6 +107,22 @@ const expiryHelper = (plan, redact) => [
   "    return ''; // not a token that says when it expires",
   '  }',
   '}',
+];
+
+export const REFUSAL = [
+  '// What the server answered to a request it refused. Empty for a success: that answer can hold a token.',
+  'async function refusal(response: APIResponse): Promise<string> {',
+  "  return response.ok() ? '' : `The server answered ${response.status()}: ${await response.text()}`;",
+  '}',
+];
+
+export const REASON_ONLY = [
+  '',
+  '// When a request gets no answer, Playwright lists the headers it sent, tokens and cookies too. Only the first line, the reason, is kept.',
+  'function reasonOnly(error: Error): never {',
+  "  throw new Error(error.message.split('\\n')[0]);",
+  '}',
+  '',
 ];
 
 /** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. */
@@ -124,16 +150,8 @@ export function generatePlaywright(steps, links, { redact = true, skipFields = [
     '',
     ...missing,
     ...(shapes.some((shape) => shape !== null) ? FIELD_CHANGES : []),
-    '// What the server answered to a request it refused. Empty for a success: that answer can hold a token.',
-    'async function refusal(response: APIResponse): Promise<string> {',
-    "  return response.ok() ? '' : `The server answered ${response.status()}: ${await response.text()}`;",
-    '}',
+    ...REFUSAL,
     ...(plan.expiring.length > 0 ? expiryHelper(plan, redact) : []),
-    '',
-    '// When a request gets no answer, Playwright lists the headers it sent, tokens and cookies too. Only the first line, the reason, is kept.',
-    'function reasonOnly(error: Error): never {',
-    "  throw new Error(error.message.split('\\n')[0]);",
-    '}',
-    '',
+    ...REASON_ONLY,
   ].join('\n');
 }

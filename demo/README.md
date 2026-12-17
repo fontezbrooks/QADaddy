@@ -44,7 +44,7 @@ The tables are created when the server first opens the database. Delete `demo.db
 npm test
 ```
 
-This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 311 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`), the replay against a session cookie that changes (`tests/rotation.spec.mjs`) the replay as a Playwright test (`tests/playwright.spec.mjs`) and the command line tool (`tests/cli.spec.mjs`), and in a browser the 24 tests of the extension's panel (`tests/panel.spec.mjs`), the 24 of recording clicks (`tests/clicks.spec.mjs`), the 33 of presses that give no usable click (`tests/presses.spec.mjs`), the 48 of finding an element again (`tests/locators.spec.mjs`), the 51 of the written browser test (`tests/browser.spec.mjs`) and the 6 of that test from the command line (`tests/cli-browser.spec.mjs`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
+This builds the app once, starts it with `next start` on a free port with a temporary database, and runs 331 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`), the replay against a session cookie that changes (`tests/rotation.spec.mjs`), the replay as a Playwright test (`tests/playwright.spec.mjs`), the command line tool (`tests/cli.spec.mjs`) and the 14 of the refusal test (`tests/refusals.spec.mjs`), and in a browser the 27 tests of the extension's panel (`tests/panel.spec.mjs`), the 24 of recording clicks (`tests/clicks.spec.mjs`), the 33 of presses that give no usable click (`tests/presses.spec.mjs`), the 48 of finding an element again (`tests/locators.spec.mjs`), the 54 of the written browser test (`tests/browser.spec.mjs`) and the 6 of that test from the command line (`tests/cli-browser.spec.mjs`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. The tests are in `tests/` (not `test/`) so that `node --test` at the repo root, which needs no install, does not pick them up.
 
 The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
@@ -75,6 +75,12 @@ The replay takes the recordings in `../extension/test/fixtures/`, generates the 
 - Each chain runs twice and leaves new records with new ids each time: the whole chain, also on a site that replaces the session cookie part-way, the chain with only `COOKIE`, both API key chains, the share chain and the chain around the Server Action.
 - Against a small server of its own it checks that a run that fails (a refused request, another status, no answer, the time limit) names the step and prints and writes no password, key, token or cookie, and that every kind of body arrives as it was recorded.
 - The generated files pass a strict `tsc`.
+
+`tests/refusals.spec.mjs` writes the refusal test of the CSRF, the API key and the share recording and runs it with the command line tool, with two accounts that it makes itself. It needs no browser.
+
+- The three chains run twice on one database. Every call that must be refused is refused.
+- Four broken versions of the site, one fault each: the sign-in is not checked, the CSRF token is not checked, a room can be read by another user, a room can be changed by another user. The run names the right step each time. The faults are in a proxy in front of the site (`brokenSite` in `tests/proxy.mjs`). **The site itself has none of them.**
+- What a run prints and writes, the HTML report too, holds no password, cookie, token or key.
 
 `demo-signin-chain.har.json`, next to them, was recorded before the site asked for a CSRF token. The site refuses its writes now, so it is not replayed; the extension's unit tests still read it.
 
@@ -347,6 +353,7 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 - `tests/panel-page.mjs`: the Chromium and the small server that these use
 - `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixtures against this site
 - `tests/playwright.spec.mjs`: runs the Playwright tests generated from those fixtures with the real test runner
+- `tests/refusals.spec.mjs`: runs the refusal tests made from those fixtures against this site and against broken versions of it
 - `tests/rotation.spec.mjs`: runs the scripts against this site with `AUTH_ROTATE_SESSION=on`, where the session cookie changes part-way
 - `tests/site.mjs`: builds and starts the site for the tests
 - `tests/record-fixture.mjs`: records a fixture (`npm run record`)

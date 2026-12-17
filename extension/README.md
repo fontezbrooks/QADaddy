@@ -28,7 +28,7 @@ Needs Chrome 110 or newer. The extension asks for no permissions.
    - `step N URL path ← step M response .data.id` (the room id)
    - `step N body .assetId ← step K response .data.id` (the clock id)
    - `step N header "X-CSRF-Token" ← step J response .data.csrfToken`, once for each of the three writes
-9. Choose **TypeScript**, **bash** or **Playwright test**, click **Copy**, and save the script as `chain.mts`, `chain.sh` or, in the test folder of a Playwright project, `chain.spec.ts`. For **Browser test** see [its own section](#the-browser-test).
+9. Choose **TypeScript**, **bash** or **Playwright test**, click **Copy**, and save the script as `chain.mts`, `chain.sh` or, in the test folder of a Playwright project, `chain.spec.ts`. For the other two see [The browser test](#the-browser-test) and [The refusal test](#the-refusal-test).
 10. Run it with the command shown above the script. The password is redacted, so pass it in. The script signs in by itself and takes the CSRF token from its own `GET /api/csrf` call:
 
 ```sh
@@ -59,13 +59,14 @@ Run it again: you get a second clock and a second room with new ids.
 | "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
 | Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults, and a saved file holds them too. It is ticked and locked after you open a file whose secrets were removed, because there is nothing to show. |
-| TypeScript, bash, Playwright test, Browser test | What to write. TypeScript is the default. You can change it after recording. |
+| TypeScript, bash, Playwright test, Browser test, Refusal test | What to write. TypeScript is the default. You can change it after recording. |
 | Fields not to check | Shown for the Playwright test and the browser test. Paths of response fields that the test does not check, separated by commas, as a failure prints them: `data.image, data[].url`. See [Field checks](#field-checks). |
+| Statuses that count as a refusal, Calls not to check | Shown for the refusal test. See [The refusal test](#the-refusal-test). |
 | The line above the script | The name to save the script as, what it needs, and the command that runs it, with a place for each variable that must be set. |
 
 ## Recorded clicks
 
-While **Record clicks** is on, the list shows your actions, and under each the calls that came after it and before the next one. The requests keep their numbers, so they agree with the script. [The browser test](#the-browser-test) is written from the actions. The other three outputs do not use them.
+While **Record clicks** is on, the list shows your actions, and under each the calls that came after it and before the next one. The requests keep their numbers, so they agree with the script. [The browser test](#the-browser-test) is written from the actions. The other outputs do not use them.
 
 | In the list | When |
 |---|---|
@@ -113,7 +114,7 @@ This is for the three outputs that send the calls themselves. Where the Playwrig
 
 ## Saved recordings
 
-**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked and the fields not to check. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all four outputs are the same as before, byte for byte.
+**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked, the fields not to check, and the statuses and open calls of the refusal test. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all outputs are the same as before, byte for byte.
 
 Record with a test account. The panel says on every save that names, email addresses and other values are still in the file.
 
@@ -206,7 +207,7 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 | `results/` | What Playwright writes about a failure. Playwright empties it at the start of each run |
 | `.gitignore` | Keeps the folder out of git |
 
-With `--browser` the files are the same, and the tests are browser tests. The tests hold no secret, also when the recording does: the values come from the environment. After a failure, `results/` holds what the run printed, so the same rules as above apply: the server's answer to a request it refused is in it as it came.
+With `--browser` the files are the same, and the tests are browser tests. With `--refusals` they are refusal tests. The tests hold no secret, also when the recording does: the values come from the environment. After a failure, `results/` holds what the run printed, so the same rules as above apply: the server's answer to a request it refused is in it as it came.
 
 Two things can hold secrets. They are off unless you ask for them after `--`:
 
@@ -214,6 +215,53 @@ Two things can hold secrets. They are off unless you ask for them after `--`:
 - **The HTML report** (`--reporter=html`) can hold the headers of a request that got no answer. Playwright writes it into `playwright-report/` next to `.qadaddy/`, so add that folder to your `.gitignore`. After a failure Playwright opens the report and waits until you press Ctrl+C. Set `PLAYWRIGHT_HTML_OPEN=never` to prevent that.
 
 `run` removes and writes over only tests and configs that it made itself. When a file of yours is in the way, it says so and starts nothing. Do not start two runs in one folder at the same time.
+
+## The refusal test
+
+One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the Playwright test does, and next to its steps sends calls that the API must refuse. A run names every call that was let through.
+
+**These are calls that should not work.** One that is not refused does its work: it can change or delete something. So use a test system only, with accounts made for testing. The test uses only records that it has just made. Each run leaves new records behind under both accounts, as any replay does.
+
+**One thing is wrong at a time.** At each step the refused calls go out first, then the real call, then the same call by the second user with its own records. When the real call fails, its refusals prove nothing and the run fails at that step.
+
+| Kind | What is sent | Which steps |
+|---|---|---|
+| Without sign-in | No cookie, no `Authorization`, no key or token in a header or in the address. The CSRF token stays, so that the site cannot refuse because of that. So does a key that the sign-in call sent too: it belongs to the app | Those after the sign-in that were sent with a session, a token or a key. The same call is tested once |
+| Without the CSRF token | The first user's cookies and headers, without the header whose name has `csrf` or `xsrf` in it | Writes that were recorded with such a header |
+| As another user | The second user's own call, with its own session, token or key, and one id of the first user in it: in the address, the query, a JSON body or a form. An invite goes together with its room, and also alone into the second user's own room | Those with the id of a record that an earlier `POST` of the chain made |
+
+**What counts as refused.** The panel has a box for each kind:
+
+| Answer | Result |
+|---|---|
+| 401 or 403 without sign-in, 403 or 419 without the token, 403 or 404 as another user, or the statuses you set | Refused |
+| A redirect to an address with `login`, `sign-in`, `auth`, `sso` or the like in it, without sign-in | Refused. The test does not follow it |
+| 2xx | **Let through:** `was NOT refused` |
+| 400, 408, 422, 429, 5xx, no answer | Never a refusal. The report says `it is not clear whether this is refused` |
+| Anything else | Not clear, until you add the status |
+| GraphQL: 200 with errors | Refused when no data came and each error says so, such as `FORBIDDEN` or "not found". Else not clear |
+| GraphQL: 200 with nothing but `null` | Refused for a query. Not clear for a mutation |
+
+**Calls that are meant to be open.** Some calls rightly answer without sign-in, and some records are rightly shared. Copy the line that the failure prints into **Calls not to check** and save the recording again: `no sign-in: GET /api/auth/get-session`, `no CSRF token: POST /api/search`, `other user: GET /api/rooms/*`. A `*` stands for an id. Without the words before the colon the call is left out for all three kinds.
+
+**The second account** is in `EMAIL_2` and `PASSWORD_2`. It signs in with the recorded sign-in call, which needs a password and an address or a user name in its body. It must share nothing with the first one, such as a team, and it must be allowed to do the same: when it cannot make its own record, the report says `NOT tested as another user` and why. Without the two variables the other kinds run, and a skipped test names what is missing.
+
+**When a write is let through,** it has done its work. The test goes on, because the next calls are still worth testing. When a real call then fails, because the asset is already in the room for example, the report says which call went through before it.
+
+**Not tested.** The panel and the first lines of the file list these with the reason:
+
+- a step that was recorded with an error
+- a write with an id that only the recording knows, and another user's access to a record that was there before: record its creation too
+- without sign-in: a call with a password or a token in its body, and the sign-out
+- as another user: a call that needs a token of the first user which no recorded answer gave
+
+**What it cannot see:**
+
+- An API that answers 200 and says "not allowed" in its text. It is reported as let through.
+- A CSRF token in a form field. Only a header is taken out.
+- A site that refuses a call without its CSRF token with 400, as some frameworks do. It is reported as not clear. Put the call into **Calls not to check**.
+
+**Secrets.** No password, cookie, token or key is in the file or in what the run prints. Playwright's HTML report is the exception: it holds the headers of a call that got no answer. See [What Playwright stores](#what-playwright-stores).
 
 ## The browser test
 
@@ -320,6 +368,8 @@ The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and th
 - `lib/timers.js`: which recorded calls came from a timer of the page
 - `lib/playwright.js`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
 - `lib/browser-test.js`: writes the browser test from the actions and their calls
+- `lib/refusals.js`: which calls of a chain must be refused when something is missing, what counts as refused, and the choices saved for it
+- `lib/refusal-test.js`: writes the refusal test
 - `lib/fields.js`: the names and types of the fields in each response, and the check both Playwright tests make with them
 - `test/`: the tests and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 

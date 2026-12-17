@@ -1,0 +1,593 @@
+// The refusal test: which calls it sends next to the recorded ones, what it says about them, and what it leaves out.
+// It runs here against a small copy of the demo's API (mini-site.js). demo/tests/refusals.spec.mjs runs it with the real
+// Playwright against the demo itself.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DEFAULT_STATUSES, NO_CHOICES, parseStatuses } from '../lib/refusals.js';
+import { fromHar, refusalTest, toHar } from '../lib/recording.js';
+import { DEMO_ORIGIN, harEntry } from './helpers.js';
+import { FIRST, SECOND, miniSite, runRefusals } from './mini-site.js';
+
+const ENV = { PASSWORD: FIRST.password };
+const BOTH = { ...ENV, EMAIL_2: SECOND.email, PASSWORD_2: SECOND.password };
+const API = 'https://api.example.com';
+const UUID = '11111111-1111-4111-8111-111111111111';
+const OTHER_UUID = '22222222-2222-4222-8222-222222222222';
+
+const fixture = (name) => fromHar(readFileSync(new URL(`./fixtures/demo-${name}-chain.har.json`, import.meta.url), 'utf8'));
+const recordingOf = (entries, refusals = NO_CHOICES) => ({ entries, origins: [], untickedLinks: [], skipFields: [], actions: [], isCleaned: false, refusals });
+const pathOf = ({ url }) => new URL(url).pathname;
+const callOf = (call) => `${call.method} ${pathOf(call)}`;
+
+/** The share chain, and after its room was made a `GET` of that room. */
+function withRoomRead() {
+  const recording = fixture('share');
+  const at = recording.entries.findIndex(({ request }) => /\/api\/rooms\/[^/]+\/assets$/.test(request.url));
+  const { request, response, ...rest } = recording.entries[at];
+  const read = { ...rest, request: { method: 'GET', url: request.url.replace(/\/assets$/, ''), headers: request.headers.filter(({ name }) => /^cookie$/i.test(name)) }, response: { ...response, status: 200 } };
+  return { ...recording, entries: recording.entries.toSpliced(at + 1, 0, read) };
+}
+
+// A chain of its own: sign in with a bearer token, make a record, use it.
+const SIGN_IN = harEntry({ method: 'POST', url: `${API}/login`, body: { email: 'sam@example.com', password: 'secret-1' }, response: { accessToken: 'token-abc123def456' }, second: 1 });
+const BEARER = { Authorization: 'Bearer token-abc123def456' };
+const MAKE = harEntry({ method: 'POST', url: `${API}/notes`, headers: BEARER, body: { text: 'hi' }, status: 201, response: { id: UUID }, second: 2 });
+const READ = harEntry({ url: `${API}/notes/${UUID}`, headers: BEARER, response: { id: UUID, text: 'hi' }, second: 3 });
+
+const made = (entries, refusals) => refusalTest(recordingOf(entries, refusals));
+/** The calls the test of `entries` sends that must be refused, as "kind: call". */
+const callsOf = (entries, refusals) => made(entries, refusals).calls.map(({ kind, call }) => `${kind}: ${call}`);
+const notesOf = (entries, refusals) => made(entries, refusals).notes.join('\n');
+
+/** Runs the notes chain against answers of its own: `refused(call, kind)` gives the answer to the calls that should be refused. */
+function runNotes(entries, refused, { env = { PASSWORD: 'a', EMAIL_2: 'b@example.com', PASSWORD_2: 'b' }, refusals, real = () => undefined } = {}) {
+  let count = 0;
+  const owners = new Map();
+  const answerTo = (call) => {
+    const who = /token-for-(\w)/.exec(call.headers.Authorization ?? '')?.[1];
+    const ok = (body, status = 200) => ({ status, body: JSON.stringify(body) });
+    if (pathOf(call) === '/login') return call.data.password === 'wrong' ? { status: 401 } : ok({ accessToken: `token-for-${call.data.password}-0000000001` });
+    const id = Object.keys(Object.fromEntries(owners)).find((known) => `${call.url}${JSON.stringify(call.data ?? '')}`.includes(known));
+    if (who === undefined) return refused(call, 'no sign-in');
+    if (id !== undefined && owners.get(id) !== who) return refused(call, 'other user');
+    const own = real(call, who);
+    if (own) return own;
+    if (call.method === 'POST' && id === undefined) {
+      const fresh = `33333333-3333-4333-8333-${String((count += 1)).padStart(12, '0')}`;
+      owners.set(fresh, who);
+      return ok({ id: fresh }, 201);
+    }
+    return ok({ id, text: 'hi' });
+  };
+  return runRefusals(made(entries, refusals).text, { answerTo }, { env });
+}
+const REFUSE = (_call, kind) => ({ status: kind === 'no sign-in' ? 401 : 404 });
+
+// ---------- healthy chains ----------
+
+for (const name of ['csrf', 'api-key', 'share', 'action']) {
+  test(`the ${name} chain passes on a healthy site, with the real calls in their order`, async () => {
+    const recording = fixture(name);
+    const { text, calls } = refusalTest(recording);
+
+    const { sent, problems, skippedTests } = await runRefusals(text, miniSite(), { env: BOTH });
+
+    assert.deepEqual(problems, []);
+    assert.deepEqual(skippedTests, []);
+    assert.ok(new Set(calls.map(({ kind }) => kind)).has('other user'));
+    const refused = sent.filter(({ status }) => status >= 400);
+    assert.equal(refused.length, calls.length, 'each call that should be refused was, and no other one');
+  });
+}
+
+// ---------- N1: the real call works in the same run ----------
+
+test('refusals count only when the real call works: the run stops there and does not say that anything was let through', async () => {
+  const { text } = refusalTest(fixture('csrf'));
+  const site = miniSite({ before: (call, who, { path }) => (path.endsWith('/assets') && call.method === 'POST' && path !== '/api/assets' ? { status: who === undefined ? 401 : 404, body: 'gone' } : undefined) });
+
+  const { error, problems } = await runRefusals(text, site, { env: ENV });
+
+  assert.match(error.message, /The server answered 404: gone\s+Expected: 201\s+Received: 404/);
+  assert.equal(problems.filter((problem) => /NOT refused/.test(problem)).length, 0);
+});
+
+test('a delete is tried while the record is still there, and the real delete comes right after', async () => {
+  const { text } = refusalTest(fixture('share'));
+
+  const { sent } = await runRefusals(text, miniSite(), { env: BOTH });
+
+  const deletes = sent.filter(({ method }) => method === 'DELETE');
+  assert.deepEqual(deletes.map(({ status }) => status), [401, 403, 404, 404, 200, 200]);
+  assert.equal(deletes.at(-2).by, 1, 'the first user, and then the second one with its own record');
+});
+
+// ---------- N2: one thing is wrong ----------
+
+test('without sign-in: no cookie, no key and no bearer token are sent, the rest is the same, and each call has a jar of its own', async () => {
+  const { sent } = await runRefusals(refusalTest(fixture('csrf')).text, miniSite(), { env: ENV });
+  const anonymous = sent.filter(({ status }) => status === 401);
+
+  assert.ok(anonymous.length >= 5);
+  for (const { cookies, headers } of anonymous) {
+    assert.deepEqual(cookies, {});
+    assert.deepEqual(Object.keys(headers).filter((name) => /cookie|auth|key/i.test(name)), []);
+  }
+  assert.equal(new Set(anonymous.map(({ by }) => by)).size, anonymous.length);
+  const write = anonymous.find(({ method }) => method === 'POST');
+  assert.match(write.headers['X-CSRF-Token'], /^csrf-token-of-session/, 'or the site could refuse because of the token');
+
+  const withKey = await runRefusals(refusalTest(fixture('api-key')).text, miniSite(), { env: ENV });
+  for (const { cookies, headers } of withKey.sent.filter(({ status }) => status === 401)) assert.deepEqual([cookies, headers['X-Api-Key']], [{}, undefined]);
+
+  const bearer = await runNotes([SIGN_IN, MAKE, READ], REFUSE);
+  assert.deepEqual(bearer.problems, []);
+  assert.equal(bearer.sent.filter(({ headers, url }) => headers.Authorization === undefined && !url.endsWith('/login')).length, 2);
+});
+
+test('without sign-in: a token in the query is taken out, and a recorded COOKIE is not sent', async () => {
+  const entries = [harEntry({ url: `${API}/feed?page=1&access_token=abcdef123456&size=2`, headers: { Cookie: 'sid=recorded' } }), harEntry({ url: `${API}/last?api_key=abcdef123456`, second: 1 })];
+  const site = { answerTo: ({ url, cookies }) => ({ status: cookies.sid || /token|key/.test(url) ? 200 : 401, body: '{}' }) };
+
+  const { sent, problems } = await runRefusals(made(entries).text, site, { env: { COOKIE: 'sid=live', ACCESS_TOKEN: 'live', API_KEY: 'live' } });
+
+  assert.deepEqual(problems, []);
+  assert.deepEqual(sent.filter(({ status }) => status === 401).map(({ url, cookies }) => [url, cookies]), [[`${API}/feed?page=1&size=2`, {}], [`${API}/last`, {}]]);
+});
+
+test('a key that the sign-in sent too belongs to the app and stays in every call', async () => {
+  const app = { 'X-Api-Key': 'app-wide-key-1' };
+  const withApp = [SIGN_IN, MAKE, READ].map((entry) => ({ ...entry, request: { ...entry.request, headers: [...entry.request.headers, { name: 'X-Api-Key', value: app['X-Api-Key'] }] } }));
+
+  const { sent, problems } = await runNotes(withApp, REFUSE, { env: { PASSWORD: 'a', EMAIL_2: 'b@example.com', PASSWORD_2: 'b', X_API_KEY: 'live-app-key' } });
+
+  assert.deepEqual(problems, []);
+  assert.ok(sent.every(({ headers }) => headers['X-Api-Key'] === 'live-app-key'));
+  assert.ok(sent.some(({ status, headers }) => status === 404 && headers.Authorization === 'Bearer token-for-b-0000000001'));
+});
+
+test('without the CSRF token: the call is signed in as the first user, with a copy of the cookies', async () => {
+  const { sent } = await runRefusals(refusalTest(fixture('csrf')).text, miniSite(), { env: ENV });
+
+  const refused = sent.filter(({ status }) => status === 403);
+  const session = sent.find(({ by, cookies }) => by === 1 && cookies.sid)?.cookies.sid;
+
+  assert.deepEqual(refused.map(callOf).map((call) => call.replace(/0000\S{32}/, '*')), ['POST /api/assets', 'POST /api/rooms', 'POST /api/rooms/*/assets']);
+  for (const { cookies, headers, by } of refused) {
+    assert.equal(cookies.sid, session);
+    assert.equal(headers['X-CSRF-Token'], undefined);
+    assert.equal(headers['Content-Type'], 'application/json');
+    assert.notEqual(by, 1, 'an answer that ends the session does not end the one of the run');
+  }
+});
+
+test('as the second user: own session and own token, and one id of the first user at a time, in the address or in the body', async () => {
+  const site = miniSite();
+  const { sent, problems } = await runRefusals(refusalTest(fixture('csrf')).text, site, { env: BOTH });
+
+  const refused = sent.filter(({ status }) => status === 404);
+  const ownerOf = (id) => (site.rooms.get(id) ?? site.assets.get(id)).owner;
+  const owners = refused.map(({ url, data }) => [ownerOf(url.split('/').at(-2)), ownerOf(data.assetId)]);
+
+  assert.deepEqual(problems, []);
+  assert.deepEqual(new Set(owners.map(String)), new Set([[FIRST.email, FIRST.email], [FIRST.email, SECOND.email], [SECOND.email, FIRST.email]].map(String)));
+  for (const { cookies, headers } of refused) assert.equal(headers['X-CSRF-Token'], `csrf-token-of-${cookies.sid}`);
+  assert.equal(sent.filter(({ url, status, by }) => /rooms\/.*\/assets$/.test(url) && status === 201 && by !== 1).length, 1, 'the second user does the same with its own records');
+});
+
+test('as the second user: an API key is the second user\'s own', async () => {
+  const { sent, problems } = await runRefusals(refusalTest(fixture('api-key')).text, miniSite(), { env: BOTH });
+
+  const keys = new Set(sent.filter(({ status, headers }) => status === 404 && headers['X-Api-Key']).map(({ headers }) => headers['X-Api-Key']));
+  const first = sent.findLast(({ by }) => by === 1).headers['X-Api-Key'];
+  assert.deepEqual(problems, []);
+  assert.equal(keys.size, 1);
+  assert.ok(!keys.has(first));
+});
+
+test('as the second user: an invite goes with its room, and alone into the own room', async () => {
+  const healthy = await runRefusals(refusalTest(fixture('share')).text, miniSite(), { env: BOTH });
+  const open = await runRefusals(refusalTest(fixture('share')).text, miniSite({ openInvites: true }), { env: BOTH });
+
+  assert.deepEqual(healthy.problems, []);
+  assert.ok(open.problems.length >= 2);
+  assert.match(open.problems[0], /^Step 20, GET \/api\/rooms\/\*\/invites\/\*, was NOT refused/);
+  assert.match(open.problems[0], /step 17/);
+});
+
+test('a token that is good for one write only does not pass as a refusal', async () => {
+  // The refused call of the second user and its own call right after it send the same token. So a used one shows.
+  const { problems } = await runRefusals(refusalTest(fixture('csrf')).text, miniSite({ openRooms: 'write', once: true }), { env: BOTH });
+
+  assert.ok(problems.length > 0);
+});
+
+test('a name that only one account can use does not make the real call fail: the second user comes after it', async () => {
+  const names = new Set();
+  const real = (call) => {
+    if (call.method !== 'POST') return undefined;
+    if (names.has(call.data.text)) return { status: 409, body: 'taken' };
+    names.add(call.data.text);
+    return undefined;
+  };
+
+  const { error, problems } = await runNotes([SIGN_IN, MAKE, READ], REFUSE, { real });
+
+  assert.equal(error, null);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^NOT tested as another user: step 3, GET \/notes\/\*\.\s+The second user could not do step 2 \(POST \/notes\) itself: the site answered 409/);
+});
+
+// ---------- N3: which steps ----------
+
+test('which steps get a test: not the sign-in, not what came before it, and the same call once', () => {
+  const calls = refusalTest(fixture('csrf')).calls.map(({ kind, call, index }) => `${index + 1} ${kind}: ${call}`);
+
+  assert.deepEqual(calls, [
+    '4 no sign-in: GET /api/assets', '5 no sign-in: GET /api/rooms', '6 no sign-in: GET /api/csrf',
+    '7 no sign-in: POST /api/assets', '7 no CSRF token: POST /api/assets',
+    '10 no sign-in: POST /api/rooms', '10 no CSRF token: POST /api/rooms',
+    '13 no sign-in: POST /api/rooms/*/assets', '13 no CSRF token: POST /api/rooms/*/assets',
+    ...Array(3).fill('13 other user: POST /api/rooms/*/assets'),
+  ]);
+  const before = harEntry({ url: `${API}/config`, headers: { Cookie: 'visit=1' } });
+  assert.deepEqual(callsOf([before, SIGN_IN, MAKE, READ]), ['no sign-in: POST /notes', 'no sign-in: GET /notes/*', 'other user: GET /notes/*']);
+});
+
+test('which steps get a test: a cookie that is not the session\'s is no sign-in, and a call without any is not tested', () => {
+  const signIn = harEntry({ method: 'POST', url: `${API}/login`, body: { email: 'a@example.com', password: 'x' }, responseHeaders: { 'Set-Cookie': 'sid=abc; Path=/' }, second: 1 });
+  const entries = [signIn,
+    harEntry({ url: `${API}/mine`, headers: { Cookie: 'visit=1; sid=abc' }, second: 2 }),
+    harEntry({ url: 'https://stats.example.com/seen', headers: { Cookie: 'visit=1' }, second: 3 }),
+    harEntry({ url: 'https://cdn.example.com/words', second: 4 })];
+
+  assert.deepEqual(callsOf(entries), ['no sign-in: GET /mine']);
+});
+
+test('which steps get a test: one recorded with an error gets none and is listed', () => {
+  const entries = [SIGN_IN, MAKE, { ...READ, response: { ...READ.response, status: 404 } }];
+
+  assert.deepEqual(callsOf(entries), ['no sign-in: POST /notes']);
+  assert.match(notesOf(entries), /^GET \/notes\/\*: it was recorded with the status 404/m);
+});
+
+test('which steps get a test: a later sign-in and a sign-out are not sent without sign-in, because both work without it', () => {
+  const again = { ...SIGN_IN, startedDateTime: '2026-12-14T18:00:08.000Z' };
+  const out = harEntry({ method: 'POST', url: `${API}/auth/sign-out`, headers: BEARER, body: {}, second: 7 });
+  const withCookie = { ...again, request: { ...again.request, headers: [...again.request.headers, { name: 'Authorization', value: BEARER.Authorization }] } };
+
+  assert.deepEqual(callsOf([SIGN_IN, MAKE, out, withCookie]), ['no sign-in: POST /notes']);
+  assert.match(notesOf([SIGN_IN, MAKE, out, withCookie]), /no sign-in: POST \/auth\/sign-out: it ends the session/);
+  assert.match(notesOf([SIGN_IN, MAKE, out, withCookie]), /no sign-in: POST \/login: it has a password/);
+});
+
+test('which steps get a test: only a record that this run made is used, and the others are listed', () => {
+  const list = harEntry({ url: `${API}/notes`, headers: BEARER, response: [{ id: UUID }], second: 2 });
+  const write = harEntry({ method: 'DELETE', url: `${API}/notes/${UUID}`, headers: BEARER, second: 4 });
+  const old = harEntry({ method: 'DELETE', url: `${API}/notes/${OTHER_UUID}`, headers: BEARER, second: 5 });
+
+  assert.ok(!callsOf([SIGN_IN, list, READ]).some((call) => call.startsWith('other user')));
+  assert.match(notesOf([SIGN_IN, list, READ]), /other user: GET \/notes\/\*: .*not made in this recording/);
+  assert.deepEqual(callsOf([SIGN_IN, MAKE, old]), ['no sign-in: POST /notes'], 'nothing is sent to a record that only the recording knows');
+  assert.match(notesOf([SIGN_IN, MAKE, old]), /DELETE \/notes\/\*: .*id from the recording/);
+  assert.ok(callsOf([SIGN_IN, MAKE, write]).includes('other user: DELETE /notes/*'));
+});
+
+test('which steps get a test: the id of a person in the answer to a write is not a record that the write made', () => {
+  for (const response of [{ id: OTHER_UUID, ownerId: UUID }, { id: OTHER_UUID, owner: { id: UUID } }]) {
+    const make = harEntry({ method: 'POST', url: `${API}/notes`, headers: BEARER, body: {}, response, second: 2 });
+    const remove = harEntry({ method: 'DELETE', url: `${API}/users/${UUID}`, headers: BEARER, second: 3 });
+
+    assert.ok(!callsOf([SIGN_IN, make, remove]).some((call) => call.startsWith('other user')));
+  }
+});
+
+test('which steps get a test: ids in a query, a form and a JSON body, and an unticked link is an id from the recording', () => {
+  const query = harEntry({ url: `${API}/search?note=${UUID}`, headers: BEARER, second: 3 });
+  const form = harEntry({ method: 'POST', url: `${API}/share`, headers: BEARER, type: 'application/x-www-form-urlencoded', body: `noteId=${UUID}&to=x`, second: 4 });
+  const json = harEntry({ method: 'POST', url: `${API}/copy`, headers: BEARER, body: { noteId: UUID }, second: 5 });
+
+  const others = callsOf([SIGN_IN, MAKE, query, form, json]).filter((call) => call.startsWith('other user'));
+  assert.deepEqual(others, ['other user: GET /search', 'other user: POST /share', 'other user: POST /copy']);
+
+  const unticked = refusalTest({ ...recordingOf([SIGN_IN, MAKE, json]), untickedLinks: ['2:body:["noteId"]'] });
+  assert.ok(unticked.calls.every(({ call }) => call !== 'POST /copy'));
+});
+
+test('a call with a password or a token in its body is not sent without sign-in, and the reason is listed', () => {
+  const renew = harEntry({ method: 'POST', url: `${API}/renew`, headers: BEARER, body: { refreshToken: 'abcdef123456' }, second: 3 });
+
+  assert.deepEqual(callsOf([SIGN_IN, MAKE, renew]), ['no sign-in: POST /notes']);
+  assert.match(notesOf([SIGN_IN, MAKE, renew]), /no sign-in: POST \/renew: .*password or a token in its body/);
+});
+
+// ---------- N4: what counts as refused ----------
+
+test('what counts as refused: the statuses of each kind, and never 400, 408, 422, 429, 5xx or no answer', async () => {
+  const run = (answer) => runNotes([SIGN_IN, MAKE, READ], (call, kind) => (kind === 'other user' ? answer : { status: 401 }));
+
+  for (const status of [403, 404]) assert.deepEqual((await run({ status })).problems, [], String(status));
+  for (const [status, reason] of [[400, /wrong in another way/], [401, /not signed in/], [422, /wrong in another way/], [429, /too many calls/], [500, /the site itself failed/], [503, /the site itself failed/], [302, /sent on to/], [409, /409/]]) {
+    const { problems } = await run({ status, location: '/elsewhere?code=abc' });
+    assert.equal(problems.length, 1, String(status));
+    assert.match(problems[0], /^Step 3, GET \/notes\/\*: it is not clear whether this is refused/);
+    assert.match(problems[0], reason);
+    assert.doesNotMatch(problems[0], /code=abc|was NOT refused/);
+  }
+  const { problems } = await run({ error: 'connect ECONNRESET\nCall log:\n - Authorization: Bearer token-for-b' });
+  assert.match(problems[0], /not clear .*no answer.*connect ECONNRESET/s);
+  assert.doesNotMatch(problems[0], /token-for/);
+});
+
+test('what counts as refused: without sign-in a redirect to a sign-in page, which is not followed, and no other redirect', async () => {
+  const run = (location) => runNotes([SIGN_IN, MAKE, READ], (call, kind) => (kind === 'no sign-in' ? { status: 302, location } : { status: 404 }));
+
+  for (const location of ['/login?next=/notes', 'https://id.example.com/oauth2/start', '/users/sign_in', '/Account/LogOn', '/auth/signin']) assert.deepEqual((await run(location)).problems, [], location);
+  for (const location of ['/notes/', '/authors', '/', undefined]) assert.match((await run(location)).problems[0] ?? '', /not clear/, String(location));
+  assert.ok((await run('/login')).sent.filter(({ status }) => status === 302).length === 2);
+});
+
+test('what counts as refused: the setting changes one kind, and takes no status that proves nothing', async () => {
+  const entries = [SIGN_IN, MAKE, READ];
+  const hidden = (_call, kind) => ({ status: kind === 'no sign-in' ? 404 : 410 });
+
+  assert.equal((await runNotes(entries, hidden)).problems.length, 3);
+  assert.deepEqual((await runNotes(entries, hidden, { refusals: { statuses: { noSignIn: [404], otherUser: [410] }, openCalls: [] } })).problems, []);
+  assert.deepEqual(parseStatuses('401, 404 403'), { statuses: [401, 404, 403], invalid: [] });
+  assert.deepEqual(parseStatuses('200, 400, 422, 429, 500, x, 403'), { statuses: [403], invalid: ['200', '400', '422', '429', '500', 'x'] });
+  assert.deepEqual(DEFAULT_STATUSES, { noSignIn: [401, 403], noToken: [403, 419], otherUser: [403, 404] });
+});
+
+test('GraphQL: errors and an empty answer are told from data', async () => {
+  const signIn = SIGN_IN;
+  const ask = (query, operationName, second, response, variables = {}) => harEntry({ method: 'POST', url: `${API}/graphql`, headers: BEARER, body: { operationName, query, variables }, response, second });
+  const entries = [signIn, ask('mutation AddNote { addNote { id } }', 'AddNote', 2, { data: { addNote: { id: UUID } } }), ask('query Note($id: ID!) { note(id: $id) { text } }', 'Note', 3, { data: { note: { text: 'hi' } } }, { id: UUID })];
+  assert.deepEqual(callsOf(entries), ['no sign-in: POST /graphql AddNote', 'no sign-in: POST /graphql Note', 'other user: POST /graphql Note']);
+
+  const run = (body) => {
+    let id = 0;
+    const answerTo = (call) => {
+      const ok = (value) => ({ status: 200, body: JSON.stringify(value) });
+      if (call.url.endsWith('/login')) return ok({ accessToken: `token-for-${call.data.password}-0000000001` });
+      if (!call.headers.Authorization) return ok({ errors: [{ message: 'x', extensions: { code: 'UNAUTHENTICATED' } }], data: null });
+      if (call.data.operationName === 'AddNote') return ok({ data: { addNote: { id: `44444444-4444-4444-8444-00000000000${(id += 1)}` } } });
+      // The first user makes its record first: 1 is the first user's, 2 the second one's.
+      const isForeign = call.headers.Authorization.includes('token-for-b') && call.data.variables.id.endsWith('1');
+      return ok(isForeign ? body : { data: { note: { text: 'hi' } } });
+    };
+    return runRefusals(made(entries).text, { answerTo }, { env: { PASSWORD: 'a', EMAIL_2: 'b@example.com', PASSWORD_2: 'b' } });
+  };
+  for (const body of [{ data: { note: null } }, { errors: [{ message: 'Not found' }], data: { note: null } }, { errors: [{ message: 'no', extensions: { code: 'FORBIDDEN' } }] }]) {
+    assert.deepEqual((await run(body)).problems, [], JSON.stringify(body));
+  }
+  assert.match((await run({ data: { note: { text: 'secret' } } })).problems[0], /NOT refused/);
+  assert.doesNotMatch((await run({ data: { note: { text: 'secret' } } })).problems[0], /The answer was empty/);
+  for (const body of [{ errors: [{ message: "Cannot access 'x' before initialization" }] }, { errors: [{ message: 'Forbidden' }], data: { note: { text: 'x' } } }]) {
+    assert.match((await run(body)).problems[0], /not clear/, JSON.stringify(body));
+  }
+});
+
+// ---------- N5: calls that may be open ----------
+
+const SESSION = harEntry({ url: `${DEMO_ORIGIN}/api/auth/get-session`, headers: { Cookie: 'better-auth.session_token=x' }, response: { user: 1 } });
+const withSession = () => {
+  const recording = fixture('csrf');
+  return { ...recording, entries: [...recording.entries, { ...SESSION, startedDateTime: '2027-01-01T00:00:00.000Z' }] };
+};
+
+test('an open call is named with both explanations and the words that mark it, and a marked one is not sent', async () => {
+  const recording = withSession();
+
+  const { problems } = await runRefusals(refusalTest(recording).text, miniSite(), { env: BOTH });
+
+  assert.equal(problems.length, 1);
+  const [problem] = problems;
+  assert.match(problem, /^Step 16, GET \/api\/auth\/get-session, was NOT refused without sign-in\./);
+  assert.match(problem, /without sign-in/);
+  assert.match(problem, /answered 200/);
+  assert.match(problem, /security bug/);
+  assert.match(problem, /The answer was empty/);
+  assert.match(problem, /meant to be open/);
+  const [mark] = problem.match(/no sign-in: GET \/api\/auth\/get-session/);
+
+  const marked = refusalTest({ ...recording, refusals: { ...NO_CHOICES, openCalls: [mark] } });
+  const again = await runRefusals(marked.text, miniSite(), { env: BOTH });
+  assert.deepEqual(again.problems, []);
+  assert.equal(again.sent.filter(({ url }) => url.endsWith('/get-session')).length, 1, 'the real one');
+  assert.ok(marked.calls.some(({ call }) => call === 'GET /api/csrf'), 'the others are still tested');
+});
+
+test('a mark without a kind is for all kinds, one with a kind for that one, and one that fits no call is named', () => {
+  const marks = (...openCalls) => callsOf([SIGN_IN, MAKE, READ], { ...NO_CHOICES, openCalls });
+
+  assert.deepEqual(marks('GET /notes/*'), ['no sign-in: POST /notes']);
+  assert.deepEqual(marks('other user: GET  /notes/*'), ['no sign-in: POST /notes', 'no sign-in: GET /notes/*']);
+  assert.match(notesOf([SIGN_IN, MAKE, READ], { ...NO_CHOICES, openCalls: ['GET /note'] }), /"GET \/note" in "Calls not to check" fits no call/);
+});
+
+// ---------- N6: a write that slips through ----------
+
+test('a write that slips through is reported first, its step is not blamed, and the run goes on to name every hole', async () => {
+  const { text, calls } = refusalTest(fixture('share'));
+
+  const { error, problems, steps } = await runRefusals(text, miniSite({ noToken: true }), { env: ENV });
+
+  assert.equal(error, null);
+  assert.equal(steps.at(-1).startsWith('25.') || steps.includes('25. GET /api/rooms'), true, 'the chain runs to its end');
+  const open = problems.filter((problem) => /was NOT refused/.test(problem));
+  assert.equal(open.length, calls.filter(({ kind }) => kind === 'no CSRF token').length);
+  assert.match(problems[0], /^Step 7, POST \/api\/assets, was NOT refused/);
+  const [later, ...more] = problems.filter((problem) => !/was NOT refused/.test(problem));
+  assert.match(later, /^Step 13 itself then answered 409 instead of 201\. .*went through before it: step 13 without the CSRF token/s);
+  assert.equal(more.length, 1, 'the delete');
+  assert.ok(problems.findIndex((problem) => /^Step 13, /.test(problem)) < problems.indexOf(later));
+});
+
+test('a write that slips through and takes away what a later step needs stops the run with the hole as the reason', async () => {
+  // Without sign-in the one note this account may have is made, so the real call is refused.
+  let isFull = false;
+  const refused = (call, kind) => (call.method === 'POST' && kind === 'no sign-in' ? ((isFull = true), { status: 201, body: '{}' }) : REFUSE(call, kind));
+
+  const { error, problems } = await runNotes([SIGN_IN, MAKE, READ], refused, { env: { PASSWORD: 'a' }, real: (call) => (call.method === 'POST' && isFull ? { status: 409, body: 'one only' } : undefined) });
+
+  assert.match(problems[0], /^Step 2, POST \/notes, was NOT refused/);
+  assert.match(problems[1], /^Step 2 itself then answered 409 instead of 201/);
+  assert.match(error.message, /stops here/);
+});
+
+const FAULTS = {
+  'sign-in is not checked': [{ noSignIn: true }, /^Step 4, GET \/api\/assets, was NOT refused/, /anyone/i],
+  'the CSRF token is not checked': [{ noToken: true }, /^Step 7, POST \/api\/assets, was NOT refused/, /another website/i],
+  'a room can be read by another user': [{ openRooms: 'read' }, /^Step 14, GET \/api\/rooms\/\*, was NOT refused/, /one user can read/i],
+  'a room can be changed by another user': [{ openRooms: 'write' }, /^Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused/, /one user can change/i],
+  'the asset of another user can be put into the own room': [{ openAssets: true }, /^Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused/, /step 7/],
+};
+for (const [fault, [faults, first, words]] of Object.entries(FAULTS)) {
+  test(`${fault}: the first thing the run names is the right step, in words for everybody`, async () => {
+    const { problems } = await runRefusals(refusalTest(withRoomRead()).text, miniSite(faults), { env: BOTH });
+
+    assert.match(problems[0] ?? 'nothing', first);
+    assert.match(problems[0], words);
+    assert.doesNotMatch(problems.join('\n'), /csrf-token-of|session0|password"|second-password|0000-4000/, 'no token, session, password or id');
+  });
+}
+
+// ---------- N7: the second account ----------
+
+test('without a second account the other kinds run, and a skipped test names what is missing', async () => {
+  const { text, second } = refusalTest(fixture('csrf'));
+
+  for (const [env, names] of [[ENV, 'EMAIL_2 and PASSWORD_2'], [{ ...ENV, EMAIL_2: 'x@example.com' }, 'PASSWORD_2'], [{ ...BOTH, EMAIL_2: '' }, 'EMAIL_2']]) {
+    const { sent, problems, tests, skippedTests } = await runRefusals(text, miniSite(), { env });
+
+    assert.deepEqual(problems, []);
+    assert.equal(skippedTests.length, 1);
+    assert.match(skippedTests[0], new RegExp(`^NOT tested as another user: 3 calls\\. Set ${names} `));
+    assert.doesNotMatch(tests[0], /another user/);
+    assert.ok(sent.some(({ status }) => status === 401) && sent.some(({ status }) => status === 403));
+  }
+  assert.deepEqual([second.calls, second.reason], [3, '']);
+  assert.match((await runRefusals(text, miniSite(), { env: BOTH })).tests[0], /another user/);
+});
+
+test('the same account twice is refused before anything is sent', async () => {
+  const { text } = refusalTest(fixture('csrf'));
+  for (const env of [{ ...BOTH, EMAIL_2: ' Demo@Example.com' }, { ...BOTH, EMAIL: SECOND.email }]) {
+    const { sent, error } = await runRefusals(text, miniSite(), { env });
+
+    assert.equal(sent.length, 0);
+    assert.match(error.message, /^EMAIL_2 is the account of the first user\. Set it to another account/);
+  }
+});
+
+test('a recording without a sign-in says so in one line, and the rest is tested', async () => {
+  const recording = fixture('csrf');
+  const { text, second, calls } = refusalTest({ ...recording, entries: recording.entries.filter(({ request }) => !request.url.includes('sign-in')) });
+
+  assert.ok(calls.some(({ kind }) => kind === 'no sign-in') && calls.every(({ kind }) => kind !== 'other user'));
+  assert.match(second.reason, /^the recording has no sign-in/);
+  const site = miniSite();
+  const { cookies } = site.answerTo({ method: 'POST', url: `${DEMO_ORIGIN}/api/auth/sign-in/email`, headers: {}, cookies: {}, data: FIRST });
+  const { problems, skippedTests } = await runRefusals(text, site, { env: { ...BOTH, COOKIE: `sid=${cookies.sid}` } });
+  assert.deepEqual(problems, []);
+  assert.match(skippedTests[0], /^NOT tested as another user: the recording has no sign-in/);
+});
+
+test('a second account that cannot sign in or cannot do the same itself is said, and its refusals prove nothing', async () => {
+  const { text } = refusalTest(fixture('csrf'));
+  const wrong = await runRefusals(text, miniSite(), { env: { ...BOTH, PASSWORD_2: 'wrong' } });
+  const readOnly = await runRefusals(text, miniSite({ before: (call, who, { isWrite }) => (isWrite && who === SECOND.email ? { status: 403 } : undefined) }), { env: BOTH });
+
+  for (const { problems } of [wrong, readOnly]) assert.equal(problems.length, 1);
+  assert.match(wrong.problems[0], /^NOT tested as another user: .*could not do step 1 .*401.*EMAIL_2 and PASSWORD_2/s);
+  assert.match(readOnly.problems[0], /^NOT tested as another user: .*step 13.*could not do step 7 .*403/s);
+});
+
+test('a hole is named also when the second account cannot do the same itself', async () => {
+  const site = miniSite({ openRooms: 'write', openAssets: true, before: (call, who, { path }) => (who === SECOND.email && call.method === 'POST' && path === '/api/assets' ? { status: 403 } : undefined) });
+  const { problems } = await runRefusals(refusalTest(fixture('csrf')).text, site, { env: BOTH });
+
+  assert.match(problems.join('\n'), /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused/);
+  assert.match(problems.join('\n'), /NOT tested as another user/);
+});
+
+test('a record that both accounts were given is not the first user\'s alone, and is no hole', async () => {
+  const { problems } = await runNotes([SIGN_IN, MAKE, READ], REFUSE, { real: (call) => (call.method === 'POST' && call.url.endsWith('/notes') ? { status: 201, body: JSON.stringify({ id: UUID }) } : undefined) });
+
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /Both accounts were given the same record by step 2/);
+});
+
+test('the second account is signed in with a user name too, in JSON and in a form', async () => {
+  const json = harEntry({ method: 'POST', url: `${API}/login`, body: { username: 'sam', password: 'secret-1' }, response: { accessToken: 'token-abc123def456' }, second: 1 });
+  const form = harEntry({ method: 'POST', url: `${API}/login`, type: 'application/x-www-form-urlencoded', body: 'grant_type=password&username=sam&password=secret-1', response: { accessToken: 'token-abc123def456' }, second: 1 });
+  for (const [signIn, expected] of [[json, { username: 'b@x', password: 'b' }], [form, 'grant_type=password&username=b%40x&password=b']]) {
+    const { text, second } = made([signIn, MAKE, READ]);
+    const site = { answerTo: () => ({ status: 200, body: '{"accessToken":"token-abc123def457"}' }) };
+
+    const { sent } = await runRefusals(text, site, { env: { PASSWORD: 'a', EMAIL_2: 'b@x', PASSWORD_2: 'b' } });
+
+    assert.equal(second.reason, '');
+    assert.deepEqual(sent.filter(({ url }) => url.endsWith('/login')).map(({ data }) => data), [typeof expected === 'string' ? 'grant_type=password&username=sam&password=a' : { username: 'sam', password: 'a' }, expected]);
+  }
+});
+
+test('a token of the first user that no answer gave is never sent by the second, and the step is listed', () => {
+  const entries = [SIGN_IN, MAKE, { ...READ, request: { ...READ.request, headers: [...READ.request.headers, { name: 'X-Tenant-Key', value: 'only-in-the-page' }] } }];
+
+  assert.ok(!callsOf(entries).some((call) => call.startsWith('other user')));
+  assert.match(notesOf(entries), /other user: GET \/notes\/\*: .*X-Tenant-Key/);
+});
+
+// ---------- N8, N9: a file without refusal tests, and saved files ----------
+
+test('a recording for which no refusal test can be written says why', () => {
+  const reasons = [
+    [[], /No requests to replay/],
+    [[harEntry({ url: `${API}/open` })], /No refusal test: no call was sent with a session, a token or a key/],
+    [[SIGN_IN], /No refusal test: no call was sent/],
+  ];
+  for (const [entries, reason] of reasons) {
+    const { text, run, calls } = made(entries);
+    assert.match(text.split('\n')[0], reason);
+    assert.deepEqual([run, calls], [null, []]);
+  }
+  const marked = made([SIGN_IN, MAKE], { ...NO_CHOICES, openCalls: ['POST /notes'] });
+  assert.match(marked.text, /No refusal test: .*"Calls not to check"/);
+  const blocked = [harEntry({ method: 'POST', url: `${API}/`, headers: { 'next-action': 'a' }, response: `1:{"id":"${UUID}"}`, mimeType: 'text/x-component' }), { ...READ }];
+  assert.match(made(blocked).text, /No refusal test: This chain cannot be replayed as recorded/);
+});
+
+test('the run command has a place for both accounts, and the file says what it does', () => {
+  const { text, run } = refusalTest(fixture('csrf'));
+
+  assert.equal(run.file, 'refusals.spec.ts');
+  assert.equal(run.command, "PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx playwright test refusals.spec.ts");
+  assert.match(text, /test system/);
+  assert.deepEqual(text.match(/from '.*'/g), ["from '@playwright/test'"]);
+  assert.doesNotMatch(text, /demo-password|session_token|[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-/);
+});
+
+test('a saved recording keeps the choices and gives the same refusal test, with its secrets removed', () => {
+  const refusals = { statuses: { otherUser: [404, 410] }, openCalls: ['no sign-in: GET /api/csrf'] };
+  for (const name of ['csrf', 'api-key', 'share', 'action']) {
+    const recording = { ...fixture(name), refusals };
+    const file = toHar(recording, { version: '0.1.0' }).text;
+
+    assert.deepEqual(fromHar(file).refusals, refusals);
+    assert.equal(refusalTest(fromHar(file)).text, refusalTest(recording).text, name);
+  }
+});
+
+test('a file without choices is written as before, and choices in a file that nobody can use are left out', () => {
+  const recording = fixture('csrf');
+  const { log } = JSON.parse(toHar(recording, { version: '0.1.0' }).text);
+  assert.equal(Object.hasOwn(log._QADaddy, 'refusals'), false);
+  assert.equal(log._QADaddy.version, 1);
+  assert.deepEqual(recording.refusals, NO_CHOICES);
+
+  const read = (refusals) => fromHar(JSON.stringify({ log: { ...log, _QADaddy: { ...log._QADaddy, refusals } } })).refusals;
+  for (const broken of [null, 5, 'x', [], { statuses: 5, openCalls: 'x' }, { statuses: { noSignIn: [200, 400, '401'], other: [403] }, openCalls: [5] }]) assert.deepEqual(read(broken), NO_CHOICES, JSON.stringify(broken));
+  assert.deepEqual(read({ statuses: { noToken: [400, 418] }, openCalls: ['GET /x', null] }), { statuses: { noToken: [418] }, openCalls: ['GET /x'] });
+});

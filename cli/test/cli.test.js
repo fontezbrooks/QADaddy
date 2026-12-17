@@ -402,6 +402,20 @@ test('run --refusals starts nothing when a value is missing, when both accounts 
   }
 });
 
+test('run --refusals takes the recorded address for the first user when it is in no variable, whatever else the environment holds', async () => {
+  const folder = makeProject();
+  const entries = fromHar(saved()).entries.map((entry) => (entry.request.url.includes('/sign-in')
+    ? { ...entry, request: { ...entry.request, postData: { ...entry.request.postData, text: '{"username":"demo@example.com","password":"demo-password"}' } } }
+    : entry));
+  write(folder, 'a.har.json', saved({ entries }));
+  const run = (env) => cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', ...SECOND, ...env } });
+
+  const [other, same] = [await run({ null: SECOND.EMAIL_2 }), await run({ EMAIL_2: 'demo@example.com' })];
+
+  assert.deepEqual([other.code, other.stderr], [0, `qadaddy: a.har.json: ${NUMBERS}\n`]);
+  assert.deepEqual([same.code, same.stderr], [2, 'qadaddy: a.har.json: EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.\n']);
+});
+
 // ---------- a certificate that Node does not trust ----------
 
 /** A server with a certificate of its own, made for this run by openssl. Nobody trusts it unless told to. */

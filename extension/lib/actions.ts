@@ -38,15 +38,15 @@ const byTime = (a: Timed, b: Timed): number => timeOf(a) - timeOf(b);
 const isLedTo = (open: RecordedAction, last: RecordedAction | undefined): boolean => last !== undefined && open.kind === 'open' && !open.isBack && LED_BY.includes(last.kind)
   && timeOf(open) - timeOf(last) <= (originOf(open.page) === originOf(last.page) ? LEADS_MS : LEADS_AWAY_MS);
 
-// A list in an event. Nobody has checked it before.
-const listOf = (value: unknown, what: string): unknown[] => expected(Array.isArray(value) ? value : undefined, what);
+// The questions of the browser in an action. What is none is passed over: the action itself still happened.
+const dialogsOf = ({ dialogs }: RecordedAction): Dialog[] => (Array.isArray(dialogs) ? dialogs.filter(isDialog) : []);
 
 // A page that a click loaded is no action. Typed text is one action: the click into the field and typing that was
 // stopped for a moment become a part of it. The time and the locator are those of its beginning, when the page did not
 // yet show anything about what was typed.
 function withAction(actions: RecordedAction[], action: RecordedAction | DialogEvent): RecordedAction[] {
   const last = actions.at(-1);
-  if (action.kind === 'dialog') return last === undefined ? actions : [...actions.slice(0, -1), { ...last, dialogs: [...listOf(last.dialogs ?? [], 'a list of dialogs'), { type: action.type, isAccepted: action.isAccepted === true, at: action.at }] }];
+  if (action.kind === 'dialog') return last === undefined ? actions : [...actions.slice(0, -1), { ...last, dialogs: [...dialogsOf(last), { type: action.type, isAccepted: action.isAccepted === true, at: action.at }] }];
   if (isLedTo(action, last)) return actions;
   const isSameField = action.ref !== undefined && last?.ref === action.ref && [...TYPING, 'click'].includes(last.kind);
   if (!TYPING.includes(action.kind) || !isSameField) return [...actions, action];
@@ -59,8 +59,10 @@ const isTime = (value: unknown): value is string => isText(value) && !Number.isN
 // Events come from the page and actions from a file, so neither can be trusted to be what it should.
 const isDialog = (dialog: unknown): dialog is Dialog => isObject(dialog) && DIALOGS.includes(dialog.type) && typeof dialog.isAccepted === 'boolean' && isTime(dialog.at);
 const isDialogEvent = (event: unknown): event is DialogEvent => isObject(event) && event.kind === 'dialog' && isDialog(event);
-const isEvent = (event: unknown): event is RecordedAction | DialogEvent => hasShape(event) || isDialogEvent(event);
-const isElement = (element: unknown): boolean => isObject(element) && isText(element.tag) && isText(element.name);
+// The recorder sends no `secret`: withVariables() makes it, and it becomes code in the browser test. The page is an address everywhere.
+const isEvent = (event: unknown): event is RecordedAction | DialogEvent => isObject(event) && event.secret === undefined
+  && (isDialogEvent(event) || (hasShape(event) && originOf(event.page) !== null));
+const isElement = (element: unknown): element is { tag: string; name: string } => isObject(element) && isText(element.tag) && isText(element.name);
 const hasShape = (action: unknown): action is RecordedAction => isObject(action) && KINDS.includes(action.kind) && isText(action.page) && isTime(action.at)
   && (action.kind === 'open' || isElement(action.element))
   && (action.value === undefined || isText(action.value));
@@ -82,8 +84,8 @@ const isRow = (row: unknown): row is Row => isObject(row) && Array.isArray(row.r
  */
 export function withRows(actions: RecordedAction[], steps: Step[], kept: Entry[]): RecordedAction[] {
   const seen = steps.map((step, index) => ({ at: startedAt(expected(kept[index], 'an entry for each step')), values: leaves(parseJson(step.responseBody)) }));
-  return actions.map(({ ways: given = [], ...action }) => {
-    const ways = listOf(given, 'a list of ways to find a row');
+  return actions.map(({ ways: given, ...action }) => {
+    const ways: unknown[] = Array.isArray(given) ? given : [];
     const known = ways.length === 0 ? new Set<string>() : new Set(seen.filter(({ at }) => at < timeOf(action)).flatMap(({ values }) => values.map(({ value }) => String(value))));
     const row = ways.find((way): way is Row => isRow(way) && way.rows.every(({ id }) => known.has(id)));
     return row === undefined ? action : { ...action, row };
@@ -94,8 +96,8 @@ export function withRows(actions: RecordedAction[], steps: Step[], kept: Entry[]
 export const addEvents = (actions: RecordedAction[], events: unknown[]): RecordedAction[] => [...actions, ...events.filter(isEvent)].toSorted(byTime).reduce<RecordedAction[]>(withAction, []);
 
 // "user[newPassword]" -> NEW_PASSWORD, as the scripts name the variable of such a field in a form.
-function variableOf(field: unknown): string {
-  const keys = String(field ?? '').split(/[[\]]+/).filter(Boolean);
+function variableOf(field: string): string {
+  const keys = field.split(/[[\]]+/).filter(Boolean);
   const nearest = keys.findLastIndex((key) => SECRET_FIELD.test(key));
   return keys.length === 0 ? 'PASSWORD' : fieldVariable(keys.slice(nearest)); // -1 takes the last one
 }
@@ -111,8 +113,9 @@ export function withVariables(actions: RecordedAction[], steps: Step[], links: L
     const unchanged = value === undefined ? action : { ...action, value };
     if (action.kind !== 'fill' || action.secret !== undefined) return unchanged;
     const sent = value === '' ? undefined : secrets.find((secret) => secret.value === value)?.name;
-    const isSecret = action.isPassword || (value !== '' && SECRET_FIELD.test(String(action.field ?? '')));
-    const secret = sent ?? (isSecret ? variableOf(action.field) : undefined);
+    const field = isText(action.field) ? action.field : '';
+    const isSecret = action.isPassword || (value !== '' && SECRET_FIELD.test(field));
+    const secret = sent ?? (isSecret ? variableOf(field) : undefined);
     return secret === undefined ? unchanged : { ...action, secret };
   });
 }
@@ -137,10 +140,10 @@ export function callsByAction(actions: Timed[], entries: Entry[]): { before: num
 
 const cut = (text: string): string => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
 
-const answered = (dialog: unknown): string => (isObject(dialog) && dialog.type === 'alert' ? 'close the message' : `press ${isObject(dialog) && dialog.isAccepted ? 'OK' : 'Cancel'}`);
+const answered = ({ type, isAccepted }: Dialog): string => (type === 'alert' ? 'close the message' : `press ${isAccepted ? 'OK' : 'Cancel'}`);
 
 /** What an action is, in words. */
-export const actionText = (action: RecordedAction): string => [doneText(action), ...listOf(action.dialogs ?? [], 'a list of dialogs').map(answered)].join(', then ');
+export const actionText = (action: RecordedAction): string => [doneText(action), ...dialogsOf(action).map(answered)].join(', then ');
 
 function doneText(action: RecordedAction): string {
   if (action.kind === 'open') return `Open ${action.page}`;
@@ -192,7 +195,7 @@ export function savedAction(action: RecordedAction): Action {
   if (action.kind !== 'open') return { at, page, kind: action.kind, element: { tag: action.element.tag, name: action.element.name }, ...more };
   // The page itself has no element. One that a file gives it all the same is kept.
   const { element } = action;
-  return { at, page, kind: action.kind, ...(isObject(element) ? { element: { tag: element.tag, name: element.name } } : {}), ...more };
+  return { at, page, kind: action.kind, ...(isElement(element) ? { element: { tag: element.tag, name: element.name } } : {}), ...more };
 }
 
 const isAction = (action: unknown): action is RecordedAction => hasShape(action) && (action.secret === undefined || VARIABLE.test(String(action.secret)))

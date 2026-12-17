@@ -505,9 +505,9 @@ test('a list that is read after one write, while another write is still under wa
     if (call.url === '/sign-in') html(response, `<button onclick="go()">Create</button><button onclick="fetch('/api/rooms/' + room)">Show</button><script>let room;
       const go = async () => { const created = fetch('/api/create', { method: 'POST' }); fetch('/api/audit', { method: 'POST' }); await created; room = (await (await fetch('/api/rooms')).json()).data[0].id; };</script>`);
     else if (call.url === '/api/audit') setTimeout(() => json(response, {}), 1500);
-    else json(response, call.url === '/api/rooms' ? { data: [NEW] } : {});
+    else json(response, call.url === '/api/rooms' ? { data: [{ ...NEW, name: 'Hall' }] } : {});
   });
-  const made = [entry(3, 'POST', '/api/create', {}), entry(3.01, 'POST', '/api/audit', {}, { time: 1500 }), entry(3.05, 'GET', '/api/rooms', { data: [OLD] }), entry(9, 'GET', `/api/rooms/${ID}`, {})];
+  const made = [entry(3, 'POST', '/api/create', {}, { body: { name: 'Hall' } }), entry(3.01, 'POST', '/api/audit', {}, { time: 1500 }), entry(3.05, 'GET', '/api/rooms', { data: [{ ...OLD, name: 'Hall' }] }), entry(9, 'GET', `/api/rooms/${ID}`, {})];
   try {
     const { code, printed } = await play(makeProject(testOf(made, [click(2.9, 'Create'), click(8.9, 'Show')])), { BASE_URL: site.base });
 
@@ -637,6 +637,103 @@ test('a list that draws only the rows in sight is scrolled until the row is ther
 
     assert.equal(code, 0, printed);
     assert.deepEqual(writesOf(site), [`PUT /api/records/${uuid(136)}`]);
+  } finally {
+    await site.stop();
+  }
+});
+
+for (const broken of ['', 'status', 'field']) {
+  test(`on a page that opens with a small write and reads, the reads are checked${broken && `: the test fails when one has another ${broken}`}`, { skip }, async () => {
+    let isBroken = false;
+    const site = await listen((call, response) => {
+      if (call.url === '/api/me') json(response, isBroken && broken === 'field' ? {} : { name: 'Ann' }, isBroken && broken === 'status' ? 500 : 200);
+      else if (call.url.startsWith('/api/')) json(response, { ok: true });
+      else html(response, "<button onclick=\"fetch('/api/visited', { method: 'POST' }); fetch('/api/me'); fetch('/api/plan')\">Open</button>");
+    });
+    try {
+      const { text } = await recordOnSite(site, (page) => page.getByRole('button').click());
+      isBroken = true;
+      const { code, printed } = await play(makeProject(text), {});
+
+      assert.equal(code, broken === '' ? 0 : 1, printed);
+      if (broken) assert.match(printed, /› Click "Open" › \d+\. GET \/api\/me/);
+    } finally {
+      await site.stop();
+    }
+  });
+}
+
+test('a page that notes each visit and reads one GraphQL list for two teams: no record counts as a new one, and the same row is opened', { skip }, async () => {
+  const teams = { a: [1], b: [3, 2] };
+  const site = await listen((call, response) => {
+    if (call.url === '/graphql') json(response, { data: { list: (teams[JSON.parse(call.body).variables.team] ?? []).map((n) => ({ id: uuid(n), type: 'room' })) } });
+    else if (call.url.startsWith('/api/')) json(response, {});
+    else html(response, `<button onclick="show('b')">Other team</button><ul id="list"></ul><script>
+      const send = async (query, variables) => (await fetch('/graphql', { method: 'POST', body: JSON.stringify({ operationName: 'List', query, variables }) })).json();
+      const show = async (team) => { send('mutation List { visited }', { type: 'room' }); const { data } = await send('query List { list { id } }', { team });
+        list.innerHTML = data.list.map(({ id }) => '<li>' + id + '<button onclick="fetch(\\'/api/records/' + id + '\\', { method: \\'PUT\\' })">Open</button></li>').join(''); };
+      show('a');</script>`);
+  });
+  try {
+    const { text, made } = await recordOnSite(site, async (page) => {
+      await page.getByRole('button', { name: 'Other team' }).click();
+      await page.locator('li', { hasText: uuid(2) }).getByRole('button').click();
+    });
+    assert.ok(made.includes(`PUT /api/records/${uuid(2)}`));
+    teams.b = [4, 3, 2]; // somebody made one meanwhile
+    site.received.length = 0;
+    const { code, printed } = await play(makeProject(text), {});
+
+    assert.equal(code, 0, printed);
+    assert.equal(writesOf(site).at(-1), `PUT /api/records/${uuid(2)}`);
+    assert.match(text, /nothing says that the write made it/);
+  } finally {
+    await site.stop();
+  }
+});
+
+test('a row of a list that has a hidden copy is found by its id, and one without an id by its number', { skip }, async () => {
+  // A button is found by its role, and Playwright looks for those only outside of hidden parts. A text is found everywhere.
+  const site = await listSite("(r) => `<li data-record=\"${r.id}\">${r.name}<i onclick=\"press('${r.id}')\">Open</i></li><li><i onclick=\"press('none')\">Plain</i></li>`", {
+    count: 3, around: '<div aria-hidden="true"><ul id="copy"></ul></div><ul id="list"></ul>',
+    draw: "copy.innerHTML = list.innerHTML = records.map(row).join('');",
+  });
+  try {
+    const { text } = await recordOnSite(site, async (page) => {
+      await page.locator(`#list ${onlyOne(uuid(2))} i`).click();
+      await page.locator('#list i', { hasText: 'Plain' }).nth(1).click();
+    });
+    site.received.length = 0;
+    const { code, printed } = await play(makeProject(text), {});
+
+    assert.equal(code, 0, printed);
+    assert.deepEqual(writesOf(site), [`PUT /api/records/${uuid(2)}`, 'PUT /api/records/none']);
+    assert.match(text, /const row = /);
+    assert.match(text, /, 3\);/, 'the copy is not counted');
+  } finally {
+    await site.stop();
+  }
+});
+
+test('a list that loads each part as it comes into sight is not scrolled past faster than it loads, and its hidden copy is left alone', { skip }, async () => {
+  const site = await listen((call, response) => {
+    const from = Number(new URL(call.url, 'http://x').searchParams.get('from'));
+    if (call.url.startsWith('/api/records?')) setTimeout(() => json(response, { data: Array.from({ length: 20 }, (_, i) => ({ id: uuid(from + i) })) }), from === 0 ? 2500 : 600);
+    else if (call.url.startsWith('/api/')) json(response, { ok: true });
+    else html(response, `<div inert><div class="box" style="height:400px;overflow:auto"><ul style="height:8000px;position:relative;margin:0"></ul></div></div><div class="box" id="box" style="height:400px;overflow:auto"><ul style="height:8000px;position:relative;margin:0"></ul></div><script>
+      for (const box of document.querySelectorAll('.box')) { const list = box.firstChild; list.innerHTML = '<li>Wait</li>'; let shown; const draw = async () => { const from = Math.floor(box.scrollTop / 800) * 20; if (from === shown) return; shown = from;
+        const { data } = await (await fetch('/api/records?from=' + from)).json(); if (from !== shown) return;
+        list.innerHTML = data.map(({ id }, at) => '<li style="position:absolute;top:' + (from + at) * 40 + 'px">' + id + '<button onclick="fetch(\\'/api/records/' + id + '\\', { method: \\'PUT\\' })">Open</button></li>').join(''); };
+      draw(); box.onscroll = draw; }</script>`);
+  });
+  try {
+    const { text } = await recordOnSite(site, async (page) => {
+      await page.locator('#box li', { hasText: uuid(0) }).waitFor();
+      await page.locator('#box').evaluate((box) => { box.scrollTop = 1600; });
+      await page.locator('#box li', { hasText: uuid(45) }).getByRole('button').click();
+    });
+    const { code, printed } = await play(makeProject(text), {});
+    assert.equal(code, 0, printed);
   } finally {
     await site.stop();
   }

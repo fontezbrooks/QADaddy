@@ -38,7 +38,7 @@ const room = { data: { id: ID, name: 'Boardroom' } };
 // ---------- the file ----------
 
 test('an action is a step with its locator, and the call it made is awaited and checked', () => {
-  const text = textOf([call(5, 'POST', '/api/rooms', { status: 201, response: room }), refresh(5.1), call(9, 'DELETE', `/api/rooms/${ID}`)], [open(1), fill(2, 'Name', 'Boardroom'), click(4.9, 'Create room'), click(8.9, 'Delete room')]);
+  const text = textOf([call(5, 'POST', '/api/rooms', { status: 201, response: room }), call(9, 'DELETE', `/api/rooms/${ID}`)], [open(1), fill(2, 'Name', 'Boardroom'), click(4.9, 'Create room'), click(8.9, 'Delete room')]);
 
   assert.deepEqual(text.match(/from '.*'/g), ["from '@playwright/test'"]);
   assert.ok(text.includes([
@@ -115,8 +115,8 @@ test('typing that goes on in one field is found by the name the field had at fir
 
 // ---------- B7: which calls are checked ----------
 
-test('a write is always checked, and the reads around it are not', () => {
-  const text = textOf([call(5, 'GET', '/api/csrf'), call(5.1, 'POST', '/api/rooms'), refresh(5.2), refresh(5.3)], [open(1), click(4.9, 'Create')]);
+test('a write is always checked, and the reads that the page makes again around it are not', () => {
+  const text = textOf([call(1.2, 'GET', '/api/csrf'), refresh(1.3), call(5, 'GET', '/api/csrf'), call(5.1, 'POST', '/api/rooms'), refresh(5.2), refresh(5.3)], [open(1), click(4.9, 'Create')]);
 
   assert.deepEqual(waits(text)['Click "Create"'], ['POST /api/rooms']);
 });
@@ -153,7 +153,8 @@ test('a write that follows on another call of the action is awaited, however lon
   const slow = { ...call(5, 'GET', '/api/csrf'), time: 6_000 };
   const text = textOf([slow, call(11.5, 'POST', '/api/rooms')], [open(1), click(4.9, 'Create')]);
 
-  assert.deepEqual(waits(text)['Click "Create"'], ['POST /api/rooms']);
+  assert.deepEqual(waits(text)['Click "Create"'], ['GET /api/csrf', 'POST /api/rooms']);
+  assert.match(text, /GET \$\{BASE_URL\}\/api\/csrf`, seconds: 12 \}/, 'a slow answer gets more time');
 });
 
 test('a write while typing, or shortly after the field was left, belongs to the typing', () => {
@@ -205,7 +206,7 @@ test('an answer that gives an id says so, and a read after a write must be sent 
 });
 
 test('a read that followed on one of two writes says on which, and one in a later step that it came after all of them', () => {
-  const audit = { ...call(5.01, 'POST', '/api/audit'), time: 3_000 };
+  const audit = { ...call(5.01, 'POST', '/api/audit', { body: { name: 'Boardroom' } }), time: 3_000 };
   const show = call(30, 'GET', `/api/rooms/${ID}`);
   const own = textOf([call(5, 'POST', '/api/create'), audit, refresh(5.1), show], [open(1), click(4.9, 'Create'), click(29.9, 'Show')]);
   const later = textOf([call(5, 'POST', '/api/create'), audit, call(12, 'GET', '/api/last', { response: { id: ID } }), show], [open(1), click(4.9, 'Create'), click(11.9, 'Menu'), click(29.9, 'Show')]);
@@ -214,17 +215,17 @@ test('a read that followed on one of two writes says on which, and one in a late
   assert.ok(later.includes('[{ call: `GET ${BASE_URL}/api/last`, isNeeded: true, isFresh: true }]'), later);
 });
 
-test('an answer that a later address needs is awaited as much longer as it took in the recording', () => {
+test('an answer that a later address needs is awaited longer when it took long in the recording', () => {
   const job = call(24.9, 'GET', '/api/job', { response: { roomId: ID } });
   const text = textOf([call(5, 'POST', '/api/start'), job, call(30, 'GET', `/api/rooms/${ID}`)], [open(1), click(4.9, 'Start'), click(29.9, 'Show')]);
 
-  assert.match(text, /\{ call: `GET \$\{BASE_URL\}\/api\/job`, isNeeded: true, after: 0, seconds: 20 \}/);
+  assert.match(text, /\{ call: `GET \$\{BASE_URL\}\/api\/job`, isNeeded: true, after: 0, seconds: 40 \}/);
 });
 
 test('an id that only a body sends is not needed: the page chooses it', () => {
   const text = textOf([refresh(1.1), call(1.5, 'POST', '/api/seen'), call(5, 'POST', '/api/add', { body: { roomId: ID } })], [open(1), click(4.9, 'Add')]);
 
-  assert.deepEqual(waits(text)[`Open ${SITE}/`], ['POST /api/seen']);
+  assert.deepEqual(waits(text)[`Open ${SITE}/`], ['GET /api/rooms', 'POST /api/seen']);
   assert.doesNotMatch(text, /which a later step needs/);
 });
 
@@ -338,7 +339,8 @@ test('a list that a write answers with 200 holds new records when it made them, 
 
   assert.equal(isOfThisRun(call(5, 'POST', '/api/rooms', { body: { name: 'A' }, ...answer(ID) })), true);
   assert.equal(isOfThisRun(call(5, 'POST', '/api/rooms', { body: [{ name: 'A' }, { name: 'B' }], ...answer(OTHER_ID, ID) })), true);
-  assert.equal(isOfThisRun(call(5, 'POST', '/graphql', { body: { query: 'mutation M { add { id } }' }, ...answer(OTHER_ID, ID) })), true);
+  assert.equal(isOfThisRun(call(5, 'POST', '/graphql', { body: { query: 'mutation M { add { id } }' }, ...answer(ID) })), true);
+  assert.equal(isOfThisRun(call(5, 'POST', '/graphql', { body: { query: 'mutation M { visited { id } }' }, ...answer(OTHER_ID, ID) })), false);
   assert.equal(isOfThisRun(call(5, 'POST', '/api/search', { body: { name: 'A' }, ...answer(OTHER_ID, ID) })), false);
   assert.equal(isOfThisRun(call(1.5, 'POST', '/api/search', { body: {}, ...answer(ID) }), call(5, 'POST', '/api/search', { body: {}, ...answer(ID) })), false);
 });
@@ -391,18 +393,50 @@ test('a GraphQL query is a read, and everything else that is sent to it is a wri
   const send = (seconds, body) => call(seconds, 'POST', '/graphql', { body });
   const READS = [{ query: 'query A($query: String) { a(mutation: "x") { id } }' }, { query: '{ me { id } }' }, { query: '# mutation\nfragment F on T { mutation } query B { ...F }' }, [{ query: 'query A { a }' }, { query: '{ b }' }], { operationName: 'A', query: 'query A { a } mutation B { b }' }];
   const WRITES = [{ query: 'mutation A { a }' }, { operationName: 'A', extensions: { persistedQuery: { sha256Hash: 'x' } } }, [{ query: '{ a }' }, { query: 'mutation B { b }' }], { operationName: 'B', query: 'query A { a } mutation B { b }' }, { query: 'subscription S { s }' }];
-  const isAwaited = (body) => waits(textOf([call(5, 'POST', '/api/save'), send(5.1, body)], [open(1), click(4.9, 'Go')]))['Click "Go"'].length === 2;
+  const isAwaited = (body) => waits(textOf([send(1.5, body), call(5, 'POST', '/api/save'), send(5.1, body)], [open(1), click(4.9, 'Go')]))['Click "Go"'].length === 2;
 
-  assert.deepEqual(READS.map(isAwaited), READS.map(() => false), 'a read next to a write is noise');
+  assert.deepEqual(READS.map(isAwaited), READS.map(() => false), 'a refresh next to a write is noise');
   assert.deepEqual(WRITES.map(isAwaited), WRITES.map(() => true));
 });
 
 test('one line says how many calls are not checked and why, and a click of whose calls none is checked says so', () => {
-  const text = textOf([call(5, 'POST', '/api/rooms'), refresh(5.1), refresh(5.2), call(8, 'GET', '/api/late'), call(20, 'GET', '/api/slow'), call(30, 'POST', '/api/late')], [open(1), click(4.9, 'Create'), click(15, 'Menu')]);
+  const text = textOf([refresh(1.5), call(5, 'POST', '/api/rooms'), refresh(5.1), refresh(5.2), call(8, 'GET', '/api/late'), call(20, 'GET', '/api/slow'), call(30, 'POST', '/api/late')], [open(1), click(4.9, 'Create'), click(15, 'Menu')]);
 
-  assert.match(text, /\/\/ Not checked: 5 of the 6 recorded calls\. 4 reads next to a write, 1 write that began late\.\n/);
+  assert.match(text, /\/\/ Not checked: 5 of the 7 recorded calls\. 2 refreshes after a write, 2 reads that began late, 1 write that began late\.\n/);
   assert.match(doneIn(text, 'Click "Menu"'), /\/\/ No call after this click is checked\./);
   assert.doesNotMatch(doneIn(text, 'Click "Create"'), /No call/);
+});
+
+// ---------- reads next to a write, and what is new in a list ----------
+
+test('a read that was not made before is checked next to a write, and the refresh of a list is not', () => {
+  const visit = call(5, 'POST', '/api/visited', { body: { page: 'x' } });
+  const list = (seconds, query = '') => call(seconds, 'GET', `/api/rooms${query}`);
+  const text = textOf([list(1.5), visit, list(5.1), list(5.2, '?archived=1'), call(5.3, 'GET', '/api/me'), call(7, 'GET', '/api/slow')], [open(1), click(4.9, 'Open')]);
+
+  assert.deepEqual(waits(text)['Click "Open"'], ['POST /api/visited', 'GET /api/rooms', 'GET /api/me']);
+  assert.match(text, /Not checked: 2 of the 6 recorded calls\. 1 refresh after a write, 1 read that began late\./);
+});
+
+test('a record is new in a list only for the same list and after a write that can have made it', () => {
+  const gql = (seconds, query, variables, ids) => call(seconds, 'POST', '/graphql', { body: { operationName: 'L', query, variables }, response: { data: { list: ids.map((id) => ({ id, type: 'room', name: id === ID ? 'Boardroom' : 'Kitchen' })) } } });
+  const list = (seconds, team, ids) => gql(seconds, 'query L { list { id } }', { team }, ids);
+  const write = (variables) => gql(5, 'mutation V { v }', variables, []);
+  const open2 = (...entries) => textOf([...entries, call(9.1, 'GET', `/api/rooms/${ID}`)], [open(1), click(4.9, 'Go'), click(9, 'Open', inRow(byText(ID)))]);
+
+  const visit = write({ page: '/rooms', type: 'room' });
+  for (const text of [open2(list(1.5, 'a', [OTHER_ID]), visit, list(5.5, 'b', [ID, OTHER_ID])), open2(list(1.5, 'a', [OTHER_ID]), visit, list(5.5, 'a', [ID, OTHER_ID]))]) {
+    assert.doesNotMatch(text, /newId\(/);
+    assert.ok(text.includes(ID));
+    assert.match(text, /\/\/ This record was first seen after a write, but nothing says that the write made it\. The test uses the same record again\./);
+  }
+  assert.match(open2(list(1.5, 'a', [OTHER_ID]), write({ name: 'Boardroom' }), list(5.5, 'a', [ID, OTHER_ID])), /newId\(/);
+});
+
+test('a row of a slow list is awaited longer', () => {
+  const slow = textOf([call(1.1, 'GET', '/api/rooms', { response: { data: [{ id: ID }] } })].map((entry) => ({ ...entry, time: 13_000 })), [open(1), click(20, 'Add', inRow(byText(ID)))]);
+  assert.match(slow, /await showRow\(row, page\.locator\("li"\), 13\);/);
+  assert.match(slow, /test\.setTimeout\(82_000\);/, 'the test has that time too');
 });
 
 // ---------- addresses ----------

@@ -86,6 +86,23 @@ test('a locator can be looked up as if there were no test ids, and that changes 
   }, (events) => assert.deepEqual(events, []));
 });
 
+test('a hidden copy is no look-alike, and an element that is itself in a hidden part is still found', { skip }, async () => {
+  const id = '00000001-1111-4222-8333-444455556666';
+  const list = `<ul><li>${id} <button>Open</button><a>More</a></li><li>x <button>Open</button><a>More</a></li></ul>`;
+  for (const [mark, where, nth] of [['aria-hidden="true"', '#real', 1], ['inert', '#real', 1], ['aria-hidden="true"', '#copy', 0]]) {
+    await record(`<div id="copy" ${where === '#copy' ? 'aria-hidden="true"' : mark}>${list}</div><div id="real">${list}</div>`, async (page) => {
+      for (const target of ['li >> nth=0 >> button', 'a >> nth=1']) await page.locator(`${where} ${target}`).click();
+    }, async (events, find, page) => {
+      const [open, more] = events;
+      const real = page.locator(`${where} a`).nth(1);
+      assert.equal(await find(more.locator).evaluate((one, used) => one === used, await real.elementHandle()), true, JSON.stringify(more.locator));
+      if (where === '#copy') return;
+      assert.deepEqual([more.locator.nth, more.locator.of, more.locator.isShown], [nth, 2, true]);
+      assert.deepEqual(open.ways[0].rows, [{ kind: 'li', in: 'text', id, isShown: true }]);
+    });
+  }
+});
+
 test('a drawn checkbox can be ticked and unticked with the locator that is written', { skip }, async () => {
   for (const name of Object.keys(CASES).filter((title) => title.includes('drawn with CSS') || title.includes('under the drawing'))) {
     await record(CASES[name][0], (page) => page.locator('span').click(), async ([{ locator, kind }], find, page) => {

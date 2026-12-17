@@ -4,8 +4,8 @@
 // `leftAt` is when the field of a `fill` was left: some pages send a call then. `isHost` is a click somewhere inside an
 // element that hides its inside, and `isBack` a page that the Back button of the browser opened. `frame` is not an
 // action: it says that something in an embedded frame was not recorded. `locator` says how Playwright finds the element:
-// { by, name, role, nth, of }, see recorder.js. A file saved before there were locators has none. `row` finds the element by
-// the id of its record: { rows: [{ kind, in, isOwn, id }], locator }. `dialogs` are the questions of the browser that the
+// { by, name, role, nth, of, isShown }, see recorder.js. A file saved before there were locators has none. `row` finds the element by
+// the id of its record: { rows: [{ kind, in, isOwn, id, isShown }], locator }. `dialogs` are the questions of the browser that the
 // action led to: [{ type, isAccepted, at }].
 // While recording an action also has `ref` (which element), `field` (its name) and `isPassword`. Those are not saved.
 import { SECRET_FIELD, buildPlan, fieldVariable } from './codegen.js';
@@ -152,8 +152,8 @@ export function actionNote(actions, index) {
 
 // ---------- in a file ----------
 
-const savedLocator = ({ by, role, name, nth, of }) => ({ by, ...(by === 'role' ? { role } : {}), name, ...(nth === undefined ? {} : { nth }), ...(of === undefined ? {} : { of }) });
-const savedRow = ({ rows, locator }) => ({ rows: rows.map(({ kind, in: place, isOwn, id }) => ({ kind, in: place, ...(isOwn === true ? { isOwn } : {}), id })), ...(locator === undefined ? {} : { locator: savedLocator(locator) }) });
+const savedLocator = ({ by, role, name, nth, of, isShown }) => ({ by, ...(by === 'role' ? { role } : {}), name, ...(nth === undefined ? {} : { nth }), ...(of === undefined ? {} : { of }), ...(isShown === true ? { isShown } : {}) });
+const savedRow = ({ rows, locator }) => ({ rows: rows.map(({ kind, in: place, isOwn, id, isShown }) => ({ kind, in: place, ...(isOwn === true ? { isOwn } : {}), id, ...(isShown === true ? { isShown } : {}) })), ...(locator === undefined ? {} : { locator: savedLocator(locator) }) });
 
 /** An action as it is saved, field by field, so that nothing else the recorder knew gets into the file. */
 export const savedAction = ({ at, page, kind, element, locator, value, values, secret, leftAt, row, dialogs, isHost, isBack }) => ({

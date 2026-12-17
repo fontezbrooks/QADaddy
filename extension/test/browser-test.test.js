@@ -187,6 +187,53 @@ test('a call that one page repeats by itself is still awaited after a click on a
   assert.deepEqual(waits(text)['Click "Save"'], ['POST /api/save']);
 });
 
+// The sign-in counts to the page before it, so what the next page repeats then is known of that page only.
+const signedIn = (more, events) => textOf([call(3, 'POST', '/api/sign-in'), ...more], [open(1), click(2.9, 'Sign in'), ...events.map((one) => ({ ...one, page: `${SITE}/home` }))]);
+const unread = (seconds, time = 5) => ({ ...call(seconds, 'GET', '/api/unread'), time });
+const TIMERS = {
+  'from the page before on': [[unread(13.3), unread(23.3)], 33.27, [unread(33.3)]],
+  'anew on the next page, and the click came one period after it was loaded': [[unread(5), unread(15), unread(18)], 27.97, [unread(28)]],
+  'after each answer, and the answers take longer or shorter': [[unread(4, 100), unread(14.1, 900), unread(25, 1_800)], 36.77, [unread(36.8)]],
+};
+for (const [name, [before, seconds, after]] of Object.entries(TIMERS)) {
+  test(`a read by a timer that runs ${name}, is not awaited when it fell together with a click on another page`, () => {
+    const text = signedIn([...before, call(seconds + 0.01, 'GET', '/api/menu'), ...after], [click(seconds, 'Menu')]);
+
+    assert.deepEqual(waits(text)['Click "Menu"'], ['GET /api/menu']);
+    assert.match(text, /repeated by the page/);
+  });
+}
+
+test('a timer is known too when a click came between each two of its calls, so that every page saw one of them', () => {
+  const to = (seconds, name) => ({ ...click(seconds, name), page: `${SITE}/${name}` });
+  const text = textOf([unread(5), unread(15), unread(25), unread(35)], [open(1), to(4.97, 'a'), to(8, 'b'), to(18, 'c'), to(34.97, 'd')]);
+
+  assert.deepEqual([waits(text)['Click "a"'], waits(text)['Click "d"']], [[], []]);
+});
+
+test('a call that only clicks make is awaited, also when they came at equal distances, and so is one that came once more by itself on the next page', () => {
+  const list = (seconds) => call(seconds, 'GET', '/api/lists');
+  const clicked = signedIn([list(10), list(20), list(30)], [click(9.97, 'A'), click(19.97, 'B'), click(29.97, 'C')]);
+  const again = textOf([list(10), list(22)], [open(1), click(9.97, 'A'), { ...click(19.97, 'B'), page: `${SITE}/next` }]);
+
+  assert.deepEqual(['A', 'B', 'C'].map((name) => waits(clicked)[`Click "${name}"`]), [['GET /api/lists'], ['GET /api/lists'], ['GET /api/lists']]);
+  assert.deepEqual(waits(again), { [`Open ${SITE}/`]: [], 'Click "A"': ['GET /api/lists'], 'Click "B"': [] });
+});
+
+test('the parts of a list that came while it was scrolled do not make a timer of the part that a click on another page reads', () => {
+  const part = (seconds, from) => call(seconds, 'GET', `/api/records?from=${from}`);
+  const text = signedIn([part(5.2, 0), part(6.5, 20), part(7.9, 40), part(7.902, 60), part(9.6, 80), part(9.602, 100)], [click(9.57, 'Next')]);
+
+  assert.deepEqual(waits(text)['Click "Next"'], ['GET /api/records', 'GET /api/records']);
+});
+
+test('a click on another page that makes the call of a slow timer two seconds off its time is still awaited', () => {
+  const save = (seconds) => call(seconds, 'POST', '/api/save');
+  const text = textOf([save(65), save(125), save(187)], [open(1), click(130, 'Review'), click(186.97, 'Save', { page: `${SITE}/review` })]);
+
+  assert.deepEqual(waits(text)['Click "Save"'], ['POST /api/save']);
+});
+
 test('a call that can have been sent before the click says which one since the page opened it is', () => {
   const list = (seconds) => call(seconds, 'GET', '/api/lists');
   const text = textOf([list(1.5), list(5), list(9), call(9.1, 'GET', '/api/menu')], [open(1), click(4.9, 'Again'), click(8.9, 'Menu')]);
@@ -585,6 +632,14 @@ test('a locator that holds the id of its record takes the same id as the row', (
 
   assert.ok(old.includes('row.locator(`a[href="/rooms/${ROOM_ID}"]`)'), old);
   assert.ok(made.includes('row.locator(`a[href="/rooms/${rooms1.data.id}"]`)'), made);
+});
+
+test('when the id of one record begins with the id of another, a locator takes the whole id', () => {
+  const link = { locator: { by: 'css', name: 'a[href="/rooms/1234567"]' } };
+  const text = textOf([listOf(1.5, '/api/rooms', { id: '123456' }, { id: '1234567' })], [open(1), open(3, `${SITE}/rooms/123456`), open(5, `${SITE}/rooms/1234567`), click(9, 'Second', link)]);
+
+  assert.deepEqual(recordsIn(text), { ROOM_ID: '123456', ROOM_ID_2: '1234567' });
+  assert.ok(text.includes('page.locator(`a[href="/rooms/${ROOM_ID_2}"]`)'), text);
 });
 
 test('a record of this run gets no variable, and a test without old records has no helper for them', () => {

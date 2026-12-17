@@ -5,9 +5,10 @@ import { ASKS_FOR, IS_CALL, callOf, comparedCalls, operationOf, withoutQuery } f
 import { buildPlan, cookieNote, escapeTemplate, label, numbered, pathKey, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.js';
 import { correlate, isIdLike, isLinkable, leaves, parseJson, safeDecode } from './correlate.js';
 import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.js';
-import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
+import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from './har.js';
 import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.js';
 import { NEW_ID, RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.js';
+import { timerCalls } from './timers.js';
 
 const READ_METHODS = ['GET', 'HEAD'];
 // A call that starts later than this after an action, and after the calls the action made, is most likely made by a timer.
@@ -94,8 +95,6 @@ const isRead = (step) => READ_METHODS.includes(step.method) || (step.method === 
 
 // ---------- which calls are checked ----------
 
-const endOf = (entry) => startedAt(entry) + (entry.time ?? 0);
-
 // When the last part of an action was done: the field was left, or a question of the browser was answered.
 const doneAt = (action) => Math.max(...[action.leftAt ?? action.at, ...(action.dialogs ?? []).map((dialog) => dialog.at)].map(Date.parse));
 
@@ -152,10 +151,12 @@ function checkedCalls({ actions, kept, steps, links, neededByPages, compared }) 
   const { keyOf, timerKeyOf, hasNameOf, toldApart } = compared;
   const sinceOpened = (index) => made.slice(openers[ownerOf(index)], ownerOf(index) + 1).flat();
   // The first call of a kind can be a page that loads slowly. One more that followed from nothing is a timer.
-  // Only on that page: on another one the same call can be what a click makes.
+  // Only on that page: on another one the same call can be what a click makes. There its distance to the others tells.
   const onItsPage = (index) => `${openers[ownerOf(index)]} ${timerKeyOf(index)}`;
   const isAgain = (index) => sinceOpened(index).some((other) => other < index && steps[other].status !== 0 && timerKeyOf(other) === timerKeyOf(index));
   const repeated = new Set(steps.flatMap((_, index) => (!caused.has(index) && isAgain(index) ? [onItsPage(index)] : [])));
+  const timed = timerCalls(kept, caused, timerKeyOf);
+  const isRepeated = (index) => repeated.has(onItsPage(index)) || timed.has(index);
   // Since the page was loaded: a click that shows another page of the site leaves its data in place.
   const isRefresh = (index) => {
     const owner = ownerOf(index);
@@ -170,7 +171,7 @@ function checkedCalls({ actions, kept, steps, links, neededByPages, compared }) 
     const owner = ownerOf(index);
     // Nobody repeats what was done in a frame, and a call without an answer has nothing to wait for.
     if (steps[index].leftOut || steps[index].status === 0 || isFrame(actions[owner])) return false;
-    const isItsOwn = !repeated.has(onItsPage(index)) && prompt.has(index) && !isRefresh(index);
+    const isItsOwn = !isRepeated(index) && prompt.has(index) && !isRefresh(index);
     if (!isItsOwn && !needed.has(index)) return false;
     for (const source of links.filter(({ toStep }) => toStep === index).flatMap(sourcesOf)) needed.add(source);
     return true;
@@ -206,14 +207,14 @@ function checkedCalls({ actions, kept, steps, links, neededByPages, compared }) 
   };
   const calls = made.map((own, at) => own.filter((index) => chosen.has(index)).filter((index, _, list) => isOnce(index, list)).map((index, _, list) => awaited(index, at, list)));
   const skipped = made.map((own, at) => own.filter((index) => isWrite(index) && !chosen.has(index) && !steps[index].leftOut && steps[index].status !== 0 && !isFrame(actions[at]))
-    .map((index) => ({ index, why: repeated.has(onItsPage(index)) ? 'The page repeats it by itself.' : `It began ${Math.round((startedAt(kept[index]) - timeOf(actions[at])) / 1000)} s after this action, so the page may have made it by itself.` })));
+    .map((index) => ({ index, why: isRepeated(index) ? 'The page repeats it by itself.' : `It began ${Math.round((startedAt(kept[index]) - timeOf(actions[at])) / 1000)} s after this action, so the page may have made it by itself.` })));
   const whyNot = (index) => {
     const [owner, kind] = [ownerOf(index), isWrite(index) ? 'write' : 'read'];
     if (steps[index].leftOut) return ['that no script can replay', 'that no script can replay'];
     if (steps[index].status === 0) return ['without an answer', 'without an answer'];
     if (isFrame(actions[owner])) return ['from an embedded frame', 'from an embedded frame'];
     if (chosen.has(index)) return ['equal to a checked one', 'equal to a checked one'];
-    if (repeated.has(onItsPage(index))) return ['repeated by the page', 'repeated by the page'];
+    if (isRepeated(index)) return ['repeated by the page', 'repeated by the page'];
     if (isRefresh(index)) return ['refresh after a write', 'refreshes after a write'];
     return [`${kind} that began late`, `${kind}s that began late`];
   };

@@ -265,12 +265,15 @@ function actionItem(actions, index, firstStep, calls) {
 const callCount = (count) => `${count} call${count === 1 ? '' : 's'}`;
 
 // What the refusal test sends, and what it cannot test, one line each.
-function refusalLines({ run, calls, notes, second }) {
+function refusalLines({ run, calls, notes, noSignIn, summary, second }) {
   const count = (mark) => calls.filter(({ kind }) => kind === mark).length;
   const sent = [[count('no sign-in'), 'without sign-in'], [count('no CSRF token'), 'without the CSRF token'], [second.calls, 'as another user, with the account in EMAIL_2 and PASSWORD_2']];
-  if (run === null) return notes.map((note) => `Not tested: ${note}`);
+  const missing = noSignIn === '' ? [] : [noSignIn];
+  if (run === null) return [...missing, ...notes.map((note) => `Not tested: ${note}`)];
   return [
+    ...missing,
     `Sends ${sent.filter(([number]) => number > 0).map(([number, how]) => `${callCount(number)} ${how}`).join(', ')}. One that is not refused does its work: use a test system only, with accounts made for testing.`,
+    summary,
     ...(second.reason === '' ? [] : [`Not tested as another user: ${second.reason}`]), ...notes.map((note) => `Not tested: ${note}`),
   ];
 }

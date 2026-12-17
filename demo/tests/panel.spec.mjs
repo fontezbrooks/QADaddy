@@ -64,6 +64,8 @@ async function record(entries) {
 test('the panel strikes a Server Action and the page fetches through and writes the reason next to each', { skip }, async () => {
   const page = await record(JSON.parse(readFileSync(FIXTURE, 'utf8')).log.entries);
   try {
+    // After Stop the panel asks for the last clicks and then draws its list anew: an element that was found before is gone.
+    await page.locator('#save:enabled').waitFor();
     const items = page.locator('#steps li');
     const leftOut = page.locator('#steps li.left-out');
     const action = leftOut.filter({ hasText: 'POST /' });
@@ -538,10 +540,11 @@ test('Refusal test: the panel shows the test, the command, what it sends and wha
     assert.equal(await page.locator('#output').inputValue(), refusalTest(fromHar(JSON.stringify({ log: { entries: CSRF_ENTRIES } }))).text);
     assert.equal(await page.locator('#run code').innerText(), "PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx playwright test refusals.spec.ts");
     const notes = await page.getByRole('list', { name: 'What the refusal test sends' }).locator('li').allInnerTexts();
-    assert.deepEqual(notes, ['Sends 6 calls without sign-in, 3 calls without the CSRF token, 3 calls as another user, with the account in EMAIL_2 and PASSWORD_2. One that is not refused does its work: use a test system only, with accounts made for testing.']);
+    assert.deepEqual(notes, ['Sends 6 calls without sign-in, 3 calls without the CSRF token, 3 calls as another user, with the account in EMAIL_2 and PASSWORD_2. One that is not refused does its work: use a test system only, with accounts made for testing.', 'Of 15 recorded calls 6 are tested. 6 more are exactly the same as a tested one. 1 is the sign-in. 2 cannot be replayed.']);
     assert.equal(await page.locator('#skip-fields-row').isVisible(), false);
 
     await page.getByRole('button', { name: 'Remove step 1', exact: true }).click();
+    assert.match(await page.locator('#refusal-notes').innerText(), /^The recording holds no sign-in with a user name and a password\. .*another address.*"Origins to keep".*\n/);
     assert.match(await page.locator('#refusal-notes').innerText(), /Not tested as another user: the recording has no sign-in call/);
     await page.getByRole('radio', { name: 'Playwright test' }).check();
     assert.equal(await page.locator('#refusals-row').isVisible(), false);

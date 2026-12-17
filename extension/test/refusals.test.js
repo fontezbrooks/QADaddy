@@ -405,6 +405,118 @@ test('which steps get a test: a POST whose answer has a short number as its id t
   assert.ok(callsOf([SIGN_IN, list, writeOf('POST', '/pages', {}, { id: 43 })]).includes('no sign-in: POST /pages'));
 });
 
+// ---------- a recording without its sign-in ----------
+
+// The page asks for its settings before anybody is signed in, and its first answer sets a cookie. The sign-in goes to another address, which is
+// not in the recording. From then on every call has a token that no recorded answer gave.
+const VISIT = { Cookie: 'visit=abc' };
+const OUTSIDE = { ...VISIT, Authorization: 'Bearer token-from-elsewhere-123' };
+const HELLO = harEntry({ url: `${API}/hello`, response: { ok: true }, responseHeaders: { 'Set-Cookie': 'visit=abc; Path=/' }, second: 1 });
+const asked = (path, headers, second, more = {}) => harEntry({ url: `${API}${path}`, headers, response: { text: path }, second, ...more });
+const EARLY = asked('/settings?of=page', VISIT, 2);
+const LATER = [asked('/me', OUTSIDE, 4), asked('/notes', OUTSIDE, 5)];
+
+test('no sign-in in the recording: it is said, with what it means and what to do', () => {
+  const { noSignIn, text } = made([HELLO, EARLY, ...LATER]);
+
+  assert.match(noSignIn, /^The recording holds no sign-in/);
+  assert.match(noSignIn, /cannot tell for sure which calls were sent signed in/);
+  assert.match(noSignIn, /another address.*"Origins to keep"/);
+  assert.ok(text.split('\n').filter((line) => line.startsWith('//')).join('\n').includes(noSignIn));
+  assert.equal(made([SIGN_IN, MAKE, READ]).noSignIn, '');
+});
+
+test('no sign-in in the recording: a call that the page sent without a session, a token or a key is listed and not tested', () => {
+  assert.deepEqual(callsOf([HELLO, EARLY, ...LATER]), ['no sign-in: GET /me', 'no sign-in: GET /notes']);
+  assert.match(notesOf([HELLO, EARLY, ...LATER]), /no sign-in: GET \/settings: the page itself sent it before it had a token, with no more than a cookie that everybody gets/);
+});
+
+// Each of these could be a call that was signed in, so it has to stay in the test.
+const NOT_CERTAIN = {
+  'no later call has a token: the cookie can be the session': [HELLO, EARLY, asked('/me', VISIT, 4)],
+  'a later call has no token: not every signed-in call needs one': [HELLO, EARLY, ...LATER, asked('/team', VISIT, 6)],
+  'only writes have the token: the reads are signed in by the cookie': [HELLO, EARLY, asked('/notes', { ...VISIT, 'X-CSRF-Token': 'csrf-from-the-page-1' }, 4, { method: 'POST', body: {}, response: { id: UUID } })],
+  'a recorded answer gave the token: it is no sign of a sign-in elsewhere': [HELLO, EARLY, asked('/token', VISIT, 3, { response: { accessToken: 'token-from-elsewhere-123' } }), ...LATER],
+  'it has a cookie that no recorded answer set: that can be an older session': [HELLO, asked('/settings?of=page', { Cookie: 'visit=abc; sid=old' }, 2), ...LATER],
+  'its cookies were not recorded': [HELLO, asked('/settings?of=page', {}, 2), ...LATER],
+  'the cookie came from a write: that can be a sign-in with a code': [harEntry({ method: 'POST', url: `${API}/hello`, body: { pin: 'x' }, responseHeaders: { 'Set-Cookie': 'visit=abc; Path=/' }, second: 1 }), EARLY, ...LATER],
+  'the cookie came from an address with a code in it: that can be a link from a mail': [harEntry({ url: `${API}/hello?t=abc123def456ghi`, responseHeaders: { 'Set-Cookie': 'visit=abc; Path=/' }, second: 1 }), EARLY, ...LATER],
+  'the cookie came from a short code in the address': [harEntry({ url: `${API}/hello?code=1234`, responseHeaders: { 'Set-Cookie': 'visit=abc; Path=/' }, second: 1 }), EARLY, ...LATER],
+  'the cookie came from a sign-in page': [harEntry({ url: `${API}/auth/callback`, responseHeaders: { 'Set-Cookie': 'visit=abc; Path=/' }, second: 1 }), EARLY, ...LATER],
+  'the cookie came from a call with a cookie of its own': [harEntry({ url: `${API}/hello`, headers: { Cookie: 'old=1' }, responseHeaders: { 'Set-Cookie': 'visit=abc; Path=/' }, second: 1 }), EARLY, ...LATER],
+  'it has a token in its address': [HELLO, asked('/settings?token=abc123def456', VISIT, 2), ...LATER],
+};
+for (const [why, entries] of Object.entries(NOT_CERTAIN)) {
+  test(`no sign-in in the recording: the call stays in the test when ${why}`, () => {
+    assert.ok(callsOf(entries).includes('no sign-in: GET /settings'));
+  });
+}
+
+test('a recording with its sign-in is not changed by that rule', () => {
+  const entries = [HELLO, { ...SIGN_IN, startedDateTime: EARLY.startedDateTime }, asked('/settings', VISIT, 3), ...LATER];
+
+  assert.ok(callsOf(entries).includes('no sign-in: GET /me'));
+  assert.doesNotMatch(notesOf(entries), /the page itself sent it/);
+});
+
+// ---------- the same call before the sign-in and after it ----------
+
+test('a call that the page sent before the sign-in too, with other values, is tested, and its failure says so', async () => {
+  const before = harEntry({ url: `${API}/flags?of=page`, response: { a: 1 }, second: 0 });
+  const after = harEntry({ url: `${API}/flags?of=team`, headers: BEARER, response: { a: 1 }, second: 3 });
+  const { problems } = await runNotes([before, SIGN_IN, after, { ...READ, request: { ...READ.request, url: `${API}/mine` } }], () => ({ status: 200, body: '{"a":1}' }));
+
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /^Step 3, GET \/flags, was NOT refused without sign-in/);
+  assert.match(problems[0], /The page sends this call before the sign-in too, so it may be open on purpose\. Look whether it answers more for these values than anybody may see\./);
+  assert.doesNotMatch(problems[1], /before the sign-in too/);
+});
+
+test('the same call before the sign-in is known by the operation of GraphQL, not by the address alone', () => {
+  const query = (operation, second, headers, variables) => harEntry({ method: 'POST', url: `${API}/graphql`, headers, body: { ...operation, variables }, response: { data: { a: 1 } }, second });
+  const isMarked = (first, then) => made([query(first, 0, {}, { of: 1 }), SIGN_IN, query(then, 3, BEARER, { of: 2 })]).text.includes('isAlsoBefore: true');
+  const [flags, me] = [{ operationName: 'Flags', query: 'query Flags { a }' }, { operationName: 'Me', query: 'query Me { a }' }];
+
+  assert.ok(isMarked(flags, flags));
+  assert.ok(!isMarked(flags, me));
+  assert.ok(isMarked({ query: '{ a }' }, { query: '{ a }' }), 'without a name its text tells');
+  assert.ok(!isMarked({ query: '{ a }' }, { query: '{ a b }' }));
+  assert.ok(isMarked({ query: '{ a }' }, { query: '{ a }' }));
+});
+
+// ---------- the numbers ----------
+
+test('the numbers of the steps add up: tested, the same again, left out, and not signed in', () => {
+  const list = (second) => harEntry({ url: `${API}/notes`, headers: BEARER, response: [{ id: UUID }], second });
+  const error = (second) => ({ ...harEntry({ url: `${API}/broken?at=${second}`, headers: BEARER, second }), response: { status: 500, headers: [], content: {} } });
+  const entries = [harEntry({ url: `${API}/open`, second: 0 }), SIGN_IN, MAKE, READ, list(4), list(5), list(6), error(7), error(8), harEntry({ url: `${API}/marked`, headers: BEARER, second: 9 }), harEntry({ url: 'https://cdn.example.com/words', second: 10 })];
+  const { counts, summary, notes, text } = made(entries, { statuses: {}, openCalls: ['GET /marked'] });
+
+  assert.deepEqual(counts, { steps: 11, tested: 3, repeated: 2, leftOut: 2, open: 1, early: 2, notSignedIn: 1, notReplayed: 0 });
+  const { steps, ...parts } = counts;
+  assert.equal(Object.values(parts).reduce((sum, number) => sum + number, 0), steps);
+  assert.equal(summary, 'Of 11 recorded calls 3 are tested. 2 more are exactly the same as a tested one. 2 are left out, and the reasons are listed. 1 is in "Calls not to check". 2 came before the sign-in or are the sign-in. 1 was sent without a session, a token or a key.');
+  assert.deepEqual(notes, ['GET /broken: it was recorded with the status 500, so nothing shows that the call is right (2 calls: steps 8 and 9)']);
+  assert.ok(text.includes(`// ${summary}`));
+});
+
+for (const name of ['csrf', 'api-key', 'share', 'action', 'signin', 'clock-room']) {
+  test(`the numbers of the ${name} recording add up`, () => {
+    const recording = name === 'clock-room' ? fromHar(readFileSync(new URL('./fixtures/clock-room-chain.har.json', import.meta.url), 'utf8')) : fixture(name);
+    const { counts: { steps, ...parts }, calls } = refusalTest(recording);
+
+    assert.equal(Object.values(parts).reduce((sum, number) => sum + number, 0), steps);
+    assert.equal(parts.tested, new Set(calls.map(({ index }) => index)).size);
+  });
+}
+
+test('a GraphQL read whose recorded answer held no data is left out, and the reason says what stays unseen and how to get it tested', () => {
+  const empty = harEntry({ method: 'POST', url: `${API}/graphql`, headers: BEARER, body: { operationName: 'Notes', query: 'query Notes { notes { id } }' }, response: { data: { notes: [] } }, second: 3 });
+
+  assert.deepEqual(callsOf([SIGN_IN, MAKE, empty]), ['no sign-in: POST /notes']);
+  assert.match(notesOf([SIGN_IN, MAKE, empty]), /POST \/graphql Notes: its recorded answer held no data, an empty list for example, so a refusal would look the same\. A hole here stays unseen\. Record it again when there is something in it, and it is tested$/);
+});
+
 test('a long chain in which each record hangs under the two before it is planned at once', () => {
   const id = (number) => `11111111-1111-4111-8111-${String(number).padStart(12, '0')}`;
   const chain = Array.from({ length: 45 }, (_, at) => harEntry({ method: 'POST', url: `${API}/notes`, headers: BEARER, body: { firstId: at > 0 ? id(at - 1) : 'none', secondId: at > 1 ? id(at - 2) : 'none' }, response: { id: id(at) }, second: at + 2 }));
@@ -567,6 +679,20 @@ test('the second user goes on after a search that has a field "query" and is no 
 
   assert.deepEqual(problems, []);
   assert.ok(sent.some(({ data }) => data?.searchToken === found('b').searchToken), 'the second user sends what its own search gave');
+});
+
+test('GraphQL: an error without data is not clear, and says that nothing was given away, but not so for a mutation', async () => {
+  const { problems } = await runGraphql({ alone: '{"errors":[{"message":"Internal server error"}],"data":{"note":null}}', foreign: '{"errors":[{"message":"Internal server error"}]}' });
+
+  assert.equal(problems.length, 3);
+  for (const problem of problems) assert.match(problem, /not clear whether/);
+  const [write, ...reads] = problems;
+  assert.doesNotMatch(write, /nothing was given away/);
+  assert.match(write, /GraphQL errors that do not say that the call is refused/);
+  for (const read of reads) assert.match(read, /It holds an error of GraphQL that does not say that the call is refused, and no data\. So nothing was given away/);
+  const next = await runGraphql({ foreign: '{"errors":[{"message":"Internal server error"}],"data":{"note":{"text":"x"}}}' });
+  assert.match(next.problems[0], /not clear/);
+  assert.doesNotMatch(next.problems[0], /nothing was given away/);
 });
 
 // ---------- N5: calls that may be open ----------

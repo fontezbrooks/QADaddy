@@ -4,9 +4,12 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { isIP } from 'node:net';
 import { constants } from 'node:os';
 import { basename, join } from 'node:path';
+import { connect } from 'node:tls';
 import { parseArgs } from 'node:util';
+import { buildPlan } from '../extension/lib/codegen.js';
 import { GENERATORS, browserTest, chainOf, fromHar, refusalTest } from '../extension/lib/recording.js';
 import { SAME_ACCOUNT } from '../extension/lib/refusal-test.js';
 
@@ -31,6 +34,13 @@ const FILE_ERRORS = { ENOENT: 'There is no such file.', EISDIR: 'This is a folde
 
 const FORMATS = [...Object.keys(GENERATORS), 'browser', 'refusals'];
 
+// The addresses that a script sends to, as { name, origin }: the variable that can change one, and the recorded one.
+function addressesOf(recording) {
+  const { steps, activeLinks } = chainOf(recording);
+  const { bases, sent } = buildPlan(steps, activeLinks, true);
+  return bases.filter(({ name }) => sent.some(({ base }) => base === name)).map(({ name, origin }) => ({ name, origin }));
+}
+
 // { text, needed }: the script, and the variables it cannot do without. Secrets are read from the environment, also when the
 // file still holds them. A refusal test has more: its `calls`, its `notes` and what it needs a second account for, `second`.
 function scriptOf(recording, format) {
@@ -48,7 +58,8 @@ function scriptOf(recording, format) {
 function readScript(file, format) {
   try {
     // TextDecoder drops a byte order mark, as the panel does.
-    return scriptOf(fromHar(new TextDecoder().decode(readFileSync(file))), format);
+    const recording = fromHar(new TextDecoder().decode(readFileSync(file)));
+    return { ...scriptOf(recording, format), addresses: addressesOf(recording) };
   } catch (error) {
     throw new Error(`${file}: ${FILE_ERRORS[error.code] ?? error.message}`);
   }
@@ -114,9 +125,9 @@ function checkVariables(tests) {
 }
 
 /**
- * What a refusal test cannot test in this run, as lines. Throws when both accounts are the same one, and when nothing is left to test.
+ * What a refusal test tests in this run, and what it cannot, as lines. Throws when both accounts are the same one, and when nothing is left to test.
  */
-function untested({ file, name, calls, notes, second }) {
+function untested({ file, name, calls, notes, noSignIn, summary, second }) {
   const missing = ['EMAIL_2', 'PASSWORD_2'].filter((variable) => !process.env[variable]);
   const start = `${file}: NOT tested as another user:`;
   const account = second.firstAddress;
@@ -126,8 +137,9 @@ function untested({ file, name, calls, notes, second }) {
   const account2 = lacksAccount ? `${start} ${second.calls} call${second.calls === 1 ? '' : 's'}. Set ${missing.join(' and ')} to a second test account.` : '';
   if (lacksAccount && calls.length === second.calls) throw new Error(`${account2} There is nothing else to test.`);
   return [
+    ...(noSignIn === '' ? [] : [`${file}: ${noSignIn}`]),
+    `${file}: ${summary}${notes.length === 0 ? '' : ` What is not tested, and why, is at the top of ${join(FOLDER, name)}.`}`,
     ...(second.reason === '' ? [] : [`${start} ${second.reason}`]), ...(account2 === '' ? [] : [account2]),
-    ...(notes.length === 0 ? [] : [`${file}: ${notes.length} more test${notes.length === 1 ? '' : 's'} could not be made. The reasons are at the top of ${join(FOLDER, name)}.`]),
   ];
 }
 
@@ -152,12 +164,61 @@ function writeTests(tests) {
   return inFolder(CONFIG);
 }
 
+// ---------- a certificate that Node does not trust ----------
+
+// Not among them: one that has expired or is for another address. No setting of Node's trust changes that.
+const NOT_TRUSTED = ['UNABLE_TO_GET_ISSUER_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'CERT_UNTRUSTED'];
+const ANSWER_MS = 5_000;
+
+/** Whether Node refuses the certificate of an address. Only says hello to it, with the check that every call of the test makes. */
+function isNotTrusted(origin) {
+  if (!URL.canParse(origin) || new URL(origin).protocol !== 'https:') return false;
+  const { hostname, port } = new URL(origin);
+  const host = hostname.replace(/^\[|\]$/g, '');
+  return new Promise((resolve) => {
+    const socket = connect({ host, port: Number(port || 443), ...(isIP(host) ? {} : { servername: host }) });
+    const end = (answer) => {
+      socket.destroy();
+      resolve(answer);
+    };
+    socket.setTimeout(ANSWER_MS, () => end(false));
+    socket.on('secureConnect', () => end(false));
+    socket.on('error', ({ code }) => end(NOT_TRUSTED.includes(code)));
+  });
+}
+
+/** How this Node can be told to trust what the computer trusts. The variable is there since 22.19 and 24.6, the option since 22.15 and 23.8. */
+function howToTrust() {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  const ownFile = 'NODE_EXTRA_CA_CERTS=<file>, the certificate of your company or of the site as a .pem file';
+  if (process.env.NODE_USE_SYSTEM_CA === '1' || /--use-system-ca/.test(process.env.NODE_OPTIONS ?? '')) return `The computer does not trust it either. Set ${ownFile}`;
+  const hasVariable = major > 24 || (major === 24 && minor >= 6) || (major === 22 && minor >= 19);
+  if (hasVariable) return `Set NODE_USE_SYSTEM_CA=1 and run it again: then Node trusts what the computer trusts. If that does not help, set ${ownFile}`;
+  return process.allowedNodeEnvironmentFlags.has('--use-system-ca')
+    ? `Set NODE_OPTIONS=--use-system-ca and run it again: then Node trusts what the computer trusts. (Node 22.19, 24.6 and newer also know NODE_USE_SYSTEM_CA=1.) If that does not help, set ${ownFile}`
+    : `Set ${ownFile}, and run it again. Or use Node 22.19, 24.6 or newer with NODE_USE_SYSTEM_CA=1: then Node trusts what the computer trusts`;
+}
+
+/** Says after a run that failed when an address has a certificate that Node does not trust: then no call got through to it. */
+async function explainCertificate(tests) {
+  const origins = [...new Set(tests.flatMap(({ addresses }) => addresses.map(({ name, origin }) => process.env[name] || origin)))];
+  const refused = await Promise.all(origins.map(isNotTrusted));
+  for (const origin of origins.filter((_, index) => refused[index])) {
+    console.error(`qadaddy: Node does not trust the certificate of ${new URL(origin).host}, so no call got through to it. A browser can trust it all the same, for example on a work computer whose company looks into web traffic. ${howToTrust()}.`);
+  }
+}
+
+// ---------- starting Playwright ----------
+
 /** Starts Playwright and ends as it ends. A signal is passed on, so that no process stays behind. */
-function play(playwright, config, options) {
+function play(playwright, config, options, onFailure) {
   const child = spawn(process.execPath, [playwright, 'test', '--config', config, ...options], { stdio: 'inherit' });
   for (const signal of SIGNALS) process.on(signal, () => child.kill(signal));
   child.on('error', stop);
-  child.on('exit', (code, signal) => { process.exitCode = code ?? 128 + constants.signals[signal]; });
+  child.on('exit', (code, signal) => {
+    process.exitCode = code ?? 128 + constants.signals[signal];
+    if (code === 1) onFailure();
+  });
 }
 
 async function run(args) {
@@ -175,7 +236,8 @@ async function run(args) {
   if (values.browser) await checkBrowser(options);
   const config = writeTests(tests);
   for (const gap of gaps) console.error(`qadaddy: ${gap}`);
-  play(playwright, config, options);
+  // In the browser test the browser makes the calls, and it has its own list of whom to trust.
+  play(playwright, config, options, () => (values.browser ? undefined : explainCertificate(tests)));
 }
 
 // ---------- start ----------

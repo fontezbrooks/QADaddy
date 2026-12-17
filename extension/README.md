@@ -157,6 +157,8 @@ One file, `chain.spec.ts`, with one `test(...)` for the chain and one `test.step
 - **Cookies.** Playwright's request context keeps the cookies the server sets and sends them back, also a `Secure` one over `http://localhost`, one for a whole domain and one set on a redirect. Like a browser, it shares them between the ports of one host. In the `COOKIE` mode the header of each step is `COOKIE`, and Playwright then sends no other cookie.
 - **Missing variables.** They are asked for when the test runs, not when the file is loaded, so the other tests of the project still run.
 - **Left-out steps** are skipped steps (`test.step.skip`) at their place, so they are named in the report too. A chain that cannot be replayed fails before its first request.
+- **Time.** Playwright stops a test after 30 seconds. A recording with more than 30 calls sets a longer limit by itself: 30 seconds, and 2 more for each call. When your project allows more, that stays.
+- **"self-signed certificate" at the first call, but the page works in the browser.** A company that looks into web traffic signs it with a certificate that the browser trusts and Node does not. Set `NODE_USE_SYSTEM_CA=1` (Node 22.19, 24.6 or newer), or `NODE_EXTRA_CA_CERTS=company.pem` with any version.
 - **Settings of your project.** The addresses are in the test, so `baseURL` is not used: set `BASE_URL`. `extraHTTPHeaders` and the cookies of a `storageState` are sent too, the headers to every address in the chain; to start without them, put `test.use({ storageState: { cookies: [], origins: [] }, extraHTTPHeaders: {} })` in the file. The whole chain is one test, so it has to fit in one test `timeout` (30 seconds by default). With `retries`, a retry runs the chain from the start, with new cookies, and creates new records.
 
 ### Field checks
@@ -240,19 +242,30 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 | 400, 408, 422, 429, 5xx, no answer | Never a refusal. The report says `it is not clear whether this is refused` |
 | The same answer to a write without sign-in and without the token | Not clear without sign-in: the site may have looked at the token only |
 | Anything else | Not clear, until you add the status |
-| GraphQL: 200 with errors | Refused when no data came and each error says so, such as `FORBIDDEN` or "not found". Else not clear |
+| GraphQL: 200 with errors | Refused when no data came and each error says so, such as `FORBIDDEN` or "not found". Else not clear. With another error and no data, such as an internal one, the report says that nothing was given away |
 | GraphQL: 200 with nothing but `null` | Refused for a query. Not clear for a mutation |
 | GraphQL: 200 with anything else, such as an error page, broken JSON or `{}` | Not clear |
 
-**Calls that are meant to be open.** Some calls rightly answer without sign-in, and some records are rightly shared. Copy the line that the failure prints into **Calls not to check** and save the recording again: `no sign-in: GET /api/auth/get-session`, `no CSRF token: POST /api/search`, `other user: GET /api/rooms/*`. A `*` stands for an id. Without the words before the colon the call is left out for all three kinds.
+**Calls that are meant to be open.** Some calls rightly answer without sign-in, and some records are rightly shared. When the page sends the same call before the sign-in too, the failure says so. Such a call stays in the test, because it can answer more for other values. Copy the line that the failure prints into **Calls not to check** and save the recording again: `no sign-in: GET /api/auth/get-session`, `no CSRF token: POST /api/search`, `other user: GET /api/rooms/*`. A `*` stands for an id. Without the words before the colon the call is left out for all three kinds.
 
 **The second account** is in `EMAIL_2` and `PASSWORD_2`. It signs in with the recorded sign-in call, which needs a password and an address or a user name in its body. It must share nothing with the first one, such as a team, and it must be allowed to do the same: when it cannot make its own record, the report says `NOT tested as another user` and why. Without the two variables the other kinds run, and a skipped test names what is missing.
+
+**The numbers.** The panel, the command and the first lines of the file say what became of each recorded call: tested, exactly the same as a tested one, left out for a reason, in **Calls not to check**, sent before the sign-in, sent without a session, or not possible to replay. Together they are all calls. A reason that holds for several calls names their steps.
+
+**A recording without its sign-in.** When no call has a user name and a password in it, the panel and the command say so. QADaddy then takes a call with any cookie, token or key for one that was sent signed in, and can be wrong. Often the site signs in at another address: add it to **Origins to keep** and record again from the sign-in page. One sort of call is left out then, and listed, because the page surely sent it before anybody was signed in. All of this has to be so:
+
+- it was sent without a token or a key, and its cookies came from answers to reads that hold nothing secret, so everybody gets them
+- every later call to that address from the first token on, two reads or more among them, has a token or a key
+- no recorded answer gave that token
+
+In every other case the call stays in the test. One case stays that this cannot see: a site that signs in elsewhere, keeps using the first cookie for the session, and sends some signed-in reads before its first token. So read the list.
 
 **When a write is let through,** it has done its work. The test goes on, because the next calls are still worth testing. When a real call then fails, because the asset is already in the room for example, the report says which call went through before it.
 
 **Not tested.** The panel and the first lines of the file list these with the reason:
 
 - a step that was recorded with an error or a redirect
+- a GraphQL call whose recorded answer held no data, such as an empty list: a refusal would look the same. **A hole there stays unseen** until the list has something in it. Record it with an entry in the list, and it is tested
 - a write to a record that was there before the run, also when its id comes from a list, and another user's access to such a record: record its creation too. A `POST` that makes a new record below an old one is tested
 - a write that names no record of the run and whose recorded answer gave no id of a new one, such as `PUT /me/settings`, a GraphQL mutation that saves a setting, or a batch with such a part: it can change something that was there before the run. `PUT`, `PATCH` and `DELETE` without an id are always left out. A search by `POST` and a GraphQL call without its text can be among them, because nothing shows that they only read
 - without sign-in: a call with a password or a token in its body, and the sign-out

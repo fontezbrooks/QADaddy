@@ -4,15 +4,14 @@
 // prove that the refusal was about the one thing that was wrong.
 import { isGraphql, isRead } from './browser-test.js';
 import { EMPTY, buildPlan, jsAccess, nothingToReplay, pathKey, planBody, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsVariables } from './codegen.js';
-import { REASON_ONLY, REFUSAL, around, expiryHelper, needsBytes, neededValues, optionalAccess, requestCall, requestLines, statusCheck, title, valueCheck } from './playwright.js';
+import { REASON_ONLY, REFUSAL, around, expiryHelper, needsBytes, neededValues, optionalAccess, requestCall, requestLines, statusCheck, timeLimit, title, valueCheck } from './playwright.js';
 import { DEFAULT_STATUSES, KINDS, NO_CHOICES, planRefusals } from './refusals.js';
 
 const SECOND_VARIABLES = ['EMAIL_2', 'PASSWORD_2'];
 const NOTHING_SIGNED_IN = 'no call was sent with a session, a token or a key after a sign-in.';
 const ALL_OPEN = 'every call that could be tested is in "Calls not to check".';
+const NO_SIGN_IN_RECORDED = 'The recording holds no sign-in with a user name and a password. So QADaddy cannot tell for sure which calls were sent signed in, and takes a call with any cookie, token or key for one. A call that is then named as open may be one that the page sends before anybody signs in. If the site signs in at another address, add that address to "Origins to keep". Then record again from the sign-in page.';
 const USE_TEST_SYSTEM = 'A call that is not refused does its work. Use a test system only, and two accounts that were made for testing and share nothing.';
-const START_S = 30;
-const CALL_S = 2;
 
 const quote = (text) => JSON.stringify(text);
 const indent = (lines) => lines.map((line) => (line === '' ? '' : `  ${line}`));
@@ -51,7 +50,7 @@ const ownValues = (step, bodyPlan, headerPlan) => [...new Set([
 function callCode(index, context) {
   const step = context.steps[index];
   const { call } = context.refusals.calls.find((one) => one.index === index) ?? { call: context.names[index] };
-  return `{ step: ${index + 1}, call: ${quote(call)}, isWrite: ${!isRead(step)}${isGraphql(step) ? ', isGraphql: true' : ''} }`;
+  return `{ step: ${index + 1}, call: ${quote(call)}, isWrite: ${!isRead(step)}${isGraphql(step) ? ', isGraphql: true' : ''}${context.refusals.isAlsoBefore(index) ? ', isAlsoBefore: true' : ''} }`;
 }
 
 const ONCE = ['...ONCE'];
@@ -139,7 +138,7 @@ const SIGN_IN_PAGE = /\b(log|sign)[-_]?(in|on)\b|\b(auth|oauth2?|sso|saml|cas)\b
 const GRAPHQL_REFUSAL = /un-?auth|not[ _](auth|allowed|permitted|found|signed in|logged in)|forbidden|denied|permission|(sign|log)[ _-]?in\b|(does not|doesn't) exist|csrf/i;
 
 type Kind = keyof typeof REFUSED;
-type Call = { step: number; call: string; isWrite: boolean; isGraphql?: true };
+type Call = { step: number; call: string; isWrite: boolean; isGraphql?: true; isAlsoBefore?: true };
 // What went on so far. leaks: the writes that were not refused, so they did their work. untested: what the second user
 // could not be used for, because of problem.
 // alone: what the site answered to the last call without sign-in.
@@ -181,13 +180,14 @@ function isGraphqlAnswer(answer: any): boolean {
 }
 
 // GraphQL answers 200 to a refused call too, with errors or with nothing but null. What is no answer of GraphQL proves nothing.
-async function graphqlResult(response: APIResponse): Promise<'data' | 'empty' | 'refused' | 'unclear' | 'no GraphQL'> {
+async function graphqlResult(response: APIResponse): Promise<'data' | 'empty' | 'refused' | 'failed' | 'unclear' | 'no GraphQL'> {
   const answers: any[] = [await response.json().catch(() => undefined)].flat();
   if (answers.length === 0 || !answers.every(isGraphqlAnswer)) return 'no GraphQL';
   const errors = answers.flatMap((answer) => answer?.errors ?? []);
   const hasData = answers.some((answer) => holds(answer?.data));
   if (errors.length === 0) return hasData ? 'data' : 'empty';
-  return !hasData && errors.every((error) => GRAPHQL_REFUSAL.test([error?.extensions?.code, error?.message].join(' '))) ? 'refused' : 'unclear';
+  if (hasData) return 'unclear';
+  return errors.every((error) => GRAPHQL_REFUSAL.test([error?.extensions?.code, error?.message].join(' '))) ? 'refused' : 'failed';
 }
 
 const REASONS: Record<number, string> = {
@@ -200,7 +200,8 @@ const REASONS: Record<number, string> = {
 
 const NOT_CLEAR = {
   empty: 'It holds no data and no error.',
-  unclear: 'It holds GraphQL errors that do not say that the call is refused, or data next to them.',
+  failed: 'It holds an error of GraphQL that does not say that the call is refused, and no data. So nothing was given away, but it does not show whether the site looks at this.',
+  unclear: 'It holds data next to GraphQL errors.',
   'no GraphQL': 'It is no GraphQL answer, perhaps an error page, so it does not show whether the call was refused.',
 };
 
@@ -219,7 +220,7 @@ async function judge(response: APIResponse, kind: Kind, { isWrite, isGraphql }: 
   if (response.ok() && isGraphql) {
     const found = await graphqlResult(response);
     if (found === 'refused' || (found === 'empty' && !isWrite)) return { result: 'refused', why: '' };
-    if (found !== 'data') return { result: 'unclear', why: NOT_CLEAR[found] };
+    if (found !== 'data') return { result: 'unclear', why: found === 'failed' && isWrite ? 'It holds GraphQL errors that do not say that the call is refused. A write can have done its work all the same.' : NOT_CLEAR[found] };
   }
   if (response.ok()) return { result: 'let through', why: holds(await response.json().catch(() => 'a text')) ? '' : ' The answer was empty, so perhaps nothing was given away.' };
   return { result: 'unclear', why: status >= 500 ? 'That means that the site itself failed.' : REASONS[status] ?? '' };
@@ -259,7 +260,7 @@ async function mustRefuse(run: Run, kind: Kind, { step, call, ...more }: Call, s
     const mark = 'add this to "Calls not to check" in the QADaddy panel and save the recording again:\n  ' + kind + ': ' + call;
     const name = 'Step ' + step + ', ' + call;
     if (result === 'let through') {
-      report('let through', [name + ', was NOT refused ' + about.name + '.', answered + why, 'If that is a mistake of the site, it is a security bug: ' + (more.isWrite ? about.write : about.read) + '.', about.open + ', ' + mark].join('\n'));
+      report('let through', [name + ', was NOT refused ' + about.name + '.', answered + why, ...(more.isAlsoBefore && kind === 'no sign-in' ? [ALSO_BEFORE] : []), 'If that is a mistake of the site, it is a security bug: ' + (more.isWrite ? about.write : about.read) + '.', about.open + ', ' + mark].join('\n'));
       if (more.isWrite) run.leaks.push('step ' + step + ' ' + about.name);
       return result;
     }
@@ -271,6 +272,8 @@ async function mustRefuse(run: Run, kind: Kind, { step, call, ...more }: Call, s
     return result;
   }, { box: true });
 }
+
+const ALSO_BEFORE = 'The page sends this call before the sign-in too, so it may be open on purpose. Look whether it answers more for these values than anybody may see.';
 
 const afterLeaks = (run: Run) => (run.leaks.length === 0 ? '' : 'This can come from a call that should have been refused and went through before it: ' + run.leaks.join(', ') + '.');
 
@@ -317,10 +320,25 @@ async function asSecond(run: Run, call: Call, needs: unknown[], send: () => Prom
 
 // ---------- the test ----------
 
-const noTest = (reason) => ({ text: `// No refusal test: ${reason}\n`, run: null, calls: [], notes: [], second: { calls: 0, reason: '', firstAddress: null }, needed: [] });
+const noTest = (reason) => ({ text: `// No refusal test: ${reason}\n`, run: null, calls: [], notes: [], noSignIn: '', counts: null, summary: '', second: { calls: 0, reason: '', firstAddress: null }, needed: [] });
 
 const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 const ABOUT_KIND = { 'no sign-in': 'without sign-in', 'no CSRF token': 'without the CSRF token', 'other user': 'as another user' };
+
+// How many of the recorded calls are tested, and what became of the others.
+function summaryOf({ steps, tested, repeated, leftOut, open, early, notSignedIn, notReplayed }) {
+  const are = (number, word = '') => `${number}${word} ${number === 1 ? 'is' : 'are'}`;
+  const were = (number) => `${number} ${number === 1 ? 'was' : 'were'}`;
+  return [
+    `Of ${count(steps, 'recorded call')} ${are(tested)} tested.`,
+    ...(repeated > 0 ? [`${are(repeated, ' more')} exactly the same as a tested one.`] : []),
+    ...(leftOut > 0 ? [`${are(leftOut)} left out, and the reasons are listed.`] : []),
+    ...(open > 0 ? [`${are(open)} in "Calls not to check".`] : []),
+    ...(early > 0 ? [early === 1 ? '1 is the sign-in.' : `${early} came before the sign-in or are the sign-in.`] : []),
+    ...(notSignedIn > 0 ? [`${were(notSignedIn)} sent without a session, a token or a key.`] : []),
+    ...(notReplayed > 0 ? [`${notReplayed} cannot be replayed.`] : []),
+  ].join(' ');
+}
 
 // Who the first user is: a variable, or the user name as it was recorded.
 function firstAddress({ plan, refusals: { signIn, fieldKey } }) {
@@ -329,8 +347,9 @@ function firstAddress({ plan, refusals: { signIn, fieldKey } }) {
 }
 
 /**
- * The refusal test of a chain: { text, run, calls, notes, second, needed }. `calls` are those it sends that must be refused, as
- * { index, kind, call }. `notes` are lines about what is not tested. `second` is { calls, reason, firstAddress }: how many calls need a second
+ * The refusal test of a chain: { text, run, calls, notes, noSignIn, counts, summary, second, needed }. `calls` are those it sends that must be refused, as
+ * { index, kind, call }. `notes` are lines about what is not tested. `noSignIn` says what it means that
+ * the recording holds no sign-in, or is ''. `counts` are the recorded calls by what became of them, and `summary` is that in words. `second` is { calls, reason, firstAddress }: how many calls need a second
  * account, why there can be none, and the address it must differ from. `run` is null when there is nothing to test, and `text` then says why.
  */
 export function generateRefusalTest(steps, links, { redact = true, choices = NO_CHOICES } = {}) {
@@ -339,8 +358,9 @@ export function generateRefusalTest(steps, links, { redact = true, choices = NO_
   if (plan.sent.length === 0) return { ...noTest(''), text: nothingToReplay(plan, '//') };
   if (plan.blocked.length > 0) return noTest(plan.blocked.join(' '));
   const refusals = planRefusals(steps, links, plan, choices);
-  const { calls, notes, second, own } = refusals;
-  if (calls.length === 0) return { ...noTest(refusals.isAllOpen ? ALL_OPEN : NOTHING_SIGNED_IN), notes };
+  const { calls, notes, second, own, counts } = refusals;
+  const noSignIn = refusals.signIn === null ? NO_SIGN_IN_RECORDED : '';
+  if (calls.length === 0) return { ...noTest(refusals.isAllOpen ? ALL_OPEN : NOTHING_SIGNED_IN), notes, noSignIn };
 
   const context = { steps, links, plan, refusals, names: refusals.names };
   const kinds = KINDS.map(({ mark }) => mark).filter((mark) => calls.some(({ kind }) => kind === mark));
@@ -348,8 +368,8 @@ export function generateRefusalTest(steps, links, { redact = true, choices = NO_
   const hasOthers = second.calls > 0;
   const address = hasOthers ? firstAddress(context) : null;
   const run = { file: runFile('refusals'), intro: runIntro('refusals'), command: runCommand('refusals', plan, redact, null, hasOthers ? SECOND_VARIABLES : []) };
-  const seconds = START_S + CALL_S * (plan.sent.length + calls.length + own.size);
   const name = `refuses calls ${listed(alone)}`;
+  const summary = summaryOf(counts);
   const skipped = (words) => `test.skip(${words}, () => {});`;
 
   const text = [
@@ -357,6 +377,8 @@ export function generateRefusalTest(steps, links, { redact = true, choices = NO_
     `// ${USE_TEST_SYSTEM}`,
     `// ${run.intro}  ${run.command}`,
     '// A Playwright trace holds all this test sends and receives, secrets too, and its HTML report can hold request headers. Share neither.',
+    `// ${summary}`,
+    ...(noSignIn === '' ? [] : [`// ${noSignIn}`]),
     ...(notes.length > 0 ? ['// Not tested:', ...notes.map((note) => `//   ${note}`)] : []),
     "import { test, expect, type APIResponse } from '@playwright/test';",
     '',
@@ -374,7 +396,7 @@ export function generateRefusalTest(steps, links, { redact = true, choices = NO_
     '',
     `${alone.length > 0 ? '' : 'if (hasSecond) '}test(${hasOthers ? `\`${alone.length > 0 ? name : 'refuses calls'}\${hasSecond ? '${alone.length > 0 ? ', and' : ''} as another user' : ''}\`` : quote(name)}, async ({ playwright }) => {`,
     ...indent([
-      `test.setTimeout(${seconds}_000);`,
+      timeLimit(plan.sent.length + calls.length + own.size),
       ...tsVariables(plan, redact),
       ...(hasOthers ? [
         "const EMAIL_2 = process.env.EMAIL_2 ?? '';",
@@ -399,7 +421,7 @@ export function generateRefusalTest(steps, links, { redact = true, choices = NO_
     ...(plan.expiring.length > 0 ? expiryHelper(plan, redact) : []),
     ...REASON_ONLY,
   ].join('\n');
-  return { text, run, calls, notes, second: { ...second, firstAddress: address }, needed: requiredNames(plan, true) };
+  return { text, run, calls, notes, noSignIn, counts, summary, second: { ...second, firstAddress: address }, needed: requiredNames(plan, true) };
 }
 
 export const SAME_ACCOUNT = 'EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.';

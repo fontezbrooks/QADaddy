@@ -254,11 +254,11 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 
 **A recording without its sign-in.** When no call has a user name and a password in it, the panel and the command say so. QADaddy then takes a call with any cookie, token or key for one that was sent signed in, and can be wrong. Often the site signs in at another address: add it to **Origins to keep** and record again from the sign-in page. One sort of call is left out then, and listed, because the page surely sent it before anybody was signed in. All of this has to be so:
 
-- it was sent without a token or a key, and its cookies came from answers to reads that hold nothing secret, so everybody gets them
+- it holds nothing that could say who is calling, and its cookies came from answers to reads that hold no such thing either, so everybody gets them. Only what can be read and is harmless counts: the headers of a browser, plain words and small numbers, and a GraphQL query whose arguments are all variables. A code, a text or a number in the query itself, a header with a name of its own, or a body in another format does not
 - every later call to that address from the first token on, two reads or more among them, has a token or a key
 - no recorded answer gave that token
 
-In every other case the call stays in the test. One case stays that this cannot see: a site that signs in elsewhere, keeps using the first cookie for the session, and sends some signed-in reads before its first token. So read the list.
+In every other case the call stays in the test. Two cases stay that this cannot see: a site that signs in elsewhere, keeps using the first cookie for the session, and sends some signed-in reads before its first token; and a secret that is one plain word under a name that says nothing. So read the list.
 
 **When a write is let through,** it has done its work. The test goes on, because the next calls are still worth testing. When a real call then fails, because the asset is already in the room for example, the report says which call went through before it.
 

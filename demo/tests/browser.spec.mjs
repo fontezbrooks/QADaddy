@@ -500,6 +500,42 @@ for (const [speed, env] of Object.entries(SPEEDS)) {
   });
 }
 
+// The sign-in leads to a page that reads and notes something every 12 seconds. The clicks came right before the timer fired. The page
+// before it notes the same thing every 5 seconds, and on the new page a button does.
+function homeSite(isBroken = false) {
+  const every = (seconds, calls) => `<script>setInterval(() => { ${calls} }, ${seconds * 1000});</script>`;
+  const note = "fetch('/api/note', { method: 'POST' })";
+  return listen((call, response) => {
+    if (call.url.startsWith('/api/')) json(response, {});
+    else if (call.url === '/home') html(response, `<button onclick="fetch('/api/menu')">Menu</button><button onclick="fetch('/api/more')">More</button><button onclick="${isBroken ? '' : note}">Note</button>${every(12, "fetch('/api/unread')")}`);
+    else html(response, `<button onclick="fetch('/api/sign-in', { method: 'POST' }).then(() => { location.href = '/home'; })">Sign in</button>${every(5, note)}`);
+  });
+}
+const atHome = (seconds, name) => ({ ...click(seconds, name), page: `${SITE}/home` });
+const HOME = testOf([
+  ...[5, 10].map((seconds) => entry(seconds, 'POST', '/api/note', {})), entry(13, 'POST', '/api/sign-in', {}), ...[25.3, 37.3, 49.3, 61.3].map((seconds) => entry(seconds, 'GET', '/api/unread', {})),
+  entry(49.28, 'GET', '/api/menu', {}), entry(61.28, 'GET', '/api/more', {}), entry(70, 'POST', '/api/note', {}),
+], [click(12.9, 'Sign in'), atHome(49.27, 'Menu'), atHome(61.27, 'More'), atHome(69.9, 'Note')]);
+
+for (const [speed, env] of Object.entries(SPEEDS)) {
+  test(`a ${speed} run does not wait for a timer of the page behind the sign-in that fired right after a click, and still checks what a click there makes`, { skip }, async () => {
+    const [site, broken] = await Promise.all([homeSite(), homeSite(true)]);
+    const folder = makeProject(HOME);
+    try {
+      const { code, printed } = await play(folder, { BASE_URL: site.base, ...env });
+      assert.equal(code, 0, printed);
+      assert.doesNotMatch(HOME, /api\/unread/);
+
+      const failed = await play(folder, { BASE_URL: broken.base, ...env });
+      assert.equal(failed.code, 1);
+      assert.match(failed.printed, /› Click "Note"/);
+      assert.match(failed.printed, /no answer to POST .*\/api\/note/);
+    } finally {
+      await Promise.all([site.stop(), broken.stop()]);
+    }
+  });
+}
+
 test('a list that is read after one write, while another write is still under way, is taken as it comes', { skip }, async () => {
   const site = await listen((call, response) => {
     if (call.url === '/sign-in') html(response, `<button onclick="go()">Create</button><button onclick="fetch('/api/rooms/' + room)">Show</button><script>let room;

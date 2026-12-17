@@ -56,6 +56,7 @@ const ACCOUNT_FIELD = /^(e-?mail(_?address)?|user(_?(name|id|email))?|login(_?(i
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const DIGITS = /^\d+$/;
 const isIdName = (name) => /(^|[_-])(id|uuid|guid|gid)s?$/i.test(name) || /[a-z](Id|ID|Uuid|UUID|Guid)s?$/.test(name);
+const lastName = (path) => String(path.findLast((key) => typeof key === 'string') ?? '');
 const isSecretName = (name) => SECRET_FIELD.test(name) || CSRF.test(name);
 
 const segmentsOf = (step) => new URL(step.url).pathname.split('/');
@@ -67,6 +68,14 @@ const sentValues = (step) => [
   ...requestFields(step).map(({ value }) => String(value)),
   ...step.headers.flatMap(({ value }) => [value, SCHEME.exec(value)?.[2] ?? value]),
 ];
+
+// The places of the writes in a batch of GraphQL. Any other write is one as a whole: [null].
+function writePlaces(step) {
+  const body = parseJson(step.body);
+  if (!Array.isArray(body) || !isGraphql(step)) return [null];
+  return body.flatMap((operation, place) => (isRead({ ...step, body: JSON.stringify(operation) }) ? [] : [place]));
+}
+const isAt = (place, path) => place === null || path[0] === place;
 
 const operationNames = (step) => [parseJson(step.body) ?? []].flat().map((operation) => operation?.operationName).filter((name) => typeof name === 'string');
 
@@ -152,7 +161,7 @@ function readSteps(steps, links, plan) {
   const secretsIn = (index, inQuery) => fieldsOf(index).filter(({ where, keys, value, link }) =>
     (where === 'query') === inQuery && typeof value === 'string' && keys.some((key) => SECRET_FIELD.test(key) && !CSRF.test(key)) && (keys.some((key) => PASSWORD_FIELD.test(key)) || !isApps(value, link)));
 
-  const isToken = ({ where, at, fromPath, toStep }) => where === 'header' || isSecretName(String(fromPath.findLast((key) => typeof key === 'string') ?? ''))
+  const isToken = ({ where, at, fromPath, toStep }) => where === 'header' || isSecretName(lastName(fromPath))
     || (where !== 'path' && fieldsOf(toStep).some((field) => field.where === where && JSON.stringify(field.at) === JSON.stringify(at) && field.keys.some(isSecretName)));
   const recordLinks = linksOf.map((own) => own.filter((link) => !isToken(link)));
 
@@ -167,14 +176,22 @@ function readSteps(steps, links, plan) {
   const isMade = ({ fromStep, fromPath, value }) => fromStep > start && hasWorked(steps[fromStep]) && steps[fromStep].method === 'POST' && !isRead(steps[fromStep])
     && isOwnId(fromPath, steps[fromStep]) && !steps.slice(0, fromStep + 1).some((step) => !step.leftOut && sentValues(step).includes(value));
 
-  // A POST that gave the id of something new. It adds a record and changes none, also below an old one.
-  const makesRecord = (index) => steps[index].method === 'POST' && leaves(parseJson(steps[index].responseBody)).some(({ value, path }) => {
+  // A short id, such as 42, stands in many texts by chance. It counts as given before only under the name of an id.
+  const namedIds = (step) => leaves(parseJson(step.responseBody)).filter(({ value, path }) => isGiven(value) && isIdName(lastName(path)));
+  const idsGiven = steps.map((step) => new Set(step.leftOut ? [] : namedIds(step).map(({ value }) => String(value))));
+  const wasGiven = (id, index) => steps.slice(0, index).some((step, at) => idsGiven[at].has(id) || (isIdLike(id) && !step.leftOut && (step.responseBody ?? '').includes(id)));
+
+  // A POST that gave the id of something new. It adds a record and changes none, also below an old one. `place` is that of a write in a batch.
+  const makesRecord = (index, place = null) => steps[index].method === 'POST' && namedIds(steps[index]).some(({ value, path }) => {
     const id = String(value);
-    return isGiven(value) && isIdName(String(path.findLast((key) => typeof key === 'string') ?? '')) && isOwnId(path, steps[index])
-      && !steps.slice(0, index + 1).some((step, at) => !step.leftOut && (sentValues(step).includes(id) || (at < index && (step.responseBody ?? '').includes(id))));
+    return isAt(place, path) && isOwnId(path, steps[index]) && !wasGiven(id, index) && !steps.slice(0, index + 1).some((step) => !step.leftOut && sentValues(step).includes(id));
   });
 
-  return { signIn, start, names, linksOf, recordLinks, headersOf, sendsSession, secretsIn, fieldsOf, hasOldId, isMade, makesRecord, isApps };
+  // A write that names no record of this run and makes none, such as one that saves a setting. In a batch one such part is enough.
+  const namesNoRecord = (index) => writePlaces(steps[index]).some((place) =>
+    !makesRecord(index, place) && !recordLinks[index].some((link) => isMade(link) && (link.where !== 'body' || isAt(place, link.at))));
+
+  return { signIn, start, names, linksOf, recordLinks, headersOf, sendsSession, secretsIn, fieldsOf, hasOldId, isMade, makesRecord, namesNoRecord, isApps };
 }
 
 // ---------- another user ----------
@@ -247,6 +264,8 @@ function whyNoSecond(facts, plan, steps) {
 
 const OLD_RECORD = 'it changes a record that was there before the run, and only records that the run made are used';
 
+const NO_RECORD = 'it names no record, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting';
+
 // Why a call cannot be sent without sign-in, or ''.
 function whyNotAlone(index, { secretsIn, names }) {
   if (secretsIn(index, false).length > 0) return 'it has a password or a token in its body';
@@ -265,14 +284,15 @@ function kindsAt(index, steps, facts, noSecond) {
   const { headersOf, fieldsOf, hasOldId, recordLinks, linksOf } = facts;
   const isWrite = !isRead(steps[index]);
   const old = isWrite && changesOldRecord(index, facts) ? OLD_RECORD : '';
+  const unnamed = isWrite && facts.namesNoRecord(index) ? NO_RECORD : '';
   const hasTokenTwice = fieldsOf(index).some(({ keys }) => keys.some((key) => CSRF.test(key)));
-  const noToken = isWrite && headersOf(index, 'token').length > 0 ? [{ kind: NO_TOKEN, reason: old || (hasTokenTwice ? 'it has the token in its address or its body too' : ''), sets: [undefined] }] : [];
+  const noToken = isWrite && headersOf(index, 'token').length > 0 ? [{ kind: NO_TOKEN, reason: old || (hasTokenTwice ? 'it has the token in its address or its body too' : unnamed), sets: [undefined] }] : [];
 
   const blocked = [...neededBy(index, linksOf)].map((at) => [at, noSecond === '' ? secondCannot(at, facts, steps) : '']).find(([, reason]) => reason !== '');
   const sets = foreignSets(index, facts);
-  const reason = blocked ? `step ${blocked[0] + 1} ${blocked[1]}` : sets.length === 0 ? 'no POST of this recording gave its id, so nothing shows whose record it is' : '';
+  const reason = blocked ? `step ${blocked[0] + 1} ${blocked[1]}` : sets.length === 0 ? 'no POST of this recording gave its id, so nothing shows whose record it is' : unnamed;
   const hasId = recordLinks[index].length > 0 || hasOldId[index];
-  return [{ kind: NO_SIGN_IN, reason: old || whyNotAlone(index, facts), sets: [undefined] }, ...noToken, ...(hasId && noSecond === '' ? [{ kind: OTHER_USER, reason, sets }] : [])];
+  return [{ kind: NO_SIGN_IN, reason: old || whyNotAlone(index, facts) || unnamed, sets: [undefined] }, ...noToken, ...(hasId && noSecond === '' ? [{ kind: OTHER_USER, reason, sets }] : [])];
 }
 
 // The steps that the second user sends itself, so that it can send those at `indexes`.

@@ -47,7 +47,7 @@ PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx qadaddy run --refusals recordi
 ```
 
 - **What it sends:** the recorded calls, and next to them calls that should be refused. Without sign-in: no cookie, no token, no key. Without the CSRF token: signed in, but a write without its token. As another user: a second account signs in, makes its own records, and then asks for those of the first.
-- **Use a test system only, with accounts made for testing.** A call that should be refused and is not does its work: it can change or delete something. Each run also creates real records, under both accounts.
+- **Use a test system only, with accounts made for testing.** A call that should be refused and is not does its work: it can change or delete something. Writes that name no record, such as one that saves a setting, are left out. A setting that has an id of its own can still be changed: in a recording it looks like a new record. Each run also creates real records, under both accounts.
 - **A failure names the call,** for example `Step 13, POST /api/rooms/*/assets, was NOT refused as another user`, with what it means and what to do when the call is meant to be open. One run names every such call.
 - **The second account** is optional. Without `EMAIL_2` and `PASSWORD_2` the other tests run, and the command and the report say what was not tested. The two accounts must not share anything, such as a team.
 - **What counts as refused:** 401 or 403 without sign-in, also a redirect to a sign-in page. 403 or 419 without the token. 403 or 404 as another user. Other statuses, and calls that are meant to be open, are set in the QADaddy panel and saved with the recording. 400, 422, 429 and 5xx never count.

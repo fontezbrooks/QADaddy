@@ -170,7 +170,7 @@ Choose **Refusal test** to check that the API refuses what it must refuse. You g
 PASSWORD='demo-password' EMAIL_2='second@example.com' PASSWORD_2='...' npx playwright test refusals.spec.ts
 ```
 
-**Use it on a test system only, with two accounts made for testing that share nothing.** A call that should be refused and is not does its work. On the demo site, make the second account on the sign-in page.
+**Use it on a test system only, with two accounts made for testing that share nothing.** A call that should be refused and is not does its work. Writes that name no record, such as one that saves a setting, are left out. A setting that has an id of its own can still be changed: in a recording it looks like a new record. On the demo site, make the second account on the sign-in page.
 
 When a site lets another user change a room, the run fails and says:
 

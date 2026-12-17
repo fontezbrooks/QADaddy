@@ -635,11 +635,11 @@ test('a locator that holds the id of its record takes the same id as the row', (
 });
 
 test('when the id of one record begins with the id of another, a locator takes the whole id', () => {
-  const link = (id) => ({ ways: [{ rows: [byText(id)], locator: { by: 'css', name: `a[href="/rooms/${id}"]` } }] });
-  const text = textOf([listOf(1.5, '/api/rooms', { id: '123456' }, { id: '1234567' })], [open(1), click(5, 'First', link('123456')), click(9, 'Second', link('1234567'))]);
+  const link = { locator: { by: 'css', name: 'a[href="/rooms/1234567"]' } };
+  const text = textOf([listOf(1.5, '/api/rooms', { id: '123456' }, { id: '1234567' })], [open(1), open(3, `${SITE}/rooms/123456`), open(5, `${SITE}/rooms/1234567`), click(9, 'Second', link)]);
 
-  assert.ok(text.includes('row.locator(`a[href="/rooms/${ROOM_ID}"]`)'), text);
-  assert.ok(text.includes('row.locator(`a[href="/rooms/${ROOM_ID_2}"]`)'), text);
+  assert.deepEqual(recordsIn(text), { ROOM_ID: '123456', ROOM_ID_2: '1234567' });
+  assert.ok(text.includes('page.locator(`a[href="/rooms/${ROOM_ID_2}"]`)'), text);
 });
 
 test('a record of this run gets no variable, and a test without old records has no helper for them', () => {

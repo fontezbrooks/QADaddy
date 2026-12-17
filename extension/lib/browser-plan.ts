@@ -239,7 +239,7 @@ function typedVariables(actions: Action[], steps: Step[], links: Link[]): Planne
 
 const sourcesOf = ({ fromStep, before }: Pick<LastingLink, 'fromStep' | 'before'>): number[] => (before === undefined ? [fromStep] : [fromStep, before]);
 /** The item of a list, or the field of an object. */
-const childOf = (value: Json | undefined, key: string | number): Json | undefined => (Array.isArray(value) && typeof key === 'number' ? value[key] : isObject(value) ? value[key] : undefined);
+export const childOf = (value: Json | undefined, key: string | number): Json | undefined => (Array.isArray(value) && typeof key === 'number' ? value[key] : isObject(value) ? value[key] : undefined);
 /** All values at `path` of a JSON value, whatever their place in its lists. */
 const valuesAt = (body: Json | undefined, path: JsonPath): Json[] => path.reduce<(Json | undefined)[]>((found, key) => found.flatMap((value) => (typeof key === 'number' ? (Array.isArray(value) ? value : []) : [childOf(value, key)])), [body]).filter((value) => value !== undefined);
 
@@ -291,7 +291,7 @@ function lastingLinks(links: Link[], steps: Step[], actionOf: (index: number) =>
     const before = steps.findLastIndex((step, index) => index < fromStep && !step.leftOut && keyOf(index) === keyOf(fromStep) && parseJson(step.responseBody) !== undefined);
     // Not by a sign-in, after which a page shows what was there. When nobody read the list before, it can have been written
     // just then: to that very address, or by the same action.
-    const isSignIn = (step: Step): boolean => (step.setCookies ?? []).length > 0 || /password/i.test(step.body ?? '');
+    const isSignIn = (step: Step): boolean => step.setCookies.length > 0 || /password/i.test(step.body ?? '');
     const isToList = (step: Step): boolean => !isGraphql(source) && withoutQuery(step.url) === withoutQuery(source.url);
     const isNear = (step: Step, index: number): boolean => actionOf(index) === actionOf(fromStep) || isToList(step);
     const writes = steps.filter((step, index) => index > before && (index < fromStep || (index === fromStep && isGraphql(step))) && !isRead(step) && !isSignIn(step) && step.status !== 0 && (before !== -1 || isNear(step, index)));

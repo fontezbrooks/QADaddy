@@ -7,7 +7,7 @@ import { correlate, isIdLike, isLinkable, leaves, parseJson, safeDecode } from '
 import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.js';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
 import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.js';
-import { RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.js';
+import { NEW_ID, RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.js';
 
 const READ_METHODS = ['GET', 'HEAD'];
 // A call that starts later than this after an action, and after the calls the action made, is most likely made by a timer.
@@ -674,18 +674,6 @@ const SAME_NUMBER = [
   '',
 ];
 
-const NEW_ID = [
-  '// The id of a record that is new in a list: in `after` and not in `before`, an older answer to the same call. `nth` counts the new ones.',
-  'function newId(after: any, before: any, path: (string | number)[], nth: number): string {',
-  "  const valuesAt = (body: any) => path.reduce<any[]>((found, key) => found.flatMap((value) => (typeof key === 'number' ? (Array.isArray(value) ? value : []) : value?.[key] === undefined ? [] : [value[key]])), [body]);",
-  '  const known = new Set(valuesAt(before));',
-  '  const id = valuesAt(after).filter((value) => !known.has(value))[nth];',
-  "  if (id === undefined) throw new Error('The list has no new record, and the recording had one.');",
-  '  return String(id);',
-  '}',
-  '',
-];
-
 const ANSWER_DIALOGS = [
   '// Answers the questions of the browser as the person did. One that was not asked in the recording gets Cancel.',
   'function answerDialogs(page: Page, answers: string[]): () => void {',
@@ -713,7 +701,7 @@ const refusalHelper = (text) => [
 
 const noLocators = (missing, count) =>
   `// No browser test: ${missing} of the ${count} recorded actions ${missing === 1 ? 'has' : 'have'} no locator, which says how to find its element. An older QADaddy saved this file, or the page stopped the recorder. Record it again.\n`;
-const noTest = (text) => ({ text, run: null, note: '', checked: 0, needed: [] });
+const noTest = (text) => ({ text, run: null, note: '', checked: 0, calls: [], needed: [] });
 
 // The session is older than the recording: a cookie or a token was sent that no answer had given, and no password was typed.
 function isSignedInBefore(steps, links, actions) {
@@ -742,7 +730,7 @@ function introLines(done, checked, run, note, notChecked) {
 /**
  * One @playwright/test test that repeats `actions` (as saved, with their secrets named) in a real browser, as `text`. `kept`
  * are the recorded entries of `steps`. `run` is how to run it, or null when there is no test, `note` what the panel should
- * say about it, `checked` the number of calls it checks, and `needed` the variables it cannot run without. No typed secret is in the test: each is read from the environment. `typedSecrets` are those that the calls can still hold.
+ * say about it, `checked` the number of calls it checks, `calls` their places in `steps`, and `needed` the variables it cannot run without. No typed secret is in the test: each is read from the environment. `typedSecrets` are those that the calls can still hold.
  */
 export function generateBrowserTest({ actions: recorded, kept, steps, links, skipFields = [], typedSecrets }) {
   const done = recorded.filter((action) => !isOpen(action) && !isFrame(action));
@@ -797,5 +785,5 @@ export function generateBrowserTest({ actions: recorded, kept, steps, links, ski
     ...(checked.length > 0 ? [...ANSWERS_TO, ...(read.length > 0 ? KEEP_ANSWERS : []), ...refusalHelper(read.length > 0 ? 'textOf(response)' : 'response.text()')] : []),
     ...(checked.some((index) => context.shapes[index] !== null) ? FIELD_CHANGES : []),
   ];
-  return { text: lines.join('\n'), run, note, checked: checked.length, needed: requiredNames(plan, true) };
+  return { text: lines.join('\n'), run, note, checked: checked.length, calls: checked, needed: requiredNames(plan, true) };
 }

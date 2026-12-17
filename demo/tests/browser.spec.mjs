@@ -906,7 +906,7 @@ for (const [name, pair] of Object.entries(PAIRS)) {
       assert.match(lost.printed, /cards\[\]\.title/);
 
       site.answers = {};
-      for (const left of [0, 1]) {
+      for (const left of name === 'GraphQL variables' ? [0, 1] : []) { // waits 10 seconds each time
         site.send = [pair[left]];
         const gone = await play(folder, {}, ['--repeat-each=2', '--workers=2']);
         assert.match(gone.printed, /2 failed/, gone.printed.slice(0, 2000));

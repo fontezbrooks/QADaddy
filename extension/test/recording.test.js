@@ -248,6 +248,19 @@ test('a file that is not a HAR is refused', () => {
   for (const [reason, text] of Object.entries(refused)) assert.throws(() => fromHar(text), { message: 'This is not a HAR file.' }, reason);
 });
 
+// A method goes into each script. HTTP allows letters, digits and these signs in it.
+for (const method of ['', 'GET MARKER', 'GET;ID', 'GET\nID', 'GET\n', 'GET\u2028ID', '$(ID)', '${ID}', 'G"T', 'G\\T', 'GÉT', '(GET)', 'GET/']) {
+  test(`a file with a call whose method is ${JSON.stringify(method)} is refused`, () => {
+    assert.throws(() => fromHar(har([harEntry({ url: API }), harEntry({ url: API, method })])), { message: 'This is not a HAR file.' });
+  });
+}
+
+test('a file with any method that HTTP allows opens', () => {
+  const methods = ['GET', 'get', 'M-SEARCH', 'X_1', "!#$%&'*+-.^_`|~"];
+
+  assert.deepEqual(fromHar(har(methods.map((method) => harEntry({ url: API, method })))).entries.map(({ request }) => request.method), methods);
+});
+
 // JSON can hold an object that JavaScript cannot make a text or a number of.
 const WITHOUT_TEXT = { toString: 1, valueOf: 1 };
 const NO_NUMBERS = ['12', '', true, [12], {}, WITHOUT_TEXT];

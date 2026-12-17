@@ -248,3 +248,29 @@ test('a secret field never takes the name of a variable the bash script uses for
   assert.ok(bash.includes('--arg v1 "$R1_TOKEN" --arg v2 "$SECRET_R1_TOKEN" --arg v3 "$SECRET_R2_SECRET"'));
   assert.ok(ts.includes('{ token: session1.token, r1_token: SECRET_R1_TOKEN, r2Secret: SECRET_R2_SECRET }'));
 });
+
+// ---------- no recorded value is code: recorded-values.e2e.test.ts tries every field, these say how it looks ----------
+
+test('a method of letters stays as it is in the bash script, and one with a sign that means something to bash is quoted', () => {
+  const methodOf = (method) => /^R1=\$\(call -X (.*) "\$\{BASE_URL\}/m.exec(generateBoth([makeStep({ method, url: `${API}/a` })]).bash)[1];
+
+  assert.deepEqual(['GET', 'M-SEARCH', 'GET|ID', 'GET`ID`', "IT'S", 'GET MARKER'].map(methodOf), ['GET', 'M-SEARCH', "'GET|ID'", "'GET`ID`'", "'IT'\\''S'", "'GET MARKER'"]);
+});
+
+for (const [what, end] of Object.entries({ 'a line end': '\n', 'a carriage return': '\r', 'a line separator': '\u2028', 'a paragraph separator': '\u2029' })) {
+  test(`${what} in a method or in the name of a linked field does not end the comment of a step`, () => {
+    const first = makeStep({ method: 'POST', url: `${API}/a`, response: { [`k${end}leaked()`]: 'room-4f9a2c7e11' } });
+    const method = `GET${end}LEAKED()`;
+    const steps = [first, makeStep({ method, url: `${API}/a/room-4f9a2c7e11` }), { ...makeStep({ method, url: `${API}/b` }), leftOut: 'a reason' }];
+
+    const { ts } = generateBoth(steps);
+    const nothing = generateBoth(steps.slice(2));
+
+    const comments = ts.split('\n').filter((line) => /^  \/\/ \d/.test(line));
+    assert.equal(comments.length, 3, 'a comment for each step');
+    assert.match(comments[1], /^  \/\/ 2\. GET LEAKED\(\) \/a\//);
+    assert.equal(comments[2], '  // 3. Left out: GET LEAKED() /b (a reason)');
+    assert.doesNotMatch(comments.join(''), /[\r\u2028\u2029]/);
+    for (const text of [nothing.ts, nothing.bash]) assert.match(text, /^(\/\/|#) .*\n(\/\/|#) 1\. Left out: GET LEAKED\(\) \/b \(a reason\)\n$/);
+  });
+}

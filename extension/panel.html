@@ -16,6 +16,14 @@
   #skip-fields { width: 420px; }
   #skip-fields-row { margin-top: 8px; }
   #skip-fields-row[hidden] { display: none; }
+  #open-calls { width: 560px; max-width: 100%; box-sizing: border-box; }
+  #refusals-row, #refusals-row > label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #refusals-row { margin-top: 8px; }
+  #refusals-row > label { gap: 3px; }
+  #refusals-row[hidden] { display: none; }
+  #refusals-row p { margin: 0; }
+  fieldset { min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 4px 12px 8px; border: 1px solid #8888; }
+  fieldset input { width: 120px; }
   button { font: inherit; padding: 5px 12px; cursor: pointer; }
   #status { margin: 10px 0 0; min-height: 1.45em; }
   .error { color: #c5221f; }
@@ -33,7 +41,7 @@
   #run { margin: 8px 0 0; }
   #saved { margin: 4px 0 0; }
   #clicks-note, #browser-note { margin: 4px 0 0; }
-  #run:empty, #saved:empty, #redact-note:empty, #clicks-note:empty, #browser-note:empty { display: none; }
+  #run:empty, #saved:empty, #redact-note:empty, #clicks-note:empty, #browser-note:empty, #statuses-error:empty { display: none; }
   #run code { user-select: all; }
   .output-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   @media (prefers-color-scheme: dark) { .error { color: #f28b82; } }
@@ -75,6 +83,7 @@
     <label class="inline"><input type="radio" name="language" value="bash"> bash (curl + jq)</label>
     <label class="inline"><input type="radio" name="language" value="playwright"> Playwright test</label>
     <label class="inline" title="A Playwright test that repeats your clicks in a real browser"><input type="radio" name="language" value="browser"> Browser test</label>
+    <label class="inline" title="A Playwright test that also sends calls the API has to refuse: without sign-in, without the CSRF token, as another user"><input type="radio" name="language" value="refusals"> Refusal test</label>
     <label class="inline"><input type="checkbox" id="redact" checked aria-describedby="redact-note"> Redact secrets</label>
     <span id="redact-note" class="muted"></span>
     <button id="copy" type="button">Copy</button>
@@ -83,6 +92,25 @@
   <label id="skip-fields-row" hidden>Fields not to check (comma separated, as a failure prints them)
     <input type="text" id="skip-fields" placeholder="data.image, data[].url" spellcheck="false">
   </label>
+  <div id="refusals-row" hidden>
+    <fieldset>
+      <legend>Statuses that count as a refusal (empty = the ones shown)</legend>
+      <label>Without sign-in
+        <input type="text" id="statuses-noSignIn" spellcheck="false">
+      </label>
+      <label>Without the CSRF token
+        <input type="text" id="statuses-noToken" spellcheck="false">
+      </label>
+      <label>Another user's record
+        <input type="text" id="statuses-otherUser" spellcheck="false">
+      </label>
+    </fieldset>
+    <label>Calls not to check, because they are meant to be open (comma separated, as a failure prints them)
+      <input type="text" id="open-calls" placeholder="no sign-in: GET /api/health, other user: GET /api/posts/*" spellcheck="false">
+    </label>
+    <p id="statuses-error" class="error" role="status" aria-live="polite"></p>
+    <ul id="refusal-notes" aria-label="What the refusal test sends"></ul>
+  </div>
   <p id="run"></p>
   <p id="browser-note" class="muted"></p>
   <textarea id="output" readonly spellcheck="false" aria-label="Generated script"></textarea>

@@ -6,7 +6,8 @@ import { formFields, parseJson } from './lib/correlate.js';
 import { blockerAdvice, blockers, cookieNote, hardCoded, howToRun } from './lib/codegen.js';
 import { parseFields } from './lib/fields.js';
 import { recorderCall } from './lib/recorder.js';
-import { GENERATORS, browserTest, chainOf, fileName, fromHar, toHar } from './lib/recording.js';
+import { GENERATORS, browserTest, chainOf, fileName, fromHar, refusalTest, toHar } from './lib/recording.js';
+import { DEFAULT_STATUSES, KINDS, parseStatuses } from './lib/refusals.js';
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
@@ -20,6 +21,8 @@ const ui = {
   clicks: $('clicks'), clicksNote: $('clicks-note'), origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'), hidden: $('hidden'),
   save: $('save'), open: $('open'), file: $('file'), saved: $('saved'), redactNote: $('redact-note'), skipFields: $('skip-fields'), skipFieldsRow: $('skip-fields-row'),
   steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), browserNote: $('browser-note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), run: $('run'), output: $('output'),
+  refusalsRow: $('refusals-row'), openCalls: $('open-calls'), statusesError: $('statuses-error'), refusalNotes: $('refusal-notes'),
+  statuses: Object.fromEntries(KINDS.map(({ id }) => [id, $(`statuses-${id}`)])),
 };
 
 const NO_MESSAGE = { text: '', isError: false };
@@ -140,9 +143,15 @@ function clearRecording() {
 
 // ---------- saving and opening ----------
 
+// The choices for the refusal test. An empty box means the statuses that it shows.
+const currentRefusals = () => ({
+  statuses: Object.fromEntries(KINDS.map(({ id }) => [id, parseStatuses(ui.statuses[id].value).statuses]).filter(([, statuses]) => statuses.length > 0)),
+  openCalls: parseFields(ui.openCalls.value),
+});
+
 const currentRecording = () => ({
   entries: state.entries, origins: parseOrigins(ui.origins.value).origins, untickedLinks: [...state.disabledLinks], skipFields: parseFields(ui.skipFields.value),
-  actions: state.actions, isCleaned: state.isCleaned,
+  refusals: currentRefusals(), actions: state.actions, isCleaned: state.isCleaned,
 });
 
 function savedMessage(name, count, { removed, isSameScript }) {
@@ -177,9 +186,11 @@ async function openRecording() {
   const [file] = ui.file.files;
   if (!file) return;
   try {
-    const { entries, origins, untickedLinks, skipFields, actions, isCleaned } = fromHar(await file.text());
+    const { entries, origins, untickedLinks, skipFields, refusals, actions, isCleaned } = fromHar(await file.text());
     ui.origins.value = origins.join(', ');
     ui.skipFields.value = skipFields.join(', ');
+    ui.openCalls.value = refusals.openCalls.join(', ');
+    for (const { id } of KINDS) ui.statuses[id].value = (refusals.statuses[id] ?? []).join(', ');
     setState({ entries, actions, disabledLinks: new Set(untickedLinks), isCleaned, session: {}, hasRecorded: true, error: '', clicksFrom: null, clicksError: '', isFinishing: false, saved: { text: `Opened ${file.name}.`, isError: false } });
   } catch (error) {
     setState({ saved: { text: `Could not open ${file.name}: ${error.message}`, isError: true } });
@@ -251,6 +262,26 @@ function actionItem(actions, index, firstStep, calls) {
     ...(calls.length === 0 ? [] : [el('ol', { start: firstStep + 1 }, ...calls)]));
 }
 
+const callCount = (count) => `${count} call${count === 1 ? '' : 's'}`;
+
+// What the refusal test sends, and what it cannot test, one line each.
+function refusalLines({ run, calls, notes, second }) {
+  const count = (mark) => calls.filter(({ kind }) => kind === mark).length;
+  const sent = [[count('no sign-in'), 'without sign-in'], [count('no CSRF token'), 'without the CSRF token'], [second.calls, 'as another user, with the account in EMAIL_2 and PASSWORD_2']];
+  if (run === null) return notes.map((note) => `Not tested: ${note}`);
+  return [
+    `Sends ${sent.filter(([number]) => number > 0).map(([number, how]) => `${callCount(number)} ${how}`).join(', ')}. One that is not refused does its work: use a test system only, with accounts made for testing.`,
+    ...(second.reason === '' ? [] : [`Not tested as another user: ${second.reason}`]), ...notes.map((note) => `Not tested: ${note}`),
+  ];
+}
+
+function renderRefusals(script) {
+  ui.refusalsRow.hidden = script === null;
+  const invalid = KINDS.flatMap(({ id }) => parseStatuses(ui.statuses[id].value).invalid);
+  ui.statusesError.textContent = invalid.length === 0 ? '' : `Not the status of a refusal: ${invalid.join(', ')}. 2xx, 400, 408, 422, 429 and 5xx never count as one.`;
+  ui.refusalNotes.replaceChildren(...(script === null ? [] : refusalLines(script)).map((line) => el('li', {}, line)));
+}
+
 function render() {
   const { origins, invalid } = parseOrigins(ui.origins.value);
   const recording = currentRecording();
@@ -300,9 +331,11 @@ function render() {
     ...(isBrowser ? [] : hardCoded(unlinked, steps, activeLinks)).map((target) =>
       el('li', { className: 'error' }, `Stays hard-coded: ${describeTarget(target, steps)} = ${shorten(target.value)}. No earlier recorded response returned it, so a replay reuses the old record.`)));
 
-  const script = isBrowser ? browserTest(recording, options)
+  const refusals = language === 'refusals' ? refusalTest(recording, options) : null;
+  const script = isBrowser ? browserTest(recording, options) : refusals !== null ? { ...refusals, note: cookieNote(steps) }
     : { text: GENERATORS[language](steps, activeLinks, options), run: howToRun(language, steps, activeLinks, options), note: cookieNote(steps) };
   const { run } = script;
+  renderRefusals(refusals);
   ui.note.textContent = script.note;
   ui.browserNote.textContent = isBrowser && run !== null ? REPEATED_ROWS : '';
   ui.skipFieldsRow.hidden = !['playwright', 'browser'].includes(language); // the outputs that check fields
@@ -324,7 +357,8 @@ ui.file.addEventListener('change', openRecording);
 ui.copy.addEventListener('click', copyOutput);
 ui.origins.addEventListener('input', render);
 ui.redact.addEventListener('change', render);
-ui.skipFields.addEventListener('input', render);
+for (const box of [ui.skipFields, ui.openCalls, ...Object.values(ui.statuses)]) box.addEventListener('input', render);
+for (const { id } of KINDS) ui.statuses[id].placeholder = DEFAULT_STATUSES[id].join(', ');
 for (const radio of document.querySelectorAll('input[name="language"]')) radio.addEventListener('change', render);
 
 // Prefill the origin filter with the inspected page's origin.

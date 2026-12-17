@@ -90,8 +90,8 @@ function isQuery(operation) {
 }
 
 const operationsOf = (step) => [parseJson(step.body) ?? []].flat();
-const isGraphql = (step) => operationsOf(step).some((operation) => typeof operation?.query === 'string' || typeof operation?.operationName === 'string');
-const isRead = (step) => READ_METHODS.includes(step.method) || (step.method === 'POST' && operationsOf(step).length > 0 && operationsOf(step).every(isQuery));
+export const isGraphql = (step) => operationsOf(step).some((operation) => typeof operation?.query === 'string' || typeof operation?.operationName === 'string');
+export const isRead = (step) => READ_METHODS.includes(step.method) || (step.method === 'POST' && operationsOf(step).length > 0 && operationsOf(step).every(isQuery));
 
 // ---------- which calls are checked ----------
 

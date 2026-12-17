@@ -71,6 +71,13 @@ export function responseShapes(steps, skipFields = []) {
   return keys.map((key) => (key === null || shapes.get(key) === 'any' ? null : shapes.get(key)));
 }
 
+/** The shape that the answers of `members`, places in `steps`, have in common, when a test cannot tell which of them it gets. */
+export const sharedShape = (steps, members, skipFields = []) => {
+  const keys = new Set(members.map((index) => callKey(steps[index])));
+  const alike = steps.filter((step) => keys.has(callKey(step))).map((step) => ({ ...step, method: '', url: '', body: null, status: 0 }));
+  return responseShapes(alike, skipFields).find((shape) => shape !== null) ?? null;
+};
+
 /** The helper of the generated test, as lines of TypeScript. */
 export const FIELD_CHANGES = [
   '// What changed since the recording: a field that is gone, or has another type. Values are not compared and not shown.',

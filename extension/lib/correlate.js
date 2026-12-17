@@ -115,7 +115,7 @@ function headerValues(step) {
 }
 
 // The hash that stands for a GraphQL query is part of the page's code, not a record.
-const isQueryHash = ({ path }) => path.at(-2) === 'persistedQuery';
+export const isQueryHash = ({ path }) => path.at(-2) === 'persistedQuery';
 
 // The places in a request where a value from an earlier response can show up.
 // `at` is the path-segment index, the query-parameter index, the JSON path in the body, the form-field index,

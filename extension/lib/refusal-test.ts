@@ -2,10 +2,14 @@
 // that the API must refuse. refusals.ts says which. What the test does at a step, in this order: the refused calls, the real call, and
 // the same call by the second user with its own records. So a delete is tried while the record is there, and the calls after it
 // prove that the refusal was about the one thing that was wrong.
-import { isGraphql, isRead } from './browser-test.ts';
+import { isGraphql, isRead, itemAt, sentAt } from './browser-plan.ts';
 import { EMPTY, buildPlan, jsAccess, nothingToReplay, pathKey, planBody, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsVariables } from './codegen.ts';
+import { expected } from './correlate.ts';
 import { REASON_ONLY, REFUSAL, around, expiryHelper, needsBytes, neededValues, optionalAccess, requestCall, requestLines, statusCheck, timeLimit, title, valueCheck } from './playwright.ts';
 import { DEFAULT_STATUSES, KINDS, NO_CHOICES, planRefusals } from './refusals.ts';
+import type { SecretAt } from './plan.ts';
+import type { Counts, Mark, RefusedCall, Refusals, SignIn } from './refusals.ts';
+import type { Choices, HowToRun, Link, Plan, PlannedStep, PlanPart, Ref, SentStep, Step } from './types.ts';
 
 const SECOND_VARIABLES = ['EMAIL_2', 'PASSWORD_2'];
 const NOTHING_SIGNED_IN = 'no call was sent with a session, a token or a key after a sign-in.';
@@ -13,76 +17,83 @@ const ALL_OPEN = 'every call that could be tested is in "Calls not to check".';
 const NO_SIGN_IN_RECORDED = 'The recording holds no sign-in with a user name and a password. So QADaddy cannot tell for sure which calls were sent signed in, and takes a call with any cookie, token or key for one. A call that is then named as open may be one that the page sends before anybody signs in. If the site signs in at another address, add that address to "Origins to keep". Then record again from the sign-in page.';
 const USE_TEST_SYSTEM = 'A call that is not refused does its work. Use a test system only, and two accounts that were made for testing and share nothing.';
 
-const quote = (text) => JSON.stringify(text);
-const indent = (lines) => lines.map((line) => (line === '' ? '' : `  ${line}`));
-const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
+/** What the steps of the test are written from. `names` are the calls in words, see callName() in refusals.ts. */
+interface Context { steps: Step[]; links: Link[]; plan: Plan; refusals: Refusals; names: string[] }
+
+const quote = (text: string): string => JSON.stringify(text);
+const indent = (lines: string[]): string[] => lines.map((line) => (line === '' ? '' : `  ${line}`));
+const count = (number: number, word: string): string => `${number} ${word}${number === 1 ? '' : 's'}`;
+
+/** The sign-in, which is there when a second user is. */
+const signInOf = ({ signIn }: Refusals): SignIn => expected(signIn ?? undefined, 'a sign-in');
 
 // ---------- one step, sent by somebody else ----------
 
 // The URL parts of a step without the query parameters in `names`.
-function withoutParameters(parts, names) {
+function withoutParameters(parts: PlanPart[], names: string[]): PlanPart[] {
   if (names.length === 0) return parts;
   const text = parts.map((part, index) => (typeof part === 'string' ? part : `\0${index}\0`)).join('');
   const [path, query = ''] = text.split('?');
-  const kept = query.split('&').filter((parameter) => !names.includes(decodeURIComponent(parameter.split('=')[0])));
-  return `${path}${kept.length === 0 ? '' : `?${kept.join('&')}`}`.split('\0').flatMap((piece, index) => (index % 2 === 1 ? [parts[Number(piece)]] : piece === '' ? [] : [piece]));
+  const kept = query.split('&').filter((parameter) => !names.includes(decodeURIComponent(itemAt(parameter.split('='), 0))));
+  return `${path}${kept.length === 0 ? '' : `?${kept.join('&')}`}`.split('\0').flatMap((piece, index) => (index % 2 === 1 ? [itemAt(parts, Number(piece))] : piece === '' ? [] : [piece]));
 }
 
 /** The plan as the second user sees it: the answers it got itself are in `own`. Those of the steps in `foreign` are the first user's. */
-const secondPlan = (plan, foreign = []) => ({ ...plan, steps: plan.steps.map((step, index) => (foreign.includes(index) ? step : { ...step, name: `own.${step.name}` })) });
+const secondPlan = (plan: Plan, foreign: number[] = []): Plan => ({ ...plan, steps: plan.steps.map((step, index) => (foreign.includes(index) ? step : { ...step, name: `own.${step.name}` })) });
 
 // The sign-in with the second account.
-function secondSignIn(context) {
-  const { plan, steps, links, refusals: { signIn, fieldKey } } = context;
-  const names = new Map([...signIn.passwords.map((field) => [fieldKey(signIn.index, field), 'PASSWORD_2']), [fieldKey(signIn.index, signIn.account), 'EMAIL_2']]);
-  const secretAt = (where, at) => names.get(fieldKey(signIn.index, { where, at })) ?? plan.variables.get(fieldKey(signIn.index, { where, at }));
-  const isTyped = ({ toStep, where, at }) => toStep === signIn.index && names.has(fieldKey(signIn.index, { where, at }));
-  return { ...plan.steps[signIn.index], body: planBody(steps[signIn.index], links.filter((link) => link.toStep === signIn.index && !isTyped(link)), secretAt) };
+function secondSignIn({ plan, steps, links, refusals }: Context): SentStep {
+  const { fieldKey } = refusals;
+  const signIn = signInOf(refusals);
+  const names = new Map([...signIn.passwords.map((field): [key: string, variable: string] => [fieldKey(signIn.index, field), 'PASSWORD_2']), [fieldKey(signIn.index, signIn.account), 'EMAIL_2']]);
+  const secretAt: SecretAt = (where, at) => names.get(fieldKey(signIn.index, { where, at })) ?? plan.variables.get(fieldKey(signIn.index, { where, at }));
+  const isTyped = ({ toStep, where, at }: Link): boolean => toStep === signIn.index && names.has(fieldKey(signIn.index, { where, at }));
+  return { ...sentAt(plan, signIn.index), body: planBody(itemAt(steps, signIn.index), links.filter((link) => link.toStep === signIn.index && !isTyped(link)), secretAt) };
 }
 
-const refCode = ({ step, path }, { steps }) => `${steps[step].name}${optionalAccess(path)}`;
+const refCode = ({ step, path }: Ref, { steps }: Plan): string => `${itemAt(steps, step).name}${optionalAccess(path)}`;
 // The values that a request takes from answers to the second user.
-const ownValues = (step, bodyPlan, headerPlan) => [...new Set([
+const ownValues = (step: SentStep, bodyPlan: Plan, headerPlan: Plan): string[] => [...new Set([
   ...stepRefs({ ...step, headers: [] }).map((ref) => refCode(ref, bodyPlan)), ...stepRefs({ url: [], headers: step.headers, body: null }).map((ref) => refCode(ref, headerPlan)),
 ])].filter((code) => code.startsWith('own.'));
 
 // What a refused call is, for the report: { step: 13, call: "POST /api/rooms/*/assets", isWrite: true }
-function callCode(index, context) {
-  const step = context.steps[index];
-  const { call } = context.refusals.calls.find((one) => one.index === index) ?? { call: context.names[index] };
+function callCode(index: number, context: Context): string {
+  const step = itemAt(context.steps, index);
+  const { call } = context.refusals.calls.find((one) => one.index === index) ?? { call: itemAt(context.names, index) };
   return `{ step: ${index + 1}, call: ${quote(call)}, isWrite: ${!isRead(step)}${isGraphql(step) ? ', isGraphql: true' : ''}${context.refusals.isAlsoBefore(index) ? ', isAlsoBefore: true' : ''} }`;
 }
 
 const ONCE = ['...ONCE'];
 
 // Followed, a redirect to the sign-in page would look like a call that worked. Only a step that was recorded with a redirect follows one.
-const isRedirect = ({ status }) => status >= 300 && status < 400 && status !== 304;
-const answeredItself = (step) => (isRedirect(step) ? [] : ['maxRedirects: 0']);
+const isRedirect = ({ status }: SentStep): boolean => status >= 300 && status < 400 && status !== 304;
+const answeredItself = (step: SentStep): string[] => (isRedirect(step) ? [] : ['maxRedirects: 0']);
 
-function firstUsersAttempt({ index, kind }, context) {
+function firstUsersAttempt({ index, kind }: RefusedCall, context: Context): string[] {
   const { plan, refusals } = context;
-  const step = plan.steps[index];
+  const step = sentAt(plan, index);
   const isWithoutSignIn = kind === KINDS[0].mark;
-  const dropped = refusals.headersOf(index, ...(isWithoutSignIn ? ['cookie', 'identity'] : ['token']));
+  const dropped = isWithoutSignIn ? refusals.headersOf(index, 'cookie', 'identity') : refusals.headersOf(index, 'token');
   const sent = { ...step, url: isWithoutSignIn ? withoutParameters(step.url, refusals.queryTokens(index)) : step.url, headers: step.headers.filter((header) => !dropped.includes(header)) };
   const client = isWithoutSignIn ? '(await nobody())' : '(await sameAsFirst())';
   return around(`await mustRefuse(run, ${quote(kind)}, call, async () => `, requestCall(sent, plan, { client, more: ONCE }), ');');
 }
 
 // { before, after }: what the second user sends before the real call, for records of the first user, and after it, for its own.
-function secondUsersCalls(index, context) {
+function secondUsersCalls(index: number, context: Context): { before: string[]; after: string[] } {
   const { plan, refusals } = context;
-  const attempts = refusals.calls.filter((call) => call.index === index && call.foreign !== undefined);
+  const attempts = refusals.calls.flatMap((call) => (call.index === index && call.foreign !== undefined ? [call.foreign] : []));
   if (!refusals.own.has(index)) return { before: [], after: [] };
   const own = secondPlan(plan);
-  const sent = index === refusals.signIn.index ? secondSignIn(context) : plan.steps[index];
+  const sent = index === signInOf(refusals).index ? secondSignIn(context) : sentAt(plan, index);
   // COOKIE belongs to the first user. When the site cannot do without it, the second user's own call fails and says so.
   const cookies = refusals.headersOf(index, 'cookie');
   const step = { ...sent, headers: sent.headers.filter((header) => !cookies.includes(header)) };
-  const lines = attempts.flatMap(({ foreign }) => {
+  const lines = attempts.flatMap((foreign) => {
     const mixed = secondPlan(plan, foreign);
-    const pairs = [...new Map(stepRefs({ ...step, headers: [] }).filter((ref) => foreign.includes(ref.step)).map((ref) => [`${ref.step} ${pathKey(ref.path)}`, ref])).values()]
-      .map((ref) => `[${plan.steps[ref.step].name}${jsAccess(ref.path)}, ${refCode(ref, own)}]`);
+    const pairs = [...new Map(stepRefs({ ...step, headers: [] }).filter((ref) => foreign.includes(ref.step)).map((ref): [place: string, ref: Ref] => [`${ref.step} ${pathKey(ref.path)}`, ref])).values()]
+      .map((ref) => `[${itemAt(plan.steps, ref.step).name}${jsAccess(ref.path)}, ${refCode(ref, own)}]`);
     return [
       '{',
       `  of: [${foreign.map((at) => at + 1).join(', ')}], same: [${pairs.join(', ')}], needs: [${ownValues(step, mixed, own).join(', ')}],`,
@@ -99,9 +110,9 @@ function secondUsersCalls(index, context) {
 
 // ---------- one step ----------
 
-function stepLines(step, index, context) {
+function stepLines(step: PlannedStep, index: number, context: Context): string[] {
   const { plan, refusals, steps } = context;
-  if (step.leftOut) return [`await test.step.skip(${quote(step.leftOut)}, async () => {});`, ''];
+  if (step.leftOut !== undefined) return [`await test.step.skip(${quote(step.leftOut)}, async () => {});`, ''];
   const attempts = refusals.calls.filter((call) => call.index === index);
   const needed = neededValues(index, plan);
   const isAnySuccess = step.status < 200 || (step.status >= 300 && step.status < 400);
@@ -116,7 +127,7 @@ function stepLines(step, index, context) {
     ...(needed.length > 0
       ? [`if (${isWrong} && ${afterLeak}) throw new Error(${quote(`The test stops here: later steps need the answer of step ${index + 1}.`)});`, statusCheck(step, plan)]
       : [`if (${isRight} || !${afterLeak}) ${statusCheck(step, plan)}`]),
-    ...(attempts.length > 0 && isGraphql(steps[index]) ? ['expect(await graphqlResult(response), "what GraphQL answered to the real call").toBe("data");'] : []),
+    ...(attempts.length > 0 && isGraphql(itemAt(steps, index)) ? ['expect(await graphqlResult(response), "what GraphQL answered to the real call").toBe("data");'] : []),
     ...(needed.length > 0 ? ['const body = await response.json().catch(() => null);', ...needed.map((value) => valueCheck(value))] : []),
     ...second.after,
     ...(needed.length > 0 ? ['return body;'] : []),
@@ -126,7 +137,7 @@ function stepLines(step, index, context) {
 
 // ---------- the helpers of the test ----------
 
-const statusesCode = (statuses) => `const REFUSED = { ${KINDS.map(({ id, mark }) => `${quote(mark)}: [${(statuses[id] ?? DEFAULT_STATUSES[id]).join(', ')}]`).join(', ')} };`;
+const statusesCode = (statuses: Choices['statuses']): string => `const REFUSED = { ${KINDS.map(({ id, mark }) => `${quote(mark)}: [${(statuses[id] ?? DEFAULT_STATUSES[id]).join(', ')}]`).join(', ')} };`;
 
 const HELPERS = String.raw`
 // A jar without cookies, and nothing of the settings of the project: each call is sent by exactly one user, or by nobody.
@@ -320,15 +331,30 @@ async function asSecond(run: Run, call: Call, needs: unknown[], send: () => Prom
 
 // ---------- the test ----------
 
-const noTest = (reason) => ({ text: `// No refusal test: ${reason}\n`, run: null, calls: [], notes: [], noSignIn: '', counts: null, summary: '', second: { calls: 0, reason: '', firstAddress: null }, needed: [] });
+const noTest = (reason: string): RefusalTest => ({ text: `// No refusal test: ${reason}\n`, run: null, calls: [], notes: [], noSignIn: '', counts: null, summary: '', second: { calls: 0, reason: '', firstAddress: null }, needed: [] });
 
-const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
-const ABOUT_KIND = { 'no sign-in': 'without sign-in', 'no CSRF token': 'without the CSRF token', 'other user': 'as another user' };
+/** Who the first user is: the `name` of the variable for the address, or null, and the address as it was recorded. */
+interface FirstAddress { name: string | null; value: string }
+/** A refusal test and what to say about it, see generateRefusalTest(). */
+export interface RefusalTest {
+  text: string;
+  run: HowToRun | null;
+  calls: RefusedCall[];
+  notes: string[];
+  noSignIn: string;
+  counts: Counts | null;
+  summary: string;
+  second: { calls: number; reason: string; firstAddress: FirstAddress | null };
+  needed: string[];
+}
+
+const listed = (words: string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+const ABOUT_KIND: Record<Mark, string> = { 'no sign-in': 'without sign-in', 'no CSRF token': 'without the CSRF token', 'other user': 'as another user' };
 
 // How many of the recorded calls are tested, and what became of the others.
-function summaryOf({ steps, tested, repeated, leftOut, open, early, notSignedIn, notReplayed }) {
-  const are = (number, word = '') => `${number}${word} ${number === 1 ? 'is' : 'are'}`;
-  const were = (number) => `${number} ${number === 1 ? 'was' : 'were'}`;
+function summaryOf({ steps, tested, repeated, leftOut, open, early, notSignedIn, notReplayed }: Counts): string {
+  const are = (number: number, word = ''): string => `${number}${word} ${number === 1 ? 'is' : 'are'}`;
+  const were = (number: number): string => `${number} ${number === 1 ? 'was' : 'were'}`;
   return [
     `Of ${count(steps, 'recorded call')} ${are(tested)} tested.`,
     ...(repeated > 0 ? [`${are(repeated, ' more')} exactly the same as a tested one.`] : []),
@@ -341,8 +367,9 @@ function summaryOf({ steps, tested, repeated, leftOut, open, early, notSignedIn,
 }
 
 // Who the first user is: a variable, or the user name as it was recorded.
-function firstAddress({ plan, refusals: { signIn, fieldKey } }) {
-  const name = plan.variables.get(fieldKey(signIn.index, signIn.account));
+function firstAddress({ plan, refusals }: Context): FirstAddress {
+  const signIn = signInOf(refusals);
+  const name = plan.variables.get(refusals.fieldKey(signIn.index, signIn.account));
   return { name: name ?? null, value: String(signIn.account.value) };
 }
 
@@ -352,7 +379,7 @@ function firstAddress({ plan, refusals: { signIn, fieldKey } }) {
  * the recording holds no sign-in, or is ''. `counts` are the recorded calls by what became of them, and `summary` is that in words. `second` is { calls, reason, firstAddress }: how many calls need a second
  * account, why there can be none, and the address it must differ from. `run` is null when there is nothing to test, and `text` then says why.
  */
-export function generateRefusalTest(steps, links, { redact = true, choices = NO_CHOICES } = {}) {
+export function generateRefusalTest(steps: Step[], links: Link[], { redact = true, choices = NO_CHOICES }: { redact?: boolean; choices?: Choices } = {}): RefusalTest {
   if (steps.length === 0) return { ...noTest(''), text: `// ${EMPTY}\n` };
   const plan = buildPlan(steps, links, redact);
   if (plan.sent.length === 0) return { ...noTest(''), text: nothingToReplay(plan, '//') };
@@ -362,7 +389,7 @@ export function generateRefusalTest(steps, links, { redact = true, choices = NO_
   const noSignIn = refusals.signIn === null ? NO_SIGN_IN_RECORDED : '';
   if (calls.length === 0) return { ...noTest(refusals.isAllOpen ? ALL_OPEN : NOTHING_SIGNED_IN), notes, noSignIn };
 
-  const context = { steps, links, plan, refusals, names: refusals.names };
+  const context: Context = { steps, links, plan, refusals, names: refusals.names };
   const kinds = KINDS.map(({ mark }) => mark).filter((mark) => calls.some(({ kind }) => kind === mark));
   const alone = kinds.filter((kind) => kind !== 'other user').map((kind) => ABOUT_KIND[kind]);
   const hasOthers = second.calls > 0;
@@ -370,7 +397,7 @@ export function generateRefusalTest(steps, links, { redact = true, choices = NO_
   const run = { file: runFile('refusals'), intro: runIntro('refusals'), command: runCommand('refusals', plan, redact, null, hasOthers ? SECOND_VARIABLES : []) };
   const name = `refuses calls ${listed(alone)}`;
   const summary = summaryOf(counts);
-  const skipped = (words) => `test.skip(${words}, () => {});`;
+  const skipped = (words: string): string => `test.skip(${words}, () => {});`;
 
   const text = [
     `// Generated by QADaddy: replays ${count(plan.sent.length, 'recorded request')}, and sends ${count(calls.length, 'call')} next to them that the API must refuse.`,
@@ -387,7 +414,7 @@ export function generateRefusalTest(steps, links, { redact = true, choices = NO_
     '',
     statusesCode(choices.statuses),
     ...(hasOthers ? [
-      `const SIGN_IN_STEP = ${refusals.signIn.index + 1};`,
+      `const SIGN_IN_STEP = ${signInOf(refusals).index + 1};`,
       `const missingNames = [${SECOND_VARIABLES.map(quote).join(', ')}].filter((name) => !process.env[name]);`,
       'const hasSecond = missingNames.length === 0;',
       `if (!hasSecond) ${skipped(`\`NOT tested as another user: ${count(second.calls, 'call')}. Set \${missingNames.join(' and ')} to a second test account.\``)}`,
@@ -398,7 +425,7 @@ export function generateRefusalTest(steps, links, { redact = true, choices = NO_
     ...indent([
       timeLimit(plan.sent.length + calls.length + own.size),
       ...tsVariables(plan, redact),
-      ...(hasOthers ? [
+      ...(address !== null ? [
         "const EMAIL_2 = process.env.EMAIL_2 ?? '';",
         "const PASSWORD_2 = process.env.PASSWORD_2 ?? '';",
         `if (EMAIL_2.trim().toLowerCase() === ${address.name ?? quote(address.value)}.trim().toLowerCase()) throw new Error(${quote(SAME_ACCOUNT)});`,

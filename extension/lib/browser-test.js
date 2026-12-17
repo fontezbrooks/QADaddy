@@ -1,13 +1,13 @@
 // Pure: turns what was done on the page, and the calls it made, into one @playwright/test test that does the same in a
 // real browser and checks the calls. The cookies, the headers and the bodies are the page's own work here.
 import { actionNote, actionText, callsByAction } from './actions.js';
-import { buildPlan, cookieNote, escapeTemplate, label, numbered, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.js';
+import { buildPlan, cookieNote, escapeTemplate, label, numbered, pathKey, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.js';
 import { correlate, isIdLike, parseJson, safeDecode } from './correlate.js';
 import { FIELD_CHANGES, responseShapes } from './fields.js';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
 import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.js';
 
-const READS = ['GET', 'HEAD'];
+const READ_METHODS = ['GET', 'HEAD'];
 // A call that starts later than this after an action, and after the calls the action made, is most likely made by a timer.
 const CAUSED_MS = 1_000 + CLOCK_SLACK_MS;
 // The time limit of the test.
@@ -43,8 +43,7 @@ export const locatorCode = (locator) => `page.${FINDERS[locator.by](locator)}${l
 const optionCode = (text) => `{ label: ${quote(text)} }`;
 const optionsCode = ({ value, values }) => (values === undefined ? optionCode(value) : `[${values.map(optionCode).join(', ')}]`);
 
-function doneCode(action) {
-  const element = locatorCode(action.locator);
+function doneCode(action, element) {
   switch (action.kind) {
     case 'fill': return isSecret(action) ? `fillSecret(${element}, ${action.secret})` : `${element}.fill(${action.secret ?? quote(action.value)})`;
     case 'select': return `${element}.selectOption(${optionsCode(action)})`;
@@ -53,6 +52,31 @@ function doneCode(action) {
     default: return `${element}.click()`;
   }
 }
+
+// ---------- what a call is ----------
+
+// The words of a GraphQL text outside all brackets: "query A" or "fragment F on T mutation B".
+function outerWords(text) {
+  const bare = text.replace(/"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|#[^\n]*/g, ' ');
+  return [...bare].reduce(({ depth, words }, char) => {
+    if ('{(['.includes(char)) return { depth: depth + 1, words: depth === 0 ? `${words} ` : words };
+    if ('})]'.includes(char)) return { depth: depth - 1, words };
+    return { depth, words: depth === 0 ? words + char : words };
+  }, { depth: 0, words: '' }).words;
+}
+
+// A GraphQL operation that only reads. Without its text, as when a page sends only a hash, nobody can tell.
+function isQuery(operation) {
+  if (typeof operation?.query !== 'string') return false;
+  const found = [...outerWords(operation.query).matchAll(/\b(query|mutation|subscription)\b\s*(\w*)/g)].map(([, type, name]) => ({ type, name }));
+  const named = found.find(({ name }) => name !== '' && name === operation.operationName);
+  if (named !== undefined) return named.type === 'query';
+  return found.length === 0 ? /^\s*\{/.test(operation.query.replace(/#[^\n]*/g, '')) : found.every(({ type }) => type === 'query');
+}
+
+const operationsOf = (step) => [parseJson(step.body) ?? []].flat();
+const isGraphql = (step) => operationsOf(step).some((operation) => typeof operation?.query === 'string' || typeof operation?.operationName === 'string');
+const isRead = (step) => READ_METHODS.includes(step.method) || (step.method === 'POST' && operationsOf(step).length > 0 && operationsOf(step).every(isQuery));
 
 // ---------- which calls are checked ----------
 
@@ -70,7 +94,7 @@ function causedCalls(actions, made, kept) {
   return new Set(made.flatMap((calls, at) => calls.reduce(({ caused, until }, index) => {
     const isCaused = startedAt(kept[index]) <= until + CAUSED_MS;
     return { caused: isCaused ? [...caused, index] : caused, until: isCaused ? Math.max(until, endOf(kept[index])) : until };
-  }, { caused: [], until: Date.parse(actions[at].leftAt ?? actions[at].at) }).caused));
+  }, { caused: [], until: Math.max(...[actions[at].leftAt ?? actions[at].at, ...(actions[at].dialogs ?? []).map((dialog) => dialog.at)].map(Date.parse)) }).caused));
 }
 
 // Where a page is, without what changes in it. Some pages keep their place after a "#".
@@ -84,7 +108,7 @@ function pageOpeners(actions) {
 }
 
 /**
- * The calls each action waits for, as lists of { index, nth, isNeeded, isFresh, after, seconds } with `index` the place in `steps`:
+ * The calls each action waits for, as lists of { index, nth, isNeeded, isFresh, after, seconds, isRead } with `index` the place in `steps`:
  * the writes that followed from the action, the reads right after it when it made no write, and any call that a later address
  * needs an id from. `neededByPages` are the steps that opened addresses need an id from. `skipped` are the writes that are
  * not awaited, as { index, why }: the page made them by itself, as far as the times tell.
@@ -97,7 +121,7 @@ function checkedCalls({ actions, kept, steps, links, neededByPages }) {
   const made = byAction.map((calls, at) => (at === 0 ? [...before, ...calls] : calls));
   const ownerOf = (index) => made.findIndex((calls) => calls.includes(index));
   const { leads, openers } = pageOpeners(actions);
-  const isWrite = (index) => !READS.includes(steps[index].method);
+  const isWrite = (index) => !isRead(steps[index]);
   const caused = causedCalls(actions, made, kept);
   const equalSinceOpened = (index) => made.slice(openers[ownerOf(index)], ownerOf(index) + 1).flat()
     .filter((other) => other <= index && steps[other].status !== 0 && callOf(steps[other]) === callOf(steps[index]));
@@ -115,7 +139,7 @@ function checkedCalls({ actions, kept, steps, links, neededByPages }) {
     if (steps[index].leftOut || steps[index].status === 0 || isFrame(actions[owner])) return false;
     const isItsOwn = !repeated.has(onItsPage(index)) && (isWrite(index) ? caused.has(index) : isEarly(index) && !made[owner].some(isWrite));
     if (!isItsOwn && !needed.has(index)) return false;
-    for (const { fromStep } of links.filter(({ toStep }) => toStep === index)) needed.add(fromStep);
+    for (const source of links.filter(({ toStep }) => toStep === index).flatMap(sourcesOf)) needed.add(source);
     return true;
   }));
 
@@ -137,12 +161,25 @@ function checkedCalls({ actions, kept, steps, links, neededByPages }) {
       ...(needed.has(index) && !isWrite(index) && followed.length === 0 && earlier.length > 0 && earlier.every(isBefore) ? { isFresh: true } : {}),
       ...(followed.length > 0 ? { after: list.indexOf(followed[0]) } : {}),
       ...(needed.has(index) && delay > 1 ? { seconds: delay } : {}),
+      ...(!isWrite(index) && !READ_METHODS.includes(steps[index].method) ? { isRead: true } : {}),
     };
   };
   const calls = made.map((own, at) => own.filter((index) => chosen.has(index)).filter((index, _, list) => isOnce(index, list)).map((index, _, list) => awaited(index, at, list)));
   const skipped = made.map((own, at) => own.filter((index) => isWrite(index) && !chosen.has(index) && !steps[index].leftOut && steps[index].status !== 0 && !isFrame(actions[at]))
     .map((index) => ({ index, why: repeated.has(onItsPage(index)) ? 'The page repeats it by itself.' : `It began ${Math.round((startedAt(kept[index]) - timeOf(actions[at])) / 1000)} s after this action, so the page may have made it by itself.` })));
-  return { calls, skipped, leads, made };
+  const whyNot = (index) => {
+    const [owner, kind] = [ownerOf(index), isWrite(index) ? 'write' : 'read'];
+    if (steps[index].leftOut) return ['that no script can replay', 'that no script can replay'];
+    if (steps[index].status === 0) return ['without an answer', 'without an answer'];
+    if (isFrame(actions[owner])) return ['from an embedded frame', 'from an embedded frame'];
+    if (chosen.has(index)) return ['equal to a checked one', 'equal to a checked one'];
+    if (repeated.has(onItsPage(index))) return ['repeated by the page', 'repeated by the page'];
+    if (kind === 'read' && made[owner].some(isWrite)) return ['read next to a write', 'reads next to a write'];
+    return [`${kind} that began late`, `${kind}s that began late`];
+  };
+  const checked = new Set(calls.flat().map(({ index }) => index));
+  const notChecked = steps.flatMap((_, index) => (checked.has(index) ? [] : [whyNot(index)]));
+  return { calls, skipped, leads, made, notChecked };
 }
 
 // ---------- the plan ----------
@@ -158,38 +195,75 @@ function typedVariables(actions, steps, links) {
   });
 }
 
+// ---------- where an id comes from ----------
+
+const sourcesOf = ({ fromStep, before }) => (before === undefined ? [fromStep] : [fromStep, before]);
+/** All values at `path` of a JSON value, whatever their place in its lists. */
+const valuesAt = (body, path) => path.reduce((found, key) => found.flatMap((value) => (typeof key === 'number' ? (Array.isArray(value) ? value : []) : value?.[key] === undefined ? [] : [value[key]])), [body]);
+
 /**
- * The plan of codegen.js for the checked calls and the opened pages. The pages stand after the steps, so that the
- * steps keep their numbers. Only ids in addresses are linked: the page itself fills its headers and bodies.
+ * `links` without those to a record that was there before the recording: the same one has the same id in every run, and its
+ * place in a list can change. An id that is new in a list, compared with the answer `before`, is the `nth` new one.
+ */
+function lastingLinks(links, steps, actionOf) {
+  return links.flatMap((link) => {
+    const { fromStep, fromPath, value } = link;
+    const source = steps[fromStep];
+    if (!fromPath.some((key) => typeof key === 'number') || (!isRead(source) && source.status === 201)) return [link];
+    const valuesOf = (index) => valuesAt(parseJson(steps[index].responseBody), fromPath).map(String);
+    const wrote = (from) => steps.some((step, index) => index > from && index < fromStep && !isRead(step) && step.status !== 0);
+    const before = steps.findLastIndex((step, index) => index < fromStep && !step.leftOut && callOf(step) === callOf(source) && parseJson(step.responseBody) !== undefined);
+    if (before !== -1) return wrote(before) ? [{ ...link, before, nth: valuesOf(fromStep).filter((id) => !valuesOf(before).includes(id)).indexOf(String(value)) }] : [];
+    // Nobody read the list before. The record is taken for a new one when it can have been written just then: to that very
+    // address, or by the same action. Not by a sign-in, after which a page shows what was there. Then its place has to do.
+    const isSignIn = (step) => (step.setCookies ?? []).length > 0 || /password/i.test(step.body ?? '');
+    const isWritten = steps.some((step, index) => index < fromStep && !isRead(step) && !isSignIn(step) && step.status !== 0
+      && (actionOf(index) === actionOf(fromStep) || (!isGraphql(source) && withoutQuery(step.url) === withoutQuery(source.url))));
+    return isWritten ? [link] : [];
+  });
+}
+
+/**
+ * The plan of codegen.js for the checked calls, the opened pages and the ids of the rows. Those two stand after the steps, so
+ * that the steps keep their numbers. Only ids in addresses are linked: the page itself fills its headers and bodies.
  */
 function planTest({ actions, kept, steps, links }) {
   const pages = actions.filter(isOpen);
-  const all = [...steps, ...pages.map(pageStep)];
-  const isEarlier = ({ toStep, fromStep }) => startedAt(kept[fromStep]) < timeOf(pages[toStep - steps.length]);
-  const pageLinks = correlate(all).links.filter((link) => link.toStep >= steps.length && isEarlier(link));
-  const callLinks = links.filter(({ where }) => where === 'path');
-  const { calls, skipped, leads, made } = checkedCalls({ actions, kept, steps, links: callLinks, neededByPages: pageLinks.map(({ fromStep }) => fromStep) });
+  const ids = actions.flatMap((action) => (action.row?.rows ?? []).map((part) => ({ action, part, page: `${originOf(pages[0].page)}/${encodeURIComponent(part.id)}` })));
+  const all = [...steps, ...pages.map(pageStep), ...ids.map(pageStep)];
+  const timeAt = (index) => timeOf(index < steps.length + pages.length ? pages[index - steps.length] : ids[index - steps.length - pages.length].action);
+  const isEarlier = ({ toStep, fromStep }) => startedAt(kept[fromStep]) < timeAt(toStep);
+  const { byAction } = callsByAction(actions, kept);
+  const actionOf = (index) => byAction.findIndex((calls) => calls.includes(index));
+  const ownLinks = lastingLinks(correlate(all).links.filter((link) => link.toStep >= steps.length && isEarlier(link)), steps, actionOf);
+  const callLinks = lastingLinks(links.filter(({ where }) => where === 'path'), steps, actionOf);
+  const chosen = checkedCalls({ actions, kept, steps, links: callLinks, neededByPages: ownLinks.flatMap(sourcesOf) });
 
-  const isPlanned = (index) => index >= steps.length || calls.some((own) => own.some((call) => call.index === index));
+  const isPlanned = (index) => index >= steps.length || chosen.calls.some((own) => own.some((call) => call.index === index));
   const planned = all.map((step, index) => {
     if (!isPlanned(index)) return { ...step, leftOut: step.leftOut || 'not checked' };
     return index >= steps.length ? step : { ...step, url: withoutQuery(step.url), headers: [], body: null, setCookies: [] };
   });
-  const plan = buildPlan(planned, [...callLinks, ...pageLinks].filter(({ toStep }) => isPlanned(toStep)), true);
+  const used = [...callLinks, ...ownLinks].filter(({ toStep }) => isPlanned(toStep));
+  const plan = buildPlan(planned, used, true);
 
   // The page is BASE_URL, also when its API is at another address.
   const origins = [...new Set([...pages.map(({ page }) => originOf(page)), ...plan.bases.map(({ origin }) => origin)])];
   const baseOf = (name) => numbered('BASE_URL', origins.indexOf(plan.bases.find((base) => base.name === name).origin));
+  const nameOf = (index) => plan.steps[index].name;
+  const withNewIds = (parts, toStep) => parts.map((part) => {
+    const link = part.path === undefined ? undefined : used.find((one) => one.toStep === toStep && one.before !== undefined && one.fromStep === part.step && pathKey(one.fromPath) === pathKey(part.path));
+    return link === undefined ? part : { secret: `newId(${nameOf(link.fromStep)}, ${nameOf(link.before)}, ${JSON.stringify(link.fromPath)}, ${link.nth})`, sources: sourcesOf(link) };
+  });
   const typed = typedVariables(actions, steps, links);
   return {
     ...plan,
-    calls,
-    skipped,
-    leads,
-    made,
+    ...chosen,
+    given: new Set(used.filter(({ before }) => before !== undefined).flatMap(sourcesOf)), // whose whole answers newId() compares
     placeOf: (action) => steps.length + pages.indexOf(action),
+    placeOfId: (part) => steps.length + pages.length + ids.findIndex((one) => one.part === part),
     bases: origins.map((origin, index) => ({ name: numbered('BASE_URL', index), origin })),
-    steps: plan.steps.map((step) => (step.leftOut ? step : { ...step, base: baseOf(step.base) })),
+    steps: plan.steps.map((step, index) => (step.leftOut ? step : { ...step, base: baseOf(step.base), url: withNewIds(step.url, index) })),
     secrets: [...typed, ...plan.secrets.filter(({ name }) => !typed.some((secret) => secret.name === name))],
   };
 }
@@ -200,7 +274,7 @@ const indent = (lines) => lines.map((line) => `  ${line}`);
 
 /** The address of a step as the text of a template literal. An id of a step that `isKnown` denies is a "*". */
 const addressText = (step, plan, isKnown) =>
-  tsUrl({ ...step, url: step.url.map((part) => (part.path === undefined || isKnown(part.step) ? part : '*')) }, plan).slice(1, -1);
+  tsUrl({ ...step, url: step.url.map((part) => ((part.sources ?? (part.path === undefined ? [] : [part.step])).every(isKnown) ? part : '*')) }, plan).slice(1, -1);
 
 function openLines({ actions, plan }, index) {
   const { page } = actions[index];
@@ -214,14 +288,41 @@ function openLines({ actions, plan }, index) {
   ];
 }
 
+// The id of a record for a template literal: one of this run, or the recorded one when the record was there before.
+function idText(part, plan) {
+  const step = plan.steps[plan.placeOfId(part)];
+  const text = addressText(step, plan, () => true).slice(`\${${step.base}}/`.length);
+  return step.url.every((piece) => typeof piece === 'string') ? escapeTemplate(part.id) : text.replace(/\$\{encodeURIComponent\((.*)\)\}/, '${$1}');
+}
+
+/** The row of an element as Playwright code: page.locator("li").filter({ hasText: `${rooms4.data.id}` }) */
+const rowCode = ({ rows }, plan) => rows.reduce((around, part) => {
+  const id = idText(part, plan);
+  if (part.isOwn) return `${around}.locator(\`${part.kind}[${part.in}*="${id}"]\`)`;
+  return `${around}.locator(${quote(part.kind)}).filter({ ${part.in === 'text' ? `hasText: \`${id}\`` : `has: page.locator(\`[${part.in}*="${id}"]\`)`} })`;
+}, 'page');
+
 function doneLines({ actions, kept, plan }, index) {
   const action = actions[index];
+  const { row, locator } = action;
+  const element = row === undefined ? locatorCode(locator) : `row${row.locator === undefined ? '' : `.${FINDERS[row.locator.by](row.locator)}`}`;
   // fill() does not leave the field, and some pages send a call then. Only for such a call: it also closes a list of suggestions.
   const isLeft = action.leftAt !== undefined && plan.calls[index].length > 0 && plan.made[index].some((call) => startedAt(kept[call]) >= Date.parse(action.leftAt) - CLOCK_SLACK_MS);
   return [
-    ...(action.locator.nth === undefined ? [] : [LOOKS_ALIKE]),
-    `await ${doneCode(action)};`,
-    ...(isLeft ? [`await ${locatorCode(action.locator)}.blur();`] : []),
+    ...(row === undefined ? [] : [`const row = ${rowCode(row, plan)};`, `await showRow(row, page.locator(${quote(row.rows[0].kind)}));`]),
+    ...(row !== undefined || locator.nth === undefined ? [] : [LOOKS_ALIKE, ...(locator.of === undefined ? [] : [`await sameNumber(${locatorCode({ ...locator, nth: undefined })}, ${locator.of});`])]),
+    `await ${doneCode(action, element)};`,
+    ...(isLeft ? [`await ${element}.blur();`] : []),
+  ];
+}
+
+/** `lines` of an action that led to a question of the browser, with the answers the person gave. */
+function withAnswers({ dialogs = [] }, lines) {
+  if (dialogs.length === 0) return lines;
+  const answers = dialogs.map(({ type, isAccepted }) => (type === 'confirm' ? `confirm: ${isAccepted ? 'OK' : 'Cancel'}` : type));
+  return [
+    ...(answers.includes('prompt') ? ['// The page asked for a text here. What was typed is not recorded, so the test presses Cancel.'] : []),
+    `const done = answerDialogs(page, [${answers.map(quote).join(', ')}]);`, ...lines, 'done();',
   ];
 }
 
@@ -232,16 +333,17 @@ const statusLine = (step, plan) => (step.status >= 300 && step.status < 400 ? 'e
 function checkOf(index, { plan, shapes }, isSameAction) {
   const step = plan.steps[index];
   const needed = neededValues(index, plan);
-  const isNewId = stepRefs(step).some((ref) => isSameAction(ref.step));
+  const isGiven = needed.length > 0 || plan.given.has(index);
+  const isNewId = [...stepRefs(step).map((ref) => ref.step), ...step.url.flatMap(({ sources }) => sources ?? [])].some(isSameAction);
   const lines = [
     statusLine(step, plan),
     ...(isNewId ? [`expect(new URL(response.url()).pathname, "the address of the call, with the id of this run").toBe(new URL(${tsUrl(step, plan)}).pathname);`] : []),
-    ...(needed.length > 0 || shapes[index] !== null ? ['const body = await bodyOf(response);'] : []),
+    ...(isGiven || shapes[index] !== null ? ['const body = await bodyOf(response);'] : []),
     ...needed.map((value) => valueCheck(value, 'a later step needs')),
     ...(shapes[index] === null ? [] : [fieldCheck(shapes[index])]),
-    ...(needed.length > 0 ? ['return body;'] : []),
+    ...(isGiven ? ['return body;'] : []),
   ];
-  return { name: needed.length > 0 ? step.name : null, lines };
+  return { name: isGiven ? step.name : null, lines };
 }
 
 const stepLines = (names, title, lines) => [`${names === '' ? '' : `const ${names} = `}await test.step(${quote(title)}, async () => {`, ...indent(lines), '});'];
@@ -269,14 +371,15 @@ function actionStep(context, index) {
   const isLeading = hasCalls && plan.leads.has(index) && !isOpen(action);
   const act = [...(hasCalls && (isOpen(action) || (isLeading && calls.length === 0)) ? ['newPage(calls);'] : []), ...(isOpen(action) ? openLines(context, index) : doneLines(context, index))];
   const skipped = skippedLines(context, index);
-  if (calls.length === 0) return stepLines('', title, [...act, ...skipped]);
+  const isWeak = action.kind === 'click' && calls.length === 0 && plan.made[index].length > 0;
+  if (calls.length === 0) return stepLines('', title, [...withAnswers(action, act), ...skipped, ...(isWeak ? ['// No call after this click is checked.'] : [])]);
 
   const isSameAction = (step) => calls.some((call) => call.index === step);
   const checks = calls.map((call) => checkOf(call.index, context, isSameAction));
-  const doAndWait = (names) => [
+  const doAndWait = (names) => withAnswers(action, [
     `const ${names} = await answersTo(calls, [${calls.map((call) => wantedCode(call, context, isSameAction)).join(', ')}], async () => {`, ...indent(act), '});',
     ...(isLeading ? ['newPage(calls, calls.begun);'] : []), ...skipped,
-  ];
+  ]);
   if (calls.length === 1) return stepLines(checks[0].name ?? '', title, [...doAndWait('[response]'), ...checks[0].lines]);
 
   const names = checks.flatMap(({ name }) => name ?? []).join(', ');
@@ -332,7 +435,8 @@ const ANSWERS_TO = [
   '// A call is "POST https://example.com/api/rooms", and for GraphQL the operation too. A "*" is an id that is not known yet.',
   '// nth: which one since the page was opened. isNeeded: a later address takes an id from the answer. isFresh: sent after the',
   '// writes of the steps before. after: sent after the answer to that one of the same list. seconds: how long it took in the recording.',
-  'type Wanted = string | { call: string; nth?: number; isNeeded?: true; isFresh?: true; after?: number; seconds?: number };',
+  '// isRead: a GraphQL query, which changes nothing.',
+  'type Wanted = string | { call: string; nth?: number; isNeeded?: true; isFresh?: true; after?: number; seconds?: number; isRead?: true };',
   '',
   '// Does `act` and returns the answer to each call in `wanted`. A call counts when it was sent after `act` began. The page can',
   '// also have sent it before, when it makes the call by itself and this run is slower than the person was. Then there are as',
@@ -345,7 +449,7 @@ const ANSWERS_TO = [
   '  const found: Request[] = [];',
   '  const { fresh } = calls;',
   '  for (const item of wanted) {',
-  "    const { call, nth = 1, isNeeded = false, isFresh = false, after, seconds = 0 } = typeof item === 'string' ? { call: item } : item;",
+  "    const { call, nth = 1, isNeeded = false, isFresh = false, after, seconds = 0, isRead = false } = typeof item === 'string' ? { call: item } : item;",
   '    const earliest = after === undefined ? (isFresh ? fresh : 0) : answeredAt(found[after]!);',
   '    const next = () => {',
   '      const alike = calls.sent.flatMap((request, at) => (at >= calls.opened && !calls.failed.has(request) && isCall(request, call) ? [{ request, at }] : []));',
@@ -359,7 +463,7 @@ const ANSWERS_TO = [
   '    await expect.poll(() => calls.answers.has(next()!), { message: `no answer to ${call}`, timeout: Math.max(timeout, 1), intervals: [50] }).toBe(true);',
   '    const request = next()!;',
   '    calls.done.add(request);',
-  "    if (!['GET', 'HEAD'].includes(request.method())) calls.fresh = Math.max(calls.fresh, answeredAt(request));",
+  "    if (!isRead && !['GET', 'HEAD'].includes(request.method())) calls.fresh = Math.max(calls.fresh, answeredAt(request));",
   '    found.push(request);',
   '  }',
   '  return found.map((request) => calls.answers.get(request)) as { [K in keyof T]: Response };',
@@ -398,18 +502,23 @@ const KEEP_ANSWERS = [
   '  const devtools = await page.context().newCDPSession(page).catch(() => null);',
   '  if (devtools === null) return; // another browser',
   '  // What the page gets next, by method and address: equal calls can be under way at the same time.',
-  '  const next = new Map<string, (string | null)[]>();',
+  '  const next = new Map<string, { text: string | null }[]>();',
+  '  const take = (request: Request) => next.get(`${request.method()} ${request.url()}`)?.shift();',
   "  page.on('response', (response) => {",
-  '    const text = next.get(`${response.request().method()} ${response.url()}`)?.shift();',
-  "    if (typeof text === 'string') texts.set(response, text);",
+  '    const text = take(response.request())?.text ?? null;',
+  '    answered.add(response.request());',
+  '    if (text !== null) texts.set(response, text);',
   '  });',
+  '  const answered = new WeakSet<Request>();',
+  "  page.on('requestfailed', (request) => { if (!answered.has(request)) take(request); }); // the page was left before it got the answer",
   "  devtools.on('Fetch.requestPaused', async ({ requestId, request, responseHeaders = [], responseErrorReason }) => {",
+  '    const kept: { text: string | null } = { text: null };',
+  '    const key = `${request.method} ${request.url}`;',
+  '    if (responseErrorReason === undefined) next.set(key, [...(next.get(key) ?? []), kept]);',
   "    const isJson = responseHeaders.some(({ name, value }) => /^content-type$/i.test(name) && /json/i.test(value));",
   "    const answer = isJson ? await devtools.send('Fetch.getResponseBody', { requestId }).catch(() => null) : null;",
   '    const bytes = (body: string) => Uint8Array.from(atob(body), (char) => char.charCodeAt(0));',
-  '    const text = answer?.base64Encoded ? new TextDecoder().decode(bytes(answer.body)) : answer?.body ?? null;',
-  '    const key = `${request.method} ${request.url}`;',
-  '    if (responseErrorReason === undefined) next.set(key, [...(next.get(key) ?? []), text]);',
+  '    kept.text = answer?.base64Encoded ? new TextDecoder().decode(bytes(answer.body)) : answer?.body ?? null;',
   "    await devtools.send('Fetch.continueRequest', { requestId }).catch(() => {}); // the page can be closed by now",
   '  });',
   "  await devtools.send('Fetch.enable', { patterns: addresses.map((address) => ({ urlPattern: `${address}*`, requestStage: 'Response' as const })) });",
@@ -425,6 +534,63 @@ const KEEP_ANSWERS = [
   '  } catch {',
   '    return null;',
   '  }',
+  '}',
+  '',
+];
+
+const SHOW_ROW = [
+  '// Waits for a row. A long list draws only the rows in sight, so after a second without it the list is scrolled through.',
+  'async function showRow(row: Locator, rows: Locator): Promise<void> {',
+  '  const startedAt = Date.now();',
+  '  await expect.poll(async () => {',
+  '    if (await row.count() > 0) return true;',
+  '    if (Date.now() - startedAt > 1_000 && await rows.count() > 0) await rows.last().evaluate((element) => {',
+  '      const scrolls = (node: Element) => node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY);',
+  '      let list: Element | null = element.parentElement;',
+  '      while (list !== null && !scrolls(list)) list = list.parentElement;',
+  '      const target = list ?? document.scrollingElement!;',
+  '      const isAtEnd = target.scrollTop + target.clientHeight >= target.scrollHeight - 1;',
+  '      target.scrollTop = isAtEnd ? 0 : target.scrollTop + target.clientHeight * 0.8;',
+  '    }, undefined, { timeout: 1_000 }).catch(() => {}); // the list was drawn anew meanwhile',
+  '    return false;',
+  "  }, { message: 'no row with the id of this record', timeout: 20_000, intervals: [100] }).toBe(true);",
+  '}',
+  '',
+];
+
+const SAME_NUMBER = [
+  '// The element was found by its number. When there are more or fewer than in the recording, it may be another one: the report says so.',
+  'async function sameNumber(alike: Locator, recorded: number): Promise<void> {',
+  '  await alike.first().waitFor();',
+  '  const found = await alike.count();',
+  "  if (found !== recorded) test.info().annotations.push({ type: 'warning', description: `${found} elements look like this one, ${recorded} in the recording. The test may have used another one: ${alike}` });",
+  '}',
+  '',
+];
+
+const NEW_ID = [
+  '// The id of a record that is new in a list: in `after` and not in `before`, an older answer to the same call. `nth` counts the new ones.',
+  'function newId(after: any, before: any, path: (string | number)[], nth: number): string {',
+  "  const valuesAt = (body: any) => path.reduce<any[]>((found, key) => found.flatMap((value) => (typeof key === 'number' ? (Array.isArray(value) ? value : []) : value?.[key] === undefined ? [] : [value[key]])), [body]);",
+  '  const known = new Set(valuesAt(before));',
+  '  const id = valuesAt(after).filter((value) => !known.has(value))[nth];',
+  "  if (id === undefined) throw new Error('The list has no new record, and the recording had one.');",
+  '  return String(id);',
+  '}',
+  '',
+];
+
+const ANSWER_DIALOGS = [
+  '// Answers the questions of the browser as the person did. One that was not asked in the recording gets Cancel.',
+  'function answerDialogs(page: Page, answers: string[]): () => void {',
+  '  const left = [...answers];',
+  '  const onDialog = async (dialog: Dialog) => {',
+  '    const at = left.findIndex((answer) => answer.startsWith(dialog.type()));',
+  "    const [answer = ''] = at === -1 ? [] : left.splice(at, 1);",
+  "    await (dialog.type() === 'alert' || answer === 'confirm: OK' ? dialog.accept() : dialog.dismiss());",
+  '  };',
+  "  page.on('dialog', onDialog);",
+  "  return () => { page.off('dialog', onDialog); };",
   '}',
   '',
 ];
@@ -450,12 +616,19 @@ function isSignedInBefore(steps, links, actions) {
   return cookieNote(steps) !== '' || steps.some(({ headers, leftOut }, index) => !leftOut && headers.some(({ name }, at) => /^authorization$/i.test(name) && !isLinked(index, at)));
 }
 
-function introLines(done, checked, run, note) {
+// "3 reads after a write, 1 write that began late"
+function countedReasons(reasons) {
+  const kinds = [...new Set(reasons.map(([one]) => one))];
+  return kinds.map((kind) => reasons.filter(([one]) => one === kind)).map((alike) => `${alike.length} ${alike[0][alike.length === 1 ? 0 : 1]}`).join(', ');
+}
+
+function introLines(done, checked, run, note, notChecked) {
   const calls = checked === 0 ? '' : ` and checks the ${checked === 1 ? 'call' : `${checked} calls`} behind ${done === 1 ? 'it' : 'them'}`;
   return [
     `Generated by QADaddy: repeats ${done} recorded action${done === 1 ? '' : 's'} in a real browser${calls}.`,
     `${run.intro}  ${run.command}`,
     'A Playwright trace holds all this test types, sends and receives, the password too. Do not share it.',
+    ...(notChecked.length === 0 ? [] : [`Not checked: ${notChecked.length} of the ${notChecked.length + checked} recorded calls. ${countedReasons(notChecked)}.`]),
     ...(note === '' ? [] : [note]),
   ].map((line) => `// ${line}`);
 }
@@ -476,16 +649,19 @@ export function generateBrowserTest({ actions: recorded, kept, steps, links, ski
   const plan = planTest({ actions, kept, steps, links });
   const context = { actions, kept, steps, plan, shapes: responseShapes(steps, skipFields) };
   const checked = plan.calls.flat().map(({ index }) => index);
-  const read = checked.filter((index) => context.shapes[index] !== null || neededValues(index, plan).length > 0);
+  const read = checked.filter((index) => context.shapes[index] !== null || plan.given.has(index) || neededValues(index, plan).length > 0);
   const addresses = [...new Set(read.map((index) => `\`${addressText(plan.steps[index], plan, () => false)}\``))];
   const hasSecret = actions.some(isSecret);
-  const types = [...(hasSecret ? ['ElementHandle', 'Locator'] : []), ...(checked.length > 0 ? ['Page', 'Request', 'Response'] : [])];
+  const hasRows = actions.some(({ row }) => row !== undefined);
+  const isCounted = actions.some(({ row, locator }) => row === undefined && locator?.of !== undefined);
+  const isAsked = actions.some(({ dialogs = [] }) => dialogs.length > 0);
+  const types = [...(isAsked ? ['Dialog'] : []), ...(hasSecret ? ['ElementHandle'] : []), ...(hasSecret || hasRows || isCounted ? ['Locator'] : []), ...(checked.length > 0 || isAsked ? ['Page'] : []), ...(checked.length > 0 ? ['Request', 'Response'] : [])];
 
   const note = isSignedInBefore(steps, links, actions) ? SIGNED_OUT : '';
   const run = { file: runFile('browser'), intro: runIntro('browser'), command: runCommand('browser', plan, true) };
   const lines = [
-    ...introLines(done.length, checked.length, run, note),
-    `import { ${['test', 'expect', ...types.map((name) => `type ${name}`)].filter((name) => name !== 'expect' || checked.length > 0).join(', ')} } from '@playwright/test';`,
+    ...introLines(done.length, checked.length, run, note, plan.notChecked),
+    `import { ${['test', 'expect', ...types.map((name) => `type ${name}`)].filter((name) => name !== 'expect' || checked.length > 0 || hasRows).join(', ')} } from '@playwright/test';`,
     '',
     'declare const process: { env: Record<string, string | undefined> };',
     '',
@@ -502,6 +678,10 @@ export function generateBrowserTest({ actions: recorded, kept, steps, links, ski
     '',
     ...tsMissing(plan, true),
     ...(hasSecret ? FILL_SECRET : []),
+    ...(hasRows ? SHOW_ROW : []),
+    ...(isCounted ? SAME_NUMBER : []),
+    ...(plan.given.size > 0 ? NEW_ID : []),
+    ...(isAsked ? ANSWER_DIALOGS : []),
     ...(checked.length > 0 ? [...ANSWERS_TO, ...(read.length > 0 ? KEEP_ANSWERS : []), ...refusalHelper(read.length > 0 ? 'textOf(response)' : 'response.text()')] : []),
     ...(checked.some((index) => context.shapes[index] !== null) ? FIELD_CHANGES : []),
   ];

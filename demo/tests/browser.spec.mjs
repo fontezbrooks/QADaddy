@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
@@ -479,7 +480,7 @@ for (const [speed, env] of Object.entries(SPEEDS)) {
   test(`a ${speed} run takes an id from the answer after the write, not from the one that the page loads by itself`, { skip }, async () => {
     const site = await timedSite();
     const rooms = `/api/rooms/${ID}`;
-    const made = [...lists, entry(5, 'POST', '/api/rooms', {}, { status: 201, time: 1500 }), entry(6.6, 'GET', '/api/rooms', { data: [{ id: 'dddddddd-1111-4222-8333-eeeeeeeeeeee', name: 'Other' }, { id: NEW_ID.replace('9f', '8a'), name: 'New' }] }), entry(9, 'DELETE', `/api/rooms/${NEW_ID.replace('9f', '8a')}`, {})];
+    const made = [...lists, entry(5, 'POST', '/api/rooms', {}, { status: 201, time: 1500 }), entry(6.6, 'GET', '/api/rooms', { data: [OLD, { id: NEW_ID.replace('9f', '8a'), name: 'New' }] }), entry(9, 'DELETE', `/api/rooms/${NEW_ID.replace('9f', '8a')}`, {})];
     try {
       const created = await play(makeProject(testOf(made, [click(4.9, 'Create'), click(8.9, 'Delete new')])), { BASE_URL: site.base, ...env });
       assert.equal(created.code, 0, created.printed);
@@ -512,6 +513,178 @@ test('a list that is read after one write, while another write is still under wa
   }
 });
 
+// ---------- rows ----------
+
+test('the chain with Add on the demo passes 20 times on one database, with ever more rooms of one name', { skip }, async () => {
+  const site = await start(join(dir, 'rows.db'), { AUTH_RATE_LIMIT: 'off' });
+  try {
+    let text;
+    await withPage(`${site.base}/sign-in`, async ({ page, panel, begin, toggle, seen, save }) => {
+      await begin();
+      await signIn(page);
+      await create(page, 'Lobby clock', 'Create asset');
+      await create(page, 'Boardroom', 'Create room');
+      const card = page.locator('li.card', { hasText: 'Boardroom' });
+      await card.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByText('Added to Boardroom').waitFor();
+      await card.getByText('Share this room').click();
+      await card.getByRole('button', { name: 'Create invite' }).click();
+      await card.getByRole('button', { name: 'Revoke' }).click();
+      await page.getByText('Revoked an invite to Boardroom').waitFor();
+      await seen('Click "Revoke"');
+      await toggle();
+      await until(() => panel.locator('#save').isEnabled(), 'the last click');
+      await panel.check('input[name=language][value=browser]');
+      text = await panel.locator('#output').inputValue();
+      const { actions } = JSON.parse(await save()).log._QADaddy;
+      assert.deepEqual(actions.filter(({ row }) => row).map(({ element, row }) => [element.name, row.rows.length]), [['Add', 1], ['Share this room', 1], ['Create invite', 1], ['Revoke', 1]]);
+      assert.equal(browserTest(fromHar(await save())).text, text);
+    });
+    const { code, printed } = await play(makeProject(text), { PASSWORD }, ['--repeat-each=20', '--workers=2']);
+
+    assert.equal(code, 0, printed);
+    assert.match(printed, /20 passed/);
+  } finally {
+    await site.stop();
+  }
+});
+
+/** Records `use(page)` on a small site, writes the test and gives its text and the calls the recording made. */
+async function recordOnSite(site, use) {
+  let text;
+  await withPage(`${site.base}/`, async ({ page, panel, begin, toggle }) => {
+    await begin();
+    await page.reload(); // what the page loaded before the recording is in no recorded answer
+    await page.getByRole('button').first().waitFor();
+    await page.waitForLoadState('networkidle');
+    await use(page);
+    await sleep(500); // the last calls reach the panel
+    await toggle();
+    await until(() => panel.locator('#save').isEnabled(), 'the last click');
+    await panel.check('input[name=language][value=browser]');
+    text = await panel.locator('#output').inputValue();
+  });
+  return { text, made: site.received.splice(0).filter(({ method }) => method !== 'GET').map(({ method, url }) => `${method} ${url}`) };
+}
+const writesOf = (site) => site.received.splice(0).filter(({ method }) => method !== 'GET').map(({ method, url }) => `${method} ${url}`);
+
+const uuid = (n) => `${String(n).padStart(8, '0')}-1111-4222-8333-444455556666`;
+/** A site with a list of records, whose newest comes first. POST gives no id. `row(record)` is the HTML of one, `press` does its write. */
+async function listSite(row, { count = 4, around = '<ul id="list"></ul>', draw = 'list.innerHTML = records.map(row).join("");' } = {}) {
+  const records = Array.from({ length: count }, (_, n) => ({ id: uuid(n + 1), name: 'Same' }));
+  const site = await listen((call, response) => {
+    if (call.url === '/api/records' && call.method === 'POST') {
+      records.unshift({ id: uuid(records.length + 1), name: 'Same' });
+      json(response, {}, 204);
+    } else if (call.url === '/api/records') json(response, { data: [...records] });
+    else if (call.url.startsWith('/api/')) json(response, {});
+    else html(response, `<button onclick="make()">New</button>${around}<script>let records = []; const list = document.querySelector('#list'); const row = ${row};
+      const press = (id) => fetch('/api/records/' + id, { method: 'PUT' });
+      const load = async () => { records = (await (await fetch('/api/records')).json()).data; ${draw} };
+      const make = async () => { await fetch('/api/records', { method: 'POST' }); await load(); }; load();</script>`);
+  });
+  return { ...site, records };
+}
+const onlyOne = (id) => `[data-record="${id}"]`;
+
+// Where the id of a row can be, and what is clicked: [the row, the target in the row of `id`].
+const LISTS = {
+  'in its text': ["(r) => `<li data-x=\"1\"><b>${r.name}</b><i>${r.id}</i><button onclick=\"press('${r.id}')\">Open</button></li>`", (id) => `li:has-text("${id}") button`],
+  'in a link': ["(r) => `<li><a href=\"#/records/${r.id}/edit\">${r.name}</a><button onclick=\"press('${r.id}')\">Open</button></li>`", (id) => `li:has([href*="${id}"]) button`],
+  'in an attribute of the row': ["(r) => `<li data-record=\"${r.id}\">${r.name}<button onclick=\"press('${r.id}')\">Open</button></li>`", (id) => `${onlyOne(id)} button`],
+  'in a test id of the button itself': ["(r) => `<div>${r.name}<button data-testid=\"open-${r.id}\" onclick=\"press('${r.id}')\">Open</button></div>`", (id) => `[data-testid="open-${id}"]`],
+  'in a row that is clicked itself': ["(r) => `<li data-record=\"${r.id}\" onclick=\"press('${r.id}')\"><span>${r.name}</span> <small>${Math.random()}</small></li>`", (id) => `${onlyOne(id)} small`],
+};
+
+for (const [name, [row, target]] of Object.entries(LISTS)) {
+  test(`with the id ${name}, an old record is found again and a new one is the new one, also with more records in front`, { skip }, async () => {
+    const site = await listSite(row);
+    try {
+      const { text, made } = await recordOnSite(site, async (page) => {
+        await page.locator(target(uuid(2))).click();
+        await page.getByRole('button', { name: 'New' }).click();
+        await page.locator(target(uuid(5))).click();
+      });
+      assert.deepEqual(made, [`PUT /api/records/${uuid(2)}`, 'POST /api/records', `PUT /api/records/${uuid(5)}`]);
+
+      for (let run = 1; run <= 2; run += 1) {
+        const { code, printed } = await play(makeProject(text), {});
+        assert.equal(code, 0, printed);
+        assert.deepEqual(writesOf(site), [`PUT /api/records/${uuid(2)}`, 'POST /api/records', `PUT /api/records/${uuid(5 + run)}`]);
+      }
+    } finally {
+      await site.stop();
+    }
+  });
+}
+
+test('a list that draws only the rows in sight is scrolled until the row is there', { skip }, async () => {
+  const site = await listSite("(r) => `<div role=\"row\" data-record=\"${r.id}\" style=\"height:30px\">${r.name}<button onclick=\"press('${r.id}')\">Open</button></div>`", {
+    count: 300,
+    around: '<div id="scroll" style="height:200px;overflow:auto"><div id="list" style="position:relative"></div></div>',
+    draw: `const box = document.querySelector('#scroll'); const show = () => { const from = Math.floor(box.scrollTop / 30); list.style.height = records.length * 30 + 'px'; list.innerHTML = '<div style="position:absolute;top:' + from * 30 + 'px">' + records.slice(from, from + 8).map(row).join('') + '</div>'; }; box.onscroll = show; show();`,
+  });
+  try {
+    const { text } = await recordOnSite(site, async (page) => {
+      await page.locator('#scroll').evaluate((box) => { box.scrollTop = 4_000; });
+      await page.locator(`${onlyOne(uuid(136))} button`).click();
+    });
+    const { code, printed } = await play(makeProject(text), {});
+
+    assert.equal(code, 0, printed);
+    assert.deepEqual(writesOf(site), [`PUT /api/records/${uuid(136)}`]);
+  } finally {
+    await site.stop();
+  }
+});
+
+test('rows without an id: the test presses the same number, and the report warns when there are more of them', { skip }, async () => {
+  const site = await listSite("(r) => `<li>${r.name}<button onclick=\"press('x')\">Open</button></li>`");
+  try {
+    const { text } = await recordOnSite(site, (page) => page.locator('button:text("Open") >> nth=2').click());
+    const same = await play(makeProject(text), {}, ['--reporter=json']);
+    site.records.unshift({ id: uuid(99), name: 'Same' });
+    const more = await play(makeProject(text), {}, ['--reporter=json']);
+    const warnings = ({ printed }) => JSON.parse(printed).suites[0].specs[0].tests[0].annotations.map(({ type, description }) => `${type}: ${description}`);
+
+    assert.deepEqual([same.code, warnings(same)], [0, []]);
+    assert.equal(more.code, 0);
+    assert.match(warnings(more).join(), /^warning: 5 elements look like this one, 4 in the recording\./);
+  } finally {
+    await site.stop();
+  }
+});
+
+test('questions of the browser get the answer the person gave, and one that was not asked before gets Cancel', { skip }, async () => {
+  const page = (isAsking) => `<button onclick="if (confirm('Delete Ann?')) fetch('/api/yes', { method: 'POST' })">Yes</button><button onclick="if (!confirm('Sure?')) fetch('/api/no', { method: 'POST' })">No</button>
+    <button onclick="alert('Saved'); fetch('/api/alert', { method: 'POST' })">Tell</button><button onclick="${isAsking ? "if (!confirm('New?')) return;" : ''} fetch('/api/plain', { method: 'POST' })">Plain</button>`;
+  let isAsking = false;
+  const site = await listen((call, response) => (call.url.startsWith('/api/') ? json(response, {}) : html(response, page(isAsking))));
+  try {
+    const { text, made } = await recordOnSite(site, async (tab) => {
+      const answers = [true, false, true];
+      tab.on('dialog', async (dialog) => { await new Promise((done) => { setTimeout(done, 1_500); }); await (answers.shift() ? dialog.accept() : dialog.dismiss()); });
+      for (const name of ['Yes', 'No', 'Tell', 'Plain']) {
+        await tab.getByRole('button', { name }).click();
+        await until(() => site.received.filter(({ method }) => method === 'POST').length === ['Yes', 'No', 'Tell', 'Plain'].indexOf(name) + 1, name);
+      }
+    });
+    assert.doesNotMatch(text, /Ann|Sure/);
+    assert.match(text, /Click \\"Yes\\", then press OK/);
+    const { code, printed } = await play(makeProject(text), {});
+    assert.equal(code, 0, printed);
+    assert.deepEqual(writesOf(site), made);
+
+    isAsking = true;
+    const asked = await play(makeProject(text), {});
+    assert.equal(asked.code, 1);
+    assert.match(asked.printed, /› Click "Plain"/);
+    assert.deepEqual(writesOf(site), made.slice(0, 3));
+  } finally {
+    await site.stop();
+  }
+});
+
 // ---------- types ----------
 
 test('the written tests pass a strict type check', { skip }, async () => {
@@ -525,6 +698,9 @@ test('the written tests pass a strict type check', { skip }, async () => {
     testOf([], all),
     testOf([entry(3, 'POST', '/api/a', { id: ID }), entry(3.1, 'POST', `/api/a/${ID}`, { id: 1 }), entry(3.2, 'POST', '/api/c', '', { status: 204 })], all),
     testOf([entry(3, 'POST', '/api/a', '', { status: 204 })], all),
+    testOf([entry(1, 'GET', '/api/r', { data: [OLD] }), entry(3, 'POST', '/api/r', '', { status: 204 }), entry(3.1, 'GET', '/api/r', { data: [NEW, OLD] }), entry(5, 'POST', '/graphql', {}, { body: { query: '{ a }' } })], [
+      { ...click(2.9, 'Go'), dialogs: [{ type: 'confirm', isAccepted: true, at: at(2.95) }] }, { ...click(4.9, 'Open'), row: { rows: [{ kind: 'li', in: 'text', id: NEW_ID }], locator: role('button', 'Open') } }, { ...click(6, 'Add'), locator: { ...role('button', 'Add'), nth: 1, of: 2 } },
+    ]),
   ];
   texts.forEach((text, index) => writeFileSync(join(folder, `clicks-${index}.spec.ts`), text));
   writeFileSync(join(folder, 'tsconfig.json'), JSON.stringify({

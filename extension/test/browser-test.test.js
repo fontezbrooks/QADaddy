@@ -201,16 +201,17 @@ test('an answer that gives an id says so, and a read after a write must be sent 
   const text = textOf([refresh(1.5), created, refresh(5.2), call(19, 'DELETE', `/api/rooms/${OTHER_ID}`)].map((entry, index) => (index === 2 ? { ...entry, response: { ...entry.response, content: { mimeType: 'application/json', text: JSON.stringify({ data: [{ id: OTHER_ID }] }) } } } : entry)), [open(1), click(4.9, 'Create'), click(18.9, 'Delete')]);
 
   assert.ok(text.includes('[`POST ${BASE_URL}/api/rooms`, { call: `GET ${BASE_URL}/api/rooms`, nth: 2, isNeeded: true, after: 0 }]'), text);
+  assert.ok(text.includes('`DELETE ${BASE_URL}/api/rooms/${encodeURIComponent(newId(rooms3, rooms1, ["data",0,"id"], 0))}`'), `the one that the list before did not have: ${text.match(/.*DELETE.*/)}`);
 });
 
 test('a read that followed on one of two writes says on which, and one in a later step that it came after all of them', () => {
   const audit = { ...call(5.01, 'POST', '/api/audit'), time: 3_000 };
   const show = call(30, 'GET', `/api/rooms/${ID}`);
   const own = textOf([call(5, 'POST', '/api/create'), audit, refresh(5.1), show], [open(1), click(4.9, 'Create'), click(29.9, 'Show')]);
-  const later = textOf([call(5, 'POST', '/api/create'), audit, refresh(12), show], [open(1), click(4.9, 'Create'), click(11.9, 'Menu'), click(29.9, 'Show')]);
+  const later = textOf([call(5, 'POST', '/api/create'), audit, call(12, 'GET', '/api/last', { response: { id: ID } }), show], [open(1), click(4.9, 'Create'), click(11.9, 'Menu'), click(29.9, 'Show')]);
 
   assert.ok(own.includes('`POST ${BASE_URL}/api/audit`, { call: `GET ${BASE_URL}/api/rooms`, isNeeded: true, after: 0 }]'), own);
-  assert.ok(later.includes('[{ call: `GET ${BASE_URL}/api/rooms`, isNeeded: true, isFresh: true }]'), later);
+  assert.ok(later.includes('[{ call: `GET ${BASE_URL}/api/last`, isNeeded: true, isFresh: true }]'), later);
 });
 
 test('an answer that a later address needs is awaited as much longer as it took in the recording', () => {
@@ -299,6 +300,94 @@ test('Fields not to check holds for the browser test too', () => {
 
   assert.match(browserTest({ ...recording, skipFields: ['data.id'] }).text, /fieldChanges\(\[body\], \{"data":\{"name":"string"\}\}/);
   assert.doesNotMatch(browserTest({ ...recording, skipFields: ['the response'] }).text, /fieldChanges|keepAnswers/);
+});
+
+// ---------- B6: rows ----------
+
+const inRow = (...rows) => ({ ways: rows.map((path) => ({ rows: [path].flat(), locator: role('Add') })) });
+const byText = (id) => ({ kind: 'li', in: 'text', id });
+const doneIn = (text, title) => text.split('test.step(').find((part) => part.startsWith(JSON.stringify(title)));
+
+test('a row of a record that was made in the recording is found by the id of this run', () => {
+  const text = textOf([call(5, 'POST', '/api/rooms', { status: 201, response: room })], [open(1), click(4.9, 'Create'), click(9, 'Add', inRow(byText('unknown-id-1234'), byText(ID)))]);
+
+  assert.ok(doneIn(text, 'Click "Add"').includes([
+    '    const row = page.locator("li").filter({ hasText: `${rooms1.data.id}` });',
+    '    await showRow(row, page.locator("li"));',
+    '    await row.getByRole("button", { name: "Add", exact: true }).click();',
+  ].join('\n')), text);
+  assert.equal(text.includes(ID) || text.includes('unknown-id'), false);
+});
+
+test('a record that was there before is found again by its own id, in its row and in the address of a call', () => {
+  const list = (seconds) => call(seconds, 'GET', '/api/rooms', { response: { data: [{ id: OTHER_ID }, { id: ID }] } });
+  const text = textOf([list(1.5), call(9.1, 'DELETE', `/api/rooms/${ID}`)], [open(1), click(9, 'Delete', { ways: [{ rows: [{ kind: 'tr', in: 'data-id', isOwn: true, id: ID }], locator: role('Delete') }] })]);
+
+  assert.ok(text.includes(`page.locator(\`tr[data-id*="${ID}"]\`)`), text);
+  assert.ok(text.includes(`\`DELETE \${BASE_URL}/api/rooms/${ID}\``), text);
+  assert.doesNotMatch(text, /data\[1\]/);
+});
+
+test('a row in a row, an id in a link, and a row that is clicked itself', () => {
+  const made = [call(5, 'POST', '/api/rooms', { status: 201, response: room }), call(6, 'POST', '/api/assets', { status: 201, response: { data: { id: OTHER_ID } } })];
+  const nested = textOf(made, [open(1), click(4.9, 'Create'), click(9, 'Remove', inRow([byText(ID), { kind: '[role="listitem"]', in: 'href', id: OTHER_ID }]))]);
+  const whole = textOf(made, [open(1), click(4.9, 'Create'), click(9, 'Boardroom', { ways: [{ rows: [{ kind: 'a', in: 'href', isOwn: true, id: ID }] }] })]);
+
+  assert.ok(nested.includes('page.locator("li").filter({ hasText: `${rooms1.data.id}` }).locator("[role=\\"listitem\\"]").filter({ has: page.locator(`[href*="${assets2.data.id}"]`) });'), nested);
+  assert.ok(whole.includes('const row = page.locator(`a[href*="${rooms1.data.id}"]`);') && whole.includes('await row.click();'), whole);
+});
+
+test('of a row the file keeps the ids that an earlier answer returned, and nothing else', () => {
+  const events = [open(1), click(4.9, 'Create'), click(9, 'Add', inRow([byText('unknown-id-1234'), byText(ID)], byText(ID), byText(OTHER_ID)))];
+  const { text } = toHar(recordingOf([call(5, 'POST', '/api/rooms', { response: room }), call(12, 'GET', '/api/late', { response: { id: OTHER_ID } })], events), { version: VERSION });
+
+  assert.deepEqual(fromHar(text).actions[2].row, { rows: [byText(ID)], locator: role('Add') });
+  assert.doesNotMatch(text, /unknown-id|ways/);
+  const bad = [{ rows: [] }, { rows: [{ kind: 'li"] ,x', in: 'text', id: ID }] }, { rows: [{ kind: 'li', in: 'onclick', id: ID }] }, { rows: [{ kind: 'li', in: 'text', id: '`${x}`' }] }];
+  for (const row of bad) {
+    const { log } = JSON.parse(text);
+    const changed = { log: { ...log, _QADaddy: { ...log._QADaddy, actions: log._QADaddy.actions.map((action) => ({ ...action, row })) } } };
+    assert.equal(fromHar(JSON.stringify(changed)).actions[2].row, undefined, JSON.stringify(row));
+  }
+});
+
+test('without an id, look-alikes are counted, and the report says when their number has changed', () => {
+  const text = textOf([], [open(1), click(2, 'Add', { locator: { ...role('Add'), nth: 1, of: 3 } })]);
+
+  assert.ok(text.includes('await sameNumber(page.getByRole("button", { name: "Add", exact: true }), 3);'), text);
+});
+
+// ---------- questions of the browser ----------
+
+test('a question is answered as the person did, and the call after it belongs to the click however long that took', () => {
+  const dialogs = (...list) => ({ dialogs: list.map(([type, isAccepted]) => ({ type, isAccepted, at: at(8) })) });
+  const text = textOf([call(8.1, 'DELETE', '/api/rooms/1'), call(19, 'POST', '/api/x')], [open(1), click(4.9, 'Delete', dialogs(['alert', true], ['confirm', true])), click(18.9, 'Ask', dialogs(['confirm', false], ['prompt', true]))]);
+
+  assert.deepEqual(waits(text)['Click "Delete", then close the message, then press OK'], ['DELETE /api/rooms/1']);
+  assert.match(text, /const done = answerDialogs\(page, \["alert", "confirm: OK"\]\);/);
+  assert.match(text, /const done = answerDialogs\(page, \["confirm: Cancel", "prompt"\]\);/);
+  assert.match(text, /\/\/ The page asked for a text here\. What was typed is not recorded, so the test presses Cancel\./);
+  assert.doesNotMatch(textOf([], [open(1), click(2, 'Menu')]), /ialog/);
+});
+
+// ---------- GraphQL reads, and what is not checked ----------
+
+test('a GraphQL query is a read, and everything else that is sent to it is a write', () => {
+  const send = (seconds, body) => call(seconds, 'POST', '/graphql', { body });
+  const READS = [{ query: 'query A($query: String) { a(mutation: "x") { id } }' }, { query: '{ me { id } }' }, { query: '# mutation\nfragment F on T { mutation } query B { ...F }' }, [{ query: 'query A { a }' }, { query: '{ b }' }], { operationName: 'A', query: 'query A { a } mutation B { b }' }];
+  const WRITES = [{ query: 'mutation A { a }' }, { operationName: 'A', extensions: { persistedQuery: { sha256Hash: 'x' } } }, [{ query: '{ a }' }, { query: 'mutation B { b }' }], { operationName: 'B', query: 'query A { a } mutation B { b }' }, { query: 'subscription S { s }' }];
+  const isAwaited = (body) => waits(textOf([call(5, 'POST', '/api/save'), send(5.1, body)], [open(1), click(4.9, 'Go')]))['Click "Go"'].length === 2;
+
+  assert.deepEqual(READS.map(isAwaited), READS.map(() => false), 'a read next to a write is noise');
+  assert.deepEqual(WRITES.map(isAwaited), WRITES.map(() => true));
+});
+
+test('one line says how many calls are not checked and why, and a click of whose calls none is checked says so', () => {
+  const text = textOf([call(5, 'POST', '/api/rooms'), refresh(5.1), refresh(5.2), call(8, 'GET', '/api/late'), call(20, 'GET', '/api/slow'), call(30, 'POST', '/api/late')], [open(1), click(4.9, 'Create'), click(15, 'Menu')]);
+
+  assert.match(text, /\/\/ Not checked: 5 of the 6 recorded calls\. 4 reads next to a write, 1 write that began late\.\n/);
+  assert.match(doneIn(text, 'Click "Menu"'), /\/\/ No call after this click is checked\./);
+  assert.doesNotMatch(doneIn(text, 'Click "Create"'), /No call/);
 });
 
 // ---------- addresses ----------

@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
-import { addEvents } from '../../extension/lib/actions.js';
+import { addEvents } from '../../extension/lib/actions.ts';
 import { recordOn } from './clicks-page.mjs';
 import { executablePath, skip } from './panel-page.mjs';
 

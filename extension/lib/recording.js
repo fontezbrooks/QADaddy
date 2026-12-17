@@ -3,7 +3,7 @@
 // keep (none keeps all), the keys of the links that are unticked, the paths of the response fields the Playwright test
 // does not check, the choices for the refusal test (see refusals.js), what was done on the page, and whether its secrets were
 // taken out when it was saved.
-import { readActions, savedAction, typedSecrets, withRows, withVariables } from './actions.js';
+import { readActions, savedAction, typedSecrets, withRows, withVariables } from './actions.ts';
 import { generateBrowserTest } from './browser-test.js';
 import { correlate } from './correlate.ts';
 import { generateBash, generateTypeScript } from './codegen.js';

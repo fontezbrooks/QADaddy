@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { addEvents } from '../lib/actions.js';
+import { addEvents } from '../lib/actions.ts';
 import { browserTest, chainOf, fromHar, toHar } from '../lib/recording.js';
 import { harEntry } from './helpers.js';
 

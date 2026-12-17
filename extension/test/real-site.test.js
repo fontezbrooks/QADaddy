@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addEntry, entryToStep, hiddenOrigins, isApiEntry, parseOrigins, toSteps } from '../lib/har.js';
-import { correlate, isIdLike } from '../lib/correlate.js';
+import { correlate, isIdLike } from '../lib/correlate.ts';
 import { cookieNote, generateBash, generateTypeScript } from '../lib/codegen.js';
 import { makeStep } from './helpers.js';
 

@@ -9,7 +9,7 @@
 // action led to: [{ type, isAccepted, at }].
 // While recording an action also has `ref` (which element), `field` (its name) and `isPassword`. Those are not saved.
 import { SECRET_FIELD, buildPlan, fieldVariable } from './codegen.js';
-import { leaves, parseJson } from './correlate.js';
+import { leaves, parseJson } from './correlate.ts';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
 
 const KINDS = ['open', 'click', 'fill', 'select', 'check', 'uncheck', 'frame'];

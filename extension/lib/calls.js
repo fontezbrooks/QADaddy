@@ -2,7 +2,7 @@
 // address without its query, and for GraphQL the operation. A page can send several calls with one name at once, with
 // other variables and other answers.
 import { SECRET_FIELD, secretFields } from './codegen.js';
-import { formFields, isIdLike, isLinkable, isQueryHash, leaves, parseJson } from './correlate.js';
+import { formFields, isIdLike, isLinkable, isQueryHash, leaves, parseJson } from './correlate.ts';
 
 const OPERATION_NAME = /^\w+$/;
 // What another run has another one of: a date, a time, the seconds since 1970, a long random number.

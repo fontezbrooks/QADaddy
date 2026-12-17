@@ -15,7 +15,7 @@ const inFolder = (folder: string, extension: string, names: string): string[] =>
 
 // The JavaScript that the port has not reached yet. This list only gets shorter: a file leaves it when it becomes TypeScript.
 const NOT_PORTED_YET = [
-  ...inFolder('cli', '.js', 'qadaddy test/cli.test'),
+  ...inFolder('cli', '.js', 'test/cli.test'),
   ...inFolder('extension', '.js', 'devtools panel'),
   ...inFolder('extension/lib', '.js', 'recorder'),
   ...inFolder('extension/test', '.js', 'helpers mini-site stand-in'),

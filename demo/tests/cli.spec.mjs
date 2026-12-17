@@ -4,6 +4,8 @@
 //   node --test tests/cli.spec.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { request as httpRequest } from 'node:http';
+import { createServer } from 'node:https';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -127,6 +129,60 @@ function startedBy(pid, all = processes()) {
   const children = Object.keys(all).filter((child) => all[child] === String(pid));
   return children.flatMap((child) => [child, ...startedBy(child, all)]);
 }
+
+/** The demo site behind a certificate of its own, as a company puts one before every site. Nobody trusts it unless told to. */
+async function behindOwnCertificate(folder) {
+  const [key, cert] = [join(folder, 'key.pem'), join(folder, 'cert.pem')];
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  const { hostname, port, host } = new URL(app.base);
+  const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (request, response) => {
+    const headers = { ...request.headers, host, ...(request.headers.origin ? { origin: app.base } : {}) };
+    request.pipe(httpRequest({ hostname, port, path: request.url, method: request.method, headers }, (answer) => {
+      response.writeHead(answer.statusCode, answer.headers);
+      answer.pipe(response);
+    }));
+  });
+  await new Promise((resolve) => server.listen(0, 'localhost', resolve));
+  return { base: `https://localhost:${server.address().port}`, cert, stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
+}
+
+test('behind a certificate that Node does not trust every run fails and says why, and passes once Node is told to trust it', async () => {
+  const folder = makeProject();
+  const site = await behindOwnCertificate(folder);
+  const run = (args, env = {}) => startRun(folder, [...args, 'recordings/csrf.har.json'], { PASSWORD, BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_OPTIONS: '', ...env }).ended;
+  try {
+    for (const args of [[], ['--refusals']]) {
+      const { code, printed } = await run(args);
+      assert.equal(code, 1, printed);
+      assert.match(printed, /self[- ]signed certificate/);
+      assert.match(printed, /\nqadaddy: Node does not trust the certificate of localhost:\d+, so no call got through to it\. .*NODE_EXTRA_CA_CERTS=<file>.*\n$/);
+      const trusted = await run(args, { NODE_EXTRA_CA_CERTS: site.cert });
+      assert.equal(trusted.code, 0, trusted.printed);
+      assert.doesNotMatch(trusted.printed, /certificate/);
+    }
+  } finally {
+    await site.stop();
+  }
+});
+
+test('a recording of more than 30 calls gets more time than Playwright gives a test, and a short one does not', async () => {
+  const slow = await listen((_call, response) => setTimeout(() => response.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}'), 100));
+  const folder = makeProject();
+  const calls = (count) => Array.from({ length: count }, (_, at) => ({
+    startedDateTime: new Date(Date.UTC(2026, 11, 14, 18, 0, at)).toISOString(), time: 5, request: { method: 'GET', url: `http://localhost:3000/api/things?at=${at}`, headers: [] },
+    response: { status: 200, headers: [], content: { mimeType: 'application/json', text: '{"ok":true}' } },
+  }));
+  try {
+    // The time limit stands in for the 30 seconds of Playwright: 30 answers alone take longer than it.
+    for (const [count, wanted] of [[30, 1], [31, 0]]) {
+      writeFileSync(join(folder, 'long.har.json'), JSON.stringify({ log: { entries: calls(count) } }));
+      const { code, printed } = await startRun(folder, ['long.har.json', '--', '--timeout=2000'], { BASE_URL: slow.base }).ended;
+      assert.equal(code, wanted, printed);
+    }
+  } finally {
+    await slow.stop();
+  }
+});
 
 test('a stop in the middle of a run ends Playwright and its worker too', { skip: process.platform === 'win32' ? 'needs ps' : false }, async () => {
   const folder = makeProject();

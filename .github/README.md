@@ -414,6 +414,8 @@ node --test
 
 Some tests pack the tool with `npm pack`, install it in a temporary folder without the network, and check what is in the package. The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them. One set starts the TypeScript script with the lowest Node version it names: it looks for Node 22.18.0 where nvm installs it (`nvm install 22.18.0`), or at `LOWEST_NODE_BIN`, and is skipped when it is not there.
 
+GitHub runs the same tests on each pull request and on each push to `main`, on Node 22.18.0 and on Node 26 (`.github/workflows/test.yml`). The set for the lowest Node version runs in the first of the two.
+
 The tests for `demo/` need an install and are run separately. They include the end-to-end check: the scripts and the Playwright tests generated from a recording of the demo run against the built site.
 
 ```sh

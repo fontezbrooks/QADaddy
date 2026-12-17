@@ -1,7 +1,7 @@
 // Pure: turns what was done on the page, and the calls it made, into one @playwright/test test that does the same in a
 // real browser and checks the calls. The cookies, the headers and the bodies are the page's own work here.
 import { actionNote, actionText, callsByAction } from './actions.js';
-import { buildPlan, cookieNote, escapeTemplate, label, numbered, pathKey, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.js';
+import { buildPlan, cookieNote, escapeTemplate, label, numbered, pathKey, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.js';
 import { correlate, isIdLike, isLinkable, leaves, parseJson, safeDecode } from './correlate.js';
 import { FIELD_CHANGES, responseShapes } from './fields.js';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
@@ -510,6 +510,16 @@ const FILL_SECRET = [
   '',
 ];
 
+// Not expect.poll(): its report has an entry for each try, and now and then one of them hides which step failed.
+const WAIT_UNTIL = [
+  'async function waitUntil(isSo: () => boolean | Promise<boolean>, message: string, timeout: number): Promise<void> {',
+  '  for (const end = Date.now() + timeout; !(await isSo()); await new Promise((done) => setTimeout(done, 50))) {',
+  '    if (Date.now() > end) throw new Error(message);',
+  '  }',
+  '}',
+  '',
+];
+
 const ANSWERS_TO = [
   '// The calls of the page, in the order they were sent. `opened` is the place in `sent` where the open page begins, and `begun`',
   '// where the last step that waits began. `fresh` is the time the last write was answered.',
@@ -560,7 +570,7 @@ const ANSWERS_TO = [
   '    // A call that the page makes some time after it was opened can be still to come.',
   '    const timeout = Math.max(actedAt + 10_000 + seconds * 1_000, calls.openedAt + 20_000) - Date.now();',
   '    try {',
-  '      await expect.poll(() => calls.answers.has(next()!), { message: `no answer to ${call}`, timeout: Math.max(timeout, 1), intervals: [50] }).toBe(true);',
+  '      await waitUntil(() => calls.answers.has(next()!), `no answer to ${call}`, timeout);',
   '    } catch (error) {',
   '      const refused = await Promise.all(found.map((request) => refusal(calls.answers.get(request)!)));',
   "      throw new Error([...refused.filter(Boolean), (error as Error).message].join('\\n')); // a refused call can be why the next one did not come",
@@ -691,7 +701,7 @@ const refusalHelper = (text) => [
 
 const noLocators = (missing, count) =>
   `// No browser test: ${missing} of the ${count} recorded actions ${missing === 1 ? 'has' : 'have'} no locator, which says how to find its element. An older QADaddy saved this file, or the page stopped the recorder. Record it again.\n`;
-const noTest = (text) => ({ text, run: null, note: '', checked: 0 });
+const noTest = (text) => ({ text, run: null, note: '', checked: 0, needed: [] });
 
 // The session is older than the recording: a cookie or a token was sent that no answer had given, and no password was typed.
 function isSignedInBefore(steps, links, actions) {
@@ -720,7 +730,7 @@ function introLines(done, checked, run, note, notChecked) {
 /**
  * One @playwright/test test that repeats `actions` (as saved, with their secrets named) in a real browser, as `text`. `kept`
  * are the recorded entries of `steps`. `run` is how to run it, or null when there is no test, `note` what the panel should
- * say about it, and `checked` the number of calls it checks. No typed secret is in the test: each is read from the environment.
+ * say about it, `checked` the number of calls it checks, and `needed` the variables it cannot run without. No typed secret is in the test: each is read from the environment.
  */
 export function generateBrowserTest({ actions: recorded, kept, steps, links, skipFields = [] }) {
   const done = recorded.filter((action) => !isOpen(action) && !isFrame(action));
@@ -746,7 +756,7 @@ export function generateBrowserTest({ actions: recorded, kept, steps, links, ski
   const run = { file: runFile('browser'), intro: runIntro('browser'), command: runCommand('browser', plan, true) };
   const lines = [
     ...introLines(done.length, checked.length, run, note, plan.notChecked),
-    `import { ${['test', 'expect', ...types.map((name) => `type ${name}`)].filter((name) => name !== 'expect' || checked.length > 0 || hasRows).join(', ')} } from '@playwright/test';`,
+    `import { ${['test', 'expect', ...types.map((name) => `type ${name}`)].filter((name) => name !== 'expect' || checked.length > 0).join(', ')} } from '@playwright/test';`,
     '',
     'declare const process: { env: Record<string, string | undefined> };',
     '',
@@ -764,6 +774,7 @@ export function generateBrowserTest({ actions: recorded, kept, steps, links, ski
     ...tsMissing(plan, true),
     ...(plan.records.length > 0 ? RECORD_ID : []),
     ...(hasSecret ? FILL_SECRET : []),
+    ...(hasRows || checked.length > 0 ? WAIT_UNTIL : []),
     ...(hasRows ? SHOW_ROW : []),
     ...(isCounted ? SAME_NUMBER : []),
     ...(plan.given.size > 0 ? NEW_ID : []),
@@ -771,5 +782,5 @@ export function generateBrowserTest({ actions: recorded, kept, steps, links, ski
     ...(checked.length > 0 ? [...ANSWERS_TO, ...(read.length > 0 ? KEEP_ANSWERS : []), ...refusalHelper(read.length > 0 ? 'textOf(response)' : 'response.text()')] : []),
     ...(checked.some((index) => context.shapes[index] !== null) ? FIELD_CHANGES : []),
   ];
-  return { text: lines.join('\n'), run, note, checked: checked.length };
+  return { text: lines.join('\n'), run, note, checked: checked.length, needed: requiredNames(plan, true) };
 }

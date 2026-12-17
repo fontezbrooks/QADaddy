@@ -131,7 +131,7 @@ function pageOpeners(actions) {
 }
 
 /**
- * The calls each action waits for, as lists of { index, nth, isNeeded, isFresh, after, seconds, isRead, like, unlike }, `index` is the place in `steps`:
+ * The calls each action waits for, as lists of { index, nth, isNeeded, isFresh, after, seconds, isRead, beside, like, unlike }, `index` is the place in `steps`:
  * what followed from the action, and any call that a later address needs an id from.
  * Not a read that the page had made before a write of the same action: how often a page refreshes depends on the speed.
  * `neededByPages` are the steps that opened addresses need an id from. `skipped` are the writes that are
@@ -149,7 +149,7 @@ function checkedCalls({ actions, kept, steps, links, neededByPages, compared }) 
   const isWrite = (index) => !isRead(steps[index]);
   const caused = causedCalls(actions, made, kept);
   const prompt = promptCalls(actions, made, kept, caused, isWrite);
-  const { keyOf, timerKeyOf, toldApart } = compared;
+  const { keyOf, timerKeyOf, hasNameOf, toldApart } = compared;
   const sinceOpened = (index) => made.slice(openers[ownerOf(index)], ownerOf(index) + 1).flat();
   // The first call of a kind can be a page that loads slowly. One more that followed from nothing is a timer.
   // Only on that page: on another one the same call can be what a click makes.
@@ -184,6 +184,7 @@ function checkedCalls({ actions, kept, steps, links, neededByPages, compared }) 
   const awaited = (index, at, list) => {
     const isFromBefore = openers[at] !== at;
     const { like, unlike, mixed } = toldApart(index, sinceOpened(index));
+    const beside = unlike.length === 0 ? 0 : made[at].filter((other) => other !== index && hasNameOf(index, other) && !mixed.includes(other)).length;
     const nth = 1 + mixed.filter((other) => other < index && steps[other].status !== 0).length;
     const isBefore = (other) => endOf(kept[other]) <= startedAt(kept[index]);
     const followed = needed.has(index) && !isWrite(index) ? list.filter((other) => isWrite(other) && isBefore(other)).toSorted((a, b) => endOf(kept[b]) - endOf(kept[a])) : [];
@@ -199,6 +200,7 @@ function checkedCalls({ actions, kept, steps, links, neededByPages, compared }) 
       ...(followed.length > 0 ? { after: list.indexOf(followed[0]) } : {}),
       ...(seconds > 0 ? { seconds } : {}),
       ...(!isWrite(index) && !READ_METHODS.includes(steps[index].method) ? { isRead: true } : {}),
+      ...(beside > 0 ? { beside } : {}),
       ...(unlike.length > 0 ? { like, unlike } : {}),
     };
   };
@@ -566,7 +568,8 @@ const ANSWERS_TO = [
   '// nth: which one since the page was opened. isNeeded: a later address takes an id from the answer. isFresh: sent after the',
   '// writes of the steps before. after: sent after the answer to that one of the same list. seconds: it took long in the recording.',
   '// isRead: a GraphQL query, which changes nothing. like: what tells it from the other calls of its name, which are in unlike.',
-  'type Wanted = string | { call: string; nth?: number; isNeeded?: true; isFresh?: true; after?: number; seconds?: number; isRead?: true; like?: Record<string, string>; unlike?: Record<string, string>[] };',
+  '// beside: how many of those the same step sent.',
+  'type Wanted = string | { call: string; nth?: number; isNeeded?: true; isFresh?: true; after?: number; seconds?: number; isRead?: true; beside?: number; like?: Record<string, string>; unlike?: Record<string, string>[] };',
   '',
   '// Does `act` and returns the answer to each call in `wanted`. A call counts when it was sent after `act` began. The page can',
   '// also have sent it before, when it makes the call by itself and this run is slower than the person was. Then there are as',
@@ -579,16 +582,21 @@ const ANSWERS_TO = [
   '  const found: Request[] = [];',
   '  const { fresh } = calls;',
   '  for (const item of wanted) {',
-  "    const { call, nth = 1, isNeeded = false, isFresh = false, after, seconds = 0, isRead = false, like = {}, unlike = [] } = typeof item === 'string' ? { call: item } : item;",
+  "    const { call, nth = 1, isNeeded = false, isFresh = false, after, seconds = 0, isRead = false, beside = 0, like = {}, unlike = [] } = typeof item === 'string' ? { call: item } : item;",
   '    const earliest = after === undefined ? (isFresh ? fresh : 0) : answeredAt(found[after]!);',
   '    const next = () => {',
-  '      const alike = calls.sent.flatMap((request, at) => (at >= calls.opened && !calls.failed.has(request) && isCall(request, call) && !unlike.some((other) => asksFor(request, other)) ? [{ request, at }] : []));',
-  '      const free = alike.filter(({ request }) => !calls.done.has(request) && (!calls.answers.has(request) || request.timing().startTime >= earliest));',
+  '      const named = calls.sent.flatMap((request, at) => (at >= calls.opened && !calls.failed.has(request) && isCall(request, call) ? [{ request, at }] : []));',
+  '      const alike = named.filter(({ request }) => !unlike.some((other) => asksFor(request, other)));',
+  '      const isFree = ({ request }: { request: Request }) => !calls.done.has(request) && (!calls.answers.has(request) || request.timing().startTime >= earliest);',
+  '      const free = alike.filter(isFree);',
   '      // An older answer can hold an old id, so for an id the test first looks a moment for a newer one.',
   "      const isFromBefore = alike.length >= nth && !call.includes('*') && (!isNeeded || Date.now() > actedAt + 2_000);",
   '      const first = (found: typeof free) => (found.find(({ at }) => at >= begun) ?? (isFromBefore ? found.at(-1) : undefined))?.request;',
-  '      // What tells it apart can have changed. So after a moment any call will do that is none of the others.',
-  '      return first(free.filter(({ request }) => asksFor(request, like))) ?? (Date.now() > actedAt + 2_000 ? first(free) : undefined);',
+  '      const wantedOne = first(free.filter(({ request }) => asksFor(request, like)));',
+  '      if (wantedOne !== undefined || Date.now() < actedAt + 2_000) return wantedOne;',
+  '      // What a page asks for can have changed. So after a moment any call will do that is none of the others, or that is one more than those.',
+  '      const inStep = named.filter(({ at }) => at >= begun);',
+  '      return first(free) ?? (inStep.length > beside ? inStep.find(isFree)?.request : undefined);',
   '    };',
   '    // A call that the page makes some time after it was opened can be still to come.',
   '    const timeout = Math.max(actedAt + 10_000 + seconds * 1_000, calls.openedAt + 20_000) - Date.now();',

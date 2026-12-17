@@ -4,9 +4,9 @@
 import { PASSWORD_FIELD } from './codegen.js';
 
 /**
- * Makes `locatorOf(element)`, which says how Playwright finds the element again: { by, name, role, nth }. `by` is the first
+ * Makes `{ locatorOf, describe }`. `locatorOf(element)` says how Playwright finds the element again: { by, name, role, nth, of }. `by` is the first
  * of testid, role, label, placeholder, text and css that finds this one element and no other. `nth` (from 0) is there only
- * when none does. Sent to the page as text too. With `hasTestIds` false it answers as if the page had no test ids.
+ * when none does, and `of` is how many there were. `describe(element)` adds its `ways`, see waysOf(). Sent to the page as text too. With `hasTestIds` false it answers as if the page had no test ids.
  * Roles, names and texts are read the way Playwright 1.66 reads them, since a name that differs finds nothing. Left out:
  * names inside a table, figure or fieldset, and `aria-owns`. What is in a field was typed, so no name that holds it is used.
  */
@@ -187,7 +187,23 @@ function locatorRules() {
     return path;
   };
 
-  return (used, { hasTestIds = true } = {}) => {
+  // ---------- the row of an element ----------
+
+  const ROW = 'li, tr, article, [role="listitem"], [role="row"], [role="treeitem"]';
+  const ROW_ROLE = /^(listitem|row|treeitem)$/;
+  const MAX_IDS = 8; // of one row
+  const MAX_ROWS = 3; // rows in rows
+  const kindOf = (row) => (ROW_ROLE.test(attribute(row, 'role')) ? `[role="${attribute(row, 'role')}"]` : row.localName);
+  // The words in a text that can be the id of a record, also inside "room-<id>-delete". Which of them are, the answers tell.
+  const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+  const idsIn = (text) => [
+    ...text.match(UUID) ?? [],
+    ...[...text.replace(UUID, ' ').split(/[^\w.~:+=-]+/), ...text.replace(UUID, ' ').split(/[^A-Za-z0-9]+/)].filter((word) => /^\d{6,}$/.test(word) || (word.length >= 12 && /\d/.test(word) && /[a-z]/i.test(word))),
+  ];
+  // The attributes that can hold an id. Not `value`: that can be typed.
+  const idAttributes = (node) => node.getAttributeNames().filter((name) => /^(id|href|data-[\w-]+)$/.test(name)).map((name) => [name, attribute(node, name)]);
+
+  const search = (used, { hasTestIds = true } = {}) => {
     const elements = everything();
     const el = reachable(used);
     const texts = new Map();
@@ -224,18 +240,78 @@ function locatorRules() {
     ].filter(({ by, name }) => hasTestIds || (by !== 'testid' && !/\[data-/.test(name)))
       .filter(({ name }) => name !== '' && name.length <= MAX_NAME && !name.includes(TYPED) && !RECORD_ID.test(name));
 
-    let numbered = null;
-    for (const { isFound, ...locator } of candidates) {
-      const found = elements.filter((other) => isFound(other, locator.name));
-      // getByText finds the innermost element with the words. A click on that is a click on the one around it.
-      const at = found.findIndex((other) => other === el || (locator.by === 'text' && el.contains(other)));
-      if (at !== -1 && found.length === 1) return locator;
-      if (at !== -1) numbered ??= { ...locator, nth: at };
-    }
-    if (numbered !== null) return numbered;
-    const matching = (selector) => elements.filter((other) => other.matches(selector));
-    const name = pathTo(el, (selector) => matching(selector).length === 1);
-    return { by: 'css', name, ...(matching(name).length === 1 ? {} : { nth: matching(name).indexOf(el) }) };
+    const locatorOf = () => {
+      let numbered = null;
+      for (const { isFound, ...locator } of candidates) {
+        const found = elements.filter((other) => isFound(other, locator.name));
+        // getByText finds the innermost element with the words. A click on that is a click on the one around it.
+        const at = found.findIndex((other) => other === el || (locator.by === 'text' && el.contains(other)));
+        if (at !== -1 && found.length === 1) return locator;
+        if (at !== -1) numbered ??= { ...locator, nth: at, of: found.length };
+      }
+      if (numbered !== null) return numbered;
+      const matching = (selector) => elements.filter((other) => other.matches(selector));
+      const name = pathTo(el, (selector) => matching(selector).length === 1);
+      return { by: 'css', name, ...(matching(name).length === 1 ? {} : { nth: matching(name).indexOf(el), of: matching(name).length }) };
+    };
+
+    const holds = (node, { kind, in: place, isOwn, id }) => node.matches(kind) && (place === 'text' ? rawText(node).includes(id)
+      : (isOwn ? [node] : [...node.querySelectorAll(`[${place}]`)]).some((one) => attribute(one, place).includes(id)));
+    const idsOf = (row) => {
+      const kind = kindOf(row);
+      const isRow = row.matches(ROW);
+      const own = isRow ? [...row.querySelectorAll('*')].filter((node) => node.parentElement?.closest(ROW) === row) : []; // not in a row in this row
+      const texts = (isRow ? [row, ...own] : []).filter((node) => !node.isContentEditable).flatMap((node) => [...node.childNodes]).filter((node) => node.nodeType === Node.TEXT_NODE);
+      const found = [
+        ...idAttributes(row).flatMap(([name, value]) => idsIn(value).map((id) => ({ kind, in: name, isOwn: true, id }))),
+        ...texts.flatMap((node) => idsIn(node.data).map((id) => ({ kind, in: 'text', id }))),
+        ...own.flatMap((node) => idAttributes(node).flatMap(([name, value]) => idsIn(value).map((id) => ({ kind, in: name, id })))),
+      ];
+      return found.filter((one, at) => found.findIndex(({ id }) => id === one.id) === at).slice(0, MAX_IDS);
+    };
+
+    /**
+     * The ways to find the element by the id of its record: [{ rows: [{ kind, in, isOwn, id }], locator }], the best first.
+     * `kind` is the tag or the role of the row, `in` is 'text' or the attribute that holds the id, and `isOwn` says that it is
+     * the row's own one. Each way finds this one element. Without `locator` the row itself is the element.
+     */
+    const waysOf = () => {
+      const isUsed = el.matches(FOCUSABLE) || FOUND_BY_ROLE.includes(role) || isOneOf(el, 'summary', 'label');
+      const target = isUsed && role !== 'cell' && role !== 'gridcell' ? el : el.closest('td, [role="cell"], [role="gridcell"]') ?? el; // the words in a cell are the record's
+      const isNamed = isUsed && target === el && role !== 'cell' && role !== 'gridcell';
+      const levels = [];
+      for (let node = target; node !== null && levels.length < MAX_ROWS; node = node.parentElement) {
+        const ids = node.matches(ROW) || idAttributes(node).some(([, value]) => idsIn(value).length > 0) ? idsOf(node) : [];
+        if (ids.length > 0) levels.push({ node, ids });
+      }
+      const wayOf = (row, rows) => {
+        const outer = rows.length === 1 ? null : elements.filter((node) => holds(node, rows[0]));
+        const last = elements.filter((node) => holds(node, rows.at(-1)) && (outer === null || outer.some((other) => other !== node && other.contains(node))));
+        if (!last.includes(row)) return [];
+        if (row === target) return last.length === 1 ? [{ rows }] : [];
+        const steps = [];
+        for (let node = target; node !== row; node = node.parentElement) steps.unshift(`${CSS.escape(node.localName)}:nth-of-type(${[...node.parentNode.children].filter(({ localName }) => localName === node.localName).indexOf(node) + 1})`);
+        const path = steps.join(' > ');
+        for (const { isFound, ...locator } of [...(isNamed ? candidates : []), { by: 'css', name: path, isFound: (other) => other.matches(path) }]) {
+          const found = elements.filter((other) => isFound(other, locator.name) && last.some((one) => one !== other && one.contains(other)));
+          if (found.length === 1 && (found[0] === target || (locator.by === 'text' && target.contains(found[0])))) return [{ rows, locator }];
+        }
+        return [];
+      };
+      const single = levels.flatMap(({ node, ids }) => ids.flatMap((id) => wayOf(node, [id])));
+      const isAlone = (id) => single.some(({ rows }) => rows[0] === id);
+      const pairs = levels.flatMap(({ node, ids }, at) => levels.slice(at + 1).flatMap((outer) => ids.filter((id) => !isAlone(id)).flatMap((id) => outer.ids.flatMap((other) => wayOf(node, [other, id])))));
+      return [...single, ...pairs];
+    };
+
+    return { locatorOf, waysOf };
+  };
+  return {
+    locatorOf: (used, options) => search(used, options).locatorOf(),
+    describe: (used) => {
+      const { locatorOf, waysOf } = search(used);
+      return { locator: locatorOf(), ways: waysOf() };
+    },
   };
 }
 
@@ -279,7 +355,7 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
   const listening = new AbortController();
   const pageId = Math.random();
   const refs = new WeakMap();
-  const typing = new WeakMap(); // field -> { at, locator } at the first key, and { value } at the last one
+  const typing = new WeakMap(); // field -> { at, found } at the first key, and { value } at the last one
   let typingIn = null;
   const passwords = new WeakSet(); // fields that were of the type password: a "show" button changes that
   const watchedRoots = new WeakSet();
@@ -288,7 +364,20 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
   let readAt = Date.now();
   let frame = null;
 
+  // A question of the browser holds the page until it is answered. Only which button was pressed is noted, no text.
+  const asking = ['alert', 'confirm', 'prompt'].map((type) => {
+    const ask = window[type];
+    const asked = (...texts) => {
+      const answer = ask.apply(window, texts);
+      note('dialog', { type, isAccepted: answer !== false && answer !== null });
+      return answer;
+    };
+    window[type] = asked;
+    return () => { if (window[type] === asked) window[type] = ask; };
+  });
+
   const stop = () => {
+    asking.forEach((putBack) => putBack());
     listening.abort();
     delete window[SLOT];
   };
@@ -322,17 +411,25 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
     if (!refs.has(el)) refs.set(el, `${pageId}:${Math.random()}`);
     return refs.get(el);
   };
-  const findLocator = makeLocatorOf();
+  const rules = makeLocatorOf();
   const locatorOf = (el, options) => {
     try {
-      return findLocator(el, options);
+      return rules.locatorOf(el, options);
     } catch {
       return undefined; // a page that changed what the rules need. The action is kept, and the browser test says what is missing
     }
   };
+  const findAgain = (el) => {
+    try {
+      const { locator, ways } = rules.describe(el);
+      return { locator, ...(ways.length === 0 ? {} : { ways }) };
+    } catch {
+      return { locator: locatorOf(el) };
+    }
+  };
   const note = (kind, more, at = Date.now()) => events.push({ at: new Date(at).toISOString(), page: location.href, kind, ...more });
-  const describe = (el, locator = locatorOf(el)) => ({ element: { tag: el.localName, name: nameOf(el) }, ref: refOf(el), ...(locator === undefined ? {} : { locator }) });
-  const noteElement = (kind, el, more, { at, locator } = {}) => note(kind, { ...describe(el, locator), ...more }, at);
+  const describe = (el, { locator, ways } = findAgain(el)) => ({ element: { tag: el.localName, name: nameOf(el) }, ref: refOf(el), ...(locator === undefined ? {} : { locator }), ...(ways === undefined ? {} : { ways }) });
+  const noteElement = (kind, el, more, { at, found } = {}) => note(kind, { ...describe(el, found), ...more }, at);
 
   // Also those inside open shadow roots, which a search of the document does not enter.
   const notePasswords = (root = document) => root.querySelectorAll('*').forEach((el) => {
@@ -447,8 +544,8 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
     if (!event.isTrusted || !(el instanceof Element)) return;
     if (el.type === 'password') passwords.add(el);
 if (!el.matches(BY_CHANGE)) {
-      const since = typing.get(el) ?? { at: Date.now(), locator: locatorOf(el) };
-      typing.set(el, { at: since.at, locator: since.locator, ...(isPassword(el) ? {} : { value: el.value }) });
+      const since = typing.get(el) ?? { at: Date.now(), found: findAgain(el) };
+      typing.set(el, { at: since.at, found: since.found, ...(isPassword(el) ? {} : { value: el.value }) });
       typingIn = el;
     }
     const root = el.getRootNode();

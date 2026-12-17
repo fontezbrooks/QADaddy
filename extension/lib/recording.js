@@ -2,7 +2,7 @@
 // A recording is { entries, origins, untickedLinks, skipFields, actions, isCleaned }: the HAR entries, the addresses to
 // keep (none keeps all), the keys of the links that are unticked, the paths of the response fields the Playwright test
 // does not check, what was done on the page, and whether its secrets were taken out when it was saved.
-import { readActions, savedAction, typedSecrets, withVariables } from './actions.js';
+import { readActions, savedAction, typedSecrets, withRows, withVariables } from './actions.js';
 import { generateBrowserTest } from './browser-test.js';
 import { correlate } from './correlate.js';
 import { generateBash, generateTypeScript } from './codegen.js';
@@ -116,7 +116,7 @@ function savedParts(recording, redact) {
   const { kept, steps, activeLinks } = chainOf(recording);
   const entries = kept.map(savedEntry);
   const named = withVariables(recording.actions ?? [], steps, activeLinks);
-  const actions = named.map(savedAction);
+  const actions = withRows(named, steps, kept).map(savedAction);
   // A file that was cleaned before is written as it is.
   if (!redact || recording.isCleaned) return { entries, actions, removed: 0 };
   return removeSecrets(entries, actions, typedSecrets(recording.actions ?? [], named));

@@ -4,9 +4,12 @@
 // `leftAt` is when the field of a `fill` was left: some pages send a call then. `isHost` is a click somewhere inside an
 // element that hides its inside, and `isBack` a page that the Back button of the browser opened. `frame` is not an
 // action: it says that something in an embedded frame was not recorded. `locator` says how Playwright finds the element:
-// { by, name, role, nth }, see recorder.js. A file saved before there were locators has none.
+// { by, name, role, nth, of }, see recorder.js. A file saved before there were locators has none. `row` finds the element by
+// the id of its record: { rows: [{ kind, in, isOwn, id }], locator }. `dialogs` are the questions of the browser that the
+// action led to: [{ type, isAccepted, at }].
 // While recording an action also has `ref` (which element), `field` (its name) and `isPassword`. Those are not saved.
 import { SECRET_FIELD, buildPlan, fieldVariable } from './codegen.js';
+import { leaves, parseJson } from './correlate.js';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.js';
 
 const KINDS = ['open', 'click', 'fill', 'select', 'check', 'uncheck', 'frame'];
@@ -19,6 +22,7 @@ const LEADS_MS = 5_000;
 const LEADS_AWAY_MS = 500;
 const MAX_TEXT = 60;
 const VARIABLE = /^[A-Z][A-Z0-9_]*$/;
+const DIALOGS = ['alert', 'confirm', 'prompt'];
 const LOCATED_BY = ['testid', 'role', 'label', 'placeholder', 'text', 'css'];
 
 const ANOTHER_ADDRESS = 'This page has another address than the one before. If a click led here, it could not be read. Go back to the first address and it is added.';
@@ -37,26 +41,45 @@ const isLedTo = (open, last) => open.kind === 'open' && !open.isBack && LED_BY.i
 // yet show anything about what was typed.
 function withAction(actions, action) {
   const last = actions.at(-1);
+  if (action.kind === 'dialog') return last === undefined ? actions : [...actions.slice(0, -1), { ...last, dialogs: [...last.dialogs ?? [], { type: action.type, isAccepted: action.isAccepted === true, at: action.at }] }];
   if (isLedTo(action, last)) return actions;
   const isSameField = action.ref !== undefined && last?.ref === action.ref && [...TYPING, 'click'].includes(last.kind);
   if (!TYPING.includes(action.kind) || !isSameField) return [...actions, action];
-  const first = Object.fromEntries(['at', 'locator'].filter((name) => last[name] !== undefined).map((name) => [name, last[name]]));
+  const first = Object.fromEntries(['at', 'locator', 'ways'].filter((name) => last[name] !== undefined).map((name) => [name, last[name]]));
   return withAction(actions.slice(0, -1), { ...(last.leftAt === undefined ? {} : { leftAt: last.leftAt }), ...action, ...first });
 }
 
 const isText = (value) => typeof value === 'string';
 const isTime = (value) => isText(value) && !Number.isNaN(Date.parse(value));
 // Events come from the page and actions from a file, so neither can be trusted to be what it should.
+const isDialog = (dialog) => DIALOGS.includes(dialog?.type) && typeof dialog.isAccepted === 'boolean' && isTime(dialog.at);
+const isEvent = (event) => hasShape(event) || (event?.kind === 'dialog' && isDialog(event));
 const hasShape = (action) => KINDS.includes(action?.kind) && isText(action.page) && isTime(action.at)
   && (action.kind === 'open' || (isText(action.element?.tag) && isText(action.element.name)))
   && (action.value === undefined || isText(action.value));
 
 const isLocator = (locator) => LOCATED_BY.includes(locator?.by) && isText(locator.name) && locator.name !== ''
   && (locator.by !== 'role' || (isText(locator.role) && /^[a-z]+$/.test(locator.role)))
-  && (locator.nth === undefined || (Number.isInteger(locator.nth) && locator.nth >= 0));
+  && [locator.nth, locator.of].every((number) => number === undefined || (Number.isInteger(number) && number >= 0));
+// What goes into a CSS selector of the test, so no quote or bracket may be in it.
+const isRowPart = ({ kind, in: place, id }) => isText(kind) && /^([a-z][a-z0-9-]*|\[role="[a-z]+"\])$/.test(kind) && isText(place) && /^(text|id|href|data-[\w-]+)$/.test(place) && isText(id) && /^[\w.~:+/=-]{6,}$/.test(id);
+const isRow = (row) => Array.isArray(row?.rows) && [1, 2].includes(row.rows.length) && row.rows.every(isRowPart) && (row.locator === undefined || isLocator(row.locator));
+
+/**
+ * `actions` with the row of each element: the first of its `ways` whose ids an answer from before the action returned.
+ * Nothing else of a row is kept, as nobody knows what the other words are.
+ */
+export function withRows(actions, steps, kept) {
+  const seen = steps.map((step, index) => ({ at: startedAt(kept[index]), values: leaves(parseJson(step.responseBody)) }));
+  return actions.map(({ ways = [], ...action }) => {
+    const known = ways.length === 0 ? new Set() : new Set(seen.filter(({ at }) => at < timeOf(action)).flatMap(({ values }) => values.map(({ value }) => String(value))));
+    const row = ways.find((way) => isRow(way) && way.rows.every(({ id }) => known.has(id)));
+    return row === undefined ? action : { ...action, row };
+  });
+}
 
 /** `actions` with the events of the recorder added. An event can come late, after newer ones: it goes to its place by time. */
-export const addEvents = (actions, events) => [...actions, ...events.filter(hasShape)].toSorted(byTime).reduce(withAction, []);
+export const addEvents = (actions, events) => [...actions, ...events.filter(isEvent)].toSorted(byTime).reduce(withAction, []);
 
 // "user[newPassword]" -> NEW_PASSWORD, as the scripts name the variable of such a field in a form.
 function variableOf(field) {
@@ -99,8 +122,12 @@ export function callsByAction(actions, entries) {
 
 const cut = (text) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text);
 
+const answered = ({ type, isAccepted }) => (type === 'alert' ? 'close the message' : `press ${isAccepted ? 'OK' : 'Cancel'}`);
+
 /** What an action is, in words. */
-export function actionText({ kind, page, element, value, secret }) {
+export const actionText = (action) => [doneText(action), ...(action.dialogs ?? []).map(answered)].join(', then ');
+
+function doneText({ kind, page, element, value, secret }) {
   if (kind === 'open') return `Open ${page}`;
   const name = element.name === '' ? `<${element.tag}>` : `"${element.name}"`;
   const typed = secret === undefined ? `"${cut(value ?? '')}"` : `the value of ${secret}`;
@@ -125,10 +152,11 @@ export function actionNote(actions, index) {
 
 // ---------- in a file ----------
 
-const savedLocator = ({ by, role, name, nth }) => ({ by, ...(by === 'role' ? { role } : {}), name, ...(nth === undefined ? {} : { nth }) });
+const savedLocator = ({ by, role, name, nth, of }) => ({ by, ...(by === 'role' ? { role } : {}), name, ...(nth === undefined ? {} : { nth }), ...(of === undefined ? {} : { of }) });
+const savedRow = ({ rows, locator }) => ({ rows: rows.map(({ kind, in: place, isOwn, id }) => ({ kind, in: place, ...(isOwn === true ? { isOwn } : {}), id })), ...(locator === undefined ? {} : { locator: savedLocator(locator) }) });
 
 /** An action as it is saved, field by field, so that nothing else the recorder knew gets into the file. */
-export const savedAction = ({ at, page, kind, element, locator, value, values, secret, leftAt, isHost, isBack }) => ({
+export const savedAction = ({ at, page, kind, element, locator, value, values, secret, leftAt, row, dialogs, isHost, isBack }) => ({
   at,
   page,
   kind,
@@ -138,6 +166,8 @@ export const savedAction = ({ at, page, kind, element, locator, value, values, s
   ...(kind === 'select' && Array.isArray(values) && values.every(isText) ? { values } : {}),
   ...(secret === undefined ? {} : { secret }),
   ...(kind === 'fill' && isTime(leftAt) ? { leftAt } : {}),
+  ...(isRow(row) ? { row: savedRow(row) } : {}),
+  ...(Array.isArray(dialogs) && dialogs.every(isDialog) ? { dialogs: dialogs.map(({ type, isAccepted, at: askedAt }) => ({ type, isAccepted, at: askedAt })) } : {}),
   ...(isHost === true ? { isHost } : {}),
   ...(isBack === true ? { isBack } : {}),
 });

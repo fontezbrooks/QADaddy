@@ -8,12 +8,13 @@ Version 0.1.0. It is a DevTools panel, so DevTools must be open while you record
 
 ## Load it in Chrome
 
-1. Open `chrome://extensions`.
-2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose this `extension/` folder.
-4. If DevTools is already open on a tab, close and reopen it. The panel is added when DevTools opens.
+1. Build it: run `npm ci && npm run build` in the root of the repo. This makes the folder `dist/extension/`.
+2. Open `chrome://extensions`.
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and choose the folder `dist/extension/` of the repo, not this one.
+5. If DevTools is already open on a tab, close and reopen it. The panel is added when DevTools opens.
 
-Needs Chrome 110 or newer. The extension asks for no permissions.
+Needs Chrome 110 or newer, and Node 22.18 or newer to build it. The extension asks for no permissions. After each `git pull` it has to be built again, which [a git hook can do](../.github/README.md#after-a-git-pull).
 
 ## Use it on the demo site
 
@@ -353,21 +354,21 @@ What this version does not handle is listed in the [root README](../.github/READ
 
 ## Tests
 
-No dependencies. From the project root, this runs the extension's tests:
+Needs Node 22.18 or newer, and `npm ci` once. From the project root, this checks the types, builds the extension and runs its tests, with those of the command line tool:
 
 ```sh
-node --test
+npm test
 ```
 
 The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`. `run.e2e.test.js` starts each script with its own run command, the TypeScript one also with Node 22.18.0 when nvm has it or `LOWEST_NODE_BIN` points to it. `real-site.e2e.test.js` is a web app with its page on one address and its API on another: a bearer token from the sign-in, REST and GraphQL.
 
-The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts and the Playwright test from `test/fixtures/demo-csrf-chain.har.json`, `test/fixtures/demo-api-key-chain.har.json`, `test/fixtures/demo-share-chain.har.json` and `test/fixtures/demo-action-chain.har.json`, runs each twice and checks the server for new ids. It needs an install:
+The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts and the Playwright test from `test/fixtures/demo-csrf-chain.har.json`, `test/fixtures/demo-api-key-chain.har.json`, `test/fixtures/demo-share-chain.har.json` and `test/fixtures/demo-action-chain.har.json`, runs each twice and checks the server for new ids. It needs an install of its own:
 
 ```sh
-cd demo && npm install && npm test
+npm ci && cd demo && npm install && npm test
 ```
 
-The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and those of the recorded clicks (`demo/tests/clicks.spec.mjs`), presses without a click (`demo/tests/presses.spec.mjs`), the way elements are found (`demo/tests/locators.spec.mjs`) and the browser test (`demo/tests/browser.spec.mjs`): they load `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
+The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and those of the recorded clicks (`demo/tests/clicks.spec.mjs`), presses without a click (`demo/tests/presses.spec.mjs`), the way elements are found (`demo/tests/locators.spec.mjs`) and the browser test (`demo/tests/browser.spec.mjs`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
 
 ## Files
 
@@ -388,6 +389,6 @@ The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and th
 - `lib/refusals.js`: which calls of a chain must be refused when something is missing, what counts as refused, and the choices saved for it
 - `lib/refusal-test.js`: writes the refusal test
 - `lib/fields.js`: the names and types of the fields in each response, and the check both Playwright tests make with them
-- `test/`: the tests and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
+- `test/`: the tests, the hashes of what the code before the port to TypeScript wrote (`baseline.json`), a file that it saved (`saved/`) and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
-The `lib/` modules are pure (no `chrome.*`), so they run under `node --test`. The exceptions are the functions in `recorder.js`, which need a page.
+The `lib/` modules are pure (no `chrome.*`), so their tests run in Node. The exceptions are the functions in `recorder.js`, which need a page.

@@ -173,9 +173,17 @@ function holds(value: any): boolean {
   return value !== null && typeof value === 'object' ? Object.entries(value).some(([key, item]) => key !== '__typename' && holds(item)) : !isMissing(value);
 }
 
-// GraphQL answers 200 to a refused call too, with errors or with nothing but null.
-async function graphqlResult(response: APIResponse): Promise<'data' | 'empty' | 'refused' | 'unclear'> {
-  const answers: any[] = [await response.json().catch(() => null)].flat();
+// An answer of GraphQL has errors, or data that can be null. An error page or other JSON has neither.
+function isGraphqlAnswer(answer: any): boolean {
+  const { data, errors } = answer ?? {};
+  if (!Array.isArray(errors ?? [])) return false;
+  return errors?.length > 0 || data === null || holds(data) || (typeof data === 'object' && !Array.isArray(data));
+}
+
+// GraphQL answers 200 to a refused call too, with errors or with nothing but null. What is no answer of GraphQL proves nothing.
+async function graphqlResult(response: APIResponse): Promise<'data' | 'empty' | 'refused' | 'unclear' | 'no GraphQL'> {
+  const answers: any[] = [await response.json().catch(() => undefined)].flat();
+  if (answers.length === 0 || !answers.every(isGraphqlAnswer)) return 'no GraphQL';
   const errors = answers.flatMap((answer) => answer?.errors ?? []);
   const hasData = answers.some((answer) => holds(answer?.data));
   if (errors.length === 0) return hasData ? 'data' : 'empty';
@@ -188,6 +196,12 @@ const REASONS: Record<number, string> = {
   408: 'The call took too long.',
   422: 'It says that the call was wrong in another way, so it does not show whether the site looks at this.',
   429: 'The site got too many calls in a short time. Run the test again later.',
+};
+
+const NOT_CLEAR = {
+  empty: 'It holds no data and no error.',
+  unclear: 'It holds GraphQL errors that do not say that the call is refused, or data next to them.',
+  'no GraphQL': 'It is no GraphQL answer, perhaps an error page, so it does not show whether the call was refused.',
 };
 
 // { result, why } of a call that must be refused. why is for people, and never holds what the site answered: that can be a secret.
@@ -205,7 +219,7 @@ async function judge(response: APIResponse, kind: Kind, { isWrite, isGraphql }: 
   if (response.ok() && isGraphql) {
     const found = await graphqlResult(response);
     if (found === 'refused' || (found === 'empty' && !isWrite)) return { result: 'refused', why: '' };
-    if (found !== 'data') return { result: 'unclear', why: found === 'empty' ? 'It holds no data and no error.' : 'It holds GraphQL errors that do not say that the call is refused, or data next to them.' };
+    if (found !== 'data') return { result: 'unclear', why: NOT_CLEAR[found] };
   }
   if (response.ok()) return { result: 'let through', why: holds(await response.json().catch(() => 'a text')) ? '' : ' The answer was empty, so perhaps nothing was given away.' };
   return { result: 'unclear', why: status >= 500 ? 'That means that the site itself failed.' : REASONS[status] ?? '' };
@@ -289,7 +303,7 @@ async function asSecond(run: Run, call: Call, needs: unknown[], send: () => Prom
   const canSend = !run.isSecondOut && !needs.some(isMissing);
   const response = canSend ? await send().catch(() => null) : null;
   const found = response !== null && call.isGraphql ? await graphqlResult(response) : 'data';
-  const isRight = response !== null && response.ok() && (found === 'data' || (found === 'empty' && isAsked === undefined));
+  const isRight = response !== null && response.ok() && (found === 'data' || (['empty', 'no GraphQL'].includes(found) && isAsked === undefined));
   if (isAsked !== undefined && !(isRight && isAsked)) run.untested.push('step ' + call.step + ', ' + call.call);
   if (isRight) return response.json().catch(() => null);
 

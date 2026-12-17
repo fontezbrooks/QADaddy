@@ -242,6 +242,7 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 | Anything else | Not clear, until you add the status |
 | GraphQL: 200 with errors | Refused when no data came and each error says so, such as `FORBIDDEN` or "not found". Else not clear |
 | GraphQL: 200 with nothing but `null` | Refused for a query. Not clear for a mutation |
+| GraphQL: 200 with anything else, such as an error page, broken JSON or `{}` | Not clear |
 
 **Calls that are meant to be open.** Some calls rightly answer without sign-in, and some records are rightly shared. Copy the line that the failure prints into **Calls not to check** and save the recording again: `no sign-in: GET /api/auth/get-session`, `no CSRF token: POST /api/search`, `other user: GET /api/rooms/*`. A `*` stands for an id. Without the words before the colon the call is left out for all three kinds.
 

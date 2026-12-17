@@ -68,7 +68,7 @@ export function withRecords(text, records, write = (name, encode) => `\${${encod
 
 /** `text` as code, with each of `ids` ([{ id, code }]) in it replaced by its code: `a[href="/rooms/${ROOM_ID}"]`. */
 export function textWithIds(text, ids) {
-  const known = ids.filter(({ id }) => text.includes(id));
+  const known = ids.filter(({ id }) => text.includes(id)).toSorted((a, b) => b.id.length - a.id.length); // an id can begin with another one
   if (known.length === 0) return JSON.stringify(text);
   const parts = text.split(new RegExp(`(${known.map(({ id }) => escapePattern(id)).join('|')})`));
   return `\`${parts.map((part) => known.find(({ id }) => id === part)?.code ?? escapeTemplate(part)).join('')}\``;

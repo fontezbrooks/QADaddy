@@ -6,7 +6,7 @@ import { PASSWORD_FIELD } from './codegen.js';
 /**
  * Makes `{ locatorOf, describe }`. `locatorOf(element)` says how Playwright finds the element again: { by, name, role, nth, of }. `by` is the first
  * of testid, role, label, placeholder, text and css that finds this one element and no other. `nth` (from 0) is there only
- * when none does, and `of` is how many there were. `describe(element)` adds its `ways`, see waysOf(). Sent to the page as text too. With `hasTestIds` false it answers as if the page had no test ids.
+ * when none does, and `of` is how many there were. `isShown` says that a hidden copy looks like it too, which does not count. `describe(element)` adds its `ways`, see waysOf(). Sent to the page as text too. With `hasTestIds` false it answers as if the page had no test ids.
  * Roles, names and texts are read the way Playwright 1.66 reads them, since a name that differs finds nothing. Left out:
  * names inside a table, figure or fieldset, and `aria-owns`. What is in a field was typed, so no name that holds it is used.
  */
@@ -149,6 +149,8 @@ function locatorRules() {
     const found = [...root.querySelectorAll('*')];
     return [...found, ...found.flatMap((el) => (el.shadowRoot ? everything(el.shadowRoot) : []))];
   };
+  // Some pages keep a copy of a list that nobody can use, from another tab or the page before. CSS takes it for visible.
+  const isCopy = (el) => el.closest('[aria-hidden="true"], [inert]') !== null || (el.getRootNode().host !== undefined && isCopy(el.getRootNode().host));
 
   // A checkbox that is drawn with CSS is often hidden, or lies under the drawing. Playwright clicks only what it can hit.
   const reachable = (el) => {
@@ -229,6 +231,16 @@ function locatorRules() {
       return attribute(node, 'aria-label').trim() ? [plain(attribute(node, 'aria-label'))] : [...(node.labels ?? [])].map(textOf);
     };
 
+    /**
+     * The elements that look alike, as { found, shown }. Hidden copies do not count, and `shown` is then { isShown: true }. When
+     * the one that is looked for stands in a hidden part itself, all of them count: some pages mark a part wrongly.
+     */
+    const lookAlikes = (isAlike, isWanted) => {
+      const all = elements.filter(isAlike);
+      const usable = all.filter((other) => !isCopy(other));
+      return usable.length < all.length && usable.some(isWanted) ? { found: usable, shown: { isShown: true } } : { found: all, shown: {} };
+    };
+
     const role = el.type === 'password' ? '' : roleOf(el); // HTML gives a password field no role
     const candidates = [
       { by: 'testid', name: attribute(el, 'data-testid'), isFound: (other, name) => attribute(other, 'data-testid') === name },
@@ -243,16 +255,18 @@ function locatorRules() {
     const locatorOf = () => {
       let numbered = null;
       for (const { isFound, ...locator } of candidates) {
-        const found = elements.filter((other) => isFound(other, locator.name));
         // getByText finds the innermost element with the words. A click on that is a click on the one around it.
-        const at = found.findIndex((other) => other === el || (locator.by === 'text' && el.contains(other)));
-        if (at !== -1 && found.length === 1) return locator;
-        if (at !== -1) numbered ??= { ...locator, nth: at, of: found.length };
+        const isWanted = (other) => other === el || (locator.by === 'text' && el.contains(other));
+        const { found, shown } = lookAlikes((other) => isFound(other, locator.name), isWanted);
+        const at = found.findIndex(isWanted);
+        if (at !== -1 && found.length === 1) return { ...locator, ...shown };
+        if (at !== -1) numbered ??= { ...locator, nth: at, of: found.length, ...shown };
       }
       if (numbered !== null) return numbered;
-      const matching = (selector) => elements.filter((other) => other.matches(selector));
-      const name = pathTo(el, (selector) => matching(selector).length === 1);
-      return { by: 'css', name, ...(matching(name).length === 1 ? {} : { nth: matching(name).indexOf(el), of: matching(name).length }) };
+      const matching = (selector) => lookAlikes((other) => other.matches(selector), (other) => other === el);
+      const name = pathTo(el, (selector) => matching(selector).found.length === 1);
+      const { found, shown } = matching(name);
+      return { by: 'css', name, ...(found.length === 1 ? {} : { nth: found.indexOf(el), of: found.length }), ...shown };
     };
 
     const holds = (node, { kind, in: place, isOwn, id }) => node.matches(kind) && (place === 'text' ? rawText(node).includes(id)
@@ -271,7 +285,7 @@ function locatorRules() {
     };
 
     /**
-     * The ways to find the element by the id of its record: [{ rows: [{ kind, in, isOwn, id }], locator }], the best first.
+     * The ways to find the element by the id of its record: [{ rows: [{ kind, in, isOwn, id, isShown }], locator }], the best first.
      * `kind` is the tag or the role of the row, `in` is 'text' or the attribute that holds the id, and `isOwn` says that it is
      * the row's own one. Each way finds this one element. Without `locator` the row itself is the element.
      */
@@ -286,22 +300,24 @@ function locatorRules() {
       }
       const wayOf = (row, rows) => {
         const outer = rows.length === 1 ? null : elements.filter((node) => holds(node, rows[0]));
-        const last = elements.filter((node) => holds(node, rows.at(-1)) && (outer === null || outer.some((other) => other !== node && other.contains(node))));
+        const { found: last, shown } = lookAlikes((node) => holds(node, rows.at(-1)) && (outer === null || outer.some((other) => other !== node && other.contains(node))), (node) => node === row);
         if (!last.includes(row)) return [];
-        if (row === target) return last.length === 1 ? [{ rows }] : [];
+        const marked = [...rows.slice(0, -1), { ...rows.at(-1), ...shown }]; // what is in a hidden row is hidden too
+        if (row === target) return last.length === 1 ? [{ rows: marked }] : [];
         const steps = [];
         for (let node = target; node !== row; node = node.parentElement) steps.unshift(`${CSS.escape(node.localName)}:nth-of-type(${[...node.parentNode.children].filter(({ localName }) => localName === node.localName).indexOf(node) + 1})`);
         const path = steps.join(' > ');
         for (const { isFound, ...locator } of [...(isNamed ? candidates : []), { by: 'css', name: path, isFound: (other) => other.matches(path) }]) {
-          const found = elements.filter((other) => isFound(other, locator.name) && last.some((one) => one !== other && one.contains(other)));
-          if (found.length === 1 && (found[0] === target || (locator.by === 'text' && target.contains(found[0])))) return [{ rows, locator }];
+          const isWanted = (other) => other === target || (locator.by === 'text' && target.contains(other));
+          const { found, shown: own } = lookAlikes((other) => isFound(other, locator.name) && last.some((one) => one !== other && one.contains(other)), isWanted);
+          if (found.length === 1 && isWanted(found[0])) return [{ rows: marked, locator: { ...locator, ...own } }];
         }
         return [];
       };
-      const single = levels.flatMap(({ node, ids }) => ids.flatMap((id) => wayOf(node, [id])));
-      const isAlone = (id) => single.some(({ rows }) => rows[0] === id);
+      const single = levels.flatMap(({ node, ids }) => ids.flatMap((id) => wayOf(node, [id]).map((way) => ({ id, way }))));
+      const isAlone = (id) => single.some((one) => one.id === id);
       const pairs = levels.flatMap(({ node, ids }, at) => levels.slice(at + 1).flatMap((outer) => ids.filter((id) => !isAlone(id)).flatMap((id) => outer.ids.flatMap((other) => wayOf(node, [other, id])))));
-      return [...single, ...pairs];
+      return [...single.map(({ way }) => way), ...pairs];
     };
 
     return { locatorOf, waysOf };

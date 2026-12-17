@@ -586,7 +586,7 @@ if (!el.matches(BY_CHANGE)) {
     for (let node = el; node !== null; node = node.parentElement ?? node.getRootNode().host ?? null) path.push(node);
     const used = usedIn(path);
     const element = (used.matches('label') && used.control) || used;
-    return { element, locator: locatorOf(element, options) };
+    return { element, locator: locatorOf(element, options), ...(options?.hasWays ? { ways: findAgain(element).ways ?? [] } : {}) };
   };
 
   const take = (isLastTime) => {

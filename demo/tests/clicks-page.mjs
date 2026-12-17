@@ -210,6 +210,47 @@ export async function surveyLocators(page) {
   return checked;
 }
 
+/** The row of one of the recorder's ways as a Playwright locator, as the browser test writes it. */
+const rowLocator = (page, { rows, locator }) => {
+  const row = rows.reduce((around, { kind, in: place, isOwn, id }) => (isOwn ? around.locator(`${kind}[${place}*="${id}"]`)
+    : around.locator(kind).filter(place === 'text' ? { hasText: id } : { has: page.locator(`[${place}*="${id}"]`) })), page);
+  return locator === undefined ? row : new Function('page', `return ${locatorCode(locator)}`)(row);
+};
+
+/**
+ * The visible rows of a page. `known` are the values of the answers so far. Returns a list of { kind, places, isKnown, result }:
+ * where ids stand ('text', 'link', 'attribute'), whether one of them is known, and what the way through that id finds for the
+ * first thing in the row that can be used: 'right', 'none', 'several', 'wrong', 'no way', or 'nothing to use'. Only reads.
+ */
+export async function surveyRows(page, known, limit = 80) {
+  const looked = await page.evaluateHandle(([usable, most]) => {
+    const { lookUp } = window[Symbol.for('QADaddy recorder')];
+    const idsIn = (text) => [...text.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi) ?? [], ...text.split(/[^\w.~:+=-]+/), ...text.split(/[^A-Za-z0-9]+/)].filter((word) => /^\d{6,}$/.test(word) || (word.length >= 12 && /\d/.test(word) && /[a-z]/i.test(word)));
+    return [...document.querySelectorAll('li, tr, article, [role=listitem], [role=row], [role=treeitem]')].filter((row) => row.checkVisibility() && row.getBoundingClientRect().height > 0).slice(0, most).map((row) => {
+      const all = [row, ...row.querySelectorAll('*')];
+      const attributes = (test) => all.flatMap((node) => node.getAttributeNames().filter(test).flatMap((name) => idsIn(node.getAttribute(name))));
+      const used = all.find((node) => node !== row && node.matches(usable) && node.checkVisibility() && node.getBoundingClientRect().width > 0 && node.closest('li, tr, article, [role=listitem], [role=row], [role=treeitem]') === row);
+      return { kind: row.getAttribute('role') ?? row.localName, ids: { text: idsIn(row.textContent), link: attributes((name) => name === 'href'), attribute: attributes((name) => /^(id|data-.*)$/.test(name)) }, ...(used ? lookUp(used, { hasWays: true }) : {}) };
+    });
+  }, [USABLE, limit]);
+  const list = await looked.evaluate((items) => items.map(({ kind, ids, ways }) => ({ kind, ids, ways })));
+  const checked = [];
+  for (const [at, { kind, ids, ways }] of list.entries()) {
+    const way = ways?.find(({ rows }) => rows.every(({ id }) => known.has(id)));
+    let result = ways === undefined ? 'nothing to use' : 'no way';
+    if (way !== undefined) {
+      const element = await looked.evaluateHandle((items, index) => items[index].element, at);
+      const written = rowLocator(page, way);
+      const count = await written.count();
+      const isRight = count === 1 && await written.evaluate((found, used) => found === used || used.contains(found) || found.closest('label')?.control === used, element);
+      result = count === 1 ? (isRight ? 'right' : 'wrong') : count === 0 ? 'none' : 'several';
+      if (result !== 'right' && !await element.evaluate((el) => el.isConnected)) continue; // drawn anew meanwhile
+    }
+    checked.push({ kind, places: Object.keys(ids).filter((place) => ids[place].length > 0), isKnown: Object.values(ids).flat().some((id) => known.has(id)), result });
+  }
+  return checked;
+}
+
 /** Signs in with the keyboard: types the password and presses Enter. */
 export async function signIn(page) {
   await page.getByLabel('Password').click();

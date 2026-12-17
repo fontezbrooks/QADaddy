@@ -184,6 +184,8 @@ If this record is meant to be open to other users, or both accounts are in one t
 
 Without a second account the other two kinds run, and the report has a skipped test that names the missing variables.
 
+The panel says how many of the recorded calls are tested, how many are the same as a tested one, and which are left out and why. It also says when the recording holds no sign-in, and what that means.
+
 ![The panel with Refusal test chosen: boxes for the statuses that count as a refusal and for the calls not to check, a line that says how many calls are sent of each kind, and the command with a place for both accounts](../docs/panel-refusals.png)
 
 Which calls are tested and what counts as refused is in [extension/README.md](../extension/README.md#the-refusal-test).

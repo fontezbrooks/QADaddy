@@ -223,7 +223,7 @@ export interface DialogEvent extends Dialog { kind: 'dialog' }
 
 // ---------- a recording ----------
 
-/** The choices for the refusal test, see refusals.js. `statuses` has only the kinds whose statuses differ from the default. */
+/** The choices for the refusal test, see refusals.ts. `statuses` has only the kinds whose statuses differ from the default. */
 export interface Choices { statuses: { noSignIn?: number[]; noToken?: number[]; otherUser?: number[] }; openCalls: string[] }
 
 export interface Recording {

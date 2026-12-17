@@ -151,7 +151,7 @@ When someone breaks `POST /api/rooms`, the test fails at `Click "Create room"` a
 
 **What is missing for now:**
 
-- **Repeated rows.** The test finds an element by its name. On the demo, sign in, add a clock and add a room: that runs again and again. But every room has its own **Add** button. With the room from your recording still there, the test makes a second one, finds two **Add** buttons and stops. Finding the row by its id comes next.
+- **Rows without an id.** Every room on the demo has its own **Add** button. The test finds the right one by the id of the room, so the chain runs again and again. Where a row holds no id, the test takes the same number in the list and the report warns when the number of rows has changed.
 - **The command line tool has no browser format yet.** Copy the test from the panel.
 - **Files saved before this version** hold clicks but not how to find the elements. For those the output is a comment that says so. Record again.
 
@@ -315,7 +315,7 @@ Addresses you do not keep stay out of the script. That is on purpose: a real pag
 - Values typed by the user (names, titles) are replayed as recorded. A field that must be unique will fail on the second run.
 - No support for file uploads (a multipart body is replayed as text, which breaks a binary file), WebSockets, or values that change on every run (nonces, timestamps).
 - Response bodies that are not JSON are not searched.
-- The browser test can fail when the page shows repeated rows with the same button in each, also in its first run. See [As a browser test](#as-a-browser-test). It was tried in Chromium only.
+- The browser test can press in the wrong row when the row holds no id that an answer returned. See [As a browser test](#as-a-browser-test). It was tried in Chromium only.
 - Clicks inside an embedded frame, and the last click before the page goes to another address, are not recorded. The panel says so. [What else is missed](../extension/README.md#what-is-missed).
 - A replay creates real data. Point `BASE_URL` at a sandbox.
 

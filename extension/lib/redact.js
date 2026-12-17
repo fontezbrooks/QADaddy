@@ -245,6 +245,7 @@ const cleanAction = (action, visit) => ({
   ...(action.value === undefined ? {} : { value: cleanText(action.value, visit, REQUEST) }),
   ...(action.values === undefined ? {} : { values: action.values.map((value) => cleanText(value, visit, REQUEST)) }),
   ...(action.element === undefined ? {} : { element: { ...action.element, name: visit.known(action.element.name, ANSWER) } }),
+  ...(action.row === undefined ? {} : { row: { rows: action.row.rows.map((part) => ({ ...part, id: visit.known(part.id) })), ...(action.row.locator === undefined ? {} : { locator: { ...action.row.locator, name: visit.known(action.row.locator.name, ANSWER) } }) } }),
   ...(action.locator === undefined ? {} : { locator: { ...action.locator, name: visit.known(action.locator.name, ANSWER) } }),
 });
 

@@ -155,7 +155,7 @@ function untested({ file, name, calls, notes, noSignIn, summary, second }: Named
   const account = second.firstAddress;
   const plain = (address: string): string => address.trim().toLowerCase();
   // `account.name` is null when the recorded address is in no variable.
-  if (account !== null && missing.length === 0 && plain(EMAIL_2) === plain(process.env[String(account.name)] ?? account.value)) throw new Error(`${file}: ${SAME_ACCOUNT}`);
+  if (account !== null && missing.length === 0 && plain(EMAIL_2) === plain((account.name === null ? undefined : process.env[account.name]) ?? account.value)) throw new Error(`${file}: ${SAME_ACCOUNT}`);
   const lacksAccount = second.calls > 0 && missing.length > 0;
   const account2 = lacksAccount ? `${start} ${second.calls} call${second.calls === 1 ? '' : 's'}. Set ${missing.join(' and ')} to a second test account.` : '';
   if (lacksAccount && calls.length === second.calls) throw new Error(`${account2} There is nothing else to test.`);

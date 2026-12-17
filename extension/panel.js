@@ -4,7 +4,7 @@ import { actionNote, actionText, addEvents, callsByAction, withVariables } from 
 import { addEntry, hiddenOrigins, isApiEntry, originOf, parseOrigins } from './lib/har.ts';
 import { formFields, parseJson } from './lib/correlate.ts';
 import { blockerAdvice, blockers, cookieNote, hardCoded, howToRun } from './lib/codegen.js';
-import { parseFields } from './lib/fields.js';
+import { parseFields } from './lib/fields.ts';
 import { recorderCall } from './lib/recorder.js';
 import { GENERATORS, browserTest, chainOf, fileName, fromHar, refusalTest, toHar } from './lib/recording.js';
 import { DEFAULT_STATUSES, KINDS, parseStatuses } from './lib/refusals.js';

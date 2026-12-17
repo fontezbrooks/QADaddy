@@ -4,7 +4,7 @@ import { actionNote, actionText, callsByAction } from './actions.js';
 import { ASKS_FOR, IS_CALL, callOf, comparedCalls, operationOf, withoutQuery } from './calls.js';
 import { buildPlan, cookieNote, escapeTemplate, label, numbered, pathKey, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.js';
 import { correlate, isIdLike, isLinkable, leaves, parseJson, safeDecode } from './correlate.ts';
-import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.js';
+import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.ts';
 import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from './har.ts';
 import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.js';
 import { NEW_ID, RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.js';

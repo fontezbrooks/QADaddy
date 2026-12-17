@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { toSteps } from '../lib/har.js';
+import { toSteps } from '../lib/har.ts';
 
 export const DEMO_ORIGIN = 'http://localhost:3000';
 

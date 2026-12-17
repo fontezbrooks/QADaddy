@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { actionNote, actionText, addEvents, callsByAction, withVariables } from '../lib/actions.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { GENERATORS, browserTest, chainOf, fileName, fromHar, toHar } from '../lib/recording.js';
+import { GENERATORS, browserTest, chainOf, fileName, fromHar, toHar } from '../lib/recording.ts';
 import { harEntry, jwt } from './helpers.js';
 
 const SITE = 'http://localhost:3000';

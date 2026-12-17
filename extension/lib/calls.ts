@@ -10,7 +10,7 @@ const OPERATION_NAME = /^\w+$/;
 const IS_TIME = /\d{4}-\d\d-\d\d|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{1,2}:\d\d|^1\d{9}(\d{3})?$|^0\.\d{8,}$/;
 const HAS_UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
 const IS_PLACE_IN_LIST = /cursor|(^|\.)(after|before)$/i;
-const STAND_IN = /qadaddy-redacted-\d/; // redact.js puts it where a secret was
+const STAND_IN = /qadaddy-redacted-\d/; // redact.ts puts it where a secret was
 const CHANGES = '~';
 const MAX_TEXT = 60;
 
@@ -41,8 +41,8 @@ function asked(step: Step): Map<string, string> {
 }
 
 /** How the test tells a call from others, see comparedCalls(). */
-interface ToldApart { like: Record<string, string>; unlike: Record<string, string>[]; mixed: number[] }
-interface ComparedCalls {
+export interface ToldApart { like: Record<string, string>; unlike: Record<string, string>[]; mixed: number[] }
+export interface ComparedCalls {
   keyOf: (index: number) => string;
   timerKeyOf: (index: number) => string;
   hasNameOf: (index: number, other: number) => boolean;

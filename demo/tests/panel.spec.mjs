@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
-import { fromHar, refusalTest } from '../../extension/lib/recording.js';
+import { fromHar, refusalTest } from '../../extension/lib/recording.ts';
 import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.mjs';
 
 const FIXTURE = join(FIXTURES_DIR, 'demo-action-chain.har.json');

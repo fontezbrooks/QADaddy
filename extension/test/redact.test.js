@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chainOf, fromHar, toHar } from '../lib/recording.js';
+import { chainOf, fromHar, toHar } from '../lib/recording.ts';
 import { harEntry, jwt } from './helpers.js';
 
 const API = 'https://api.test';

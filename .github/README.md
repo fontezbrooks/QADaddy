@@ -470,7 +470,7 @@ npm shows the user name and the email address of the account that publishes. Use
    npm whoami
    ```
 
-3. Try it. This runs the tests, lists the files and sends nothing. The list must have 41 files:
+3. Try it. This runs the tests, lists the files and sends nothing. The list must have 45 files:
 
    ```sh
    npm publish --dry-run

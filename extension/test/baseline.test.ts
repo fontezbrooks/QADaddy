@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { browserTest, fromHar, refusalTest, toHar } from '../lib/recording.js';
+import { browserTest, fromHar, refusalTest, toHar } from '../lib/recording.ts';
 
 interface Hashes { redacted: string; kept: string }
 interface Baseline { refusals: Hashes; browser?: Hashes }

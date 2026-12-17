@@ -7,9 +7,20 @@ import { createRequire } from 'node:module';
 import { constants } from 'node:os';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { GENERATORS, browserTest, chainOf, fromHar } from '../extension/lib/recording.js';
+import { GENERATORS, browserTest, chainOf, fromHar, refusalTest } from '../extension/lib/recording.js';
+import { SAME_ACCOUNT } from '../extension/lib/refusal-test.js';
 
-const USAGE = 'Usage: qadaddy generate <file> [--format playwright|typescript|bash|browser], or qadaddy run [--browser] <file...> [-- <Playwright options>]';
+const USAGE = 'Usage: qadaddy generate <file> [--format playwright|typescript|bash|browser|refusals], or qadaddy run [--browser|--refusals] <file...> [-- <Playwright options>]';
+const HELP = `${USAGE}
+
+  run               sends the recorded calls as API tests
+  run --browser     repeats the recorded clicks in a browser
+  run --refusals    also sends calls that the API must refuse: without sign-in, without the CSRF token, and as another user.
+                    That last one needs a second account, in EMAIL_2 and PASSWORD_2. A call that is not refused does its work,
+                    so use a test system only, with accounts made for testing.
+  generate          prints the test or script and runs nothing
+
+A run ends with 0 when all tests pass, 1 when one fails, and 2 when the command itself is wrong.`;
 const WRONG_CALL = 2; // Playwright ends with 1 when a test fails
 const FOLDER = '.qadaddy';
 const CONFIG = 'playwright.config.mjs';
@@ -18,15 +29,15 @@ const MADE = '// Made by "qadaddy run"';
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const FILE_ERRORS = { ENOENT: 'There is no such file.', EISDIR: 'This is a folder, not a file.', EACCES: 'This file may not be read.' };
 
-const FORMATS = [...Object.keys(GENERATORS), 'browser'];
+const FORMATS = [...Object.keys(GENERATORS), 'browser', 'refusals'];
 
 // { text, needed }: the script, and the variables it cannot do without. Secrets are read from the environment, also when the
-// file still holds them.
+// file still holds them. A refusal test has more: its `calls`, its `notes` and what it needs a second account for, `second`.
 function scriptOf(recording, format) {
-  if (format === 'browser') {
-    const { text, run: howToRun, needed } = browserTest(recording);
-    if (howToRun === null) throw new Error(text.replace('// ', '').trim());
-    return { text, needed };
+  if (format === 'browser' || format === 'refusals') {
+    const script = (format === 'browser' ? browserTest : refusalTest)(recording);
+    if (script.run === null) throw new Error(script.text.replace('// ', '').trim());
+    return script;
   }
   const { steps, activeLinks } = chainOf(recording);
   if (steps.every(({ leftOut }) => leftOut)) throw new Error('There are no requests to replay in this file.');
@@ -48,7 +59,7 @@ function readScript(file, format) {
 function generate(args) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { format: { type: 'string', default: 'playwright' } } });
   if (positionals.length !== 1) throw new Error(USAGE);
-  if (!FORMATS.includes(values.format)) throw new Error(`Unknown format "${values.format}". Use playwright, typescript, bash or browser.`);
+  if (!FORMATS.includes(values.format)) throw new Error(`Unknown format "${values.format}". Use playwright, typescript, bash, browser or refusals.`);
   process.stdout.write(readScript(positionals[0], values.format).text);
 }
 
@@ -102,6 +113,24 @@ function checkVariables(tests) {
   if (missing.length > 0) throw new Error(`Not set in the environment: ${missing.join(', ')}. A recorded secret is never in a test.`);
 }
 
+/**
+ * What a refusal test cannot test in this run, as lines. Throws when both accounts are the same one, and when nothing is left to test.
+ */
+function untested({ file, name, calls, notes, second }) {
+  const missing = ['EMAIL_2', 'PASSWORD_2'].filter((variable) => !process.env[variable]);
+  const start = `${file}: NOT tested as another user:`;
+  const account = second.firstAddress;
+  const plain = (address) => address.trim().toLowerCase();
+  if (account !== null && missing.length === 0 && plain(process.env.EMAIL_2) === plain(process.env[account.name] ?? account.value)) throw new Error(`${file}: ${SAME_ACCOUNT}`);
+  const lacksAccount = second.calls > 0 && missing.length > 0;
+  const account2 = lacksAccount ? `${start} ${second.calls} call${second.calls === 1 ? '' : 's'}. Set ${missing.join(' and ')} to a second test account.` : '';
+  if (lacksAccount && calls.length === second.calls) throw new Error(`${account2} There is nothing else to test.`);
+  return [
+    ...(second.reason === '' ? [] : [`${start} ${second.reason}`]), ...(account2 === '' ? [] : [account2]),
+    ...(notes.length === 0 ? [] : [`${file}: ${notes.length} more test${notes.length === 1 ? '' : 's'} could not be made. The reasons are at the top of ${join(FOLDER, name)}.`]),
+  ];
+}
+
 const isMadeByRun = (path) => readFileSync(path, 'utf8').startsWith(MADE);
 
 /** Writes the tests and their config into FOLDER. `tests` are [{ file, name, text }]. Files that `run` did not make are left alone. */
@@ -134,14 +163,19 @@ function play(playwright, config, options) {
 async function run(args) {
   const end = args.indexOf('--');
   const [own, options] = end === -1 ? [args, []] : [args.slice(0, end), args.slice(end + 1)];
-  const { values, positionals: files } = parseArgs({ args: own, allowPositionals: true, options: { browser: { type: 'boolean' } } });
+  const { values, positionals: files } = parseArgs({ args: own, allowPositionals: true, options: { browser: { type: 'boolean' }, refusals: { type: 'boolean' } } });
   if (files.length === 0) throw new Error(USAGE);
+  if (values.browser && values.refusals) throw new Error('Use --browser or --refusals, not both.');
+  const format = values.browser ? 'browser' : values.refusals ? 'refusals' : 'playwright';
   // All of it is checked before anything is written or started.
-  const tests = nameTests(files).map((test) => ({ ...test, ...readScript(test.file, values.browser ? 'browser' : 'playwright') }));
+  const tests = nameTests(files).map((test) => ({ ...test, ...readScript(test.file, format) }));
   checkVariables(tests);
+  const gaps = values.refusals ? tests.flatMap(untested) : [];
   const playwright = findPlaywright();
   if (values.browser) await checkBrowser(options);
-  play(playwright, writeTests(tests), options);
+  const config = writeTests(tests);
+  for (const gap of gaps) console.error(`qadaddy: ${gap}`);
+  play(playwright, config, options);
 }
 
 // ---------- start ----------
@@ -154,7 +188,7 @@ function stop(error) {
 
 const [command, ...args] = process.argv.slice(2);
 try {
-  if (['--help', '-h', 'help'].includes(command)) console.log(USAGE);
+  if (['--help', '-h', 'help'].includes(command)) console.log(HELP);
   else if (command === 'generate') generate(args);
   else if (command === 'run') await run(args);
   else throw new Error(USAGE);

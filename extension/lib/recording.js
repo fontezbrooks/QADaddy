@@ -1,7 +1,8 @@
 // Pure: a recording as the panel holds it, the chain it gives, and the HAR file it is saved to and opened from.
-// A recording is { entries, origins, untickedLinks, skipFields, actions, isCleaned }: the HAR entries, the addresses to
+// A recording is { entries, origins, untickedLinks, skipFields, refusals, actions, isCleaned }: the HAR entries, the addresses to
 // keep (none keeps all), the keys of the links that are unticked, the paths of the response fields the Playwright test
-// does not check, what was done on the page, and whether its secrets were taken out when it was saved.
+// does not check, the choices for the refusal test (see refusals.js), what was done on the page, and whether its secrets were
+// taken out when it was saved.
 import { readActions, savedAction, typedSecrets, withRows, withVariables } from './actions.js';
 import { generateBrowserTest } from './browser-test.js';
 import { correlate } from './correlate.js';
@@ -9,8 +10,10 @@ import { generateBash, generateTypeScript } from './codegen.js';
 import { entryToStep, originOf, selectEntries } from './har.js';
 import { generatePlaywright } from './playwright.js';
 import { removeSecrets } from './redact.js';
+import { generateRefusalTest } from './refusal-test.js';
+import { NO_CHOICES, hasChoices, readChoices } from './refusals.js';
 
-// The scripts made from the calls. browserTest() below makes the one from the clicks.
+// The scripts made from the calls. browserTest() below makes the one from the clicks, and refusalTest() the one that asks for what must be refused.
 export const GENERATORS = { typescript: generateTypeScript, bash: generateBash, playwright: generatePlaywright };
 
 // The number changes only when an older QADaddy could no longer read the file. A new name in the field does not change it.
@@ -133,6 +136,12 @@ export function browserTest(recording, { redact = true } = {}) {
   return generateBrowserTest({ actions, kept, steps, links: activeLinks, skipFields: recording.skipFields, typedSecrets: typed });
 }
 
+/** The refusal test of a recording: { text, run, calls, notes, second, needed }, see refusal-test.js. */
+export function refusalTest(recording, { redact = true } = {}) {
+  const { steps, activeLinks } = chainOf(recording);
+  return generateRefusalTest(steps, activeLinks, { redact, choices: recording.refusals });
+}
+
 /**
  * The steps of a recording as the text of a HAR file, without the secrets unless `redact` is false.
  * `removed` is the number of secrets taken out. `isSameScript` is false when the file cannot give the script
@@ -152,6 +161,7 @@ export function toHar(recording, { version, redact = true }) {
       origins: recording.origins,
       untickedLinks: recording.untickedLinks.filter((key) => keys.has(key)),
       skipFields: recording.skipFields,
+      ...(hasChoices(recording.refusals ?? NO_CHOICES) ? { refusals: recording.refusals } : {}),
       ...(actions.length === 0 ? {} : { actions }),
     },
   };
@@ -188,6 +198,7 @@ export function fromHar(text) {
   if (!Array.isArray(log?.entries) || !log.entries.every(isEntry)) throw new Error(NOT_A_HAR);
   return {
     entries: log.entries, origins: textsOf(field.origins), untickedLinks: textsOf(field.untickedLinks), skipFields: textsOf(field.skipFields),
+    refusals: readChoices(field.refusals),
     actions: readActions(field.actions), isCleaned: field.secrets === 'removed',
   };
 }

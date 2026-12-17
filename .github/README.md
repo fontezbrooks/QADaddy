@@ -78,7 +78,7 @@ Needs Node 22.18 or newer (on Node 23: 23.6 or newer), and `curl` and `jq` for t
 3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **QADaddy** tab. It may be behind the `»` menu.
 4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
 5. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
-6. Click **Stop recording**, choose **TypeScript**, **bash**, **Playwright test** or **Browser test**, and click **Copy**.
+6. Click **Stop recording**, choose **TypeScript**, **bash**, **Playwright test**, **Browser test** or **Refusal test**, and click **Copy**.
 7. Save the script as `chain.mts` or `chain.sh` and run it with the password. The panel shows the command above the script. It signs in by itself and asks the site for the CSRF token of its new session:
 
 ```sh
@@ -156,6 +156,38 @@ When someone breaks `POST /api/rooms`, the test fails at `Click "Create room"` a
 
 How elements are found, which calls are checked and what Playwright stores is in [extension/README.md](../extension/README.md#the-browser-test).
 
+### As a refusal test
+
+Choose **Refusal test** to check that the API refuses what it must refuse. You get one `@playwright/test` test. It sends the recorded calls, and next to them the same calls with one thing missing:
+
+| What is wrong | What it looks for |
+|---|---|
+| No sign-in: no cookie, no token, no key | Anyone can read or change something |
+| No CSRF token on a write, but signed in | Another website can make the browser of a signed-in user send the call |
+| Another user, signed in with a second account, asks for a record that the run has just made | One user can read or change what belongs to another |
+
+```sh
+PASSWORD='demo-password' EMAIL_2='second@example.com' PASSWORD_2='...' npx playwright test refusals.spec.ts
+```
+
+**Use it on a test system only, with two accounts made for testing that share nothing.** A call that should be refused and is not does its work. On the demo site, make the second account on the sign-in page.
+
+When a site lets another user change a room, the run fails and says:
+
+```
+Step 13, POST /api/rooms/*/assets, was NOT refused as another user.
+It was sent by the second user, signed in with EMAIL_2, with the record of the first user from step 10, and the site answered 201. A refusal is 403 or 404.
+If that is a mistake of the site, it is a security bug: one user can change what belongs to another user.
+If this record is meant to be open to other users, or both accounts are in one team, add this to "Calls not to check" in the QADaddy panel and save the recording again:
+  other user: POST /api/rooms/*/assets
+```
+
+Without a second account the other two kinds run, and the report has a skipped test that names the missing variables.
+
+![The panel with Refusal test chosen: boxes for the statuses that count as a refusal and for the calls not to check, a line that says how many calls are sent of each kind, and the command with a place for both accounts](../docs/panel-refusals.png)
+
+Which calls are tested and what counts as refused is in [extension/README.md](../extension/README.md#the-refusal-test).
+
 ### See which click made which call
 
 **Record clicks** is ticked when you open the panel. While you record, the list then also shows what you did on the page: the clicks, the texts you typed, the choices in a list and the ticks. Under each stand the calls it made. So you see at once that **Create room** sent `POST /api/rooms` and then loaded both lists again.
@@ -221,6 +253,13 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   ```
 
   A file without clicks ends it with 2, and so does a value that is not set, such as `PASSWORD`, or a missing browser. Then nothing is started.
+- **What must be refused:** `--refusals` runs the [refusal test](#as-a-refusal-test). It sends calls that should be refused, so use a test system only, with accounts made for testing:
+
+  ```sh
+  PASSWORD='demo-password' EMAIL_2='second@example.com' PASSWORD_2='...' npx qadaddy run --refusals recordings/*.har.json
+  ```
+
+  Without `EMAIL_2` and `PASSWORD_2` it says what it did not test. With the same account twice it ends with 2.
 - **Another database:** a room that was there before the recording has a variable at the top of the browser test, such as `ROOM_ID`. Set it to the id of a room in that database. Without it the test looks for the recorded one.
 - **Variables:** each recording asks for the ones it needs, such as `PASSWORD`. All recordings of one command read the same ones, so two accounts need two commands, one after the other.
 - **Options for Playwright** go after `--`:
@@ -236,7 +275,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   npx qadaddy generate recordings/rooms.har.json --format bash > chain.sh
   ```
 
-  The formats are `playwright`, `typescript`, `bash` and `browser`.
+  The formats are `playwright`, `typescript`, `bash`, `browser` and `refusals`.
 
 `run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
 

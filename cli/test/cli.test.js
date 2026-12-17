@@ -9,13 +9,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { GENERATORS, browserTest, chainOf, fromHar, toHar } from '../../extension/lib/recording.js';
+import { GENERATORS, browserTest, chainOf, fromHar, refusalTest, toHar } from '../../extension/lib/recording.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = join(ROOT, 'cli/qadaddy.js');
 const FIXTURES = join(ROOT, 'extension/test/fixtures');
 const CSRF = join(FIXTURES, 'demo-csrf-chain.har.json');
-const USAGE = /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\], or qadaddy run \[--browser\] <file\.\.\.> \[-- <Playwright options>\]\n$/;
+const USAGE = /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\] <file\.\.\.> \[-- <Playwright options>\]\n$/;
 const POLL_MS = 50;
 const START_MS = 5_000;
 
@@ -319,6 +319,92 @@ test('run --browser names a value that is not set before it starts a browser, al
   }
 });
 
+// ---------- run --refusals ----------
+
+const SECOND = { EMAIL_2: 'second@example.com', PASSWORD_2: 'y' };
+
+test('generate --format refusals prints the refusal test of the panel, without the secrets that a file holds', async () => {
+  const folder = makeProject();
+  for (const text of [saved(), saved({}, { redact: false })]) {
+    const { code, stdout, stderr } = await cli(['generate', write(folder, 'a.har.json', text), '--format', 'refusals'], { cwd: folder });
+
+    assert.deepEqual([code, stderr], [0, '']);
+    assert.equal(stdout, refusalTest(fromHar(text)).text);
+    assert.doesNotMatch(stdout, /demo-password|session_token=/);
+  }
+});
+
+test('run --refusals writes one refusal test per file, starts the Playwright of the project and ends with its exit code', async () => {
+  const folder = makeProject();
+  write(folder, 'a.har.json', saved());
+  for (const exit of [0, 1]) {
+    const { code, stdout, stderr } = await cli(['run', '--refusals', 'a.har.json', '--', '--reporter=junit'], { cwd: folder, env: { PASSWORD: 'x', ...SECOND, FAKE_EXIT: String(exit) } });
+
+    assert.deepEqual([code, stderr], [exit, '']);
+    assert.deepEqual(JSON.parse(stdout).args, ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--reporter=junit']);
+    const [, ...rest] = readFileSync(join(folder, '.qadaddy/a.spec.ts'), 'utf8').split('\n');
+    assert.equal(rest.join('\n'), refusalTest(fromHar(saved())).text);
+  }
+});
+
+test('run --refusals without a second account runs the other tests and says what is not tested and which variables are missing', async () => {
+  const folder = makeProject();
+  write(folder, 'a.har.json', saved());
+  for (const [env, names] of [[{}, 'EMAIL_2 and PASSWORD_2'], [{ ...SECOND, PASSWORD_2: '' }, 'PASSWORD_2']]) {
+    const { code, stderr } = await cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', ...env } });
+
+    assert.equal(code, 0);
+    assert.equal(stderr, `qadaddy: a.har.json: NOT tested as another user: 3 calls. Set ${names} to a second test account.\n`);
+  }
+});
+
+test('run --refusals says when a recording has no sign-in for a second user, and which calls are not tested', async () => {
+  const folder = makeProject();
+  const { entries } = fromHar(saved());
+  write(folder, 'late.har.json', saved({ entries: entries.filter(({ request }) => !/sign-in/.test(request.url)) }));
+  const lost = entries.filter(({ request }) => !/\/api\/rooms$/.test(request.url));
+  write(folder, 'lost.har.json', saved({ entries: lost }));
+
+  const { code, stderr } = await cli(['run', '--refusals', 'late.har.json', 'lost.har.json'], { cwd: folder, env: { PASSWORD: 'x', COOKIE: 'x', ...SECOND } });
+
+  assert.equal(code, 0);
+  const [late, another, notes, end] = stderr.split('\n');
+  assert.equal(late, 'qadaddy: late.har.json: NOT tested as another user: the recording has no sign-in call with an address and a password. Record again from the sign-in page.');
+  assert.match(another, /^qadaddy: lost\.har\.json: NOT tested as another user: no call sends the id of a record/);
+  assert.equal(notes, `qadaddy: lost.har.json: 3 more tests could not be made. The reasons are at the top of ${join('.qadaddy', 'lost.spec.ts')}.`);
+  assert.equal(end, '');
+});
+
+test('run --refusals starts nothing when a value is missing, when both accounts are one, or when only a second account could test something', async () => {
+  const folder = makeProject();
+  write(folder, 'a.har.json', saved());
+  const { calls } = refusalTest(fromHar(saved()));
+  const openCalls = calls.filter(({ kind }) => kind !== 'other user').map(({ kind, call }) => `${kind}: ${call}`);
+  write(folder, 'others.har.json', saved({ refusals: { statuses: {}, openCalls } }));
+  const wrong = [
+    ['a.har.json', {}, 'Not set in the environment: PASSWORD. A recorded secret is never in a test.'],
+    ['a.har.json', { PASSWORD: 'x', ...SECOND, EMAIL_2: 'Demo@example.com ' }, 'a.har.json: EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.'],
+    ['a.har.json', { PASSWORD: 'x', ...SECOND, EMAIL: SECOND.EMAIL_2 }, 'a.har.json: EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.'],
+    ['others.har.json', { PASSWORD: 'x' }, 'others.har.json: NOT tested as another user: 3 calls. Set EMAIL_2 and PASSWORD_2 to a second test account. There is nothing else to test.'],
+  ];
+  for (const [file, env, message] of wrong) {
+    const { code, stdout, stderr } = await cli(['run', '--refusals', file], { cwd: folder, env: { PASSWORD: '', ...env } });
+
+    assert.deepEqual([code, stdout, stderr], [2, '', `qadaddy: ${message}\n`]);
+    assert.equal(existsSync(join(folder, '.qadaddy')), false);
+  }
+});
+
+test('the help says what each command sends, and that refusal tests belong on a test system', async () => {
+  for (const word of ['--help', '-h', 'help']) {
+    const { code, stdout, stderr } = await cli([word]);
+
+    assert.deepEqual([code, stderr], [0, '']);
+    assert.match(stdout.split('\n')[0] + '\n', USAGE);
+    assert.match(stdout, /--refusals .*must refuse.*EMAIL_2 and PASSWORD_2.*test system only, with accounts made for testing/s);
+  }
+});
+
 // ---------- wrong calls ----------
 
 const NO_STEPS = JSON.stringify({ log: { entries: [] } });
@@ -331,7 +417,7 @@ const WRONG = [
   ['generate with two files', ['generate', 'a.har.json', 'b.har.json'], USAGE],
   ['run without a file', ['run'], USAGE],
   ['run with Playwright options only', ['run', '--', '--headed'], USAGE],
-  ['an unknown format', ['generate', 'a.har.json', '--format', 'python'], /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash or browser\.\n$/],
+  ['an unknown format', ['generate', 'a.har.json', '--format', 'python'], /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash, browser or refusals\.\n$/],
   ['a format without a value', ['generate', 'a.har.json', '--format'], /^qadaddy: .*--format.*\n$/],
   ['a name every object has', ['generate', 'a.har.json', '--format', 'constructor'], /^qadaddy: Unknown format "constructor"/],
   ['an unknown option', ['generate', 'a.har.json', '--fast'], /^qadaddy: .*--fast.*\n$/],
@@ -342,6 +428,13 @@ const WRONG = [
     [`${command.join(' ')}: clicks from before there were locators`, [...command, 'old.har.json'], /^qadaddy: old\.har\.json: No browser test: 2 of the 2 recorded actions have no locator, .* Record it again\.\n$/],
     [`${command.join(' ')}: a file that is not a HAR`, [...command, 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
   ]),
+  ...[['generate', '--format', 'refusals'], ['run', '--refusals']].flatMap((command) => [
+    [`${command.join(' ')}: a file in which nobody is signed in`, [...command, 'open.har.json'], /^qadaddy: open\.har\.json: No refusal test: no call was sent with a session, a token or a key after a sign-in\.\n$/],
+    [`${command.join(' ')}: a file with no requests`, [...command, 'none.har.json'], /^qadaddy: none\.har\.json: No requests to replay: [^\n]*\n$/],
+    [`${command.join(' ')}: a file that is not a HAR`, [...command, 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
+  ]),
+  ['run --refusals: a file without a refusal test after a good one', ['run', '--refusals', 'a.har.json', 'open.har.json'], /^qadaddy: open\.har\.json: No refusal test/],
+  ['run with --browser and --refusals', ['run', '--browser', '--refusals', 'clicks.har.json'], /^qadaddy: Use --browser or --refusals, not both\.\n$/],
   ['run --browser: a file without clicks after a good one', ['run', '--browser', 'clicks.har.json', 'a.har.json'], /^qadaddy: a\.har\.json: No browser test: no clicks/],
   ['run --browser: two files of one name', ['run', '--browser', 'clicks.har.json', 'folder/clicks.har.json'], /would both become clicks\.spec\.ts/],
   ...['generate', 'run'].flatMap((command) => [
@@ -364,6 +457,7 @@ for (const [reason, args, message] of WRONG) {
     const files = {
       'a.har.json': saved(), 'b.har.json': saved(), 'folder/a.har.json': saved(), 'my room.har.json': saved(), 'folder/My-Room.har': saved(), 'not.har.json': 'hello',
       'clicks.har.json': clicked(), 'folder/clicks.har.json': clicked(), 'old.har.json': withoutLocators(),
+      'open.har.json': saved({ entries: fromHar(saved()).entries.filter(({ request }) => request.url.includes('/sign-in')) }),
       'newer.har.json': '{"log":{"entries":[],"_QADaddy":{"version":2}}}', 'none.har.json': NO_STEPS, 'left-out.har.json': JSON.stringify({ log: { entries: leftOut } }),
     };
     for (const [name, text] of Object.entries(files)) write(folder, name, text);
@@ -392,7 +486,7 @@ test('run in a folder without @playwright/test: one line, code 2, and nothing is
 // Everything that becomes public with `npm publish`. A published version cannot be taken back, so a new file is added here by hand.
 const PACKED = [
   'LICENSE', 'README.md', 'cli/qadaddy.js', 'extension/lib/actions.js', 'extension/lib/browser-test.js', 'extension/lib/calls.js', 'extension/lib/codegen.js', 'extension/lib/correlate.js', 'extension/lib/fields.js', 'extension/lib/har.js',
-  'extension/lib/playwright.js', 'extension/lib/recorder.js', 'extension/lib/recording.js', 'extension/lib/records.js', 'extension/lib/redact.js', 'extension/lib/timers.js', 'package.json',
+  'extension/lib/playwright.js', 'extension/lib/recorder.js', 'extension/lib/recording.js', 'extension/lib/records.js', 'extension/lib/redact.js', 'extension/lib/refusal-test.js', 'extension/lib/refusals.js', 'extension/lib/timers.js', 'package.json',
 ];
 const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/i;
 const HOME_FOLDER = /\/(Users|home)\/\w|[A-Z]:\\Users\\/;

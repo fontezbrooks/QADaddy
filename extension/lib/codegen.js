@@ -33,6 +33,7 @@ const RUN = {
   bash: { file: 'chain.sh', program: 'bash', needs: 'curl 7.76 or newer and jq' },
   // 1.50 has test.step.skip. Playwright runs a test only from the project's test folder.
   playwright: { file: 'chain.spec.ts', where: ' in the test folder of your project', program: 'npx playwright test', needs: '@playwright/test 1.50 or newer' },
+  refusals: { file: 'refusals.spec.ts', where: ' in the test folder of your project', program: 'npx playwright test', needs: '@playwright/test 1.50 or newer' },
   browser: { file: 'clicks.spec.ts', where: ' in the test folder of your project', program: 'npx playwright test', needs: '@playwright/test 1.50 or newer and its Chromium (npx playwright install chromium)' },
 };
 
@@ -84,7 +85,7 @@ function urlParts(step, stepLinks, secretAt) {
   return mergeStrings([...joinParts(segments, '/'), ...(params.length > 0 ? ['?', ...joinParts(params, '&')] : [])]);
 }
 
-function planBody(step, stepLinks, secretAt) {
+export function planBody(step, stepLinks, secretAt) {
   if (step.body === null || step.body === '') return null;
   const json = parseJson(step.body);
   if (json === null || typeof json !== 'object') return planForm(step, stepLinks, secretAt);
@@ -122,7 +123,14 @@ export function fieldVariable(keys) {
   return /^[A-Z]/.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`;
 }
 
-const fieldKey = (stepIndex, where, at) => `${stepIndex}:${where}:${pathKey(at)}`;
+export const fieldKey = (stepIndex, where, at) => `${stepIndex}:${where}:${pathKey(at)}`;
+
+/** Every value in the query, the JSON body and the form of a step, with the names it stands under: the form field user[password] has two. */
+export const requestFields = (step) => [
+  ...[...new URL(step.url).searchParams].map(([name, value], at) => ({ where: 'query', at, keys: [name], value })),
+  ...leaves(parseJson(step.body)).map(({ value, path }) => ({ where: 'body', at: path, keys: path.filter((key) => typeof key === 'string'), value })),
+  ...(formFields(step)?.fields ?? []).map(({ name, value }, at) => ({ where: 'form', at, keys: name.split(/[[\]]+/).filter(Boolean), value })),
+];
 
 /**
  * The query parameters, JSON body fields and form fields that hold a secret: a non-empty string
@@ -135,10 +143,7 @@ const fieldKey = (stepIndex, where, at) => `${stepIndex}:${where}:${pathKey(at)}
 export function secretFields(steps, links) {
   return steps.flatMap((step, index) => {
     const isLinked = (where, at) => links.some((link) => link.toStep === index && link.where === where && pathKey(link.at) === pathKey(at));
-    const fromQuery = [...new URL(step.url).searchParams].map(([name, value], at) => ({ where: 'query', at, keys: [name], value }));
-    const fromBody = leaves(parseJson(step.body)).map(({ value, path }) => ({ where: 'body', at: path, keys: path.filter((key) => typeof key === 'string'), value }));
-    const fromForm = (formFields(step)?.fields ?? []).map(({ name, value }, at) => ({ where: 'form', at, keys: name.split(/[[\]]+/).filter(Boolean), value }));
-    const usable = [...fromQuery, ...fromBody, ...fromForm].filter(({ where, at, value }) => typeof value === 'string' && value !== '' && !isLinked(where, at));
+    const usable = requestFields(step).filter(({ where, at, value }) => typeof value === 'string' && value !== '' && !isLinked(where, at));
     const isSecret = ({ keys }) => keys.some((key) => SECRET_FIELD.test(key));
     const signsIn = usable.some((field) => field.where !== 'query' && isSecret(field) && field.keys.some((key) => PASSWORD_FIELD.test(key)));
     return usable.flatMap((field) => {
@@ -398,7 +403,7 @@ export function buildPlan(allSteps, allLinks, redact) {
   const fillsQuery = planned.some((step) => step.url.some((part) => part.encoded === true));
   const found = blockers(allSteps, allLinks);
   const blocked = found.length === 0 ? [] : [BLOCKED, ...found.map(({ message }) => message), blockerAdvice(found)];
-  return { bases, secrets, expiring, steps: planned, sent: planned.filter((step) => !step.leftOut), blocked, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
+  return { bases, secrets, variables, expiring, steps: planned, sent: planned.filter((step) => !step.leftOut), blocked, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
 }
 
 export const stepRefs = (step) =>
@@ -417,9 +422,9 @@ export function intro(plan) {
 // The variables that must be set to run a script.
 export const requiredNames = (plan, redact) => (redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : []);
 
-// The command that runs a script. `token` (an entry of plan.expiring) is shown as the one to replace.
-export function runCommand(language, plan, redact, token = null) {
-  const names = new Set([...requiredNames(plan, redact), ...(token ? [token.name] : [])]);
+// The command that runs a script. `token` (an entry of plan.expiring) is shown as the one to replace, `more` are variables that only some outputs read.
+export function runCommand(language, plan, redact, token = null, more = []) {
+  const names = new Set([...requiredNames(plan, redact), ...more, ...(token ? [token.name] : [])]);
   const { program, file } = RUN[language];
   return `${[...names].map((name) => `${name}='${name === token?.name ? token.example : '...'}' `).join('')}${program} ${file}`;
 }

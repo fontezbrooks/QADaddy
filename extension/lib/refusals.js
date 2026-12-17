@@ -4,7 +4,7 @@
 // left out, and `notes` says why.
 import { isGraphql, isRead } from './browser-test.js';
 import { PASSWORD_FIELD, SECRET_FIELD, fieldKey, requestFields } from './codegen.js';
-import { SCHEME, isIdLike, parseJson, safeDecode } from './correlate.js';
+import { SCHEME, isIdLike, leaves, parseJson, safeDecode } from './correlate.js';
 
 // `mark` is what a failure prints and "Calls not to check" takes.
 export const KINDS = [
@@ -167,10 +167,34 @@ function readSteps(steps, links, plan) {
   const isMade = ({ fromStep, fromPath, value }) => fromStep > start && hasWorked(steps[fromStep]) && steps[fromStep].method === 'POST' && !isRead(steps[fromStep])
     && isOwnId(fromPath, steps[fromStep]) && !steps.slice(0, fromStep + 1).some((step) => !step.leftOut && sentValues(step).includes(value));
 
-  return { signIn, start, names, linksOf, recordLinks, headersOf, sendsSession, secretsIn, fieldsOf, hasOldId, isMade, isApps };
+  // A POST that gave the id of something new. It adds a record and changes none, also below an old one.
+  const makesRecord = (index) => steps[index].method === 'POST' && leaves(parseJson(steps[index].responseBody)).some(({ value, path }) => {
+    const id = String(value);
+    return isGiven(value) && isIdName(String(path.findLast((key) => typeof key === 'string') ?? '')) && isOwnId(path, steps[index])
+      && !steps.slice(0, index + 1).some((step, at) => !step.leftOut && (sentValues(step).includes(id) || (at < index && (step.responseBody ?? '').includes(id))));
+  });
+
+  return { signIn, start, names, linksOf, recordLinks, headersOf, sendsSession, secretsIn, fieldsOf, hasOldId, isMade, makesRecord, isApps };
 }
 
 // ---------- another user ----------
+
+// The steps that made the records under which the record of a step was made: the room of an invite.
+function stepsAbove(index, recordLinks, seen = new Set()) {
+  for (const { fromStep } of recordLinks[index]) {
+    if (seen.has(fromStep)) continue;
+    seen.add(fromStep);
+    stepsAbove(fromStep, recordLinks, seen);
+  }
+  return seen;
+}
+
+/** True when a write can change a record that the run did not make. The room in the address of an invite that the run made is not changed. */
+function changesOldRecord(index, { recordLinks, hasOldId, isMade, makesRecord }) {
+  if (hasOldId[index]) return true;
+  const isBelowOld = ({ fromStep }) => recordLinks[index].some((link) => isMade(link) && stepsAbove(link.fromStep, recordLinks).has(fromStep));
+  return !makesRecord(index) && recordLinks[index].some((link) => !isMade(link) && !isBelowOld(link));
+}
 
 /**
  * The records of the first user to ask for at a step, as lists of the steps that made them. In each list one record is the
@@ -178,7 +202,7 @@ function readSteps(steps, links, plan) {
  * without its own invite is not asked for, because such a pair is never found.
  */
 function foreignSets(index, { recordLinks, isMade }) {
-  const above = (at) => new Set(recordLinks[at].flatMap(({ fromStep }) => [fromStep, ...above(fromStep)]));
+  const above = (at) => stepsAbove(at, recordLinks);
   const here = [...new Set(recordLinks[index].map(({ fromStep }) => fromStep))];
   const made = here.filter((step) => recordLinks[index].filter(({ fromStep }) => fromStep === step).every(isMade));
   const withParents = (step) => [...here.filter((other) => above(step).has(other)), step];
@@ -221,7 +245,7 @@ function whyNoSecond(facts, plan, steps) {
 
 // ---------- all of it ----------
 
-const OLD_RECORD = 'it changes something with an id from the recording, and only records that the run made are used';
+const OLD_RECORD = 'it changes a record that was there before the run, and only records that the run made are used';
 
 // Why a call cannot be sent without sign-in, or ''.
 function whyNotAlone(index, { secretsIn, names }) {
@@ -240,7 +264,7 @@ function whyUnusable(step) {
 function kindsAt(index, steps, facts, noSecond) {
   const { headersOf, fieldsOf, hasOldId, recordLinks, linksOf } = facts;
   const isWrite = !isRead(steps[index]);
-  const old = isWrite && hasOldId[index] ? OLD_RECORD : '';
+  const old = isWrite && changesOldRecord(index, facts) ? OLD_RECORD : '';
   const hasTokenTwice = fieldsOf(index).some(({ keys }) => keys.some((key) => CSRF.test(key)));
   const noToken = isWrite && headersOf(index, 'token').length > 0 ? [{ kind: NO_TOKEN, reason: old || (hasTokenTwice ? 'it has the token in its address or its body too' : ''), sets: [undefined] }] : [];
 

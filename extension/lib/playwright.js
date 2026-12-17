@@ -14,6 +14,14 @@ const JSON_TYPE = /^\s*application\/json\s*(;|$)/i;
 export const needsBytes = ({ headers, body }) => body?.raw !== undefined && parseJson(body.raw) === undefined
   && headers.some(({ name, value }) => /^content-type$/i.test(name) && JSON_TYPE.test(value));
 
+// Playwright gives a whole test 30 seconds. That is a second for each of 30 calls; with more of them a slow but healthy API can need longer.
+const START_S = 30;
+const CALL_S = 2;
+const CALLS_WITHOUT_LIMIT = 30;
+
+/** The line that gives a test time for this many calls. A longer limit of the project stays, and 0, which is none. */
+export const timeLimit = (calls) => `test.setTimeout(test.info().timeout && Math.max(test.info().timeout, ${START_S + CALL_S * calls}_000));`;
+
 const inWords = (numbers) => (numbers.length === 1 ? `step ${numbers[0]} sends` : `steps ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)} send`);
 
 /** The values of a response that later steps send, as [{ path, senders: [step number] }]. */
@@ -142,6 +150,7 @@ export function generatePlaywright(steps, links, { redact = true, skipFields = [
     ...(plan.sent.some(needsBytes) ? ['declare const Buffer: { from(text: string): any };'] : []),
     '',
     "test('replays the recorded chain', async ({ request }) => {",
+    ...(plan.sent.length > CALLS_WITHOUT_LIMIT ? [`  ${timeLimit(plan.sent.length)}`] : []),
     ...(plan.blocked.length > 0 ? ['  // The test stops here, before it sends anything.', `  throw new Error(${JSON.stringify(plan.blocked.join('\n'))});`, ''] : []),
     ...tsVariables(plan, redact).map((line) => `  ${line}`),
     '',

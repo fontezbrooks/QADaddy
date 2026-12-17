@@ -367,3 +367,27 @@ test('a GraphQL step is named after its operation', async () => {
 
   assert.deepEqual(titles, ['1. POST /graphql CreatePost']);
 });
+
+// ---------- the time limit ----------
+
+const manySteps = (count) => Array.from({ length: count }, (_, at) => makeStep({ url: `https://api.example.com/things/${at}x`, response: { a: 1 } }));
+
+test('a test of up to 30 calls has the time limit of Playwright, and a longer one a limit that grows with its calls', () => {
+  assert.doesNotMatch(generatePlaywright(manySteps(30), []), /setTimeout/);
+  for (const [count, wanted] of [[31, '92_000'], [100, '230_000'], [400, '830_000']]) assert.ok(generatePlaywright(manySteps(count), []).includes(`  test.setTimeout(test.info().timeout && Math.max(test.info().timeout, ${wanted}));\n`), String(count));
+});
+
+test('a step that is left out counts for no time', () => {
+  const steps = [...manySteps(30), { ...makeStep({ url: 'https://api.example.com/page' }), leftOut: 'a page' }];
+  assert.doesNotMatch(generatePlaywright(steps, []), /setTimeout/);
+});
+
+test('the limit of a long test is never lower than the one of the project, and none stays none', async () => {
+  const steps = manySteps(31);
+  for (const [timeout, wanted] of [[30_000, 92_000], [600_000, 600_000], [0, 0]]) {
+    const { limits, error } = await play(generatePlaywright(steps, []), { reply: asRecorded(steps), timeout });
+
+    assert.equal(error, null);
+    assert.deepEqual(limits, [wanted]);
+  }
+});

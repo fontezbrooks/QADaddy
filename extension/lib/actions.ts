@@ -198,8 +198,10 @@ export function savedAction(action: RecordedAction): Action {
   return { at, page, kind: action.kind, ...(isElement(element) ? { element: { tag: element.tag, name: element.name } } : {}), ...more };
 }
 
-const isAction = (action: unknown): action is RecordedAction => hasShape(action) && (action.secret === undefined || VARIABLE.test(String(action.secret)))
-  && (!TYPING.includes(action.kind) || action.value !== undefined || action.secret !== undefined);
+// Only what was typed can be a secret, so a choice needs its value.
+const isAction = (action: unknown): action is RecordedAction => hasShape(action) && originOf(action.page) !== null
+  && (action.secret === undefined || (isText(action.secret) && VARIABLE.test(action.secret)))
+  && (!TYPING.includes(action.kind) || action.value !== undefined || (action.kind === 'fill' && action.secret !== undefined));
 
 /** The actions in a file. What is not an action is left out, as an older or a newer QADaddy may have written it. */
 export const readActions = (value: unknown): Action[] => (Array.isArray(value) ? value.filter(isAction).map(savedAction).toSorted(byTime) : []);

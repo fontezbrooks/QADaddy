@@ -4,8 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
-import { locatorCode } from '../../extension/lib/browser-test.js';
-import { recorderCall } from '../../extension/lib/recorder.js';
+import { recordOn } from './clicks-page.mjs';
 import { executablePath, skip } from './panel-page.mjs';
 
 const ID = 'e2fe888e-b0ad-48c1-b6a4-d3d28369bea6';
@@ -15,20 +14,7 @@ let browser;
 before(async () => { if (!skip) browser = await chromium.launch({ executablePath }); });
 after(() => browser?.close());
 
-/** Records `use(page)` on a page with `html` and returns the events with `find`, which gives what Playwright finds for a locator. */
-async function record(html, use, check) {
-  const page = await browser.newPage();
-  try {
-    await page.setContent(`<!doctype html><title>x</title>${html}`);
-    const call = recorderCall({ startedAt: Date.now() });
-    await page.evaluate(call);
-    await use(page);
-    const events = await page.evaluate(call);
-    await check(events, (locator) => new Function('page', `return ${locatorCode(locator)}`)(page), page);
-  } finally {
-    await page.close();
-  }
-}
+const record = (...args) => recordOn(browser, ...args);
 
 // What the case shows: [the page, the element that is clicked, its locator, the element that is meant when it is another one].
 const CASES = {
@@ -86,6 +72,19 @@ for (const [name, [html, target, expected, meant = target]] of Object.entries(CA
     });
   });
 }
+
+test('a locator can be looked up as if there were no test ids, and that changes nothing on the page', { skip }, async () => {
+  const html = '<button data-testid="save" data-cy="go">Save</button><button data-testid="icon" data-cy="icon"></button><button></button>';
+  await record(html, async (page) => {
+    const before = await page.content();
+    const lookUp = (at, options) => page.evaluate(([index, more]) => window[Symbol.for('QADaddy recorder')].lookUp(document.querySelectorAll('button')[index], more).locator, [at, options]);
+
+    assert.deepEqual(await lookUp(0), { by: 'testid', name: 'save' });
+    assert.deepEqual(await lookUp(0, { hasTestIds: false }), role('button', 'Save'));
+    assert.deepEqual(await lookUp(1, { hasTestIds: false }), { by: 'css', name: 'button:nth-of-type(2)' });
+    assert.equal(await page.content(), before);
+  }, (events) => assert.deepEqual(events, []));
+});
 
 test('a drawn checkbox can be ticked and unticked with the locator that is written', { skip }, async () => {
   for (const name of Object.keys(CASES).filter((title) => title.includes('drawn with CSS') || title.includes('under the drawing'))) {

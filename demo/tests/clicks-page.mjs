@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { locatorCode } from '../../extension/lib/browser-test.js';
+import { recorderCall } from '../../extension/lib/recorder.js';
 import { serve } from './panel-page.mjs';
 
 // The seeded user's password. Local test credentials, printed in the README; not a secret.
@@ -141,21 +142,72 @@ export async function withPage({ browser, extension, isStorageWatched = true }, 
 }
 
 /**
- * Checks the locator the recorder has for `target` with Playwright, before the target is used: the page is then as it will be
- * when the browser test looks for it. Returns { locator, tag, result }, where `result` is 'right', 'none', 'several', 'wrong'
- * (another element) or 'missing' (the recorder has no locator).
+ * Records `use(page)` on a page with `html`, without the panel, and gives `check` the events, `find` (what Playwright finds
+ * for a locator) and the page.
+ */
+export async function recordOn(browser, html, use, check) {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<!doctype html><title>x</title>${html}`);
+    const call = recorderCall({ startedAt: Date.now() });
+    await page.evaluate(call);
+    await use(page);
+    const events = await page.evaluate(call);
+    await check(events, (locator) => new Function('page', `return ${locatorCode(locator)}`)(page), page);
+  } finally {
+    await page.close();
+  }
+}
+
+/**
+ * What Playwright finds for a locator of the recorder: 'right' is `element` and nothing else, 'none', 'several', 'wrong' is
+ * another element, and 'missing' is no locator at all. `element` is a handle.
+ */
+export async function checkFound(page, locator, element) {
+  if (locator === undefined) return 'missing';
+  const written = new Function('page', `return ${locatorCode(locator)}`)(page);
+  const count = await written.count();
+  if (count !== 1) return count === 0 ? 'none' : 'several';
+  // getByText finds the words inside the element, and a drawn checkbox is clicked by its label.
+  const isRight = await written.evaluate((found, used) => found === used || used.contains(found) || found.closest('label')?.control === used, element);
+  return isRight ? 'right' : 'wrong';
+}
+
+/**
+ * Checks the locator the recorder has for `target`, before the target is used: the page is then as it will be when the
+ * browser test looks for it. Returns { locator, tag, role, result }, see checkFound().
  */
 export async function checkLocator(page, target) {
   const handle = await target.elementHandle();
   const looked = await handle.evaluateHandle((el) => window[Symbol.for('QADaddy recorder')].lookUp(el));
-  const { locator, tag } = await looked.evaluate(({ locator: found, element }) => ({ locator: found, tag: element.localName }));
-  if (locator === undefined) return { locator, tag, result: 'missing' };
-  const written = new Function('page', `return ${locatorCode(locator)}`)(page);
-  const count = await written.count();
-  if (count !== 1) return { locator, tag, result: count === 0 ? 'none' : 'several' };
-  // getByText finds the words inside the element, and a drawn checkbox is clicked by its label.
-  const isRight = await written.evaluate((found, { element }) => found === element || element.contains(found) || found.closest('label')?.control === element, looked);
-  return { locator, tag, result: isRight ? 'right' : 'wrong' };
+  const { locator, tag, role } = await looked.evaluate(({ locator: found, element }) => ({ locator: found, tag: element.localName, role: element.getAttribute('role') ?? '' }));
+  return { locator, tag, role, result: await checkFound(page, locator, await looked.getProperty('element')) };
+}
+
+const USABLE = ['a[href]', 'button', 'input:not([type=hidden])', 'select', 'textarea', 'summary',
+  ...['button', 'link', 'checkbox', 'radio', 'switch', 'tab', 'menuitem', 'option', 'combobox', 'treeitem'].map((role) => `[role=${role}]`)].join(', ');
+
+/**
+ * Checks the locators of all visible elements of a page that can be used, as usual and as if there were no test ids. It only
+ * reads the page. Returns a list of { hasTestIds, locator, tag, role, result }, see checkFound().
+ */
+export async function surveyLocators(page) {
+  const looked = await page.evaluateHandle((usable) => {
+    const { lookUp } = window[Symbol.for('QADaddy recorder')];
+    const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
+    const isShown = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
+    return within(document).filter((el) => el.matches(usable) && isShown(el)).flatMap((el) => [true, false].map((hasTestIds) => ({ hasTestIds, ...lookUp(el, { hasTestIds }) })));
+  }, USABLE);
+  const list = await looked.evaluate((items) => items.map(({ hasTestIds, locator, element }) => ({ hasTestIds, locator, tag: element.localName, role: element.getAttribute('role') ?? '' })));
+  const checked = [];
+  for (const [at, item] of list.entries()) {
+    const element = await looked.evaluateHandle((items, index) => items[index].element, at);
+    const result = await checkFound(page, item.locator, element).catch(() => 'wrong');
+    const isThere = await element.evaluate((el) => el.isConnected); // the page can have drawn it anew meanwhile
+    if (result === 'right' || isThere) checked.push({ ...item, result });
+    await element.dispose();
+  }
+  return checked;
 }
 
 /** Signs in with the keyboard: types the password and presses Enter. */

@@ -43,16 +43,33 @@ export async function until(check, what) {
 
 const asList = (headers) => Object.entries(headers).map(([name, value]) => ({ name, value }));
 
-/** What Chrome's DevTools hands an extension for a finished call. */
-export async function entryOf(request) {
+/**
+ * Gives a function that says when the page asked for a finished call. The `startTime` of Playwright is when the call was sent, and
+ * that can be later: the browser may first ask another address for leave. But `responseEnd` counts from when the page asked.
+ */
+async function watchAsked(devtools) {
+  const requests = new Map();
+  const answered = [];
+  devtools.on('Network.requestWillBeSent', ({ requestId, timestamp, wallTime }) => requests.set(requestId, { timestamp, wallTime }));
+  devtools.on('Network.responseReceived', ({ requestId, response: { url, timing } }) => {
+    const { timestamp, wallTime } = requests.get(requestId) ?? {};
+    if (timing && wallTime) answered.push({ url, sentAt: (timing.requestTime - timestamp + wallTime) * 1000, askedAt: wallTime * 1000 });
+  });
+  await devtools.send('Network.enable');
+  // Chrome reads the clock for each listener, so the times of one call differ by a part of a millisecond.
+  return (request) => answered.find(({ url, sentAt }) => url === request.url() && Math.abs(sentAt - request.timing().startTime) < 1)?.askedAt ?? request.timing().startTime;
+}
+
+/** What Chrome's DevTools hands an extension for a finished call. `askedAt` comes from watchAsked(). */
+async function entryOf(request, askedAt) {
   const response = await request.response();
   const type = (await response.allHeaders())['content-type'] ?? '';
   const text = await response.text().catch(() => undefined);
-  const { startTime, responseEnd } = request.timing();
+  const { responseEnd } = request.timing();
   const body = request.postData();
   return {
     _resourceType: request.resourceType(),
-    startedDateTime: new Date(startTime).toISOString(),
+    startedDateTime: new Date(askedAt(request)).toISOString(),
     time: Math.max(0, responseEnd),
     request: { method: request.method(), url: request.url(), headers: asList(await request.allHeaders()), ...(body === null ? {} : { postData: { mimeType: 'application/json', text: body } }) },
     response: { status: response.status(), headers: asList(await response.allHeaders()), content: { mimeType: type.split(';')[0], text } },
@@ -85,6 +102,7 @@ export async function withPage({ browser, extension, isStorageWatched = true }, 
     await page.goto(address);
     // As DevTools does it. page.evaluate() uses the page's own eval(), which a Content-Security-Policy can forbid.
     const devtools = await pageContext.newCDPSession(page);
+    const askedAt = await watchAsked(devtools);
     const evaluate = (expression) => devtools.send('Runtime.evaluate', { expression, returnByValue: true }).then(
       ({ result, exceptionDetails }) => (exceptionDetails ? { failure: { isException: true, value: exceptionDetails.exception.description } } : { value: result.value }),
       () => ({ failure: { isError: true, code: 'E_FAILED' } }),
@@ -98,7 +116,7 @@ export async function withPage({ browser, extension, isStorageWatched = true }, 
     });
     page.on('requestfinished', async (request) => {
       if (!['fetch', 'xhr'].includes(request.resourceType())) return;
-      const entry = await entryOf(request).catch(() => null);
+      const entry = await entryOf(request, askedAt).catch(() => null);
       if (entry === null || panel.isClosed()) return;
       await panel.evaluate((item) => window.__deliver?.({ ...item, getContent: (done) => done(item.response.content.text) }), entry).catch(() => {});
     });

@@ -219,6 +219,26 @@ test('a name that only one account can use does not make the real call fail: the
   assert.match(problems[0], /^NOT tested as another user: step 3, GET \/notes\/\*\.\s+The second user could not do step 2 \(POST \/notes\) itself: the site answered 409/);
 });
 
+// The site with the number of the request in each refusal, as many sites have it.
+const withRequestNumber = (site, next) => ({ answerTo: (call) => {
+  const answer = site.answerTo(call);
+  const body = JSON.parse(answer.body);
+  return answer.status === 403 ? { ...answer, body: JSON.stringify({ error: body.error, request: next() }) } : answer;
+} });
+
+test('a site that looks at the token first refuses the call without sign-in because of the token: that proves nothing, and is said', async () => {
+  // The session is gone, so its token is wrong. Whether the site looks at the sign-in too, nobody can see.
+  let count = 0;
+  const tokenFirst = (error) => miniSite({ before: (_call, who, { isWrite, path }) => (isWrite && who === undefined && !path.startsWith('/api/auth/') ? { status: 403, body: JSON.stringify({ error, request: (count += 1) }) } : undefined) });
+  const { text } = refusalTest(fixture('csrf'));
+  const sameWords = await runRefusals(text, withRequestNumber(tokenFirst('Send the CSRF token'), () => (count += 1)), { env: ENV });
+  const otherWords = await runRefusals(text, withRequestNumber(tokenFirst('Sign in first'), () => (count += 1)), { env: ENV });
+
+  assert.equal(sameWords.problems.length, 3);
+  assert.match(sameWords.problems[0], /^Step 7, POST \/api\/assets: it is not clear whether this is refused without sign-in\.\s.*the same answer as to the call without the CSRF token/s);
+  assert.deepEqual(otherWords.problems, []);
+});
+
 // ---------- N3: which steps ----------
 
 test('which steps get a test: not the sign-in, not what came before it, and the same call once', () => {
@@ -252,6 +272,13 @@ test('which steps get a test: one recorded with an error gets none and is listed
   assert.match(notesOf(entries), /^GET \/notes\/\*: it was recorded with the status 404/m);
 });
 
+test('which steps get a test: one that was answered with a redirect gets none, because a refusal can look the same', () => {
+  const entries = [SIGN_IN, MAKE, { ...READ, response: { ...READ.response, status: 302 } }];
+
+  assert.deepEqual(callsOf(entries), ['no sign-in: POST /notes']);
+  assert.match(notesOf(entries), /GET \/notes\/\*: it was recorded with a redirect/);
+});
+
 test('which steps get a test: a later sign-in and a sign-out are not sent without sign-in, because both work without it', () => {
   const again = { ...SIGN_IN, startedDateTime: '2026-12-14T18:00:08.000Z' };
   const out = harEntry({ method: 'POST', url: `${API}/auth/sign-out`, headers: BEARER, body: {}, second: 7 });
@@ -268,7 +295,7 @@ test('which steps get a test: only a record that this run made is used, and the 
   const old = harEntry({ method: 'DELETE', url: `${API}/notes/${OTHER_UUID}`, headers: BEARER, second: 5 });
 
   assert.ok(!callsOf([SIGN_IN, list, READ]).some((call) => call.startsWith('other user')));
-  assert.match(notesOf([SIGN_IN, list, READ]), /other user: GET \/notes\/\*: .*not made in this recording/);
+  assert.match(notesOf([SIGN_IN, list, READ]), /other user: GET \/notes\/\*: .*no POST of this recording gave its id/);
   assert.deepEqual(callsOf([SIGN_IN, MAKE, old]), ['no sign-in: POST /notes'], 'nothing is sent to a record that only the recording knows');
   assert.match(notesOf([SIGN_IN, MAKE, old]), /DELETE \/notes\/\*: .*id from the recording/);
   assert.ok(callsOf([SIGN_IN, MAKE, write]).includes('other user: DELETE /notes/*'));

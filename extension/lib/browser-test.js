@@ -12,6 +12,7 @@ import { RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds,
 const READ_METHODS = ['GET', 'HEAD'];
 // A call that starts later than this after an action, and after the calls the action made, is most likely made by a timer.
 const CAUSED_MS = 1_000 + CLOCK_SLACK_MS;
+const PROMPT_MS = 200; // for a read after the end of another call
 // The time limit of the test.
 const START_S = 30;
 const ACTION_S = 5;
@@ -95,12 +96,28 @@ const isRead = (step) => READ_METHODS.includes(step.method) || (step.method === 
 
 const endOf = (entry) => startedAt(entry) + (entry.time ?? 0);
 
+// When the last part of an action was done: the field was left, or a question of the browser was answered.
+const doneAt = (action) => Math.max(...[action.leftAt ?? action.at, ...(action.dialogs ?? []).map((dialog) => dialog.at)].map(Date.parse));
+
 /** Which calls followed from their action: right after it, or right after a call that did. `made` are the calls of each action. */
 function causedCalls(actions, made, kept) {
   return new Set(made.flatMap((calls, at) => calls.reduce(({ caused, until }, index) => {
     const isCaused = startedAt(kept[index]) <= until + CAUSED_MS;
     return { caused: isCaused ? [...caused, index] : caused, until: isCaused ? Math.max(until, endOf(kept[index])) : until };
-  }, { caused: [], until: Math.max(...[actions[at].leftAt ?? actions[at].at, ...(actions[at].dialogs ?? []).map((dialog) => dialog.at)].map(Date.parse)) }).caused));
+  }, { caused: [], until: doneAt(actions[at]) }).caused));
+}
+
+/**
+ * The same for reads, with less time after a call. A page also reads when it is scrolled or when the mouse is over a link, and
+ * the recorder sees neither. A page that needed an answer for its next read sends it at once, and a person takes longer.
+ */
+function promptCalls(actions, made, kept, caused, isWrite) {
+  return new Set(made.flatMap((calls, at) => calls.reduce((prompt, index) => {
+    const start = startedAt(kept[index]);
+    const isAfterAction = [timeOf(actions[at]), doneAt(actions[at])].some((time) => start <= time + CAUSED_MS);
+    const isAfterCall = prompt.some((other) => start >= endOf(kept[other]) - CLOCK_SLACK_MS && start <= endOf(kept[other]) + PROMPT_MS);
+    return (isWrite(index) ? caused.has(index) : isAfterAction || isAfterCall) ? [...prompt, index] : prompt;
+  }, [])));
 }
 
 // Where a page is, without what changes in it. Some pages keep their place after a "#".
@@ -115,7 +132,7 @@ function pageOpeners(actions) {
 
 /**
  * The calls each action waits for, as lists of { index, nth, isNeeded, isFresh, after, seconds, isRead, like, unlike }, `index` is the place in `steps`:
- * the writes that followed from the action, the reads right after it, and any call that a later address needs an id from.
+ * what followed from the action, and any call that a later address needs an id from.
  * Not a read that the page had made before a write of the same action: how often a page refreshes depends on the speed.
  * `neededByPages` are the steps that opened addresses need an id from. `skipped` are the writes that are
  * not awaited, as { index, why }: the page made them by itself, as far as the times tell.
@@ -131,6 +148,7 @@ function checkedCalls({ actions, kept, steps, links, neededByPages, compared }) 
   const { leads, openers } = pageOpeners(actions);
   const isWrite = (index) => !isRead(steps[index]);
   const caused = causedCalls(actions, made, kept);
+  const prompt = promptCalls(actions, made, kept, caused, isWrite);
   const { keyOf, timerKeyOf, toldApart } = compared;
   const sinceOpened = (index) => made.slice(openers[ownerOf(index)], ownerOf(index) + 1).flat();
   // The first call of a kind can be a page that loads slowly. One more that followed from nothing is a timer.
@@ -138,7 +156,6 @@ function checkedCalls({ actions, kept, steps, links, neededByPages, compared }) 
   const onItsPage = (index) => `${openers[ownerOf(index)]} ${timerKeyOf(index)}`;
   const isAgain = (index) => sinceOpened(index).some((other) => other < index && steps[other].status !== 0 && timerKeyOf(other) === timerKeyOf(index));
   const repeated = new Set(steps.flatMap((_, index) => (!caused.has(index) && isAgain(index) ? [onItsPage(index)] : [])));
-  const isEarly = (index) => startedAt(kept[index]) - timeOf(actions[ownerOf(index)]) <= CAUSED_MS;
   // Since the page was loaded: a click that shows another page of the site leaves its data in place.
   const isRefresh = (index) => {
     const owner = ownerOf(index);
@@ -153,7 +170,7 @@ function checkedCalls({ actions, kept, steps, links, neededByPages, compared }) 
     const owner = ownerOf(index);
     // Nobody repeats what was done in a frame, and a call without an answer has nothing to wait for.
     if (steps[index].leftOut || steps[index].status === 0 || isFrame(actions[owner])) return false;
-    const isItsOwn = !repeated.has(onItsPage(index)) && (isWrite(index) ? caused.has(index) : isEarly(index) && !isRefresh(index));
+    const isItsOwn = !repeated.has(onItsPage(index)) && prompt.has(index) && !isRefresh(index);
     if (!isItsOwn && !needed.has(index)) return false;
     for (const source of links.filter(({ toStep }) => toStep === index).flatMap(sourcesOf)) needed.add(source);
     return true;

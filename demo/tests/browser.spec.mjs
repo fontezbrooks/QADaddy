@@ -715,6 +715,29 @@ test('a row of a list that has a hidden copy is found by its id, and one without
   }
 });
 
+test('the reads that a slow page sends after its first answer are checked, at both speeds, and the test fails when one of them does', { skip }, async () => {
+  let isBroken = false;
+  const site = await listen((call, response) => {
+    if (call.url === '/api/me') setTimeout(() => json(response, { id: 1 }), 1400);
+    else if (call.url.startsWith('/api/')) json(response, { ok: true }, isBroken && call.url === '/api/team' ? 500 : 200);
+    else html(response, `<button onclick="go()">Open</button><p></p><script>const get = (path) => fetch('/api/' + path).then((r) => r.json());
+      const go = async () => { await get('me'); await Promise.all([get('team'), get('plan')]); document.querySelector('p').textContent = 'Done'; };</script>`);
+  });
+  try {
+    const { text } = await recordPair(site);
+    assert.match(text, /checks the 3 calls behind/);
+    const folder = makeProject(text);
+    for (const [speed, env] of Object.entries(SPEEDS)) {
+      const { code, printed } = await play(folder, env, ['--repeat-each=3']);
+      assert.equal(code, 0, `${speed} ${printed}`);
+    }
+    isBroken = true;
+    assert.match((await play(folder, {})).printed, /› Click "Open" › \d\. GET \/api\/team/);
+  } finally {
+    await site.stop();
+  }
+});
+
 test('a list that loads each part as it comes into sight is not scrolled past faster than it loads, and its hidden copy is left alone', { skip }, async () => {
   const site = await listen((call, response) => {
     const from = Number(new URL(call.url, 'http://x').searchParams.get('from'));

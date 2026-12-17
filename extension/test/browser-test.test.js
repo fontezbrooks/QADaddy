@@ -122,9 +122,17 @@ test('a write is always checked, and the reads that the page makes again around 
 });
 
 test('without a write, the reads that started within a second are checked', () => {
-  const text = textOf([call(1.1, 'GET', '/api/me'), call(5.9, 'GET', '/api/a'), call(6, 'GET', '/api/late'), call(40, 'HEAD', '/api/poll')], [open(1), click(4.95, 'Menu')]);
+  const text = textOf([call(1.1, 'GET', '/api/me'), call(5.9, 'GET', '/api/a'), call(6.2, 'GET', '/api/late'), call(40, 'HEAD', '/api/poll')], [open(1), click(4.95, 'Menu')]);
 
   assert.deepEqual(waits(text), { [`Open ${SITE}/`]: ['GET /api/me'], 'Click "Menu"': ['GET /api/a'] });
+});
+
+test('a read that the page sends as soon as it has another answer is checked, however late, and one that comes a moment after is not', () => {
+  const slow = (seconds, path, time) => ({ ...call(seconds, 'GET', path), time });
+  const text = textOf([slow(5, '/api/me', 1_500), slow(6.55, '/api/teams', 300), slow(6.9, '/api/team', 300), slow(7.6, '/api/more', 100)], [open(1), click(4.9, 'Menu')]);
+
+  assert.deepEqual(waits(text)['Click "Menu"'], ['GET /api/me', 'GET /api/teams', 'GET /api/team']);
+  assert.match(text, /Not checked: 1 of the 4 recorded calls\. 1 read that began late\./);
 });
 
 test('a read is checked when a later address needs an id from its answer, also next to a write', () => {

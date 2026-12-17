@@ -312,6 +312,32 @@ test('which steps get a test: only a record that this run made is used, and the 
   assert.ok(callsOf([SIGN_IN, MAKE, write]).includes('other user: DELETE /notes/*'));
 });
 
+test('which steps get a test: a write to a record from a list is sent to nobody else, and one that makes a new record below it is', () => {
+  const token = { ...BEARER, 'X-CSRF-Token': 'csrf-abc123def456' };
+  const list = harEntry({ url: `${API}/notes`, headers: BEARER, response: { csrfToken: 'csrf-abc123def456', list: [{ id: UUID }] }, second: 2 });
+  const write = (method, path, response, second) => harEntry({ method, url: `${API}/notes/${UUID}${path}`, headers: token, response, second });
+  const changes = [write('DELETE', '', {}, 4), write('PATCH', '', { id: UUID }, 5), write('POST', '/archive', { id: UUID }, 6)];
+  const make = write('POST', '/pages', { id: OTHER_UUID }, 7);
+  const change = harEntry({ method: 'DELETE', url: `${API}/notes/${UUID}/pages/${OTHER_UUID}`, headers: token, second: 8 });
+
+  assert.deepEqual(callsOf([SIGN_IN, list, ...changes]), ['no sign-in: GET /notes']);
+  for (const call of ['DELETE /notes/*', 'PATCH /notes/*', 'POST /notes/*/archive']) {
+    for (const kind of ['no sign-in', 'no CSRF token']) assert.ok(notesOf([SIGN_IN, list, ...changes]).includes(`${kind}: ${call}: it changes a record that was there before the run`), call);
+  }
+  assert.deepEqual(new Set(callsOf([SIGN_IN, list, make, change]).slice(1)), new Set([
+    'no sign-in: POST /notes/*/pages', 'no CSRF token: POST /notes/*/pages', 'no sign-in: DELETE /notes/*/pages/*', 'no CSRF token: DELETE /notes/*/pages/*', 'other user: DELETE /notes/*/pages/*',
+  ]));
+});
+
+test('a long chain in which each record hangs under the two before it is planned at once', () => {
+  const id = (number) => `11111111-1111-4111-8111-${String(number).padStart(12, '0')}`;
+  const chain = Array.from({ length: 45 }, (_, at) => harEntry({ method: 'POST', url: `${API}/notes`, headers: BEARER, body: { firstId: at > 0 ? id(at - 1) : 'none', secondId: at > 1 ? id(at - 2) : 'none' }, response: { id: id(at) }, second: at + 2 }));
+  const started = performance.now();
+
+  assert.ok(callsOf([SIGN_IN, ...chain]).some((call) => call.startsWith('other user')));
+  assert.ok(performance.now() - started < 5_000);
+});
+
 test('which steps get a test: the id of a person in the answer to a write is not a record that the write made', () => {
   for (const response of [{ id: OTHER_UUID, ownerId: UUID }, { id: OTHER_UUID, owner: { id: UUID } }]) {
     const make = harEntry({ method: 'POST', url: `${API}/notes`, headers: BEARER, body: {}, response, second: 2 });

@@ -252,7 +252,7 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 **Not tested.** The panel and the first lines of the file list these with the reason:
 
 - a step that was recorded with an error or a redirect
-- a write with an id that only the recording knows, and another user's access to a record that was there before: record its creation too
+- a write to a record that was there before the run, also when its id comes from a list, and another user's access to such a record: record its creation too. A `POST` that makes a new record below an old one is tested
 - without sign-in: a call with a password or a token in its body, and the sign-out
 - as another user: a call that needs a token of the first user which no recorded answer gave
 

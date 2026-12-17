@@ -1,7 +1,7 @@
 // The run line of a script, and the expiry time of a recorded token. Pure: no server.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateBash, generateTypeScript, howToRun } from '../lib/codegen.js';
+import { generateBash, generateTypeScript, howToRun } from '../lib/codegen.ts';
 import { correlate } from '../lib/correlate.ts';
 import { jwt, makeStep } from './helpers.js';
 

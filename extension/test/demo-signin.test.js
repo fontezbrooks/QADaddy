@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { correlate } from '../lib/correlate.ts';
-import { generateBash, generateTypeScript } from '../lib/codegen.js';
+import { generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { isSignIn, loadDemoEntries, loadDemoSteps, loadDemoWriteSteps, responseId } from './helpers.js';
 
 const SESSION_COOKIE = 'better-auth.session_token';

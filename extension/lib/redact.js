@@ -1,7 +1,7 @@
 // Pure: takes the secrets out of the entries of a recording that is saved. Each secret is replaced by a stand-in,
 // the same one everywhere, so the engine still finds where a value came from and the file gives the same script.
 // The entries are walked twice by the same code: once to note the secrets, once to replace them.
-import { PASSWORD_FIELD, PLAIN_SEGMENT, SECRET_FIELD, SECRET_HEADER, hardCoded, isHardCodedHeader, secretFields } from './codegen.js';
+import { PASSWORD_FIELD, PLAIN_SEGMENT, SECRET_FIELD, SECRET_HEADER, hardCoded, isHardCodedHeader, secretFields } from './codegen.ts';
 import { SCHEME, correlate, formFields, isIdLike, isLinkable, leaves, parseJson } from './correlate.ts';
 import { entryToStep } from './har.ts';
 

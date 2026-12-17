@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addEntry, entryToStep, hiddenOrigins, isApiEntry, parseOrigins, toSteps } from '../lib/har.ts';
 import { correlate, isIdLike } from '../lib/correlate.ts';
-import { cookieNote, generateBash, generateTypeScript } from '../lib/codegen.js';
+import { cookieNote, generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { makeStep } from './helpers.js';
 
 const APP = 'https://app.example.com';

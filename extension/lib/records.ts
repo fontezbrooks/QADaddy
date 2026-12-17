@@ -1,6 +1,6 @@
 // Pure: the records that a browser test uses and that were there before the recording. The test has a variable for the id of
 // each, with the recorded id as its default, so that it can run on another database too.
-import { escapeTemplate, fieldVariable, numbered } from './codegen.js';
+import { escapeTemplate, fieldVariable, numbered } from './codegen.ts';
 import { expected, isIdLike, leaves, parseJson, safeDecode } from './correlate.ts';
 import type { NamedRecord, Step } from './types.ts';
 

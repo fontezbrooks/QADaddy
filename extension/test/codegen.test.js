@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
-import { generateBash, generateTypeScript } from '../lib/codegen.js';
+import { generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { loadSteps, loadWriteSteps, makeStep, responseId } from './helpers.js';
 
 const API = 'https://api.test';

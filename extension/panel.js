@@ -1,9 +1,9 @@
 // The DevTools panel: the only file (with devtools.js) that touches chrome.*.
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
-import { actionNote, actionText, addEvents, callsByAction, withVariables } from './lib/actions.js';
+import { actionNote, actionText, addEvents, callsByAction, withVariables } from './lib/actions.ts';
 import { addEntry, hiddenOrigins, isApiEntry, originOf, parseOrigins } from './lib/har.ts';
 import { formFields, parseJson } from './lib/correlate.ts';
-import { blockerAdvice, blockers, cookieNote, hardCoded, howToRun } from './lib/codegen.js';
+import { blockerAdvice, blockers, cookieNote, hardCoded, howToRun } from './lib/codegen.ts';
 import { parseFields } from './lib/fields.ts';
 import { recorderCall } from './lib/recorder.js';
 import { GENERATORS, browserTest, chainOf, fileName, fromHar, refusalTest, toHar } from './lib/recording.js';

@@ -3,7 +3,7 @@
 // A refusal that comes for another reason proves nothing, so a call that cannot be sent with one thing wrong only is
 // left out, and `notes` says why.
 import { isGraphql, isRead } from './browser-test.js';
-import { PASSWORD_FIELD, SECRET_FIELD, fieldKey, requestFields } from './codegen.js';
+import { PASSWORD_FIELD, SECRET_FIELD, fieldKey, requestFields } from './codegen.ts';
 import { SCHEME, formFields, isIdLike, leaves, parseJson, safeDecode } from './correlate.ts';
 
 // `mark` is what a failure prints and "Calls not to check" takes.

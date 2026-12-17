@@ -248,6 +248,48 @@ test('a file that is not a HAR is refused', () => {
   for (const [reason, text] of Object.entries(refused)) assert.throws(() => fromHar(text), { message: 'This is not a HAR file.' }, reason);
 });
 
+// JSON can hold an object that JavaScript cannot make a text or a number of.
+const WITHOUT_TEXT = { toString: 1, valueOf: 1 };
+const NO_NUMBERS = ['12', '', true, [12], {}, WITHOUT_TEXT];
+
+for (const time of NO_NUMBERS) {
+  test(`a file with a call whose time is ${JSON.stringify(time)} is refused: the end of the call would be wrong`, () => {
+    assert.throws(() => fromHar(har([harEntry({ url: API }), { ...harEntry({ url: API }), time }])), { message: 'This is not a HAR file.' });
+  });
+}
+
+// The status goes into the code of a test as it is.
+for (const status of [...NO_NUMBERS, '200); leaked(); (']) {
+  test(`a file with an answer whose status is ${JSON.stringify(status)} is refused, as the status becomes code in a test`, () => {
+    assert.throws(() => fromHar(har([harEntry({ url: API }), harEntry({ url: API, status })])), { message: 'This is not a HAR file.' });
+  });
+}
+
+test('a call without a time or a status opens, also when it says null, and is saved with 0', () => {
+  const { time, ...call } = harEntry({ url: API });
+  const { status, ...response } = call.response;
+  const entries = [{ ...call, response }, { ...call, time: null, response: { ...response, status: null } }, { ...call, time: 0.5, response: { ...response, status: 0 } }];
+
+  const saved = JSON.parse(save(fromHar(har(entries))).text).log.entries;
+
+  assert.deepEqual(saved.map((entry) => [entry.time, entry.response.status]), [[0, 0], [0, 0], [0.5, 0]]);
+});
+
+for (const version of [WITHOUT_TEXT, [WITHOUT_TEXT]]) {
+  test(`a file whose version is ${JSON.stringify(version)} opens, as one with another version that says nothing does`, () => {
+    const entries = [harEntry({ url: API })];
+
+    assert.deepEqual(fromHar(har(entries, { version })), fromHar(har(entries, { version: {} })));
+  });
+}
+
+test('a version that is a number in a text counts as that number', () => {
+  const entries = [harEntry({ url: API })];
+
+  assert.throws(() => fromHar(har(entries, { version: '2' })), { message: 'This file was made by a newer QADaddy.' });
+  assert.equal(fromHar(har(entries, { version: '1' })).entries.length, 1);
+});
+
 test('a file from a newer QADaddy is refused, and a name this version does not know is ignored', () => {
   const entries = [harEntry({ url: API })];
 

@@ -264,7 +264,7 @@ function whyNoSecond(facts, plan, steps) {
 
 const OLD_RECORD = 'it changes a record that was there before the run, and only records that the run made are used';
 
-const NO_RECORD = 'it names no record, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting';
+const NO_RECORD = 'it names no record that the run made, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting';
 
 // Why a call cannot be sent without sign-in, or ''.
 function whyNotAlone(index, { secretsIn, names }) {

@@ -253,7 +253,7 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 
 - a step that was recorded with an error or a redirect
 - a write to a record that was there before the run, also when its id comes from a list, and another user's access to such a record: record its creation too. A `POST` that makes a new record below an old one is tested
-- a write that names no record and whose recorded answer gave no id of a new one, such as `PUT /me/settings`, a GraphQL mutation that saves a setting, or a batch with such a part: it can change something that was there before the run. `PUT`, `PATCH` and `DELETE` without an id are always left out. A search by `POST` and a GraphQL call without its text can be among them, because nothing shows that they only read
+- a write that names no record of the run and whose recorded answer gave no id of a new one, such as `PUT /me/settings`, a GraphQL mutation that saves a setting, or a batch with such a part: it can change something that was there before the run. `PUT`, `PATCH` and `DELETE` without an id are always left out. A search by `POST` and a GraphQL call without its text can be among them, because nothing shows that they only read
 - without sign-in: a call with a password or a token in its body, and the sign-out
 - as another user: a call that needs a token of the first user which no recorded answer gave
 

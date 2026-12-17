@@ -18,7 +18,7 @@ const NOT_PORTED_YET = [
   ...inFolder('cli', '.js', 'qadaddy test/cli.test'),
   ...inFolder('extension', '.js', 'devtools panel'),
   ...inFolder('extension/lib', '.js', `
-    actions browser-test calls codegen playwright recorder recording redact refusal-test refusals`),
+    actions browser-test codegen playwright recorder recording redact refusal-test refusals`),
   ...inFolder('extension/test', '.js', 'helpers mini-site stand-in'),
   ...inFolder('extension/test', '.test.js', `
     actions browser-test codegen cookies.e2e cookies correlate demo-action demo-api-key demo-csrf demo-share demo-signin expiry fields form

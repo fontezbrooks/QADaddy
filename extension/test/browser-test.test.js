@@ -235,10 +235,10 @@ test('an opened address takes an id of this run too, and keeps its query and its
   assert.ok(text.includes('await page.goto(`${BASE_URL}/rooms/${rooms1.data.id}?tab=two#top`);'), text);
 });
 
-test('equal calls after one action are checked once, and the query does not count', () => {
-  const text = textOf([call(5, 'GET', '/api/a?x=1'), call(5.1, 'GET', '/api/a?x=2'), call(5.2, 'GET', '/api/b')], [open(1), click(4.9, 'Menu')]);
+test('equal calls after one action are checked once. Another query makes another call, a date in it does not', () => {
+  const text = textOf([call(5, 'GET', '/api/a?x=1'), call(5.1, 'GET', '/api/a?x=2'), call(5.15, 'GET', '/api/b?at=2026-12-16T18:00'), call(5.2, 'GET', '/api/b?at=2026-12-16T18:01')], [open(1), click(4.9, 'Menu')]);
 
-  assert.deepEqual(waits(text)['Click "Menu"'], ['GET /api/a', 'GET /api/b']);
+  assert.deepEqual(waits(text)['Click "Menu"'], ['GET /api/a', 'GET /api/a', 'GET /api/b']);
 });
 
 test('two equal writes are both awaited when a later address needs an id of the second', () => {
@@ -437,6 +437,76 @@ test('a row of a slow list is awaited longer', () => {
   const slow = textOf([call(1.1, 'GET', '/api/rooms', { response: { data: [{ id: ID }] } })].map((entry) => ({ ...entry, time: 13_000 })), [open(1), click(20, 'Add', inRow(byText(ID)))]);
   assert.match(slow, /await showRow\(row, page\.locator\("li"\), 13, "ROOM_ID"\);/);
   assert.match(slow, /test\.setTimeout\(82_000\);/, 'the test has that time too');
+});
+
+// ---------- calls with one name ----------
+
+/** What tells each call after `click` from the others of its name, as [{ like, unlike }], with the ids of records as they stand in the code. */
+const toldApart = (text) => [...text.matchAll(/like: (\{.*?\}), unlike: (\[.*?\]) \}/g)].map(([, like, unlike]) => [like, unlike]);
+const ask = (seconds, variables, data = {}, more = {}) => call(seconds, 'POST', '/graphql', { body: { operationName: 'Cards', query: 'query Cards { cards }', variables, ...more }, response: { data } });
+
+test('two calls with one name are told apart by the fewest variables that stay the same, and never by a date, a random value or a cursor', () => {
+  const text = textOf([
+    ask(5, { at: '2026-12-16T18:00:00Z', run: 'a1b2c3d4e5f6', kind: 'list', size: 10, page: { after: 'abc' } }, { cards: [] }),
+    ask(5.1, { at: '2026-12-16T18:00:01Z', run: 'b1b2c3d4e5f6', kind: 'count', size: 20, page: { after: 'def' } }, { cards: 7 }),
+  ], [open(1), click(4.9, 'Show')]);
+
+  assert.deepEqual(toldApart(text), [['{"variables.kind":"list"}', '[{"variables.kind":"count"}]'], ['{"variables.kind":"count"}', '[{"variables.kind":"list"}]']]);
+  assert.match(text, /if \(!calls\.guessed\.has\(response\)\) expect\(fieldChanges/);
+  assert.match(text, /checks the 2 calls behind/);
+});
+
+test('a variable that one of the two does not send tells them apart too, and a long text stands in the test as a number', () => {
+  const long = `query Cards { cards ${'x'.repeat(80)} }`;
+  const [[first], [second]] = toldApart(textOf([ask(5, { filter: 'open' }, { cards: [] }), ask(5.1, {}, { cards: 7 })], [open(1), click(4.9, 'Show')]));
+  const texts = toldApart(textOf([ask(5, {}, { cards: [] }), ask(5.1, {}, { cards: 7 }, { query: long })], [open(1), click(4.9, 'Show')]));
+
+  assert.deepEqual([first, second], ['{"variables.filter":"open"}', '{"variables.filter":""}']);
+  assert.match(texts[1][0], /^\{"query":"#\d+"\}$/);
+});
+
+test('one call is told from those of its name that the page sent before, and nth counts only the ones that look the same', () => {
+  const text = textOf([ask(1.5, { kind: 'list' }), ask(1.6, { kind: 'count' }), ask(5, { kind: 'count' }), ask(9, { kind: 'list' })], [open(1), click(4.9, 'Again'), click(8.9, 'List')]);
+
+  assert.match(doneIn(text, 'Click "Again"'), /nth: 2, isRead: true, like: \{"variables\.kind":"count"\}/);
+  assert.match(doneIn(text, 'Click "List"'), /nth: 2, isRead: true, like: \{"variables\.kind":"list"\}/);
+});
+
+test('an id of this run tells nothing apart, and the id of a record that was there before does so by its variable', () => {
+  const room = (seconds, id, data) => ask(seconds, { id }, data);
+  const made = textOf([call(2, 'POST', '/api/rooms', { status: 201, response: { data: { id: ID } } }), room(5, ID, { cards: [] }), room(5.1, 'x', { cards: 7 })], [open(1), click(1.9, 'Make'), click(4.9, 'Show')]);
+  const old = textOf([listOf(1.5, '/api/rooms', { id: ID }, { id: OTHER_ID }), room(5, ID, { cards: [] }), room(5.1, OTHER_ID, { cards: 7 })], [open(1), click(4.9, 'Show', inRow(byText(ID)))]);
+
+  assert.deepEqual(toldApart(made), []);
+  assert.deepEqual(toldApart(old), [['{"variables.id":ROOM_ID}', `[{"variables.id":"${OTHER_ID}"}]`], [`{"variables.id":"${OTHER_ID}"}`, '[{"variables.id":ROOM_ID}]']]);
+});
+
+test('when nothing tells two calls apart, both are awaited, only what both answers have is checked, and a comment says so', () => {
+  const text = textOf([call(2, 'POST', '/api/rooms', { status: 201, response: { data: [{ id: ID }, { id: OTHER_ID }] } }), ask(5, { id: ID }, { name: 'x', cards: [] }), ask(5.1, { id: OTHER_ID }, { name: 'y', cards: 7 })], [open(1), click(1.9, 'Make'), click(4.9, 'Show')]);
+
+  assert.deepEqual(waits(text)['Click "Show"'], ['POST /graphql Cards', 'POST /graphql Cards']);
+  assert.equal(text.match(/\/\/ Not checked: fields that only some of the answers have\./g).length, 2);
+  assert.equal(doneIn(text, '2. POST /graphql Cards').match(/fieldChanges\(\[body\], (.*), ""\)/)[1], '{"data":{"name":"string","cards":"any"}}');
+});
+
+test('no secret tells calls apart, also one under a plain name that was typed into a password field', () => {
+  const events = [open(1), fill(2, 'Pin', '9-8-7-6', { isPassword: true, field: 'pin' }), click(4.9, 'Show')];
+  for (const redact of [true, false]) {
+    const text = textOf([ask(5, { pin: '9-8-7-6', apiKey: 'one' }, { cards: [] }), ask(5.1, { pin: '', apiKey: 'two' }, { cards: 7 })], events, { redact });
+    assert.deepEqual(toldApart(text), []);
+    assert.doesNotMatch(text, /9-8-7-6/);
+  }
+});
+
+test('a refresh and a timer are recognised when only a date, a random value or a count differs', () => {
+  const list = (seconds) => ask(seconds, { at: `2026-12-16T18:00:0${Math.floor(seconds)}Z`, kind: 'list' });
+  const refreshed = textOf([list(1.5), call(5, 'POST', '/api/save'), list(5.1)], [open(1), click(4.9, 'Save')]);
+  const ping = (seconds, n) => call(seconds, 'POST', '/api/ping', { body: { n } });
+  const timed = textOf([ping(6, 1), ping(11, 2), ping(16, 3), call(16.1, 'POST', '/api/save')], [open(1), click(15.9, 'Save')]);
+
+  assert.deepEqual(waits(refreshed)['Click "Save"'], ['POST /api/save']);
+  assert.match(refreshed, /1 refresh after a write/);
+  assert.deepEqual(waits(timed)['Click "Save"'], ['POST /api/save']);
 });
 
 // ---------- records that were there before ----------

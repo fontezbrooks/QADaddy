@@ -816,6 +816,128 @@ test('questions of the browser get the answer the person gave, and one that was 
   }
 });
 
+// ---------- calls with one name ----------
+
+const CARDS = { list: { data: { cards: [{ id: 'a', title: 'One' }] } }, count: { data: { cards: 7 } } };
+const gql = (kind, more = '') => `post('/graphql', { operationName: 'Cards', query: 'query Cards { cards }', variables: { at: new Date().toISOString(), filter: { kind: '${kind}' }${more} } })`;
+const HASH = { list: 'a'.repeat(63) + '1', count: 'b'.repeat(63) + '2' };
+const PAIRS = {
+  'GraphQL variables': [gql('list'), gql('count')],
+  'a query in the address': ["get('/api/cards?kind=list&_=' + Date.now())", "get('/api/cards?kind=count&_=' + Date.now())"],
+  'several operations in one request': ['list', 'count'].map((kind) => `post('/graphql', [{ operationName: 'Me', query: 'query Me { me }' }, { operationName: 'Cards', query: 'query Cards { cards }', variables: { kind: '${kind}' } }])`),
+  'only a hash and variables': ['list', 'count'].map((kind) => `post('/graphql', { operationName: 'Cards', variables: { session: crypto.randomUUID() }, extensions: { persistedQuery: { version: 1, sha256Hash: '${HASH[kind]}' } } })`),
+};
+/** Which of the two a request asks for. */
+const kindOf = ({ url, body }) => (`${url}${body}`.includes('count') || body.includes(HASH.count) ? 'count' : 'list');
+
+/**
+ * A page whose button sends `pair` at once. Every page has another order of sending, and of answering. `answers` can change
+ * what the site says, and `send` what the page sends.
+ */
+async function pairSite(pair) {
+  const site = { answers: {}, send: pair, pages: 0 };
+  const server = await listen((call, response) => {
+    if (call.url === '/') {
+      site.pages += 1;
+      const calls = site.pages % 2 === 0 ? site.send : site.send.toReversed();
+      html(response, `<button onclick="go()">Show</button><p></p><script>
+        const get = (url) => fetch(url).then((r) => r.json());
+        const post = (url, body) => fetch(url, { method: 'POST', body: JSON.stringify(body) }).then((r) => r.json());
+        const go = async () => { await Promise.all([${calls.join(', ')}]); document.querySelector('p').textContent = 'Done'; };</script>`);
+      return;
+    }
+    const kind = kindOf(call);
+    const { status = 200, body = CARDS[kind] } = site.answers[kind] ?? {};
+    const isLate = (site.pages % 4 < 2) === (kind === 'list');
+    setTimeout(() => json(response, body, status), isLate ? 40 : 0);
+  });
+  return Object.assign(site, { base: server.base, received: server.received, stop: server.stop });
+}
+
+const recordPair = (site) => recordOnSite(site, async (page) => {
+  await page.getByRole('button').click();
+  await page.getByText('Done').waitFor();
+});
+
+for (const [name, pair] of Object.entries(PAIRS)) {
+  test(`two calls with one name, told apart by ${name}: both are checked, and a healthy site passes 50 times`, { skip }, async () => {
+    const site = await pairSite(pair);
+    try {
+      const { text } = await recordPair(site);
+      const folder = makeProject(text);
+      const { code, printed } = await play(folder, {}, ['--repeat-each=50', '--workers=5']);
+
+      assert.equal(code, 0, printed.slice(0, 3000));
+      assert.match(printed, /50 passed/);
+      assert.match(text, /checks the 2 calls behind/);
+
+      for (const kind of ['list', 'count']) {
+        site.answers = { [kind]: { status: 500, body: {} } };
+        const failed = await play(folder, {}, ['--repeat-each=4']);
+        assert.match(failed.printed, /4 failed/, `${kind} fails: ${failed.printed.slice(0, 2000)}`);
+        assert.match(failed.printed, /› Click "Show" › \d\. .*\n[^]*The server answered 500/);
+      }
+      site.answers = { list: { body: { data: { cards: [{ id: 'a' }] } } } };
+      const lost = await play(folder, {}, ['--repeat-each=4']);
+      assert.match(lost.printed, /4 failed/, lost.printed.slice(0, 2000));
+      assert.match(lost.printed, /cards\[\]\.title/);
+
+      site.answers = {};
+      for (const left of [0, 1]) {
+        site.send = [pair[left]];
+        const gone = await play(folder, {}, ['--repeat-each=2', '--workers=2']);
+        assert.match(gone.printed, /2 failed/, gone.printed.slice(0, 2000));
+        assert.match(gone.printed, /› Click "Show"[^]*no answer to (POST|GET) /);
+      }
+    } finally {
+      await site.stop();
+    }
+  });
+}
+
+test('a call whose variables are others than in the recording is still taken, and the report says that its fields are not checked', { skip }, async () => {
+  const site = await pairSite([gql('list'), gql('count')]);
+  try {
+    const { text } = await recordPair(site);
+    const folder = makeProject(text);
+    site.send = [gql('lists'), gql('count')]; // neither of the two
+    site.answers = { list: { body: { data: { cards: null } } } };
+    const { code, printed } = await play(folder, {}, ['--reporter=json', '--repeat-each=4']);
+
+    assert.equal(code, 0, printed.slice(0, 3000));
+    const { annotations } = JSON.parse(printed).suites[0].specs[0].tests[0];
+    assert.equal(annotations.length, 1);
+    assert.match(annotations[0].description, /^Not checked: the fields of an answer to POST .*\/graphql Cards\. Several calls have this name/);
+  } finally {
+    await site.stop();
+  }
+});
+
+test('two calls that only ids of this run tell apart: a healthy site passes, whichever answer comes first', { skip }, async () => {
+  let made = 0;
+  const site = await listen((call, response) => {
+    if (call.url === '/') html(response, `<button onclick="go()">Make</button><p></p><script>
+      const post = async (url, body) => (await fetch(url, { method: 'POST', body: JSON.stringify(body) })).json();
+      const go = async () => { const { ids } = await post('/api/make', { name: 'x' }); if (Math.random() < 0.5) ids.reverse();
+        await Promise.all(ids.map((id) => post('/graphql', { operationName: 'Card', query: 'query Card { card }', variables: { id } }))); document.querySelector('p').textContent = 'Done'; };</script>`);
+    else if (call.url === '/api/make') json(response, { ids: [uuid((made += 2)), uuid(made + 1)] }, 201);
+    else if (call.url !== '/graphql') json(response, {});
+    else {
+      const isFirst = Number(JSON.parse(call.body).variables.id.slice(0, 8)) % 2 === 0;
+      setTimeout(() => json(response, { data: { title: 'x', parts: isFirst ? [1] : null } }), Math.random() * 40);
+    }
+  });
+  try {
+    const { text } = await recordPair(site);
+    const { code, printed } = await play(makeProject(text), {}, ['--repeat-each=20', '--workers=5']);
+
+    assert.equal(code, 0, printed.slice(0, 3000));
+    assert.match(text, /\/\/ Not checked: fields that only some of the answers have/);
+  } finally {
+    await site.stop();
+  }
+});
+
 // ---------- types ----------
 
 test('the written tests pass a strict type check', { skip }, async () => {
@@ -829,6 +951,7 @@ test('the written tests pass a strict type check', { skip }, async () => {
     testOf([], all),
     testOf([entry(3, 'POST', '/api/a', { id: ID }), entry(3.1, 'POST', `/api/a/${ID}`, { id: 1 }), entry(3.2, 'POST', '/api/c', '', { status: 204 })], all),
     testOf([entry(3, 'POST', '/api/a', '', { status: 204 })], all),
+    testOf(['a', 'b'].map((type, at) => entry(3 + at / 10, 'GET', `/api/a?type=${type}`, { [type]: 1 })), [click(2.9, 'Go')]),
     testOf([entry(1, 'GET', '/api/rooms', { data: [OLD] }), entry(5, 'DELETE', `/api/rooms/${ID}`, {})], [{ ...click(4.9, 'Delete'), row: { rows: [{ kind: 'li', in: 'text', id: ID }], locator: role('button', 'Delete') } }]),
     testOf([entry(1, 'GET', '/api/r', { data: [OLD] }), entry(3, 'POST', '/api/r', '', { status: 204 }), entry(3.1, 'GET', '/api/r', { data: [NEW, OLD] }), entry(5, 'POST', '/graphql', {}, { body: { query: '{ a }' } })], [
       { ...click(2.9, 'Go'), dialogs: [{ type: 'confirm', isAccepted: true, at: at(2.95) }] }, { ...click(4.9, 'Open'), row: { rows: [{ kind: 'li', in: 'text', id: NEW_ID }], locator: role('button', 'Open') } }, { ...click(6, 'Add'), locator: { ...role('button', 'Add'), nth: 1, of: 2 } },

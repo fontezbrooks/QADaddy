@@ -1,13 +1,17 @@
-// The DevTools panel: the only file (with devtools.js) that touches chrome.*.
+// The DevTools panel: the only file (with devtools.ts) that touches chrome.*.
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
 import { actionNote, actionText, addEvents, callsByAction, withVariables } from './lib/actions.ts';
 import { addEntry, hiddenOrigins, isApiEntry, originOf, parseOrigins } from './lib/har.ts';
-import { formFields, parseJson } from './lib/correlate.ts';
+import { expected, formFields, parseJson } from './lib/correlate.ts';
 import { blockerAdvice, blockers, cookieNote, hardCoded, howToRun } from './lib/codegen.ts';
 import { parseFields } from './lib/fields.ts';
-import { recorderCall } from './lib/recorder.js';
-import { GENERATORS, browserTest, chainOf, fileName, fromHar, refusalTest, toHar } from './lib/recording.js';
-import { DEFAULT_STATUSES, KINDS, parseStatuses } from './lib/refusals.js';
+import { childOf, itemAt } from './lib/browser-plan.ts';
+import { recorderCall } from './lib/recorder.ts';
+import { GENERATORS, browserTest, chainOf, fileName, fromHar, refusalTest, toHar } from './lib/recording.ts';
+import { DEFAULT_STATUSES, KINDS, parseStatuses } from './lib/refusals.ts';
+
+import type { RefusalTest } from './lib/refusal-test.ts';
+import type { Choices, Entry, HowToRun, JsonPath, Link, RecordedAction, Recording, Step, Target } from './lib/types.ts';
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
@@ -16,16 +20,44 @@ const LAST_CLICKS_TRIES = 100; // after Stop, while a page is still loading
 const MAX_VALUE_CHARS = 18;
 const DOWNLOAD_MS = 10_000; // how long the address of a download stays valid
 
-const $ = (id) => document.getElementById(id);
+/** The element of panel.html with this id, of this kind. Without it the panel cannot work, so it says at once which one is missing. */
+function element<T extends HTMLElement>(id: string, kind: new () => T): T {
+  const found = document.getElementById(id);
+  if (found instanceof kind) return found;
+  throw new Error(`panel.html has no ${kind.name} with the id "${id}".`);
+}
+const input = (id: string): HTMLInputElement => element(id, HTMLInputElement);
+const button = (id: string): HTMLButtonElement => element(id, HTMLButtonElement);
+const box = (id: string): HTMLElement => element(id, HTMLElement);
 const ui = {
-  clicks: $('clicks'), clicksNote: $('clicks-note'), origins: $('origins'), seconds: $('seconds'), toggle: $('toggle'), clear: $('clear'), status: $('status'), hidden: $('hidden'),
-  save: $('save'), open: $('open'), file: $('file'), saved: $('saved'), redactNote: $('redact-note'), skipFields: $('skip-fields'), skipFieldsRow: $('skip-fields-row'),
-  steps: $('steps'), links: $('links'), unlinked: $('unlinked'), note: $('note'), browserNote: $('browser-note'), redact: $('redact'), copy: $('copy'), copied: $('copied'), run: $('run'), output: $('output'),
-  refusalsRow: $('refusals-row'), openCalls: $('open-calls'), statusesError: $('statuses-error'), refusalNotes: $('refusal-notes'),
-  statuses: Object.fromEntries(KINDS.map(({ id }) => [id, $(`statuses-${id}`)])),
+  clicks: input('clicks'), clicksNote: box('clicks-note'), origins: input('origins'), seconds: input('seconds'), toggle: button('toggle'), clear: button('clear'), status: box('status'), hidden: box('hidden'),
+  save: button('save'), open: button('open'), file: input('file'), saved: box('saved'), redactNote: box('redact-note'), skipFields: input('skip-fields'), skipFieldsRow: box('skip-fields-row'),
+  steps: box('steps'), links: box('links'), unlinked: box('unlinked'), note: box('note'), browserNote: box('browser-note'), redact: input('redact'), copy: button('copy'), copied: box('copied'), run: box('run'), output: element('output', HTMLTextAreaElement),
+  refusalsRow: box('refusals-row'), openCalls: input('open-calls'), statusesError: box('statuses-error'), refusalNotes: box('refusal-notes'),
+  statuses: { noSignIn: input('statuses-noSignIn'), noToken: input('statuses-noToken'), otherUser: input('statuses-otherUser') } satisfies Record<keyof typeof DEFAULT_STATUSES, HTMLInputElement>,
 };
 
-const NO_MESSAGE = { text: '', isError: false };
+interface Message { text: string; isError: boolean }
+type Timer = ReturnType<typeof setInterval>;
+interface State {
+  entries: Entry[];
+  actions: RecordedAction[];
+  disabledLinks: Set<string>;
+  isCleaned: boolean;
+  session: object;
+  saved: Message;
+  isRecording: boolean;
+  hasRecorded: boolean;
+  stopAt: number | null;
+  timer: Timer | null;
+  error: string;
+  clicksFrom: number | null;
+  clicksTimer: Timer | null;
+  clicksError: string;
+  isFinishing: boolean;
+}
+
+const NO_MESSAGE: Message = { text: '', isError: false };
 const REPEATED_ROWS = 'A repeated row, such as one of two rooms with an "Add" button each, is found by the id of its record. The file keeps that id and nothing else of the row. When the row shows no id that an answer returned, the test can press in another row.';
 
 // All panel state. Replaced, never mutated in place.
@@ -33,50 +65,50 @@ const REPEATED_ROWS = 'A repeated row, such as one of two rooms with an "Add" bu
 // each opened file, so that a call of an earlier one that arrives late is not added. `saved` is what Save or Open said.
 // `clicksFrom` is the time since which clicks are recorded, and the name the recorder in the page goes by; null without it.
 // `isFinishing` is true after Stop until the last clicks are there. A file saved before that would miss them.
-let state = {
+let state: State = {
   entries: [], actions: [], disabledLinks: new Set(), isCleaned: false, session: {}, saved: NO_MESSAGE, isRecording: false, hasRecorded: false, stopAt: null, timer: null, error: '',
   clicksFrom: null, clicksTimer: null, clicksError: '', isFinishing: false,
 };
 
-function setState(patch) {
+function setState(patch: Partial<State>): void {
   state = { ...state, ...patch };
   render();
 }
 
 // Calls arrive in bursts, and each render goes through the whole recording: one render serves a burst.
-let pendingRender = null;
-function renderSoon() {
+let pendingRender: ReturnType<typeof setTimeout> | null = null;
+function renderSoon(): void {
   pendingRender ??= setTimeout(() => {
     pendingRender = null;
     render();
   }, RENDER_DELAY_MS);
 }
 
-function el(tag, props = {}, ...children) {
+function el<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, props: Partial<HTMLElementTagNameMap[Tag]> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[Tag] {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
 }
 
-const shorten = (value) => (value.length > MAX_VALUE_CHARS ? `${value.slice(0, MAX_VALUE_CHARS)}…` : value);
-const jsonPath = (path) => path.map((key) => (typeof key === 'number' ? `[${key}]` : `.${key}`)).join('');
+const shorten = (value: string): string => (value.length > MAX_VALUE_CHARS ? `${value.slice(0, MAX_VALUE_CHARS)}…` : value);
+const jsonPath = (path: JsonPath): string => path.map((key) => (typeof key === 'number' ? `[${key}]` : `.${key}`)).join('');
 
-function describeTarget({ toStep, where, at }, steps) {
+function describeTarget({ toStep, where, at }: Target, steps: Step[]): string {
   if (where === 'path') return `step ${toStep + 1} URL path`;
-  if (where === 'query') return `step ${toStep + 1} query "${[...new URL(steps[toStep].url).searchParams.keys()][at]}"`;
-  if (where === 'header') return `step ${toStep + 1} header "${steps[toStep].headers[at].name}"`;
-  if (where === 'form') return `step ${toStep + 1} form field "${formFields(steps[toStep]).fields[at].name}"`;
+  if (where === 'query') return `step ${toStep + 1} query "${[...new URL(itemAt(steps, toStep).url).searchParams.keys()][at]}"`;
+  if (where === 'header') return `step ${toStep + 1} header "${itemAt(itemAt(steps, toStep).headers, at).name}"`;
+  if (where === 'form') return `step ${toStep + 1} form field "${itemAt(expected(formFields(itemAt(steps, toStep)) ?? undefined, 'a form body').fields, at).name}"`;
   return `step ${toStep + 1} body ${jsonPath(at)}`;
 }
 
 // ---------- recording ----------
 
-function onRequestFinished(request) {
+function onRequestFinished(request: chrome.devtools.network.Request): void {
   if (!isApiEntry(request)) return; // origins are applied when rendering, so the filter can be changed afterwards
   const { session } = state;
   request.getContent((text, encoding) => {
     if (session !== state.session) return;
-    const entry = {
+    const entry: Entry = {
       _resourceType: request._resourceType,
       startedDateTime: request.startedDateTime,
       time: request.time,
@@ -90,10 +122,11 @@ function onRequestFinished(request) {
 
 // One small `eval` puts the recorder into the page when it is not there, and returns the new events. That alone survives
 // page loads. While a page is loading Chrome holds every `eval` and then fails it: the next one gets the events.
-function fetchClicks({ clicksFrom = state.clicksFrom, isLast = false, tries = 1 } = {}) {
-  chrome.devtools.inspectedWindow.eval(recorderCall({ startedAt: clicksFrom, isLast }), (events, failure) => {
+// Only a recording with clicks fetches them, so `clicksFrom` is a time here.
+function fetchClicks({ clicksFrom = state.clicksFrom, isLast = false, tries = 1 }: { clicksFrom?: number | null; isLast?: boolean; tries?: number } = {}): void {
+  chrome.devtools.inspectedWindow.eval<unknown>(recorderCall({ startedAt: expected(clicksFrom ?? undefined, 'the time the clicks are recorded since'), isLast }), (events, failure) => {
     const isOurs = clicksFrom === state.clicksFrom;
-    if (isOurs) addClicks(Array.isArray(events) ? events : [], failure?.isException ? String(failure.value).split('\n')[0] : '');
+    if (isOurs) addClicks(Array.isArray(events) ? events : [], failure?.isException ? expected(String(failure.value).split('\n')[0], 'a line') : '');
     if (!isLast) return;
     // Nothing may stay behind in the page, so the last one has to arrive. A new recording cleans up by itself.
     if (failure?.isError && tries < LAST_CLICKS_TRIES && !state.isRecording) setTimeout(fetchClicks, CLICKS_MS, { clicksFrom, isLast, tries: tries + 1 });
@@ -101,23 +134,24 @@ function fetchClicks({ clicksFrom = state.clicksFrom, isLast = false, tries = 1 
   });
 }
 
-function addClicks(events, clicksError) {
+// What the page gave back. Any page can give anything: addEvents() keeps only what is an event.
+function addClicks(events: unknown[], clicksError: string): void {
   if (events.length === 0 && clicksError === state.clicksError) return;
   state = { ...state, actions: addEvents(state.actions, events), clicksError };
   renderSoon();
 }
 
-function stopRecording() {
+function stopRecording(): void {
   if (!state.isRecording) return;
   chrome.devtools.network.onRequestFinished.removeListener(onRequestFinished);
-  clearInterval(state.timer);
-  clearInterval(state.clicksTimer);
+  clearInterval(state.timer ?? undefined);
+  clearInterval(state.clicksTimer ?? undefined);
   const isFinishing = state.clicksFrom !== null;
   setState({ isRecording: false, stopAt: null, timer: null, clicksTimer: null, isFinishing });
   if (isFinishing) fetchClicks({ isLast: true });
 }
 
-function startRecording() {
+function startRecording(): void {
   const text = ui.seconds.value.trim();
   const seconds = Number(text);
   if (text !== '' && !(Number.isFinite(seconds) && seconds > 0)) {
@@ -136,7 +170,7 @@ function startRecording() {
 }
 
 // While recording, the list starts again on the page that is open now.
-function clearRecording() {
+function clearRecording(): void {
   const clicksFrom = state.isRecording && state.clicksFrom !== null ? Date.now() : null;
   setState({ entries: [], actions: [], disabledLinks: new Set(), isCleaned: false, saved: NO_MESSAGE, hasRecorded: false, error: '', clicksFrom, clicksError: '', isFinishing: false });
 }
@@ -144,17 +178,17 @@ function clearRecording() {
 // ---------- saving and opening ----------
 
 // The choices for the refusal test. An empty box means the statuses that it shows.
-const currentRefusals = () => ({
-  statuses: Object.fromEntries(KINDS.map(({ id }) => [id, parseStatuses(ui.statuses[id].value).statuses]).filter(([, statuses]) => statuses.length > 0)),
+const currentRefusals = (): Choices => ({
+  statuses: Object.fromEntries(KINDS.map(({ id }): [string, number[]] => [id, parseStatuses(ui.statuses[id].value).statuses]).filter(([, statuses]) => statuses.length > 0)),
   openCalls: parseFields(ui.openCalls.value),
 });
 
-const currentRecording = () => ({
+const currentRecording = (): Recording => ({
   entries: state.entries, origins: parseOrigins(ui.origins.value).origins, untickedLinks: [...state.disabledLinks], skipFields: parseFields(ui.skipFields.value),
   refusals: currentRefusals(), actions: state.actions, isCleaned: state.isCleaned,
 });
 
-function savedMessage(name, count, { removed, isSameScript }) {
+function savedMessage(name: string, count: number, { removed, isSameScript }: { removed: number; isSameScript: boolean }): Message {
   const done = state.actions.length;
   const start = `Saved ${requestCount(count)}${done === 0 ? '' : ` and ${done} action${done === 1 ? '' : 's'}`} as ${name}.`;
   if (!state.isCleaned && !ui.redact.checked) return { text: `${start} This file holds your password, cookies and tokens. Do not share it.`, isError: true };
@@ -164,13 +198,16 @@ function savedMessage(name, count, { removed, isSameScript }) {
 }
 
 // A plain download link needs no permission. showSaveFilePicker is refused in a DevTools panel.
-function download(name, text) {
+function download(name: string, text: string): void {
   const href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   el('a', { href, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(href), DOWNLOAD_MS);
 }
 
-function saveRecording() {
+// What a caught error says, as `${error.message}` read it. All that is thrown here is an Error, which the compiler cannot know.
+const messageOf = (error: unknown): string => `${typeof error === 'object' && error !== null && 'message' in error ? error.message : undefined}`;
+
+function saveRecording(): void {
   try {
     const recording = currentRecording();
     const name = fileName(recording);
@@ -178,12 +215,12 @@ function saveRecording() {
     download(name, har.text);
     setState({ saved: savedMessage(name, chainOf(recording).steps.length, har) });
   } catch (error) {
-    setState({ saved: { text: `Could not save the recording: ${error.message}`, isError: true } });
+    setState({ saved: { text: `Could not save the recording: ${messageOf(error)}`, isError: true } });
   }
 }
 
-async function openRecording() {
-  const [file] = ui.file.files;
+async function openRecording(): Promise<void> {
+  const [file] = expected(ui.file.files ?? undefined, 'the files of a file field');
   if (!file) return;
   try {
     const { entries, origins, untickedLinks, skipFields, refusals, actions, isCleaned } = fromHar(await file.text());
@@ -193,16 +230,16 @@ async function openRecording() {
     for (const { id } of KINDS) ui.statuses[id].value = (refusals.statuses[id] ?? []).join(', ');
     setState({ entries, actions, disabledLinks: new Set(untickedLinks), isCleaned, session: {}, hasRecorded: true, error: '', clicksFrom: null, clicksError: '', isFinishing: false, saved: { text: `Opened ${file.name}.`, isError: false } });
   } catch (error) {
-    setState({ saved: { text: `Could not open ${file.name}: ${error.message}`, isError: true } });
+    setState({ saved: { text: `Could not open ${file.name}: ${messageOf(error)}`, isError: true } });
   }
   ui.file.value = ''; // or choosing the same file again would not be noticed
 }
 
 // ---------- rendering ----------
 
-const requestCount = (count, word = '') => `${count} ${word}request${count === 1 ? '' : 's'}`;
+const requestCount = (count: number, word = ''): string => `${count} ${word}request${count === 1 ? '' : 's'}`;
 
-function statusText(count, leftOut, hiddenCount, invalidOrigins) {
+function statusText(count: number, leftOut: number, hiddenCount: number, invalidOrigins: string[]): string {
   if (state.error) return state.error;
   if (invalidOrigins.length > 0) return `Not a valid origin: ${invalidOrigins.join(', ')}. Use the form https://example.com`;
   const requests = `${requestCount(count)} kept${leftOut === 0 ? '' : `, ${leftOut} of them left out of the script`}${hiddenCount === 0 ? '' : `, ${hiddenCount} hidden by "Origins to keep"`}`;
@@ -212,37 +249,37 @@ function statusText(count, leftOut, hiddenCount, invalidOrigins) {
   return `Recording…${left} ${requests}.`;
 }
 
-function removeEntry(entry) {
+function removeEntry(entry: Entry): void {
   // Link keys hold step numbers, which shift when a step goes, so the unticked set is reset.
   setState({ entries: state.entries.filter((candidate) => candidate !== entry), disabledLinks: new Set() });
 }
 
-const removeAction = (index) => setState({ actions: state.actions.toSpliced(index, 1) });
+const removeAction = (index: number): void => setState({ actions: state.actions.toSpliced(index, 1) });
 
 // Adds an address to the filter. The calls are already recorded, so they show at once.
-function keepOrigin(origin) {
+function keepOrigin(origin: string): void {
   ui.origins.value = [ui.origins.value.trim().replace(/,$/, ''), origin].join(', ');
   render();
 }
 
 // What a request is, in words. With several addresses the path alone does not say where it went, and in
 // GraphQL every path is the same, so the operation is named.
-function requestText({ method, url, body }, isOneAddress) {
+function requestText({ method, url, body }: Step, isOneAddress: boolean): string {
   const { origin, pathname, search } = new URL(url);
-  const operation = parseJson(body)?.operationName;
+  const operation = childOf(parseJson(body), 'operationName');
   return `${method} ${isOneAddress ? '' : origin}${pathname}${search}${typeof operation === 'string' ? ` ${operation}` : ''}`;
 }
 
-function toggleLink(key, isEnabled) {
+function toggleLink(key: string, isEnabled: boolean): void {
   const disabledLinks = new Set(state.disabledLinks);
   if (isEnabled) disabledLinks.delete(key);
   else disabledLinks.add(key);
   setState({ disabledLinks });
 }
 
-const removeButton = (title, ariaLabel, onclick) => el('button', { type: 'button', className: 'remove', title, ariaLabel, onclick }, '×');
+const removeButton = (title: string, ariaLabel: string, onclick: () => void): HTMLButtonElement => el('button', { type: 'button', className: 'remove', title, ariaLabel, onclick }, '×');
 
-function stepItem(step, index, entry, isOneAddress) {
+function stepItem(step: Step, index: number, entry: Entry, isOneAddress: boolean): HTMLLIElement {
   const request = [el('code', {}, requestText(step, isOneAddress)), el('span', { className: step.status >= 400 ? 'error' : 'muted' }, ` → ${step.status}`)];
   // A step the script cannot replay is struck through, and the reason is written out: a strike-through alone is not read aloud.
   return el('li', { className: step.leftOut ? 'left-out' : '' },
@@ -252,22 +289,22 @@ function stepItem(step, index, entry, isOneAddress) {
 }
 
 // An action with the calls it made in a list of its own, which goes on with the numbers of the steps.
-function actionItem(actions, index, firstStep, calls) {
-  const text = actionText(actions[index]);
+function actionItem(actions: RecordedAction[], index: number, firstStep: number | undefined, calls: HTMLLIElement[]): HTMLLIElement {
+  const text = actionText(itemAt(actions, index));
   const note = actionNote(actions, index);
   return el('li', { className: 'action' },
-    el('span', { className: actions[index].kind === 'frame' ? 'what error' : 'what' }, text),
+    el('span', { className: itemAt(actions, index).kind === 'frame' ? 'what error' : 'what' }, text),
     ...(note === '' ? [] : [' ', el('span', { className: 'note muted' }, note)]),
     removeButton('Remove this action from the list', `Remove: ${text}`, () => removeAction(index)),
-    ...(calls.length === 0 ? [] : [el('ol', { start: firstStep + 1 }, ...calls)]));
+    ...(calls.length === 0 ? [] : [el('ol', { start: expected(firstStep, 'the number of the first call') + 1 }, ...calls)]));
 }
 
-const callCount = (count) => `${count} call${count === 1 ? '' : 's'}`;
+const callCount = (count: number): string => `${count} call${count === 1 ? '' : 's'}`;
 
 // What the refusal test sends, and what it cannot test, one line each.
-function refusalLines({ run, calls, notes, noSignIn, summary, second }) {
-  const count = (mark) => calls.filter(({ kind }) => kind === mark).length;
-  const sent = [[count('no sign-in'), 'without sign-in'], [count('no CSRF token'), 'without the CSRF token'], [second.calls, 'as another user, with the account in EMAIL_2 and PASSWORD_2']];
+function refusalLines({ run, calls, notes, noSignIn, summary, second }: RefusalTest): string[] {
+  const count = (mark: string): number => calls.filter(({ kind }) => kind === mark).length;
+  const sent: [number, string][] = [[count('no sign-in'), 'without sign-in'], [count('no CSRF token'), 'without the CSRF token'], [second.calls, 'as another user, with the account in EMAIL_2 and PASSWORD_2']];
   const missing = noSignIn === '' ? [] : [noSignIn];
   if (run === null) return [...missing, ...notes.map((note) => `Not tested: ${note}`)];
   return [
@@ -278,14 +315,28 @@ function refusalLines({ run, calls, notes, noSignIn, summary, second }) {
   ];
 }
 
-function renderRefusals(script) {
+function renderRefusals(script: RefusalTest | null): void {
   ui.refusalsRow.hidden = script === null;
   const invalid = KINDS.flatMap(({ id }) => parseStatuses(ui.statuses[id].value).invalid);
   ui.statusesError.textContent = invalid.length === 0 ? '' : `Not the status of a refusal: ${invalid.join(', ')}. 2xx, 400, 408, 422, 429 and 5xx never count as one.`;
   ui.refusalNotes.replaceChildren(...(script === null ? [] : refusalLines(script)).map((line) => el('li', {}, line)));
 }
 
-function render() {
+// The output that is chosen: the value of the radio button that is checked. Without one, reading it fails as before.
+function chosenLanguage(): string {
+  const chosen = document.querySelector('input[name="language"]:checked');
+  if (chosen instanceof HTMLInputElement) return chosen.value;
+  throw new TypeError('No output is chosen.');
+}
+
+// The script of a plain generator. A value of panel.html that names none fails as calling it did before.
+const isGenerated = (language: string): language is keyof typeof GENERATORS => Object.hasOwn(GENERATORS, language);
+function generated(language: string, steps: Step[], links: Link[], options: { redact: boolean; skipFields: string[] }): { text: string; run: HowToRun | null; note: string } {
+  if (!isGenerated(language)) throw new TypeError(`No output is called ${language}.`);
+  return { text: GENERATORS[language](steps, links, options), run: howToRun(language, steps, links, options), note: cookieNote(steps) };
+}
+
+function render(): void {
   const { origins, invalid } = parseOrigins(ui.origins.value);
   const recording = currentRecording();
   const { kept, steps, links, activeLinks, unlinked } = chainOf(recording);
@@ -313,15 +364,15 @@ function render() {
 
   const actions = withVariables(state.actions, steps, activeLinks);
   const { before, byAction } = callsByAction(actions, kept);
-  const stepItems = (indexes) => indexes.map((index) => stepItem(steps[index], index, kept[index], isOneAddress));
+  const stepItems = (indexes: number[]): HTMLLIElement[] => indexes.map((index) => stepItem(itemAt(steps, index), index, itemAt(kept, index), isOneAddress));
   ui.steps.replaceChildren(...stepItems(before), ...byAction.map((calls, index) => actionItem(actions, index, calls[0], stepItems(calls))));
 
   ui.links.replaceChildren(...(links.length === 0 ? [el('li', { className: 'muted' }, 'No links detected yet.')] : links.map((link) =>
     el('li', {}, el('label', { className: 'inline' },
-      el('input', { type: 'checkbox', checked: !state.disabledLinks.has(link.key), onchange: (event) => toggleLink(link.key, event.target.checked) }),
+      el('input', { type: 'checkbox', checked: !state.disabledLinks.has(link.key), onchange: (event) => toggleLink(link.key, isChecked(event.target)) }),
       el('span', {}, `${describeTarget(link, steps)} ← step ${link.fromStep + 1} response `, el('code', {}, jsonPath(link.fromPath)), ` (recorded value ${shorten(link.value)})`))))));
 
-  const language = document.querySelector('input[name="language"]:checked').value;
+  const language = chosenLanguage();
   const options = { redact: ui.redact.checked, skipFields: recording.skipFields };
   const isBrowser = language === 'browser';
 
@@ -336,7 +387,7 @@ function render() {
 
   const refusals = language === 'refusals' ? refusalTest(recording, options) : null;
   const script = isBrowser ? browserTest(recording, options) : refusals !== null ? { ...refusals, note: cookieNote(steps) }
-    : { text: GENERATORS[language](steps, activeLinks, options), run: howToRun(language, steps, activeLinks, options), note: cookieNote(steps) };
+    : generated(language, steps, activeLinks, options);
   const { run } = script;
   renderRefusals(refusals);
   ui.note.textContent = script.note;
@@ -346,7 +397,10 @@ function render() {
   ui.run.replaceChildren(...(run === null ? [] : [`${run.intro} `, el('code', {}, run.command)]));
 }
 
-function copyOutput() {
+// Whether the box of a link is ticked: the target of its change event.
+const isChecked = (target: EventTarget | null): boolean => target instanceof HTMLInputElement && target.checked;
+
+function copyOutput(): void {
   // execCommand works in DevTools panels, where navigator.clipboard is often blocked.
   ui.output.select();
   ui.copied.textContent = document.execCommand('copy') ? 'Copied.' : 'Copy failed: select the text and press Ctrl/Cmd+C.';
@@ -365,7 +419,7 @@ for (const { id } of KINDS) ui.statuses[id].placeholder = DEFAULT_STATUSES[id].j
 for (const radio of document.querySelectorAll('input[name="language"]')) radio.addEventListener('change', render);
 
 // Prefill the origin filter with the inspected page's origin.
-chrome.devtools.inspectedWindow.eval('location.origin', (origin) => {
+chrome.devtools.inspectedWindow.eval<unknown>('location.origin', (...[origin]) => {
   if (typeof origin === 'string' && origin.startsWith('http') && ui.origins.value === '') ui.origins.value = origin;
   render();
 });

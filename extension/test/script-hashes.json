@@ -7,6 +7,10 @@
     "bash": {
       "redacted": "8eaa177f6dc0f7a179d8fdcc2491324c2c3c953ac63ecc07287e8c94d7dbe724",
       "kept": "80e2f33be108e5f0ac0386f85161e53b698600af548ffb83cc13f3f8244380e0"
+    },
+    "playwright": {
+      "redacted": "9862631d8acacefb7a4bf76167a29ad9c411f4d6006c0a3288f69a3ef17cbb48",
+      "kept": "38fc27551cf929bdcd3351aa993a7e7c1b74977d8a7a47c9c533362ff739bbf1"
     }
   },
   "demo-action-chain.har.json": {
@@ -17,6 +21,10 @@
     "bash": {
       "redacted": "3c100057e69afbee573de1b8892b33816393adfd73cb51c4535a14092b3bb21b",
       "kept": "42eec265b243e5b1a2d887732830f1a089f137cb581ca561f7132fb64c980fe2"
+    },
+    "playwright": {
+      "redacted": "e7b03522bf4ff150d2403829d27a5e594cbe5a45916793a3f359ce6e3e27dc53",
+      "kept": "ea40dc25bd6fe8388dd7e405a4d189b3d92b9b8aed56dec085cc8a10981730b4"
     }
   },
   "demo-api-key-chain.har.json": {
@@ -27,6 +35,10 @@
     "bash": {
       "redacted": "4bb272fdf19ea2c4ca906720f9d9d3bf1cb6a629cb0c15487b4f48f03b295afd",
       "kept": "217ff759581e92524fab09f403f421b6eb552c15b62ea0a15a3bb2d76bcadcfa"
+    },
+    "playwright": {
+      "redacted": "a899a623f8d6d01a3bd4539354533132bf056b3893530fb48a49079078eef8b3",
+      "kept": "c204395fd8b892c872e62b24b544f45b6332f2d447968da7185c113d8c44196c"
     }
   },
   "demo-csrf-chain.har.json": {
@@ -37,6 +49,10 @@
     "bash": {
       "redacted": "22afefca4b229fd10761420826ead6f461c53774ec2ccc5cc3335577bd857964",
       "kept": "8d0703bfe0230beb0f6f9dc6b455edcef44ef7782a72e4aac54ed5797e8b49ff"
+    },
+    "playwright": {
+      "redacted": "42a59c05f5f2ee17f55a9084eb08923131e882135e063820581f1c45642b6427",
+      "kept": "703660ae4ca15563dd4b677a85580fe39959fa86fc1bb347243a9e8f9515a31e"
     }
   },
   "demo-share-chain.har.json": {
@@ -47,6 +63,10 @@
     "bash": {
       "redacted": "2ca5fde7151c8c746531a3bfa86e8f5e0b05bd7eef2b5df3b8f42421df9cc437",
       "kept": "d55ae848f0b830e8898d18effdd4935e74fe9445745ed6cd314cb8462e0836e9"
+    },
+    "playwright": {
+      "redacted": "59b9f9a27766135c7b9b7436603a95df240dbd95e21b92e6eaa4b2c651102d14",
+      "kept": "df62e71ec817b033d6a386f463e825d4602261987fccde18177af7ce894680ff"
     }
   },
   "demo-signin-chain.har.json": {
@@ -57,6 +77,11 @@
     "bash": {
       "redacted": "6baaf4e56c037d491d678c8564252a88618849800ccc3923e657bf1e89659879",
       "kept": "f2291ef1b8a6961516c6229de0ba0b7b636f14146c536e4cb8a79a10c3aa786b"
+    },
+    "playwright": {
+      "redacted": "e11a36dd8f41fc65721470ac4702e199ce2447a91318bed8211d1016e39919d5",
+      "kept": "f37b7e84003b944283e45b650521360063ac67500adbd238f940612cf106c2c4"
     }
-  }
+  },
+  "browser": "2c94cdc9ead522cf442d9652020835a02a772bee7f17f87b68106223528a7877"
 }

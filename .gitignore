@@ -1,6 +1,10 @@
 data.json
 data.json.tmp
 
+# What `npm run build` makes: the panel that Chrome loads and the command line tool
+dist/
+dist.new/
+
 # GitHub Node template
 # Logs
 logs

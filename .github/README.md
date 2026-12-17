@@ -54,12 +54,28 @@ The room id in the last URL and the asset id in its body come from the two respo
 
 ## Install
 
-Needs Chrome 110 or newer. The extension asks for no permissions.
+Needs Chrome 110 or newer, and Node 22.18 or newer to build it. The extension asks for no permissions.
 
-1. Open `chrome://extensions`.
-2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the `extension/` folder of this repo.
-4. If DevTools is already open on a tab, close and reopen it. The panel is added when DevTools opens.
+1. Build it, in the root of this repo. This makes the folder `dist/extension/`:
+
+   ```sh
+   npm ci && npm run build
+   ```
+
+2. Open `chrome://extensions`.
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and choose the `dist/extension/` folder of this repo.
+5. If DevTools is already open on a tab, close and reopen it. The panel is added when DevTools opens.
+
+### After a `git pull`
+
+Chrome loads what was built, so build again after each pull. A git hook can do that for you. Turn it on once:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+From then on each `git pull` builds the panel, and first runs `npm ci` when `package-lock.json` changed. When a build fails, the hook says so and the panel of the build before stays. Without the hook, run `npm run build` yourself. Then close and reopen DevTools.
 
 ## Quick start: record, copy, run
 
@@ -330,7 +346,7 @@ These workflows have not run on GitHub yet. Their commands were tried in a clean
 
 ### Without npm
 
-The tool also installs from one file, for example to try a version that is not published. Run `npm pack` in the root of this repo. It makes `qadaddy-0.1.0.tgz`. Copy that file into your project and install it there:
+The tool also installs from one file, for example to try a version that is not published. Run `npm ci` and then `npm pack` in the root of this repo. It builds the tool and makes `qadaddy-0.1.0.tgz`. Copy that file into your project and install it there:
 
 ```sh
 cp ~/QADaddy/qadaddy-0.1.0.tgz .
@@ -401,39 +417,50 @@ If you start recording after signing in, the script cannot sign in. The panel sh
 ## Repo layout
 
 - `extension/`: the Chrome extension. `lib/` holds the pure logic (filtering, link detection, script writing); `panel.js` is the only code that calls `chrome.*`. Its tests are in `extension/test/`.
-- `cli/`: the command line tool, which uses `extension/lib/` too. `package.json` in the root is there to pack it.
+- `cli/`: the command line tool, which uses `extension/lib/` too. `package.json` in the root is there to build, test and pack it.
+- `dist/`: what `npm run build` makes from these two: `dist/extension/` for Chrome and `dist/cli/` for the command line. It is not in git, so do not change files there.
+- `test/`: the tests of the repo itself: its rules, the build and the git hook.
+- `.githooks/`: the hook that [builds after a pull](#after-a-git-pull).
 - `README.md` in the root: the page of the tool on npm. npm always takes the one in the root. This README is in `.github/`, where GitHub looks first.
 - `demo/`: the Next.js demo site. It has its own dependencies and its own tests in `demo/tests/`.
 - `docs/`: the screenshots above.
 
 ## Tests
 
-No dependencies. From the repo root, this runs the tests of the extension and of the command line tool:
+Needs Node 22.18 or newer, and `npm ci` once for TypeScript. From the repo root, this checks the types, builds `dist/` and runs the tests of the extension and of the command line tool:
 
 ```sh
-node --test
+npm test
 ```
+
+It fails when a test fails, and also when the tests cover less than 99% of the lines, 97% of the branches or 99% of the functions. To run one file, build first, because the tests of the tool start `dist/cli/qadaddy.js`:
+
+```sh
+npm run build && node --test cli/test/cli.test.js
+```
+
+New code is TypeScript. The project is being ported, and `test/repo.test.ts` has the list of the JavaScript files that are left: any other one fails the tests.
 
 Some tests pack the tool with `npm pack`, install it in a temporary folder without the network, and check what is in the package. The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them. One set starts the TypeScript script with the lowest Node version it names: it looks for Node 22.18.0 where nvm installs it (`nvm install 22.18.0`), or at `LOWEST_NODE_BIN`, and is skipped when it is not there.
 
 GitHub runs the same tests on each pull request and on each push to `main`, on Node 22.18.0 and on Node 26 (`.github/workflows/test.yml`). The set for the lowest Node version runs in the first of the two.
 
-The tests for `demo/` need an install and are run separately. They include the end-to-end check: the scripts and the Playwright tests generated from a recording of the demo run against the built site.
+The tests for `demo/` need an install of their own, next to the one in the root, and are run separately. They build `dist/` first. They include the end-to-end check: the scripts and the Playwright tests generated from a recording of the demo run against the built site.
 
 ```sh
-cd demo && npm install && npm test
+npm ci && cd demo && npm install && npm test
 ```
 
 ## Publishing
 
-`npm publish` makes the command line tool public: `cli/qadaddy.js`, `extension/lib/`, `LICENSE`, `package.json` and the `README.md` in the root. The rest of this repo stays private. A version is permanent: its number can never be used again, and after 72 hours it is hard to take back.
+`npm publish` makes the command line tool public: `dist/cli/`, `dist/extension/lib/`, `LICENSE`, `package.json` and the `README.md` in the root. It builds `dist/` first. The rest of this repo stays private. A version is permanent: its number can never be used again, and after 72 hours it is hard to take back.
 
 npm shows the user name and the email address of the account that publishes. Use an account whose address may be public.
 
 1. Start from a clean `main`:
 
    ```sh
-   git switch main && git pull && git status
+   git switch main && git pull && npm ci && git status
    ```
 
 2. Sign in. This opens the browser:
@@ -443,7 +470,7 @@ npm shows the user name and the email address of the account that publishes. Use
    npm whoami
    ```
 
-3. Try it. This runs the tests, lists the files and sends nothing. The list must have 14 files:
+3. Try it. This runs the tests, lists the files and sends nothing. The list must have 35 files:
 
    ```sh
    npm publish --dry-run

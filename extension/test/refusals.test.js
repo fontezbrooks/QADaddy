@@ -362,6 +362,7 @@ const NAMES_NO_RECORD = {
   'a GraphQL mutation with the id in its text': writeOf('POST', '/graphql', mutation('ChangeNote', `changeNote(id: "${UUID}") { id }`), NOTE_CHANGED),
   'a batch that changes a record of the run and a setting': writeOf('POST', '/graphql', [CHANGE_NOTE, SET_THEME], [NOTE_CHANGED, THEME_SET]),
   'a batch that makes a record and changes a setting': writeOf('POST', '/graphql', [ADD_NOTE, SET_THEME], [NOTE_ADDED, THEME_SET]),
+  'a batch that makes a record and changes one whose id stands in its text': writeOf('POST', '/graphql', [ADD_NOTE, mutation('ChangeNote', `changeNote(id: "${UUID}") { id }`)], [NOTE_ADDED, NOTE_CHANGED]),
   'a batch that got one answer for all': writeOf('POST', '/graphql', [ADD_NOTE, ADD_NOTE], NOTE_ADDED),
 };
 for (const [name, write] of Object.entries(NAMES_NO_RECORD)) {
@@ -369,8 +370,8 @@ for (const [name, write] of Object.entries(NAMES_NO_RECORD)) {
     const { kinds, notes } = handled(write);
 
     assert.deepEqual(kinds, []);
-    assert.match(notes, /no CSRF token: .*: it names no record, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting/);
-    assert.match(notes, name === 'a sign-out' ? /no sign-in: .*: it ends the session/ : /no sign-in: .*: it names no record/);
+    assert.match(notes, /no CSRF token: .*: it names no record that the run made, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting/);
+    assert.match(notes, name === 'a sign-out' ? /no sign-in: .*: it ends the session/ : /no sign-in: .*: it names no record that the run made/);
   });
 }
 

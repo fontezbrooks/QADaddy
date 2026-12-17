@@ -96,6 +96,24 @@ function fileWith(mark: string, kind: 'whole' | 'blocked' | 'left out'): string 
   return JSON.stringify({ log: { entries, _QADaddy: { version: 1, secrets: 'kept', skipFields: [mark], refusals: { openCalls: [mark, `no sign-in: ${mark}`] }, actions } } });
 }
 
+/**
+ * A recording from which a refusal test is made, with calls that are tested, and calls named in its notes. The marked calls come
+ * after it, with the cookie and the CSRF token of the session: one is tested, and one is named in a note.
+ */
+function refusalsWith(mark: string): Recording {
+  const saved = fromHar(readFileSync(new URL('./fixtures/demo-csrf-chain.har.json', import.meta.url), 'utf8'));
+  const last = saved.entries.at(-2) ?? saved.entries[0];
+  if (last === undefined) throw new Error('The fixture has no calls.');
+  const marked = [`mutation ${'A'} { a }`, 'query B { b }'].map((query, index) => ({
+    ...last,
+    startedDateTime: new Date(Date.parse(last.startedDateTime ?? '') + 1000 * (index + 1)).toISOString(),
+    request: { ...last.request, url: `http://localhost:3000/api/${mark}/graphql?${mark}=${mark}`, postData: { mimeType: 'application/json', text: JSON.stringify({ operationName: mark, query, variables: { [mark]: mark } }) } },
+    // A call that failed is named in a note: nothing shows what its right answer is.
+    ...(index === 1 && last.response !== undefined ? { response: { ...last.response, status: 500 } } : {}),
+  }));
+  return { ...saved, entries: [...saved.entries, ...marked], refusals: { statuses: {}, openCalls: [mark, `other user: ${mark}`] } };
+}
+
 /** The recording of such a file, with `mark` in the method of most calls, also of the one that is left out. Opening a file refuses such a method, so it is put in afterwards. */
 function recordingWith(mark: string, kind: 'whole' | 'blocked' | 'left out'): Recording {
   const recording = fromHar(fileWith(mark, kind));
@@ -124,15 +142,12 @@ const OUTPUTS: Record<string, (recording: Recording, redact: boolean) => string>
   Playwright: (recording, redact) => { const { steps, activeLinks } = chainOf(recording); return generatePlaywright(steps, activeLinks, { redact }); },
   browser: (recording, redact) => browserTest(recording, { redact }).text,
   refusal: (recording, redact) => refusalTest(recording, { redact }).text,
+  'refusal test with refused calls': (recording, redact) => refusalTest(refusalsWith(String(recording.skipFields[0])), { redact }).text,
 };
-
-// The notes on top of the refusal test hold the names of GraphQL operations as they were recorded. Take this out when a line end in one no longer ends
-// the comment there: refusals.js and refusal-test.js are being ported to TypeScript, so it is mended after that.
-const todoFor = (output: string, mark: string): string | false => (output === 'refusal' && /[\n\r\u2028\u2029]/.test(mark) ? 'a line end in the name of a GraphQL operation ends the comment' : false);
 
 for (const [what, around] of Object.entries(MARKERS)) {
   for (const [output, textOf] of Object.entries(OUTPUTS)) {
-    test(`${what} in every field of a recording stays text in the ${output} output`, { todo: todoFor(output, around('')) }, () => {
+    test(`${what} in every field of a recording stays text in the ${output} output`, () => {
       const texts = KINDS.flatMap((kind) => [true, false].map((redact) => textOf(recordingWith(around('leaked()'), kind), redact)));
 
       assert.deepEqual(texts.flatMap(faultsIn).slice(0, 5), []);

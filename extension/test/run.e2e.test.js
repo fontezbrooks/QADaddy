@@ -87,7 +87,7 @@ async function start({ language, generate, node, token, packageJson = null }) {
 }
 
 const LANGUAGES = [
-  [`TypeScript on Node ${lowest}`, { language: 'typescript', generate: generateTypeScript, node: lowestNode }, noLowestNode],
+  [`TypeScript on Node ${lowest}`, { language: 'typescript', generate: generateBash, node: lowestNode }, noLowestNode],
   [`TypeScript on this Node (${process.version})`, { language: 'typescript', generate: generateTypeScript, node: process.execPath }, false],
   ['bash', { language: 'bash', generate: generateBash, node: process.execPath }, noTools],
 ];

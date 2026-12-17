@@ -1,5 +1,5 @@
 // Pure: which recorded calls a timer of the page made, as far as the distances between equal calls tell.
-import { endOf, startedAt } from './har.js';
+import { endOf, startedAt } from './har.ts';
 
 // Shorter ones are no period: a page can send two equal calls at once.
 const MIN_PERIOD_MS = 1_000;

@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { fromHar, toHar } from '../../extension/lib/recording.js';
+import { fromHar, toHar } from '../../extension/lib/recording.ts';
 import { changedSite, filesUnder, listen } from './proxy.mjs';
 import { build, start } from './site.mjs';
 

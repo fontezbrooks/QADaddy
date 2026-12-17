@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { locatorCode } from '../../extension/lib/browser-test.js';
+import { locatorCode } from '../../extension/lib/browser-test.ts';
 import { recorderCall } from '../../extension/lib/recorder.js';
 import { serve } from './panel-page.mjs';
 

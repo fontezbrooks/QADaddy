@@ -1,4 +1,4 @@
-// Pure: the helpers that a browser test brings with it, as lines of TypeScript. browser-test.js takes the ones that a test needs.
+// Pure: the helpers that a browser test brings with it, as lines of TypeScript. browser-test.ts takes the ones that a test needs.
 import { ASKS_FOR, IS_CALL } from './calls.ts';
 
 export const FILL_SECRET = [
@@ -184,7 +184,7 @@ export const ANSWER_DIALOGS = [
   '',
 ];
 
-export const refusalHelper = (text) => [
+export const refusalHelper = (text: string): string[] => [
   '// What the server answered to a request it refused. Empty for a success: that answer can hold a token.',
   'async function refusal(response: Response): Promise<string> {',
   `  return response.ok() ? '' : \`The server answered \${response.status()}: \${await ${text}.catch(() => '')}\`;`,

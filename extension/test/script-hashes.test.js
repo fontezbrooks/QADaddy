@@ -10,7 +10,7 @@ import { generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { correlate } from '../lib/correlate.ts';
 import { toSteps } from '../lib/har.ts';
 import { generatePlaywright } from '../lib/playwright.ts';
-import { browserTest, fromHar } from '../lib/recording.js';
+import { browserTest, fromHar } from '../lib/recording.ts';
 
 const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');

@@ -476,8 +476,11 @@ export function expiryComment(name: string, plan: Plan, comment: string): string
 
 export const renewal = (language: Output, plan: Plan, redact: boolean, token: ExpiringToken): string => `Copy the ${token.header} header of a new request from the browser's Network tab and run:  ${runCommand(language, plan, redact, token)}`;
 
+// Whatever JavaScript or bash takes for the end of a line would end the comment, and the rest of the text would be code.
+export const inComment = (text: string): string => text.replace(/[\n\r\u2028\u2029]+/g, ' ');
+
 // For a recording with nothing a script can send.
-export const nothingToReplay = (plan: Plan, comment: string): string => `${[ALL_LEFT_OUT, ...plan.steps.map((step) => step.leftOut)].map((line) => `${comment} ${line}`).join('\n')}\n`;
+export const nothingToReplay = (plan: Plan, comment: string): string => `${[ALL_LEFT_OUT, ...plan.steps.map((step) => step.leftOut)].map((line) => `${comment} ${inComment(line ?? '')}`).join('\n')}\n`;
 
 /** The name of the variable that holds the answer of the step at `index`. */
 export const answerName = (plan: Plan, index: number): string => expected(plan.steps[index], 'a step for each linked value').name;

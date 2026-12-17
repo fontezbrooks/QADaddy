@@ -132,6 +132,16 @@ test('an event of a page that has no address is refused, and Save and the browse
   assert.deepEqual(madeOf([...bad, ...good], []), madeOf(good, []), 'without a call the file has its name from the page');
 });
 
+test('a method is text in the browser test: in what a step waits for, and in the comment on a call that is not checked', () => {
+  const method = 'GET`${leaked()}`\nLEAKED()';
+  const entries = [harEntry({ method, url: `${SITE}/api/rooms`, second: 2 }), harEntry({ method, url: `${SITE}/api/late`, second: 20 })];
+
+  const { text } = browserTest(recordingOf(entries, { actions: addEvents([], [open(1), click(2, 'Add', located)]) }));
+
+  assert.ok(text.includes('answersTo(calls, [`GET\\`\\${LEAKED()}\\`\nLEAKED() ${BASE_URL}/api/rooms`]'), text);
+  assert.match(text, /\/\/ Not checked: GET`\$\{LEAKED\(\)\}` LEAKED\(\) \/api\/late\. /);
+});
+
 test('a password field whose name is no text gives the variable of a field without a name', () => {
   for (const field of NO_TEXT) assert.equal(withVariables(addEvents([], [password(1, field)]), [], [])[0].secret, 'PASSWORD', JSON.stringify(field));
 });

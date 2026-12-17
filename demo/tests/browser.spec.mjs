@@ -625,7 +625,7 @@ for (const [name, [row, target]] of Object.entries(LISTS)) {
 test('a list that draws only the rows in sight is scrolled until the row is there', { skip }, async () => {
   const site = await listSite("(r) => `<div role=\"row\" data-record=\"${r.id}\" style=\"height:30px\">${r.name}<button onclick=\"press('${r.id}')\">Open</button></div>`", {
     count: 300,
-    around: '<div id="scroll" style="height:200px;overflow:auto"><div id="list" style="position:relative"></div></div>',
+    around: '<div id="scroll" style="height:200px;overflow:auto"><div id="list" style="position:relative"></div></div><div style="height:60px;overflow:auto"><div role="row" style="height:200px">Another list</div></div>',
     draw: `const box = document.querySelector('#scroll'); const show = () => { const from = Math.floor(box.scrollTop / 30); list.style.height = records.length * 30 + 'px'; list.innerHTML = '<div style="position:absolute;top:' + from * 30 + 'px">' + records.slice(from, from + 8).map(row).join('') + '</div>'; }; box.onscroll = show; show();`,
   });
   try {

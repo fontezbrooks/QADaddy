@@ -6,7 +6,7 @@ import { PASSWORD_FIELD } from './codegen.js';
 /**
  * Makes `locatorOf(element)`, which says how Playwright finds the element again: { by, name, role, nth }. `by` is the first
  * of testid, role, label, placeholder, text and css that finds this one element and no other. `nth` (from 0) is there only
- * when none does. Sent to the page as text too.
+ * when none does. Sent to the page as text too. With `hasTestIds` false it answers as if the page had no test ids.
  * Roles, names and texts are read the way Playwright 1.66 reads them, since a name that differs finds nothing. Left out:
  * names inside a table, figure or fieldset, and `aria-owns`. What is in a field was typed, so no name that holds it is used.
  */
@@ -187,7 +187,7 @@ function locatorRules() {
     return path;
   };
 
-  return (used) => {
+  return (used, { hasTestIds = true } = {}) => {
     const elements = everything();
     const el = reachable(used);
     const texts = new Map();
@@ -221,7 +221,8 @@ function locatorRules() {
       { by: 'placeholder', name: attribute(el, 'placeholder'), isFound: (other, name) => attribute(other, 'placeholder') === name },
       { by: 'text', name: textOf(el), isFound: (other, name) => textOf(other) === name && isInnermost(other, name) },
       ...selectorsOf(el).map((selector) => ({ by: 'css', ...selector })),
-    ].filter(({ name }) => name !== '' && name.length <= MAX_NAME && !name.includes(TYPED) && !RECORD_ID.test(name));
+    ].filter(({ by, name }) => hasTestIds || (by !== 'testid' && !/\[data-/.test(name)))
+      .filter(({ name }) => name !== '' && name.length <= MAX_NAME && !name.includes(TYPED) && !RECORD_ID.test(name));
 
     let numbered = null;
     for (const { isFound, ...locator } of candidates) {
@@ -249,11 +250,13 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
   const LEASE_MS = 90_000; // not read for this long: DevTools was closed. Chrome slows the timer of a hidden panel to one a minute
   const MAX_NAME = 80;
   const USED = ['button', 'a[href]', 'area[href]', 'input', 'select', 'textarea', 'label', 'summary',
-    ...['button', 'link', 'checkbox', 'radio', 'switch', 'tab', 'menuitem', 'option', 'treeitem'].map((role) => `[role="${role}"]`)].join(', ');
+    ...['button', 'link', 'checkbox', 'radio', 'switch', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'treeitem', 'combobox'].map((role) => `[role="${role}"]`)].join(', ');
   const BY_CHANGE = 'select, option, input[type="checkbox"], input[type="radio"]'; // `change` says what was chosen
   const CONTROLS = 'input, select, textarea, button';
   const BUTTON_INPUT = 'input[type="submit"], input[type="button"], input[type="reset"], input[type="image"]';
   const PASSWORD_NAME = new RegExp(passwordNames, 'i');
+  const SLOP_PX = 10; // a hand that moves less than this while it presses did not mean to move
+  const TAP_MS = 1_000; // a tap gives its click within this time
 
   /** Takes the stored events out of the storage. Those of another recording are dropped. */
   const takeStored = () => {
@@ -276,9 +279,11 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
   const listening = new AbortController();
   const pageId = Math.random();
   const refs = new WeakMap();
-  const typingSince = new WeakMap(); // field -> { at, locator } at the first key
+  const typing = new WeakMap(); // field -> { at, locator } at the first key, and { value } at the last one
+  let typingIn = null;
   const passwords = new WeakSet(); // fields that were of the type password: a "show" button changes that
   const watchedRoots = new WeakSet();
+  let press = null; // the last press of the mouse button: { el, at, x, y, isMouse, isHost, seen, hasMoved, labelClick, isDone }
   let events = takeStored();
   let readAt = Date.now();
   let frame = null;
@@ -318,16 +323,16 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
     return refs.get(el);
   };
   const findLocator = makeLocatorOf();
-  const locatorOf = (el) => {
+  const locatorOf = (el, options) => {
     try {
-      return findLocator(el);
+      return findLocator(el, options);
     } catch {
       return undefined; // a page that changed what the rules need. The action is kept, and the browser test says what is missing
     }
   };
   const note = (kind, more, at = Date.now()) => events.push({ at: new Date(at).toISOString(), page: location.href, kind, ...more });
-  const noteElement = (kind, el, more, { at, locator = kind === 'frame' ? undefined : locatorOf(el) } = {}) =>
-    note(kind, { element: { tag: el.localName, name: nameOf(el) }, ref: refOf(el), ...(locator === undefined ? {} : { locator }), ...more }, at);
+  const describe = (el, locator = locatorOf(el)) => ({ element: { tag: el.localName, name: nameOf(el) }, ref: refOf(el), ...(locator === undefined ? {} : { locator }) });
+  const noteElement = (kind, el, more, { at, locator } = {}) => note(kind, { ...describe(el, locator), ...more }, at);
 
   // Also those inside open shadow roots, which a search of the document does not enter.
   const notePasswords = (root = document) => root.querySelectorAll('*').forEach((el) => {
@@ -339,36 +344,99 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
   // A click in an embedded frame is not seen here. The page only notices that the frame now has the focus.
   const noteFrame = () => {
     const focused = document.activeElement?.localName === 'iframe' ? document.activeElement : null;
-    if (focused !== null && focused !== frame) noteElement('frame', focused);
+    if (focused !== null && focused !== frame) note('frame', { element: { tag: 'iframe', name: nameOf(focused) }, ref: refOf(focused) });
     frame = focused;
   };
 
   // `path` is the element that was hit and all those around it.
   const usedIn = (path) => path.find((node) => node.matches(USED)) ?? path.find((node) => node instanceof HTMLElement);
+  const pathOf = (event) => event.composedPath().filter((node) => node instanceof Element);
+  // ponytail: a closed shadow root cannot be seen from outside. An element of the page's own making that was hit
+  // itself and shows no root has one, most likely. A closed root on a plain <div> goes unnoticed.
+  const isHostIn = (path) => path[0].localName.includes('-') && path[0].shadowRoot === null && path[0] === usedIn(path);
+  const isWholePage = (el) => !el || el.matches('html, body');
+  // After a click on a label the browser clicks its field too.
+  const isLabel = (el) => el.matches('label') && Boolean(el.control);
+
+  // Many components act on the press: a list that opens, an option that is gone before the button is up, a tab that is
+  // drawn anew. What was pressed is therefore described right here, before the page acts on it.
+  const onPress = (event) => {
+    press = null;
+    keepTyped();
+    if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
+    const at = Date.now();
+    notePasswords();
+    const path = pathOf(event);
+    const el = usedIn(path);
+    if (isWholePage(el)) return;
+    press = { el, at, x: event.clientX, y: event.clientY, isMouse: event.pointerType === 'mouse', isHost: isHostIn(path), seen: describe(isLabel(el) ? el.control : el), hasMoved: false, isDone: false };
+  };
+  const forgetPress = () => { press = null; };
+  const notePress = ({ seen, isHost, at }) => note('click', { ...seen, ...(isHost ? { isHost } : {}) }, at);
+
+  // A press that was released in its place but got no click of its own: the page changed under the mouse.
+  const isChosen = ({ el, hasMoved }) => !hasMoved && el.matches(USED) && !el.matches(BY_CHANGE) && !isLabel(el) && !el.matches(':disabled, [aria-disabled="true"]');
+
+  // A label whose click the page took for itself: its field gets neither a click nor a change.
+  const isTakenLabel = ({ el, labelClick }) => isLabel(el) && labelClick?.defaultPrevented === true && !el.control.disabled;
+
+  // The browser sends the click, if there is one, right after this event and before any timer. After a tap it can take longer.
+  const onRelease = (event) => {
+    if (press === null || !event.isTrusted) return;
+    const released = press;
+    released.hasMoved = Math.hypot(event.clientX - released.x, event.clientY - released.y) > SLOP_PX;
+    setTimeout(() => {
+      if (press !== released) return;
+      press = null;
+      if (!released.isDone && ((released.isMouse && isChosen(released)) || isTakenLabel(released))) notePress(released);
+    }, released.isMouse ? 0 : TAP_MS);
+  };
 
   const onClick = (event) => {
     if (!event.isTrusted) return;
-    notePasswords();
-    const path = event.composedPath().filter((node) => node instanceof Element);
+    if (press === null) notePasswords();
+    const path = pathOf(event);
     const el = usedIn(path);
-    // After a click on a label the browser clicks its field too.
-    if (!el || el.matches('html, body') || el.matches(BY_CHANGE) || (el.matches('label') && el.control)) return;
-    // ponytail: a closed shadow root cannot be seen from outside. An element of the page's own making that was hit
-    // itself and shows no root has one, most likely. A closed root on a plain <div> goes unnoticed.
-    const isHost = el === path[0] && el.localName.includes('-') && el.shadowRoot === null;
-    noteElement('click', el, isHost ? { isHost } : {});
+    if (press !== null && el && isLabel(el)) press.labelClick = event;
+    if (el && (el.matches(BY_CHANGE) || isLabel(el))) return;
+    const pressed = press?.isDone ? null : press;
+    if (pressed === null) {
+      if (!isWholePage(el)) noteElement('click', el, isHostIn(path) ? { isHost: true } : {});
+      return;
+    }
+    pressed.isDone = true;
+    const isSelecting = pressed.hasMoved && !pressed.el.matches(USED) && String(getSelection()) !== '';
+    if (el === pressed.el) {
+      if (!isSelecting) notePress(pressed);
+    } else if (isWholePage(el) || el.contains(pressed.el)) { // released over something else, so the click is on what is around both
+      if (isChosen(pressed)) notePress(pressed);
+      else if (!pressed.hasMoved && !isWholePage(el)) noteElement('click', el, {}, { at: pressed.at });
+    } else {
+      noteElement('click', el, isHostIn(path) ? { isHost: true } : {}, { at: pressed.at });
+    }
+  };
+
+  // A page can put another text in place of what was typed: the name that was chosen, or nothing. Then there is no `change`.
+  // When there is one after all, both become one action.
+  const keepTyped = () => {
+    const since = typingIn === null ? undefined : typing.get(typingIn);
+    if (since?.value === undefined || since.isKept || typingIn.value === since.value) return;
+    typing.set(typingIn, { ...since, isKept: true });
+    noteElement('fill', typingIn, { field: typingIn.name || typingIn.id, value: since.value }, since);
   };
 
   const onChange = (event) => {
     const [el] = event.composedPath();
     if (!event.isTrusted || !(el instanceof Element) || !el.matches('input, select, textarea') || el.type === 'file') return;
+    if (press !== null && el.matches(BY_CHANGE)) press.isDone = true;
     const field = el.name || el.id;
-    const since = typingSince.get(el);
-    typingSince.delete(el);
+    keepTyped();
+    const since = typing.get(el);
+    typing.delete(el);
     const chosen = [...(el.selectedOptions ?? [])].map(({ label }) => label.trim());
     if (el.matches('select')) noteElement('select', el, { field, value: chosen.join(', '), ...(el.multiple ? { values: chosen } : {}) });
-    else if (el.type === 'checkbox' || el.type === 'radio') noteElement(el.checked ? 'check' : 'uncheck', el);
-    else noteElement('fill', el, { field, leftAt: new Date().toISOString(), ...(isPassword(el) ? { isPassword: true } : { value: el.value }) }, since);
+    else if (el.type === 'checkbox' || el.type === 'radio') noteElement(el.checked ? 'check' : 'uncheck', el, {}, { at: press?.at });
+    else noteElement('fill', el, { field, leftAt: new Date().toISOString(), ...(isPassword(el) ? { isPassword: true } : { value: since?.isKept ? since.value : el.value }) }, since);
   };
 
   // `change` comes when the field is left. The time of the first key is kept, for the calls a page makes while you type,
@@ -378,7 +446,11 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
     const [el] = event.composedPath();
     if (!event.isTrusted || !(el instanceof Element)) return;
     if (el.type === 'password') passwords.add(el);
-    if (!el.matches(BY_CHANGE) && !typingSince.has(el)) typingSince.set(el, { at: Date.now(), locator: locatorOf(el) });
+if (!el.matches(BY_CHANGE)) {
+      const since = typing.get(el) ?? { at: Date.now(), locator: locatorOf(el) };
+      typing.set(el, { at: since.at, locator: since.locator, ...(isPassword(el) ? {} : { value: el.value }) });
+      typingIn = el;
+    }
     const root = el.getRootNode();
     if (root === document || watchedRoots.has(root)) return;
     watchedRoots.add(root);
@@ -397,26 +469,33 @@ function recorder({ startedAt, isLast = false, passwordNames }, makeLocatorOf) {
     }
   };
 
+  on(window, 'pointerdown', onPress);
+  on(window, 'pointerup', onRelease);
+  for (const type of ['pointercancel', 'dragstart', 'contextmenu']) on(window, type, forgetPress);
   on(window, 'click', onClick);
   on(window, 'input', onInput);
   on(window, 'change', onChange);
-  on(window, 'focusout', (event) => typingSince.delete(event.composedPath()[0]));
+  on(window, 'focusout', (event) => {
+    keepTyped();
+    typing.delete(event.composedPath()[0]);
+  });
   on(window, 'blur', (event) => { if (event.target === window) setTimeout(noteFrame); });
   on(window, 'pagehide', onPageHide);
   on(window, 'pageshow', (event) => { if (event.persisted) note('open', { isBack: true }); });
 
-  // For a test of the locator rules: what a click on `el` would be noted for.
-  const lookUp = (el) => {
+  // For a test of the locator rules: what a click on `el` would be noted for. `options` are those of the rules.
+  const lookUp = (el, options) => {
     const path = [];
     for (let node = el; node !== null; node = node.parentElement ?? node.getRootNode().host ?? null) path.push(node);
     const used = usedIn(path);
     const element = (used.matches('label') && used.control) || used;
-    return { element, locator: locatorOf(element) };
+    return { element, locator: locatorOf(element, options) };
   };
 
   const take = (isLastTime) => {
     readAt = Date.now();
     noteFrame();
+    keepTyped();
     const unread = [...takeStored(), ...events];
     events = [];
     if (isLastTime) stop();

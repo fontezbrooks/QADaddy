@@ -129,7 +129,7 @@ Record with **Record clicks** ticked, from the sign-in page, and choose **Browse
 
 ```ts
   await test.step("Click \"Create asset\"", async () => {
-    const [response] = await answersTo(page, [`POST ${BASE_URL}/api/assets`], async () => {
+    const [response] = await answersTo(calls, [`POST ${BASE_URL}/api/assets`], async () => {
       await page.getByRole("button", { name: "Create asset", exact: true }).click();
     });
     expect(response.status(), await refusal(response)).toBe(201);

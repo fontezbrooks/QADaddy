@@ -2,7 +2,7 @@
 // real browser and checks the calls. The cookies, the headers and the bodies are the page's own work here.
 import { actionNote, actionText, callsByAction } from './actions.ts';
 import { ASKS_FOR, IS_CALL, callOf, comparedCalls, operationOf, withoutQuery } from './calls.ts';
-import { buildPlan, cookieNote, escapeTemplate, label, numbered, pathKey, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.js';
+import { buildPlan, cookieNote, escapeTemplate, label, numbered, pathKey, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.ts';
 import { correlate, isIdLike, isLinkable, leaves, parseJson, safeDecode } from './correlate.ts';
 import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.ts';
 import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from './har.ts';

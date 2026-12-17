@@ -8,10 +8,10 @@
 // the id of its record: { rows: [{ kind, in, isOwn, id, isShown }], locator }. `dialogs` are the questions of the browser that the
 // action led to: [{ type, isAccepted, at }].
 // While recording an action also has `ref` (which element), `field` (its name) and `isPassword`. Those are not saved.
-import { SECRET_FIELD, buildPlan, fieldVariable } from './codegen.js';
+import { SECRET_FIELD, buildPlan, fieldVariable } from './codegen.ts';
 import { expected, isObject, leaves, parseJson } from './correlate.ts';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.ts';
-import type { Action, Dialog, DialogEvent, Entry, Link, Locator, Plan, RecordedAction, Row, RowPart, Step } from './types.ts';
+import type { Action, Dialog, DialogEvent, Entry, Link, Locator, RecordedAction, Row, RowPart, Step } from './types.ts';
 
 const KINDS: unknown[] = ['open', 'click', 'fill', 'select', 'check', 'uncheck', 'frame'];
 const TYPING = ['fill', 'select'];
@@ -106,7 +106,7 @@ function variableOf(field: unknown): string {
  */
 export function withVariables(actions: RecordedAction[], steps: Step[], links: Link[]): RecordedAction[] {
   if (actions.length === 0) return actions;
-  const { secrets }: Plan = buildPlan(steps, links, true);
+  const { secrets } = buildPlan(steps, links, true);
   return actions.map(({ value, ...action }) => {
     const unchanged = value === undefined ? action : { ...action, value };
     if (action.kind !== 'fill' || action.secret !== undefined) return unchanged;

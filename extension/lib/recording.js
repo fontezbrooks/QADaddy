@@ -6,7 +6,7 @@
 import { readActions, savedAction, typedSecrets, withRows, withVariables } from './actions.ts';
 import { generateBrowserTest } from './browser-test.js';
 import { correlate } from './correlate.ts';
-import { generateBash, generateTypeScript } from './codegen.js';
+import { generateBash, generateTypeScript } from './codegen.ts';
 import { entryToStep, originOf, selectEntries } from './har.ts';
 import { generatePlaywright } from './playwright.ts';
 import { removeSecrets } from './redact.js';

@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { correlate } from '../../extension/lib/correlate.ts';
-import { howToRun } from '../../extension/lib/codegen.js';
+import { howToRun } from '../../extension/lib/codegen.ts';
 import { generatePlaywright } from '../../extension/lib/playwright.ts';
 import {
   isDemoWrite, jwt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadKeyOnlySteps, loadShareSteps, loadWriteSteps, makeStep, responseId,

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
-import { generateBash, generateTypeScript, secretFields } from '../lib/codegen.js';
+import { generateBash, generateTypeScript, secretFields } from '../lib/codegen.ts';
 import { entryToStep } from '../lib/har.ts';
 import { makeStep } from './helpers.js';
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { actionNote, actionText, addEvents, callsByAction, withVariables } from '../lib/actions.ts';
-import { generateBash, generateTypeScript } from '../lib/codegen.js';
+import { generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { GENERATORS, chainOf, fileName, fromHar, toHar } from '../lib/recording.js';
 import { harEntry, jwt } from './helpers.js';
 

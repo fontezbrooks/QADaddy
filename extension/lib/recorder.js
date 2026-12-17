@@ -1,7 +1,7 @@
 // The recorder of clicks. `recorder` is sent to the page as text, so it uses nothing from outside itself.
 // It writes down events: { at, page, kind, element: { tag, name }, locator, ref, ... }. actions.js makes the actions of them.
 // What is typed into a password field is never read: the event says `isPassword` and has no value.
-import { PASSWORD_FIELD } from './codegen.js';
+import { PASSWORD_FIELD } from './codegen.ts';
 
 /**
  * Makes `{ locatorOf, describe }`. `locatorOf(element)` says how Playwright finds the element again: { by, name, role, nth, of }. `by` is the first

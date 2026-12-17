@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { generateBash, generateTypeScript } from '../lib/codegen.js';
+import { generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { makeStep } from './helpers.js';
 
 // The servers run in this process, so child processes must be async or they would deadlock them.

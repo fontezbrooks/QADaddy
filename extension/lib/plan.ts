@@ -1,6 +1,10 @@
 // Pure: the plan of a script, made from steps + links (from correlate.ts), and what every generator says of it: how to run it, which
-// variables it needs, and a step in words. The generators turn the plan into a language: codegen.js, bash.js and playwright.ts.
-import { correlate, formFields, isIdLike, leaves, parseJson } from './correlate.ts';
+// variables it needs, and a step in words. The generators turn the plan into a language: codegen.ts, bash.ts and playwright.ts.
+import { correlate, expected, formFields, isIdLike, leaves, parseJson } from './correlate.ts';
+import type {
+  Blocked, ExpiringToken, HowToRun, JsonPath, Link, NamedValue, Output, Place, Plan, PlanPart, PlannedBase, PlannedBody, PlannedHeader, PlannedSecret,
+  PlannedStep, Ref, RequestField, SecretField, SentStep, Step, Target,
+} from './types.ts';
 
 export const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/i;
 // ponytail: a query parameter, JSON body field or form field is a secret by its name alone. "tokenType" is
@@ -23,12 +27,12 @@ const HTTP_ORIGIN = /^https?:\/\//i;
 export const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 /** True for a header the script sends exactly as recorded: kept, and not read from an environment variable. */
-export const isHardCodedHeader = (name) => KEPT_HEADER.test(name) && !SECRET_HEADER.test(name);
+export const isHardCodedHeader = (name: string): boolean => KEPT_HEADER.test(name) && !SECRET_HEADER.test(name);
 
 /** The lowest Node that runs a .mts file without a flag. Node 23 does so from 23.6: https://nodejs.org/api/typescript.html */
 export const LOWEST_NODE = '22.18';
 // .mts, not .ts: Node then reads the script as a module whatever package.json is nearby.
-export const RUN = {
+export const RUN: Record<Output, { file: string; where?: string; program: string; needs: string }> = {
   typescript: { file: 'chain.mts', program: 'node', needs: `Node ${LOWEST_NODE} or newer (on Node 23: 23.6 or newer)` },
   bash: { file: 'chain.sh', program: 'bash', needs: 'curl 7.76 or newer and jq' },
   // 1.50 has test.step.skip. Playwright runs a test only from the project's test folder.
@@ -41,14 +45,14 @@ export const EMPTY = 'No requests to replay: none was recorded, or "Origins to k
 const ALL_LEFT_OUT = 'No requests to replay: every recorded request was left out.';
 const BLOCKED = 'This chain cannot be replayed as recorded.';
 // Where a request holds a value, in words.
-const PLACES = { path: 'URL path', query: 'query string', body: 'body', form: 'body', header: 'headers' };
+const PLACES: Record<Place['where'], string> = { path: 'URL path', query: 'query string', body: 'body', form: 'body', header: 'headers' };
 
 // ---------- plan: the language-neutral shape every generator renders ----------
 
-export const pathKey = (path) => JSON.stringify(path);
+export const pathKey = (path: JsonPath | number): string => JSON.stringify(path);
 
 // A ref is "the value at `path` in the response of step `step`".
-function toRef(link) {
+function toRef(link: Link): Ref {
   const inBody = link.where === 'body';
   return {
     step: link.fromStep,
@@ -58,78 +62,87 @@ function toRef(link) {
   };
 }
 
-function mergeStrings(parts) {
-  return parts.reduce((merged, part) => {
+function mergeStrings(parts: PlanPart[]): PlanPart[] {
+  return parts.reduce<PlanPart[]>((merged, part) => {
     const last = merged.at(-1);
     return typeof part === 'string' && typeof last === 'string' ? [...merged.slice(0, -1), last + part] : [...merged, part];
   }, []);
 }
 
-const joinParts = (groups, separator) => groups.flatMap((group, index) => (index === 0 ? group : [separator, ...group]));
+const joinParts = (groups: PlanPart[][], separator: string): PlanPart[] => groups.flatMap((group, index) => (index === 0 ? group : [separator, ...group]));
+
+// The variable for the value at a place of a step, when that is a secret.
+type SecretAt = (where: Place['where'], at: JsonPath | number) => string | undefined;
 
 // The URL after the origin as a list of literal strings, refs and secrets ({ secret: variable name }).
-function urlParts(step, stepLinks, secretAt) {
+function urlParts(step: Step, stepLinks: Link[], secretAt: SecretAt): PlanPart[] {
   const url = new URL(step.url);
-  const refAt = (where, at) => {
+  const refAt = (where: 'path' | 'query', at: number): Ref | null => {
     const link = stepLinks.find((candidate) => candidate.where === where && candidate.at === at);
     if (!link) return null;
     // A plain id is put into a path as it is. One with "/" or ":" in it is percent-encoded, as it was recorded.
     return where === 'path' && !PLAIN_SEGMENT.test(link.value) ? { ...toRef(link), encoded: true } : toRef(link);
   };
   const segments = url.pathname.split('/').map((segment, index) => [refAt('path', index) ?? segment]);
-  const params = [...url.searchParams].map(([name, value], index) => [
-    `${encodeURIComponent(name)}=`,
+  const params = [...url.searchParams].map(([name, value], index): PlanPart[] => {
+    const ref = refAt('query', index);
+    const secret = secretAt('query', index);
     // A linked value is percent-encoded like a secret: the value a replay gets back may hold "&" or "+".
-    (refAt('query', index) && { ...refAt('query', index), encoded: true }) ?? (secretAt('query', index) ? { secret: secretAt('query', index) } : encodeURIComponent(value)),
-  ]);
+    return [`${encodeURIComponent(name)}=`, ref ? { ...ref, encoded: true } : secret ? { secret } : encodeURIComponent(value)];
+  });
   return mergeStrings([...joinParts(segments, '/'), ...(params.length > 0 ? ['?', ...joinParts(params, '&')] : [])]);
 }
 
-export function planBody(step, stepLinks, secretAt) {
+export function planBody(step: Step, stepLinks: Link[], secretAt: SecretAt): PlannedBody | null {
   if (step.body === null || step.body === '') return null;
   const json = parseJson(step.body);
-  if (json === null || typeof json !== 'object') return planForm(step, stepLinks, secretAt);
-  const refs = new Map(stepLinks.filter((link) => link.where === 'body').map((link) => [pathKey(link.at), toRef(link)]));
-  const secrets = new Map(leaves(json).flatMap(({ path }) => (secretAt('body', path) ? [[pathKey(path), secretAt('body', path)]] : [])));
+  if (json === null || typeof json !== 'object') return planForm(step, step.body, stepLinks, secretAt);
+  const refs = new Map(stepLinks.filter((link) => link.where === 'body').map((link): [key: string, ref: Ref] => [pathKey(link.at), toRef(link)]));
+  const secrets = new Map(leaves(json).flatMap(({ path }): [key: string, variable: string][] => {
+    const secret = secretAt('body', path);
+    return secret ? [[pathKey(path), secret]] : [];
+  }));
   return { json, refs, secrets };
 }
 
 // A form or multipart body as literal text, refs and secrets. Text that is not replaced stays as recorded.
-function planForm(step, stepLinks, secretAt) {
+function planForm(step: Step, body: string, stepLinks: Link[], secretAt: SecretAt): PlannedBody {
   const form = formFields(step);
   const replaced = (form?.fields ?? []).flatMap(({ start, end }, at) => {
     const link = stepLinks.find((candidate) => candidate.where === 'form' && candidate.at === at);
-    const value = link ? toRef(link) : secretAt('form', at) ? { secret: secretAt('form', at) } : null;
+    const secret = secretAt('form', at);
+    const value = link ? toRef(link) : secret ? { secret } : null;
     return value === null ? [] : [{ start, end, value }];
   });
-  if (replaced.length === 0) return { raw: step.body };
-  const parts = replaced.flatMap(({ start, value }, index) => [step.body.slice(index === 0 ? 0 : replaced[index - 1].end, start), value]);
-  return { parts: mergeStrings([...parts, step.body.slice(replaced.at(-1).end)]), encoded: form.encoded };
+  if (form === null || replaced.length === 0) return { raw: body };
+  const endOf = (index: number): number => expected(replaced.at(index), 'a value that is replaced').end;
+  const parts = replaced.flatMap(({ start, value }, index) => [body.slice(index === 0 ? 0 : endOf(index - 1), start), value]);
+  return { parts: mergeStrings([...parts, body.slice(endOf(-1))]), encoded: form.encoded };
 }
 
-function stepName(step, index, stepLinks) {
+function stepName(step: Step, index: number, stepLinks: Link[]): string {
   const linked = new Set(stepLinks.filter((link) => link.where === 'path').map((link) => link.at));
   const segments = new URL(step.url).pathname.split('/');
   const word = segments.findLast((segment, at) => segment !== '' && !linked.has(at) && !isIdLike(segment)) ?? '';
-  const camel = word.replace(/[^A-Za-z0-9]+(.)?/g, (_, next) => (next ? next.toUpperCase() : '')).replace(/^[^A-Za-z]+/, '');
-  return camel === '' ? `step${index + 1}` : `${camel[0].toLowerCase()}${camel.slice(1)}${index + 1}`;
+  const camel = word.replace(/[^A-Za-z0-9]+(.)?/g, (_, next?: string) => (next ? next.toUpperCase() : '')).replace(/^[^A-Za-z]+/, '');
+  return camel === '' ? `step${index + 1}` : `${camel.charAt(0).toLowerCase()}${camel.slice(1)}${index + 1}`;
 }
 
-const secretName = (header) => header.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+const secretName = (header: string): string => header.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
 
 // ["user", "apiKey"] -> USER_API_KEY. Always a name both bash and TypeScript accept.
-export function fieldVariable(keys) {
+export function fieldVariable(keys: string[]): string {
   const name = secretName(keys.join('_').replace(/([a-z0-9])([A-Z])/g, '$1_$2')).replace(/^_+|_+$/g, '');
   return /^[A-Z]/.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`;
 }
 
-export const fieldKey = (stepIndex, where, at) => `${stepIndex}:${where}:${pathKey(at)}`;
+export const fieldKey = (stepIndex: number, where: Place['where'], at: JsonPath | number): string => `${stepIndex}:${where}:${pathKey(at)}`;
 
 /** Every value in the query, the JSON body and the form of a step, with the names it stands under: the form field user[password] has two. */
-export const requestFields = (step) => [
-  ...[...new URL(step.url).searchParams].map(([name, value], at) => ({ where: 'query', at, keys: [name], value })),
-  ...leaves(parseJson(step.body)).map(({ value, path }) => ({ where: 'body', at: path, keys: path.filter((key) => typeof key === 'string'), value })),
-  ...(formFields(step)?.fields ?? []).map(({ name, value }, at) => ({ where: 'form', at, keys: name.split(/[[\]]+/).filter(Boolean), value })),
+export const requestFields = (step: Step): RequestField[] => [
+  ...[...new URL(step.url).searchParams].map(([name, value], at): RequestField => ({ where: 'query', at, keys: [name], value })),
+  ...leaves(parseJson(step.body)).map(({ value, path }): RequestField => ({ where: 'body', at: path, keys: path.filter((key) => typeof key === 'string'), value })),
+  ...(formFields(step)?.fields ?? []).map(({ name, value }, at): RequestField => ({ where: 'form', at, keys: name.split(/[[\]]+/).filter(Boolean), value })),
 ];
 
 /**
@@ -140,13 +153,14 @@ export const requestFields = (step) => [
  * In the body of a step that sends a password, the address (email) is listed too, as `optional`:
  * it is not hidden, it is a variable whose default is the recorded address.
  */
-export function secretFields(steps, links) {
+export function secretFields(steps: Step[], links: Link[]): SecretField[] {
   return steps.flatMap((step, index) => {
-    const isLinked = (where, at) => links.some((link) => link.toStep === index && link.where === where && pathKey(link.at) === pathKey(at));
-    const usable = requestFields(step).filter(({ where, at, value }) => typeof value === 'string' && value !== '' && !isLinked(where, at));
-    const isSecret = ({ keys }) => keys.some((key) => SECRET_FIELD.test(key));
+    const isLinked = ({ where, at }: RequestField): boolean => links.some((link) => link.toStep === index && link.where === where && pathKey(link.at) === pathKey(at));
+    const isUsable = (field: RequestField): field is RequestField & { value: string } => typeof field.value === 'string' && field.value !== '' && !isLinked(field);
+    const usable = requestFields(step).filter(isUsable);
+    const isSecret = ({ keys }: RequestField): boolean => keys.some((key) => SECRET_FIELD.test(key));
     const signsIn = usable.some((field) => field.where !== 'query' && isSecret(field) && field.keys.some((key) => PASSWORD_FIELD.test(key)));
-    return usable.flatMap((field) => {
+    return usable.flatMap((field): SecretField[] => {
       const { where, at, keys, value } = field;
       const key = fieldKey(index, where, at);
       if (isSecret(field)) return [{ key, name: fieldVariable(keys.slice(keys.findLastIndex((name) => SECRET_FIELD.test(name)))), value }];
@@ -158,50 +172,55 @@ export function secretFields(steps, links) {
 
 // One variable per (name, value): the same secret sent twice shares a variable, and a different
 // value under a taken name gets NAME_2, NAME_3... so a replay never sends the wrong one.
-function nameSecrets(headerSecrets, fields) {
+function nameSecrets(headerSecrets: NamedValue[], fields: SecretField[]): { secrets: PlannedSecret[]; variables: Map<string, string> } {
   const values = new Map(headerSecrets.map(({ name, value }) => [name, { value, optional: false }]));
-  const variables = new Map();
+  const variables = new Map<string, string>();
+  const hasOther = (variable: string, value: string): boolean => values.has(variable) && values.get(variable)?.value !== value;
   for (const { key, name, value, optional = false } of fields) {
     let variable = name;
-    for (let suffix = 2; values.has(variable) && values.get(variable).value !== value; suffix += 1) variable = `${name}_${suffix}`;
+    for (let suffix = 2; hasOther(variable, value); suffix += 1) variable = `${name}_${suffix}`;
     values.set(variable, { value, optional });
     variables.set(key, variable);
   }
   return { secrets: [...values].map(([name, { value, optional }]) => ({ name, value, optional })), variables };
 }
 
-const originOf = (step) => new URL(step.url).origin;
-const isLeftOut = (step) => Boolean(step.leftOut);
+const originOf = (step: Pick<Step, 'url'>): string => new URL(step.url).origin;
+const isLeftOut = (step: Pick<Step, 'leftOut'>): boolean => Boolean(step.leftOut);
+
+type ReplayedStep = Step & { lostCookies?: string[] };
 
 // A left-out step sends nothing. It keeps its place and its number, and none of its URL, headers,
 // body, cookies or response reaches the plan: no variable, no cookie jar and no link comes from it.
 // The names of the cookies it set are kept apart as `lostCookies`: a replay never gets those cookies.
-const withoutLeftOut = (steps) =>
+const withoutLeftOut = (steps: Step[]): ReplayedStep[] =>
   steps.map((step) => (isLeftOut(step)
     ? { ...step, url: `${originOf(step)}/`, headers: [], body: null, responseBody: null, setCookies: [], lostCookies: step.setCookies ?? [] }
     : step));
 
 // A step in words, for a comment or a message: the method and the path as recorded. Query values are
 // not shown (one may be a secret), and the path segment `hiddenSegment` is shown as a placeholder.
-function plainLabel(step, hiddenSegment = -1) {
+function plainLabel(step: Step, hiddenSegment = -1): string {
   const url = new URL(step.url);
   const path = url.pathname.split('/').map((segment, index) => (index === hiddenSegment ? '{recorded value}' : segment)).join('/');
   const query = [...url.searchParams.keys()].map((name) => `${encodeURIComponent(name)}=…`).join('&');
   return `${step.method} ${path}${query === '' ? '' : `?${query}`}`;
 }
 
-const leftOutLine = (step, index) => `${index + 1}. Left out: ${plainLabel(step)} (${step.leftOut})`;
+const leftOutLine = (step: Step, index: number): string => `${index + 1}. Left out: ${plainLabel(step)} (${step.leftOut})`;
 
-const cookieNames = (header) => header.split(';').map((pair) => pair.split('=')[0].trim()).filter(Boolean);
-const sentCookies = (step) => step.headers.filter(({ name }) => COOKIE_HEADER.test(name)).flatMap(({ value }) => cookieNames(value));
+const cookieNames = (header: string): string[] => header.split(';').map((pair) => expected(pair.split('=')[0], 'the name of a cookie').trim()).filter(Boolean);
+const sentCookies = (step: Step): string[] => step.headers.filter(({ name }) => COOKIE_HEADER.test(name)).flatMap(({ value }) => cookieNames(value));
 // The first left-out step that set a cookie which a later step to its origin sends, and which no step
 // that is sent had set by then. -1 when there is none. `steps` come from withoutLeftOut.
-function lostCookieSetter(steps) {
-  const sameOrigin = (a, b) => originOf(a) === originOf(b);
+function lostCookieSetter(steps: ReplayedStep[]): number {
+  const sameOrigin = (a: Step, b: Step): boolean => originOf(a) === originOf(b);
   return steps.findIndex((setter, at) => (setter.lostCookies ?? []).some((name) =>
     steps.some((step, index) => index > at && sameOrigin(step, setter) && sentCookies(step).includes(name)
       && !steps.slice(0, index).some((earlier) => sameOrigin(earlier, setter) && (earlier.setCookies ?? []).includes(name)))));
 }
+
+type CookieMode = 'jar' | 'variable';
 
 /**
  * How each origin's cookies are replayed, as a Map of origin -> 'jar' or 'variable':
@@ -212,9 +231,9 @@ function lostCookieSetter(steps) {
  *   And when a step needs a cookie that only a left-out step set: a jar would never hold it.
  * A cookie no response ever sets (set by the page's own JavaScript) decides nothing, and is not replayed by a jar.
  */
-function cookieModes(steps) {
+function cookieModes(steps: ReplayedStep[]): Map<string, CookieMode> {
   const origins = [...new Set(steps.map(originOf))];
-  return new Map(origins.flatMap((origin) => {
+  return new Map(origins.flatMap((origin): [origin: string, mode: CookieMode][] => {
     const own = steps.filter((step) => originOf(step) === origin);
     if (lostCookieSetter(own) !== -1) return [[origin, 'variable']];
     const fromServer = new Set(own.flatMap((step) => step.setCookies ?? []));
@@ -228,10 +247,10 @@ function cookieModes(steps) {
 }
 
 // The addresses that are sent requests, in the order of their first one: BASE_URL, BASE_URL_2...
-const baseOrigins = (steps) => [...new Set(steps.filter((step) => !isLeftOut(step)).map(originOf))];
+const baseOrigins = (steps: Step[]): string[] => [...new Set(steps.filter((step) => !isLeftOut(step)).map(originOf))];
 
 /** A note for the panel when the script will need COOKIE, or '' when it will not. */
-export function cookieNote(steps) {
+export function cookieNote(steps: Step[]): string {
   const sent = withoutLeftOut(steps);
   const modes = cookieModes(sent);
   const origins = baseOrigins(sent);
@@ -244,11 +263,14 @@ export function cookieNote(steps) {
     : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script will need ${needed}. Copy a live session cookie from the browser.`;
 }
 
+const stepAt = (steps: Step[], index: number): Step => expected(steps[index], 'a step at this place');
+const headerAt = (steps: Step[], { toStep, at }: { toStep: number; at: number }): NamedValue => expected(stepAt(steps, toStep).headers[at], 'a header at this place');
+
 // Why each response is not printed, or null when it is. One can hold a session token: to a step that sends a
 // password, or the first one to set a cookie. And when secrets are redacted, one that holds a value a later
 // step sends in a secret header (a CSRF token, a bearer token), whether it is the linked response or repeats it.
-function hiddenResponses(steps, fields, links, redact) {
-  const isSecret = (link) => link.where === 'header' && SECRET_HEADER.test(steps[link.toStep].headers[link.at].name);
+function hiddenResponses(steps: Step[], fields: SecretField[], links: Link[], redact: boolean): (string | null)[] {
+  const isSecret = (link: Link): boolean => link.where === 'header' && SECRET_HEADER.test(headerAt(steps, link).name);
   const sent = new Set(redact ? links.filter(isSecret).map(({ value }) => value) : []);
   return steps.map((step, index) => {
     const inBody = new RegExp(`^${index}:(body|form):`);
@@ -259,16 +281,16 @@ function hiddenResponses(steps, fields, links, redact) {
   });
 }
 
-export const numbered = (name, index) => (index === 0 ? name : `${name}_${index + 1}`);
+export const numbered = (name: string, index: number): string => (index === 0 ? name : `${name}_${index + 1}`);
 
 /**
  * The targets among `targets` (from correlate's `unlinked` or `blocked`) whose recorded value the script
  * sends as it is. A secret-named value is read from an environment variable, and a header is sent as
  * recorded only when it is kept and is not a secret.
  */
-export function hardCoded(targets, steps, links) {
+export function hardCoded<T extends Target>(targets: T[], steps: Step[], links: Link[]): T[] {
   const secretKeys = new Set(secretFields(steps, links).map(({ key }) => key));
-  return targets.filter((target) => (target.where === 'header' ? isHardCodedHeader(steps[target.toStep].headers[target.at].name) : !secretKeys.has(target.key)));
+  return targets.filter((target) => (target.where === 'header' ? isHardCodedHeader(headerAt(steps, target).name) : !secretKeys.has(target.key)));
 }
 
 /**
@@ -276,19 +298,19 @@ export function hardCoded(targets, steps, links) {
  * the response of a left-out step returned. Each is correlate's `blocked` target plus `message`.
  * Empty when the script can run. The scripts stop before their first request when it is not.
  */
-export function blockers(steps, links) {
+export function blockers(steps: Step[], links: Link[]): (Blocked & { message: string })[] {
   return hardCoded(correlate(steps).blocked, steps, links).map((target) => {
     const { toStep, fromStep, where, at } = target;
-    const label = plainLabel(steps[toStep], where === 'path' ? at : -1);
+    const label = plainLabel(stepAt(steps, toStep), where === 'path' ? at : -1);
     return {
       ...target,
-      message: `Step ${toStep + 1} (${label}) sends a value in its ${PLACES[where]} that only the response of step ${fromStep + 1} returned, and step ${fromStep + 1} is left out (${steps[fromStep].leftOut}).`,
+      message: `Step ${toStep + 1} (${label}) sends a value in its ${PLACES[where]} that only the response of step ${fromStep + 1} returned, and step ${fromStep + 1} is left out (${stepAt(steps, fromStep).leftOut}).`,
     };
   });
 }
 
 /** What to do about `blockers`, in one sentence. */
-export function blockerAdvice(found) {
+export function blockerAdvice(found: Pick<Blocked, 'toStep'>[]): string {
   const numbers = [...new Set(found.map(({ toStep }) => toStep + 1))];
   return `Remove step${numbers.length === 1 ? '' : 's'} ${numbers.join(', ')} in the panel to get a script that runs the rest.`;
 }
@@ -297,16 +319,19 @@ export function blockerAdvice(found) {
 const JWT = /^([A-Za-z]+ +)?[\w-]+\.([\w-]+)\.[\w-]*$/;
 
 // When the JWT in a header value expires, as 2026-12-15T17:30:00Z. null when it is not a JWT or does not say.
-function tokenExpiry(value) {
+function tokenExpiry(value: string): string | null {
+  const claims = JWT.exec(value)?.[2];
+  if (claims === undefined) return null;
   try {
-    const { exp } = JSON.parse(atob(JWT.exec(value)[2].replace(/-/g, '+').replace(/_/g, '/')));
+    const { exp }: { exp?: unknown } = JSON.parse(atob(claims.replace(/-/g, '+').replace(/_/g, '/')));
     return typeof exp === 'number' && exp > 0 ? new Date(exp * 1000).toISOString().replace(/\.\d+/, '') : null;
   } catch {
-    return null; // not a JWT, or a time no date can hold
+    return null; // no JSON after all, or a time no date can hold
   }
 }
 
-const tokenKey = (origin, name) => `${origin} ${name}`;
+interface Token { name: string; value: string; variable: string }
+const tokenKey = (origin: string, name: string): string => `${origin} ${name}`;
 
 /**
  * The variable of each unlinked secret header, per address, so that a token goes only where it was
@@ -315,10 +340,10 @@ const tokenKey = (origin, name) => `${origin} ${name}`;
  * ponytail: it holds the first value recorded for the address. A token that rotates between steps and
  * that no recorded response returned is sent as that one value.
  */
-function nameTokens(secretHeaders, bases) {
-  const tokens = new Map();
+function nameTokens(secretHeaders: (NamedValue & { origin: string })[], bases: PlannedBase[]): Map<string, Token> {
+  const tokens = new Map<string, Token>();
   const headerNames = new Set(secretHeaders.map(({ name }) => name));
-  const freeName = (name, index) => {
+  const freeName = (name: string, index: number): string => {
     const variable = numbered(name, index);
     const isTaken = headerNames.has(variable) || [...tokens.values()].some((token) => token.variable === variable);
     return isTaken ? freeName(name, index + 1) : variable;
@@ -334,46 +359,50 @@ function nameTokens(secretHeaders, bases) {
   return tokens;
 }
 
-export function buildPlan(allSteps, allLinks, redact) {
+type HeaderLink = Extract<Link, { where: 'header' }>;
+
+export function buildPlan(allSteps: Step[], allLinks: Link[], redact: boolean): Plan {
   const steps = withoutLeftOut(allSteps);
-  const links = allLinks.filter(({ toStep, fromStep }) => !isLeftOut(steps[toStep]) && !isLeftOut(steps[fromStep]));
+  const links = allLinks.filter(({ toStep, fromStep }) => !isLeftOut(stepAt(steps, toStep)) && !isLeftOut(stepAt(steps, fromStep)));
   const modes = cookieModes(steps);
   // A page whose API is on another address shows up only in the Origin header. It gets a variable too.
   const pageOrigins = steps.flatMap((step) => step.headers).filter(({ name, value }) => ORIGIN_HEADER.test(name) && HTTP_ORIGIN.test(value)).map(({ value }) => value);
-  const bases = [...new Set([...baseOrigins(steps), ...pageOrigins])].map((origin, index) => ({
+  const bases = [...new Set([...baseOrigins(steps), ...pageOrigins])].map((origin, index): PlannedBase => ({
     name: numbered('BASE_URL', index),
     origin,
     jar: modes.get(origin) === 'jar' ? { name: numbered('JAR', index), file: index + 1 } : null,
     cookie: modes.get(origin) === 'variable' ? numbered('COOKIE', index) : null,
   }));
-  const baseOf = (step) => bases.find(({ origin }) => origin === originOf(step));
-  const headerLink = (stepIndex, at) => links.find((link) => link.toStep === stepIndex && link.where === 'header' && link.at === at);
+  const baseOf = (step: Step): PlannedBase => expected(bases.find(({ origin }) => origin === originOf(step)), 'the address of a step that is sent');
+  const headerLink = (stepIndex: number, at: number): HeaderLink | undefined => links.find((link): link is HeaderLink => link.toStep === stepIndex && link.where === 'header' && link.at === at);
   // A linked header takes its value from an earlier response, so it needs no variable.
   const secretHeaders = steps.flatMap((step, stepIndex) =>
     step.headers.filter(({ name }, at) => SECRET_HEADER.test(name) && !COOKIE_HEADER.test(name) && !headerLink(stepIndex, at))
       .map(({ name, value }) => ({ origin: originOf(step), name: secretName(name), value })));
   const tokens = nameTokens(secretHeaders, bases);
   // A Cookie header is a secret of its own origin (COOKIE, COOKIE_2...), and of no variable at all when that origin has a jar.
-  const headerVariable = (step, name) => (COOKIE_HEADER.test(name) ? baseOf(step).cookie : tokens.get(tokenKey(originOf(step), secretName(name)))?.variable);
-  const recordedSecrets = steps.flatMap((step, stepIndex) =>
-    step.headers.filter(({ name }, at) => SECRET_HEADER.test(name) && headerVariable(step, name) && !headerLink(stepIndex, at))
-      .map(({ name, value }) => ({ name: headerVariable(step, name), header: name, value })));
+  const headerVariable = (step: Step, name: string): string | undefined => (COOKIE_HEADER.test(name) ? baseOf(step).cookie ?? undefined : tokens.get(tokenKey(originOf(step), secretName(name)))?.variable);
+  const recordedSecrets = steps.flatMap((step, stepIndex) => step.headers.flatMap(({ name, value }, at) => {
+    const variable = SECRET_HEADER.test(name) && !headerLink(stepIndex, at) ? headerVariable(step, name) : undefined;
+    return variable ? [{ name: variable, header: name, value }] : [];
+  }));
   const headerSecrets = recordedSecrets.filter(({ name }, index) => recordedSecrets.findIndex((other) => other.name === name) === index);
   const fields = secretFields(steps, links);
   const { secrets, variables } = nameSecrets(headerSecrets, fields);
   const expiring = headerSecrets.flatMap(({ name, header, value }) => {
     const expires = tokenExpiry(value);
-    return expires === null ? [] : [{ name, header, expires, example: `${JWT.exec(value)[1] ?? ''}<new token>` }];
+    return expires === null ? [] : [{ name, header, expires, example: `${JWT.exec(value)?.[1] ?? ''}<new token>` }];
   });
 
   const hidden = hiddenResponses(steps, fields, links, redact);
-  const planned = steps.map((step, index) => {
+  const planned = steps.map((step, index): PlannedStep => {
     const stepLinks = links.filter((link) => link.toStep === index);
-    if (isLeftOut(step)) return { name: stepName(step, index, []), leftOut: leftOutLine(allSteps[index], index), hidden: null, url: [], headers: [], body: null };
-    const secretAt = (where, at) => variables.get(fieldKey(index, where, at));
+    if (isLeftOut(step)) return { name: stepName(step, index, []), leftOut: leftOutLine(stepAt(allSteps, index), index), hidden: null, url: [], headers: [], body: null };
+    const secretAt: SecretAt = (where, at) => variables.get(fieldKey(index, where, at));
     const base = baseOf(step);
-    const recorded = step.headers.flatMap(({ name, value }, at) => {
-      if (COOKIE_HEADER.test(name)) return base.cookie ? [{ name, secret: base.cookie }] : [];
+    const { cookie } = base;
+    const recorded = step.headers.flatMap(({ name, value }, at): PlannedHeader[] => {
+      if (COOKIE_HEADER.test(name)) return cookie ? [{ name, secret: cookie }] : [];
       // A linked header is sent whatever its name: the server gave the value out to get it back.
       const link = headerLink(index, at);
       if (link) return [{ name, ref: toRef(link), prefix: link.prefix }];
@@ -383,34 +412,34 @@ export function buildPlan(allSteps, allLinks, redact) {
       return KEPT_HEADER.test(name) ? [{ name, value }] : [];
     });
     // COOKIE goes on every step to its origin: Chrome records some requests without their Cookie header.
-    const lacksCookie = base.cookie !== null && !recorded.some(({ name }) => COOKIE_HEADER.test(name));
+    const lacksCookie = cookie !== null && !recorded.some(({ name }) => COOKIE_HEADER.test(name));
     return {
       name: stepName(step, index, stepLinks),
       method: step.method,
       status: step.status,
       base: base.name,
       jar: base.jar?.name ?? null,
-      hidden: hidden[index],
+      hidden: expected(hidden[index], 'a reason or null for each step'),
       url: urlParts(step, stepLinks, secretAt),
-      headers: lacksCookie ? [...recorded, { name: 'Cookie', secret: base.cookie }] : recorded,
+      headers: lacksCookie ? [...recorded, { name: 'Cookie', secret: cookie }] : recorded,
       body: planBody(step, stepLinks, secretAt),
     };
   });
   // A secret in a URL must be percent-encoded, and the URL must then stay out of error messages.
-  const hasUrlSecret = planned.some((step) => step.url.some((part) => part.secret !== undefined));
+  const hasUrlSecret = planned.some((step) => step.url.some((part) => typeof part !== 'string' && part.secret !== undefined));
   // Every value put into a form-encoded body is percent-encoded, a linked one too: the replay's value may hold "+" or "&".
   const fillsForm = planned.some((step) => step.body?.encoded === true);
-  const fillsQuery = planned.some((step) => step.url.some((part) => part.encoded === true));
+  const fillsQuery = planned.some((step) => step.url.some((part) => typeof part !== 'string' && part.encoded === true));
   const found = blockers(allSteps, allLinks);
   const blocked = found.length === 0 ? [] : [BLOCKED, ...found.map(({ message }) => message), blockerAdvice(found)];
-  return { bases, secrets, variables, expiring, steps: planned, sent: planned.filter((step) => !step.leftOut), blocked, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
+  return { bases, secrets, variables, expiring, steps: planned, sent: planned.filter((step): step is SentStep => !step.leftOut), blocked, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
 }
 
-export const stepRefs = (step) =>
-  [...step.url, ...step.headers.flatMap(({ ref }) => ref ?? []), ...(step.body?.parts ?? []), ...(step.body?.refs?.values() ?? [])].filter((part) => part.path !== undefined);
+export const stepRefs = (step: Pick<PlannedStep, 'url' | 'headers' | 'body'>): Ref[] =>
+  [...step.url, ...step.headers.flatMap(({ ref }) => ref ?? []), ...(step.body?.parts ?? []), ...(step.body?.refs?.values() ?? [])].filter((part): part is Ref => typeof part !== 'string' && part.path !== undefined);
 
 // The first lines of a script, without the comment sign.
-export function intro(plan) {
+export function intro(plan: Plan): string[] {
   const leftOut = plan.steps.length - plan.sent.length;
   return [
     `Generated by QADaddy: replays ${plan.sent.length} recorded request${plan.sent.length === 1 ? '' : 's'}.`,
@@ -420,40 +449,43 @@ export function intro(plan) {
 }
 
 // The variables that must be set to run a script.
-export const requiredNames = (plan, redact) => (redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : []);
+export const requiredNames = (plan: Plan, redact: boolean): string[] => (redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : []);
 
 // The command that runs a script. `token` (an entry of plan.expiring) is shown as the one to replace, `more` are variables that only some outputs read.
-export function runCommand(language, plan, redact, token = null, more = []) {
+export function runCommand(language: Output, plan: Plan, redact: boolean, token: ExpiringToken | null = null, more: string[] = []): string {
   const names = new Set([...requiredNames(plan, redact), ...more, ...(token ? [token.name] : [])]);
   const { program, file } = RUN[language];
   return `${[...names].map((name) => `${name}='${name === token?.name ? token.example : '...'}' `).join('')}${program} ${file}`;
 }
 
-export const runFile = (language) => RUN[language].file;
+export const runFile = (language: Output): string => RUN[language].file;
 
-export const runIntro = (language) => `Save as ${RUN[language].file}${RUN[language].where ?? ''} and run with ${RUN[language].needs}:`;
+export const runIntro = (language: Output): string => `Save as ${RUN[language].file}${RUN[language].where ?? ''} and run with ${RUN[language].needs}:`;
 
 /** How to run the script that the generator of `language` ('typescript', 'bash' or 'playwright') writes, or null when there is nothing to run. */
-export function howToRun(language, steps, links, { redact = true } = {}) {
+export function howToRun(language: Output, steps: Step[], links: Link[], { redact = true }: { redact?: boolean } = {}): HowToRun | null {
   if (steps.every(isLeftOut)) return null;
   return { file: RUN[language].file, intro: runIntro(language), command: runCommand(language, buildPlan(steps, links, redact), redact) };
 }
 
 // The comment beside a variable: when its recorded token expires.
-export function expiryComment(name, plan, comment) {
+export function expiryComment(name: string, plan: Plan, comment: string): string {
   const token = plan.expiring.find((candidate) => candidate.name === name);
   return token ? ` ${comment} The recorded token expires at ${token.expires}.` : '';
 }
 
-export const renewal = (language, plan, redact, token) => `Copy the ${token.header} header of a new request from the browser's Network tab and run:  ${runCommand(language, plan, redact, token)}`;
+export const renewal = (language: Output, plan: Plan, redact: boolean, token: ExpiringToken): string => `Copy the ${token.header} header of a new request from the browser's Network tab and run:  ${runCommand(language, plan, redact, token)}`;
 
 // For a recording with nothing a script can send.
-export const nothingToReplay = (plan, comment) => `${[ALL_LEFT_OUT, ...plan.steps.map((step) => step.leftOut)].map((line) => `${comment} ${line}`).join('\n')}\n`;
+export const nothingToReplay = (plan: Plan, comment: string): string => `${[ALL_LEFT_OUT, ...plan.steps.map((step) => step.leftOut)].map((line) => `${comment} ${line}`).join('\n')}\n`;
 
-export const jsAccess = (path) =>
+/** The name of the variable that holds the answer of the step at `index`. */
+export const answerName = (plan: Plan, index: number): string => expected(plan.steps[index], 'a step for each linked value').name;
+
+export const jsAccess = (path: JsonPath): string =>
   path.map((key) => (typeof key === 'number' ? `[${key}]` : JS_IDENTIFIER.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`)).join('');
 
-export function label(step, plan) {
-  const path = step.url.map((part) => (typeof part === 'string' ? part : `{${part.secret ?? `${plan.steps[part.step].name}${jsAccess(part.path)}`}}`));
+export function label(step: SentStep, plan: Plan): string {
+  const path = step.url.map((part) => (typeof part === 'string' ? part : `{${part.secret ?? `${answerName(plan, part.step)}${jsAccess(part.path)}`}}`));
   return `${step.method} ${path.join('')}`;
 }

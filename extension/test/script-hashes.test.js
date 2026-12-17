@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { generateBash, generateTypeScript } from '../lib/codegen.js';
+import { generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { correlate } from '../lib/correlate.ts';
 import { toSteps } from '../lib/har.ts';
 import { generatePlaywright } from '../lib/playwright.ts';

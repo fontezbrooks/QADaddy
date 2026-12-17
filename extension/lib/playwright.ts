@@ -3,7 +3,7 @@ import { expected, isObject, parseJson } from './correlate.ts';
 import {
   EMPTY, JS_IDENTIFIER, buildPlan, intro, jsAccess, label, nothingToReplay, pathKey, renewal, runCommand, runIntro, stepRefs,
   tsBody, tsHeaders, tsMissing, tsUrl, tsVariables,
-} from './codegen.js';
+} from './codegen.ts';
 import { FIELD_CHANGES, responseShapes } from './fields.ts';
 import type { JsonPath, Link, NeededValue, Plan, PlannedStep, SentStep, Shape, Step } from './types.ts';
 
@@ -51,7 +51,7 @@ export function statusCheck(step: SentStep, plan: Plan): string {
 }
 
 // Every path of a GraphQL API is the same, so the operation is named.
-export function title(step: PlannedStep, index: number, plan: Plan): string {
+export function title(step: SentStep, index: number, plan: Plan): string {
   const json = step.body?.json;
   const operation = isObject(json) ? json.operationName : undefined;
   return `${index + 1}. ${label(step, plan)}${typeof operation === 'string' ? ` ${operation}` : ''}`;
@@ -68,7 +68,7 @@ export function requestCall(step: SentStep, plan: Plan, { client = 'request', mo
   const body = step.body === null ? [] : [needsBytes(step) ? `Buffer.from(${tsBody(step.body, plan)})` : tsBody(step.body, plan)];
   const options = [
     ...(hasFunction ? [] : [`method: ${JSON.stringify(step.method)}`]),
-    ...(step.headers.length > 0 ? [`headers: ${tsHeaders(step, headerPlan, (expression: string) => `String(${expression})`)}`] : []),
+    ...(step.headers.length > 0 ? [`headers: ${tsHeaders(step, headerPlan, (expression) => `String(${expression})`)}`] : []),
     ...body.map((data) => `data: ${data}`),
     ...more,
   ];
@@ -140,7 +140,7 @@ export const REASON_ONLY = [
 /** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. */
 export function generatePlaywright(steps: Step[], links: Link[], { redact = true, skipFields = [] }: { redact?: boolean; skipFields?: string[] } = {}): string {
   if (steps.length === 0) return `// ${EMPTY}\n`;
-  const plan: Plan = buildPlan(steps, links, redact);
+  const plan = buildPlan(steps, links, redact);
   if (plan.sent.length === 0) return nothingToReplay(plan, '//');
   const missing = tsMissing(plan, redact);
   const shapes = responseShapes(steps, skipFields);

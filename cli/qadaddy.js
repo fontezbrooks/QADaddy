@@ -9,7 +9,7 @@ import { constants } from 'node:os';
 import { basename, join } from 'node:path';
 import { connect } from 'node:tls';
 import { parseArgs } from 'node:util';
-import { buildPlan } from '../extension/lib/codegen.js';
+import { buildPlan } from '../extension/lib/codegen.ts';
 import { GENERATORS, browserTest, chainOf, fromHar, refusalTest } from '../extension/lib/recording.js';
 import { SAME_ACCOUNT } from '../extension/lib/refusal-test.js';
 

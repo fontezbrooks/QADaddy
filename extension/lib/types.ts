@@ -83,21 +83,32 @@ export type Link = Target & Source;
 /** A value that only the answer of a left-out step gave. */
 export type Blocked = Target & Pick<Source, 'fromStep'>;
 
-// ---------- the plan of a script, see buildPlan() in codegen.js ----------
+/** A value that a request sends in its query, its JSON body or its form, with the names it stands under. */
+export type RequestField = ({ where: 'query' | 'form'; at: number } | { where: 'body'; at: JsonPath }) & { keys: string[]; value: Leaf['value'] };
+/** A field that a script reads from the variable `name`. `key` names its place in the whole chain. An `optional` one has the recorded value as its default. */
+export interface SecretField { key: string; name: string; value: string; optional?: true }
+
+// ---------- the plan of a script, see buildPlan() in plan.ts ----------
 
 /** The value at `path` in the response of step `step`. */
 export interface Ref { step: number; path: JsonPath; cast: string | null; asNumber: boolean; encoded?: boolean; secret?: undefined }
 /** A value that the script reads from the variable `secret`. */
-export interface SecretPart { secret: string; path?: undefined }
+export interface SecretPart { secret: string; path?: undefined; encoded?: undefined }
 export type PlanPart = string | Ref | SecretPart;
 
-/** A header: a linked value (`ref`), a variable (`secret`), the address of the page (`base`), or as it was recorded (`value`). */
-export interface PlannedHeader { name: string; value?: string; secret?: string | undefined; base?: string | undefined; ref?: Ref; prefix?: string }
+/** A header whose value an earlier answer gave. */
+export interface LinkedHeader { name: string; ref: Ref; prefix: string; value?: undefined; secret?: undefined; base?: undefined }
+/** A header that reads a variable (`secret`), is the address of the page (`base`), or is sent as it was recorded (`value`). */
+export interface OwnHeader { name: string; value?: string; secret?: string | undefined; base?: string | undefined; ref?: undefined; prefix?: undefined }
+export type PlannedHeader = LinkedHeader | OwnHeader;
 
-export type PlannedBody =
-  | { json: Json; refs: Map<string, Ref>; secrets: Map<string, string>; raw?: undefined; parts?: undefined }
-  | { parts: PlanPart[]; encoded: boolean; json?: undefined; raw?: undefined }
-  | { raw: string; json?: undefined; parts?: undefined };
+/** The value of a JSON body. `refs` and `secrets` say by pathKey() what is put into it. */
+export interface JsonBody { json: Json; refs: Map<string, Ref>; secrets: Map<string, string>; raw?: undefined; parts?: undefined; encoded?: undefined }
+/** A form or multipart body with values put into it. */
+export interface PartsBody { parts: PlanPart[]; encoded: boolean; json?: undefined; refs?: undefined; raw?: undefined }
+/** A body that is sent as it was recorded. */
+export interface RawBody { raw: string; json?: undefined; refs?: undefined; parts?: undefined; encoded?: undefined }
+export type PlannedBody = JsonBody | PartsBody | RawBody;
 
 /** `name` is the variable for the answer, and `hidden` says why that is not printed. */
 export interface SentStep {
@@ -119,9 +130,14 @@ export type PlannedStep = SentStep | LeftOutStep;
 /** A token with the time it ends. `example` is how a new one looks in a command. */
 export interface ExpiringToken { name: string; header: string; expires: string; example: string }
 
+/** An address that is sent requests. Its cookies are kept in a `jar`, or read from the variable `cookie`, or there are none. */
+export interface PlannedBase { name: string; origin: string; jar: { name: string; file: number } | null; cookie: string | null }
+/** A variable with its recorded value. */
+export interface PlannedSecret { name: string; value: string; optional: boolean }
+
 export interface Plan {
-  bases: { name: string; origin: string; jar: { name: string; file: number } | null; cookie: string | null }[];
-  secrets: { name: string; value: string; optional: boolean }[];
+  bases: PlannedBase[];
+  secrets: PlannedSecret[];
   variables: Map<string, string>;
   expiring: ExpiringToken[];
   steps: PlannedStep[];
@@ -130,6 +146,11 @@ export interface Plan {
   hasUrlSecret: boolean;
   needsUrlencode: boolean;
 }
+
+/** The scripts and tests that QADaddy writes. */
+export type Output = 'typescript' | 'bash' | 'playwright' | 'refusals' | 'browser';
+/** How a person runs a script: the file to save it as, a sentence, and the command. */
+export interface HowToRun { file: string; intro: string; command: string }
 
 // ---------- the Playwright tests ----------
 

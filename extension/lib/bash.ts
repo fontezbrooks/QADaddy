@@ -1,21 +1,26 @@
 // Pure: turns steps + links (from correlate.ts) into a bash script.
-import { EMPTY, RUN, buildPlan, expiryComment, intro, label, nothingToReplay, pathKey, renewal, stepRefs } from './plan.js';
+import { expected } from './correlate.ts';
+import { EMPTY, RUN, buildPlan, expiryComment, intro, label, nothingToReplay, pathKey, renewal, stepRefs } from './plan.ts';
+import type { Json, JsonPath, Link, Plan, PlannedBody, PlannedStep, Ref, Step } from './types.ts';
 
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-const shellQuote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
-const escapeDoubleQuoted = (text) => text.replace(/[\\"$`]/g, '\\$&');
+const shellQuote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+const escapeDoubleQuoted = (text: string): string => text.replace(/[\\"$`]/g, '\\$&');
 
 // ponytail: names come from the JSON path, so "a-b" and "a_b" under one parent would collide.
-const bashVar = (ref) => `R${ref.step + 1}_${ref.path.join('_').toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+const bashVar = (ref: Ref): string => `R${ref.step + 1}_${ref.path.join('_').toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
 
-function jqPath(path) {
+function jqPath(path: JsonPath): string {
   const text = path.map((key) => (typeof key === 'string' && JQ_IDENTIFIER.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`)).join('');
   return text.startsWith('.') ? text : `.${text}`;
 }
 
+/** What jq puts at a place of the body. */
+interface Filling { variable: string; asNumber: boolean }
+
 // The body with every linked value and secret blanked, so no recorded id or secret is left in the script.
-function blank(value, path, filled) {
+function blank(value: Json, path: JsonPath, filled: Map<string, Filling>): Json {
   if (filled.has(pathKey(path))) return null;
   if (Array.isArray(value)) return value.map((item, index) => blank(item, [...path, index], filled));
   if (value !== null && typeof value === 'object') {
@@ -24,21 +29,21 @@ function blank(value, path, filled) {
   return value;
 }
 
-function bashBody(body) {
+function bashBody(body: PlannedBody | null): { setup: string[]; arg: string[] } {
   if (body === null) return { setup: [], arg: [] };
   if (body.raw !== undefined) return { setup: [], arg: [`--data-raw ${shellQuote(body.raw)}`] };
   if (body.parts) {
     const text = body.parts.map((part) => {
       if (typeof part === 'string') return escapeDoubleQuoted(part);
-      const variable = `\${${part.secret ?? bashVar(part)}}`;
+      const variable = `\${${part.secret === undefined ? bashVar(part) : part.secret}}`;
       return body.encoded ? `$(urlencode "${variable}")` : variable;
     });
     return { setup: [], arg: [`--data-raw "${text.join('')}"`] };
   }
   // Each value jq puts into the body: linked values first, then secrets.
   const filled = new Map([
-    ...[...body.refs].map(([key, ref]) => [key, { variable: bashVar(ref), asNumber: ref.asNumber }]),
-    ...[...body.secrets].map(([key, variable]) => [key, { variable, asNumber: false }]),
+    ...[...body.refs].map(([key, ref]): [key: string, filling: Filling] => [key, { variable: bashVar(ref), asNumber: ref.asNumber }]),
+    ...[...body.secrets].map(([key, variable]): [key: string, filling: Filling] => [key, { variable, asNumber: false }]),
   ]);
   const template = shellQuote(JSON.stringify(blank(body.json, [], filled)));
   if (filled.size === 0) return { setup: [], arg: [`--data-raw ${template}`] };
@@ -48,12 +53,12 @@ function bashBody(body) {
   return { setup: [`BODY=$(jq -c ${args.join(' ')} ${shellQuote(filter.join(' | '))} <<<${template})`], arg: ['--data-raw "$BODY"'] };
 }
 
-function bashStep(step, index, plan, extracted) {
-  if (step.leftOut) return ['', `# ${step.leftOut}`, `echo ${shellQuote(step.leftOut)} >&2`];
+function bashStep(step: PlannedStep, index: number, plan: Plan, extracted: Ref[]): string[] {
+  if (step.leftOut !== undefined) return ['', `# ${step.leftOut}`, `echo ${shellQuote(step.leftOut)} >&2`];
   const url = step.url
     .map((part) => {
       if (typeof part === 'string') return escapeDoubleQuoted(part);
-      if (part.secret) return `$(urlencode "$${part.secret}")`;
+      if (part.secret !== undefined) return `$(urlencode "$${part.secret}")`;
       return part.encoded ? `$(urlencode "\${${bashVar(part)}}")` : `\${${bashVar(part)}}`;
     })
     .join('');
@@ -74,7 +79,7 @@ function bashStep(step, index, plan, extracted) {
 }
 
 // `call` of a bash script whose recorded token has an expiry: it needs the status, so curl writes that on a last line.
-const bashExpiringCall = (plan, redact) => [
+const bashExpiringCall = (plan: Plan, redact: boolean): string[] => [
   'call() {',
   '  local out status arg',
   `  out=$(curl -sS --fail-with-body -w '\\n%{http_code}' "$@") || {`,
@@ -100,13 +105,14 @@ const bashExpiringCall = (plan, redact) => [
 ];
 
 /** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
-export function generateBash(steps, links, { redact = true } = {}) {
+export function generateBash(steps: Step[], links: Link[], { redact = true }: { redact?: boolean } = {}): string {
   if (steps.length === 0) return `# ${EMPTY}\n`;
   const plan = buildPlan(steps, links, redact);
   if (plan.sent.length === 0) return nothingToReplay(plan, '#');
   const refs = [...new Map(plan.steps.flatMap(stepRefs).map((ref) => [bashVar(ref), ref])).values()];
-  const jars = plan.bases.filter(({ jar }) => jar !== null);
-  const last = plan.steps.indexOf(plan.sent.at(-1)) + 1;
+  const jars = plan.bases.flatMap(({ jar }) => jar ?? []);
+  const lastStep = expected(plan.sent.at(-1), 'a step that is sent');
+  const last = plan.steps.indexOf(lastStep) + 1;
   return [
     '#!/usr/bin/env bash',
     ...intro(plan).map((line) => `# ${line}`),
@@ -123,7 +129,7 @@ export function generateBash(steps, links, { redact = true } = {}) {
         '# Cookies the server sets are kept in a private folder, one file per origin, and deleted when the script ends.',
         'JAR_DIR=$(mktemp -d)',
         `trap 'rm -rf "$JAR_DIR"' EXIT`,
-        ...jars.map(({ jar }) => `${jar.name}="$JAR_DIR/${jar.file}"`),
+        ...jars.map(({ name, file }) => `${name}="$JAR_DIR/${file}"`),
         '',
       ]
       : []),
@@ -140,7 +146,7 @@ export function generateBash(steps, links, { redact = true } = {}) {
     ...(plan.needsUrlencode ? ['', '# Percent-encodes a value for use in a URL.', "urlencode() { jq -rn --arg v \"$1\" '$v|@uri'; }"] : []),
     ...plan.steps.flatMap((step, index) => bashStep(step, index, plan, refs.filter((ref) => ref.step === index))),
     '',
-    plan.sent.at(-1).hidden !== null ? `echo ${shellQuote(`The response of step ${last} is not printed: ${plan.sent.at(-1).hidden}.`)} >&2` : `printf '%s\\n' "$R${last}"`,
+    lastStep.hidden !== null ? `echo ${shellQuote(`The response of step ${last} is not printed: ${lastStep.hidden}.`)} >&2` : `printf '%s\\n' "$R${last}"`,
     '',
   ].join('\n');
 }

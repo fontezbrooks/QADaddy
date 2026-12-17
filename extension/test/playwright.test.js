@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { correlate } from '../lib/correlate.ts';
-import { generateTypeScript, howToRun } from '../lib/codegen.js';
+import { generateTypeScript, howToRun } from '../lib/codegen.ts';
 import { toSteps } from '../lib/har.ts';
 import { generatePlaywright } from '../lib/playwright.ts';
 import { jwt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadWriteSteps, makeStep, responseId } from './helpers.js';

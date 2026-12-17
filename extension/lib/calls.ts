@@ -1,7 +1,7 @@
 // Pure: which recorded calls are equal, and how the browser test tells calls with one name apart. A name is the method, the
 // address without its query, and for GraphQL the operation. A page can send several calls with one name at once, with
 // other variables and other answers.
-import { SECRET_FIELD, secretFields } from './codegen.js';
+import { SECRET_FIELD, secretFields } from './codegen.ts';
 import { expected, formFields, isIdLike, isLinkable, isObject, isQueryHash, leaves, parseJson } from './correlate.ts';
 import type { JsonScalar, Link, Step } from './types.ts';
 
@@ -60,7 +60,7 @@ interface ComparedCalls {
 export function comparedCalls(steps: Step[], links: Link[], { ownIds = new Set(), typed = [] }: { ownIds?: Set<string>; typed?: string[] } = {}): ComparedCalls {
   const firstSeen = new Map<string, number>();
   steps.forEach((step, index) => leaves(parseJson(step.responseBody)).forEach(({ value }) => { if (isLinkable(value) && !firstSeen.has(String(value))) firstSeen.set(String(value), index); }));
-  const secrets = [...new Set([...secretFields(steps, links).map(({ value }: { value: string }) => value), ...typed])];
+  const secrets = [...new Set([...secretFields(steps, links).map(({ value }) => value), ...typed])];
   const all = steps.map(asked);
   const stepAt = (index: number): Step => expected(steps[index], 'a call at this place');
   const askedBy = (index: number): Map<string, string> => expected(all[index], 'a call at this place');

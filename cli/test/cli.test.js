@@ -537,7 +537,7 @@ test('run in a folder without @playwright/test: one line, code 2, and nothing is
 
 // Everything that becomes public with `npm publish`. A published version cannot be taken back, so a new file is added here by hand.
 const LIB = ['actions', 'browser-test', 'calls', 'codegen', 'correlate', 'fields', 'har', 'playwright', 'recorder', 'recording', 'records', 'redact', 'refusal-test', 'refusals', 'timers'];
-const PACKED = ['LICENSE', 'README.md', 'package.json', ...['cli/qadaddy', ...LIB.map((name) => `extension/lib/${name}`)].flatMap((path) => [`dist/${path}.js`, `dist/${path}.d.ts`])].sort();
+const PACKED = ['LICENSE', 'README.md', 'package.json', ...['cli/qadaddy', 'extension/lib/types', ...LIB.map((name) => `extension/lib/${name}`)].flatMap((path) => [`dist/${path}.js`, `dist/${path}.d.ts`])].sort();
 const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/i;
 const HOME_FOLDER = /\/(Users|home)\/\w|[A-Z]:\\Users\\/;
 const REPOSITORY_LINK = /github\.com\//i;
@@ -585,7 +585,7 @@ test('a project can import each path that it could before the tool was built: th
   const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', code], { cwd: folder });
 
   const { names, name, tool } = JSON.parse(stdout);
-  const own = await Promise.all(LIB.map(async (file) => Object.keys(await import(`../../extension/lib/${file}.js`))));
+  const own = await Promise.all(LIB.map(async (file) => Object.keys(await import(`../../extension/lib/${file}.${existsSync(join(ROOT, `extension/lib/${file}.ts`)) ? 'ts' : 'js'}`))));
   assert.deepEqual(names, own);
   assert.equal(name, 'qadaddy');
   assert.equal(realpathSync(fileURLToPath(tool)), realpathSync(join(installed, 'dist/cli/qadaddy.js')));

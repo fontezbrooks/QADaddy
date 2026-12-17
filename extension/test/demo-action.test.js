@@ -2,7 +2,7 @@
 // The end-to-end replay of this fixture is demo/tests/replay.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { correlate } from '../lib/correlate.js';
+import { correlate } from '../lib/correlate.ts';
 import { blockers, generateBash, generateTypeScript } from '../lib/codegen.js';
 import { isDemoWrite, isSignIn, loadActionEntries, loadActionSteps, responseId } from './helpers.js';
 

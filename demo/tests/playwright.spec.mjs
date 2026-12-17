@@ -15,9 +15,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { correlate } from '../../extension/lib/correlate.js';
+import { correlate } from '../../extension/lib/correlate.ts';
 import { howToRun } from '../../extension/lib/codegen.js';
-import { generatePlaywright } from '../../extension/lib/playwright.js';
+import { generatePlaywright } from '../../extension/lib/playwright.ts';
 import {
   isDemoWrite, jwt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadKeyOnlySteps, loadShareSteps, loadWriteSteps, makeStep, responseId,
 } from '../../extension/test/helpers.js';

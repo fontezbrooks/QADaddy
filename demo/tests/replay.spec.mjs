@@ -26,7 +26,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { correlate } from '../../extension/lib/correlate.js';
+import { correlate } from '../../extension/lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../../extension/lib/codegen.js';
 import {
   isDemoWrite, isKeyCreate, isSignIn, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, loadKeyOnlySteps, loadShareSteps,

@@ -2,9 +2,9 @@
 // The scripts are run for real in cookies.e2e.test.js and demo/tests/replay.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { correlate } from '../lib/correlate.js';
+import { correlate } from '../lib/correlate.ts';
 import { cookieNote, generateBash, generateTypeScript, secretFields } from '../lib/codegen.js';
-import { entryToStep, toSteps } from '../lib/har.js';
+import { entryToStep, toSteps } from '../lib/har.ts';
 import { isSignIn, loadDemoEntries, loadDemoSteps, loadSteps, makeStep } from './helpers.js';
 
 const API = 'https://api.test';

@@ -1,14 +1,14 @@
 // Pure: turns what was done on the page, and the calls it made, into one @playwright/test test that does the same in a
 // real browser and checks the calls. The cookies, the headers and the bodies are the page's own work here.
 import { actionNote, actionText, callsByAction } from './actions.js';
-import { ASKS_FOR, IS_CALL, callOf, comparedCalls, operationOf, withoutQuery } from './calls.js';
+import { ASKS_FOR, IS_CALL, callOf, comparedCalls, operationOf, withoutQuery } from './calls.ts';
 import { buildPlan, cookieNote, escapeTemplate, label, numbered, pathKey, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.js';
-import { correlate, isIdLike, isLinkable, leaves, parseJson, safeDecode } from './correlate.js';
-import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.js';
-import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from './har.js';
-import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.js';
-import { NEW_ID, RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.js';
-import { timerCalls } from './timers.js';
+import { correlate, isIdLike, isLinkable, leaves, parseJson, safeDecode } from './correlate.ts';
+import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.ts';
+import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from './har.ts';
+import { fieldCheck, neededValues, statusCheck, valueCheck } from './playwright.ts';
+import { NEW_ID, RECORD_ID, ROW_S, SHOW_ROW, namedRecords, recordVariables, textWithIds, withRecords } from './records.ts';
+import { timerCalls } from './timers.ts';
 
 const READ_METHODS = ['GET', 'HEAD'];
 // A call that starts later than this after an action, and after the calls the action made, is most likely made by a timer.

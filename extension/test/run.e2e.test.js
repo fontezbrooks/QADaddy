@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { correlate } from '../lib/correlate.js';
+import { correlate } from '../lib/correlate.ts';
 import { LOWEST_NODE, generateBash, generateTypeScript, howToRun } from '../lib/codegen.js';
 import { jwt, loadWriteSteps, withToken } from './helpers.js';
 

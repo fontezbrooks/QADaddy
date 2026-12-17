@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { blockers, cookieNote, hardCoded } from '../lib/codegen.js';
-import { toSteps } from '../lib/har.js';
+import { toSteps } from '../lib/har.ts';
 import { GENERATORS, chainOf, fileName, fromHar, toHar } from '../lib/recording.js';
 import { harEntry } from './helpers.js';
 

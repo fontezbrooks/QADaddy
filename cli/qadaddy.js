@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // The command line tool: reads saved recordings, prints their scripts and runs them with the Playwright of the
-// current project. It holds arguments, files and messages only. The engine is the one of the panel, in extension/lib/.
+// current project, as API tests or in a browser. It holds arguments, files and messages only. The engine is the one of the panel, in extension/lib/.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { constants } from 'node:os';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { GENERATORS, chainOf, fromHar } from '../extension/lib/recording.js';
+import { GENERATORS, browserTest, chainOf, fromHar } from '../extension/lib/recording.js';
 
-const USAGE = 'Usage: qadaddy generate <file> [--format playwright|typescript|bash], or qadaddy run <file...> [-- <Playwright options>]';
+const USAGE = 'Usage: qadaddy generate <file> [--format playwright|typescript|bash|browser], or qadaddy run [--browser] <file...> [-- <Playwright options>]';
 const WRONG_CALL = 2; // Playwright ends with 1 when a test fails
 const FOLDER = '.qadaddy';
 const CONFIG = 'playwright.config.mjs';
@@ -18,24 +18,29 @@ const MADE = '// Made by "qadaddy run"';
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const FILE_ERRORS = { ENOENT: 'There is no such file.', EISDIR: 'This is a folder, not a file.', EACCES: 'This file may not be read.' };
 
-const stepsOf = (recording) => chainOf(recording).steps;
+const FORMATS = [...Object.keys(GENERATORS), 'browser'];
 
-/** The recording in a file. Throws an Error that names the file. */
-function readRecording(file) {
+// { text, needed }: the script, and the variables it cannot do without. Secrets are read from the environment, also when the
+// file still holds them.
+function scriptOf(recording, format) {
+  if (format === 'browser') {
+    const { text, run: howToRun, needed } = browserTest(recording);
+    if (howToRun === null) throw new Error(text.replace('// ', '').trim());
+    return { text, needed };
+  }
+  const { steps, activeLinks } = chainOf(recording);
+  if (steps.every(({ leftOut }) => leftOut)) throw new Error('There are no requests to replay in this file.');
+  return { text: GENERATORS[format](steps, activeLinks, { redact: true, skipFields: recording.skipFields }), needed: [] };
+}
+
+/** The script of the recording in a file. Throws an Error that names the file. */
+function readScript(file, format) {
   try {
     // TextDecoder drops a byte order mark, as the panel does.
-    const recording = fromHar(new TextDecoder().decode(readFileSync(file)));
-    if (stepsOf(recording).every(({ leftOut }) => leftOut)) throw new Error('There are no requests to replay in this file.');
-    return recording;
+    return scriptOf(fromHar(new TextDecoder().decode(readFileSync(file))), format);
   } catch (error) {
     throw new Error(`${file}: ${FILE_ERRORS[error.code] ?? error.message}`);
   }
-}
-
-// Secrets are read from the environment, also when the file still holds them.
-function scriptOf(recording, format) {
-  const { steps, activeLinks } = chainOf(recording);
-  return GENERATORS[format](steps, activeLinks, { redact: true, skipFields: recording.skipFields });
 }
 
 // ---------- generate ----------
@@ -43,8 +48,8 @@ function scriptOf(recording, format) {
 function generate(args) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { format: { type: 'string', default: 'playwright' } } });
   if (positionals.length !== 1) throw new Error(USAGE);
-  if (!Object.hasOwn(GENERATORS, values.format)) throw new Error(`Unknown format "${values.format}". Use playwright, typescript or bash.`);
-  process.stdout.write(scriptOf(readRecording(positionals[0]), values.format));
+  if (!FORMATS.includes(values.format)) throw new Error(`Unknown format "${values.format}". Use playwright, typescript, bash or browser.`);
+  process.stdout.write(readScript(positionals[0], values.format).text);
 }
 
 // ---------- run ----------
@@ -65,12 +70,36 @@ function nameTests(files) {
   });
 }
 
+const projectRequire = createRequire(join(process.cwd(), 'package.json'));
+
 function findPlaywright() {
   try {
-    return createRequire(join(process.cwd(), 'package.json')).resolve('@playwright/test/cli');
+    return projectRequire.resolve('@playwright/test/cli');
   } catch {
     throw new Error('@playwright/test is not installed here. Run: npm install -D @playwright/test');
   }
+}
+
+/** Whether Playwright has no browser to start. Only a start tells for sure. What else is wrong with it, Playwright says itself. */
+async function lacksBrowser(isHeaded) {
+  const { chromium } = projectRequire('@playwright/test');
+  if (isHeaded) return !existsSync(chromium.executablePath()); // another program than the one without a window
+  try {
+    await (await chromium.launch()).close();
+    return false;
+  } catch (error) {
+    return error.message.includes("Executable doesn't exist");
+  }
+}
+
+async function checkBrowser(options) {
+  if (options.some((option) => /^--browser(=|$)/.test(option))) return; // another one than Chromium
+  if (await lacksBrowser(options.some((option) => /^--(headed|ui|debug)\b/.test(option)))) throw new Error('The browser of Playwright is not installed. Run: npx playwright install chromium');
+}
+
+function checkVariables(tests) {
+  const missing = [...new Set(tests.flatMap(({ needed }) => needed))].filter((name) => !process.env[name]); // GitHub Actions gives '' for a secret that is not set
+  if (missing.length > 0) throw new Error(`Not set in the environment: ${missing.join(', ')}. A recorded secret is never in a test.`);
 }
 
 const isMadeByRun = (path) => readFileSync(path, 'utf8').startsWith(MADE);
@@ -102,14 +131,16 @@ function play(playwright, config, options) {
   child.on('exit', (code, signal) => { process.exitCode = code ?? 128 + constants.signals[signal]; });
 }
 
-function run(args) {
+async function run(args) {
   const end = args.indexOf('--');
   const [own, options] = end === -1 ? [args, []] : [args.slice(0, end), args.slice(end + 1)];
-  const { positionals: files } = parseArgs({ args: own, allowPositionals: true, options: {} });
+  const { values, positionals: files } = parseArgs({ args: own, allowPositionals: true, options: { browser: { type: 'boolean' } } });
   if (files.length === 0) throw new Error(USAGE);
   // All of it is checked before anything is written or started.
-  const tests = nameTests(files).map((test) => ({ ...test, text: scriptOf(readRecording(test.file), 'playwright') }));
+  const tests = nameTests(files).map((test) => ({ ...test, ...readScript(test.file, values.browser ? 'browser' : 'playwright') }));
+  checkVariables(tests);
   const playwright = findPlaywright();
+  if (values.browser) await checkBrowser(options);
   play(playwright, writeTests(tests), options);
 }
 
@@ -125,7 +156,7 @@ const [command, ...args] = process.argv.slice(2);
 try {
   if (['--help', '-h', 'help'].includes(command)) console.log(USAGE);
   else if (command === 'generate') generate(args);
-  else if (command === 'run') run(args);
+  else if (command === 'run') await run(args);
   else throw new Error(USAGE);
 } catch (error) {
   stop(error);

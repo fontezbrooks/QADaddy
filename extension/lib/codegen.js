@@ -415,7 +415,7 @@ export function intro(plan) {
 }
 
 // The variables that must be set to run a script.
-const requiredNames = (plan, redact) => (redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : []);
+export const requiredNames = (plan, redact) => (redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : []);
 
 // The command that runs a script. `token` (an entry of plan.expiring) is shown as the one to replace.
 export function runCommand(language, plan, redact, token = null) {

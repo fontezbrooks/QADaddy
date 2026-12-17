@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { GENERATORS, browserTest, chainOf, fromHar, refusalTest, toHar } from '../../extension/lib/recording.js';
+import { GENERATORS, browserTest, chainOf, fromHar, refusalTest, toHar } from '../../extension/lib/recording.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = join(ROOT, 'dist/cli/qadaddy.js');
@@ -537,7 +537,7 @@ test('run in a folder without @playwright/test: one line, code 2, and nothing is
 
 // Everything that becomes public with `npm publish`. A published version cannot be taken back, so a new file is added here by hand.
 const LIB = ['actions', 'browser-test', 'calls', 'codegen', 'correlate', 'fields', 'har', 'playwright', 'recorder', 'recording', 'records', 'redact', 'refusal-test', 'refusals', 'timers'];
-const PACKED = ['LICENSE', 'README.md', 'package.json', ...['cli/qadaddy', 'extension/lib/types', 'extension/lib/plan', 'extension/lib/bash', ...LIB.map((name) => `extension/lib/${name}`)].flatMap((path) => [`dist/${path}.js`, `dist/${path}.d.ts`])].sort();
+const PACKED = ['LICENSE', 'README.md', 'package.json', ...['cli/qadaddy', 'extension/lib/types', 'extension/lib/plan', 'extension/lib/bash', 'extension/lib/browser-plan', 'extension/lib/browser-helpers', ...LIB.map((name) => `extension/lib/${name}`)].flatMap((path) => [`dist/${path}.js`, `dist/${path}.d.ts`])].sort();
 const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/i;
 const HOME_FOLDER = /\/(Users|home)\/\w|[A-Z]:\\Users\\/;
 const REPOSITORY_LINK = /github\.com\//i;

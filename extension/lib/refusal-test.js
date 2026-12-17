@@ -2,7 +2,7 @@
 // that the API must refuse. refusals.js says which. What the test does at a step, in this order: the refused calls, the real call, and
 // the same call by the second user with its own records. So a delete is tried while the record is there, and the calls after it
 // prove that the refusal was about the one thing that was wrong.
-import { isGraphql, isRead } from './browser-test.js';
+import { isGraphql, isRead } from './browser-test.ts';
 import { EMPTY, buildPlan, jsAccess, nothingToReplay, pathKey, planBody, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsVariables } from './codegen.ts';
 import { REASON_ONLY, REFUSAL, around, expiryHelper, needsBytes, neededValues, optionalAccess, requestCall, requestLines, statusCheck, timeLimit, title, valueCheck } from './playwright.ts';
 import { DEFAULT_STATUSES, KINDS, NO_CHOICES, planRefusals } from './refusals.js';

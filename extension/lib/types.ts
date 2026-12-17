@@ -92,8 +92,8 @@ export interface SecretField { key: string; name: string; value: string; optiona
 
 /** The value at `path` in the response of step `step`. */
 export interface Ref { step: number; path: JsonPath; cast: string | null; asNumber: boolean; encoded?: boolean; secret?: undefined }
-/** A value that the script reads from the variable `secret`. */
-export interface SecretPart { secret: string; path?: undefined; encoded?: undefined }
+/** A value that the script reads from the variable `secret`. In a browser test it can also be code that takes a new id from the answers of the steps `sources`. */
+export interface SecretPart { secret: string; sources?: number[]; path?: undefined; encoded?: undefined }
 export type PlanPart = string | Ref | SecretPart;
 
 /** A header whose value an earlier answer gave. */
@@ -178,21 +178,22 @@ export interface Dialog { type: 'alert' | 'confirm' | 'prompt'; isAccepted: bool
 interface PageElement { tag: string; name: string }
 type ElementKind = 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'frame';
 
-interface Done { at: string; page: string; dialogs?: Dialog[] }
-/** An action as it is saved. */
-export type Action =
-  | (Done & { kind: 'open'; isBack?: true })
-  | (Done & {
-    kind: ElementKind;
-    element: PageElement;
-    locator?: Locator;
-    value?: string;
-    values?: string[];
-    secret?: string;
-    leftAt?: string;
-    row?: Row;
-    isHost?: true;
-  });
+interface Done {
+  at: string;
+  page: string;
+  locator?: Locator;
+  value?: string;
+  values?: string[];
+  secret?: string;
+  leftAt?: string;
+  row?: Row;
+  dialogs?: Dialog[];
+  isHost?: true;
+}
+/** An action as it is saved. The recorder gives an `open` no element, no locator and no value. A file can, and then they are kept. */
+export type Action = Done & (
+  | { kind: 'open'; element?: PageElement; isBack?: true }
+  | { kind: ElementKind; element: PageElement });
 
 /**
  * What else can be in an event of the page or in an action of a file. Any page can send anything, and nobody has checked these, so
@@ -235,12 +236,42 @@ export interface Recording {
   isCleaned: boolean;
 }
 
+/** An entry as it is saved: every field HAR 1.2 asks for, and the type that Chrome gives a call. */
+export interface SavedEntry extends Entry {
+  startedDateTime: string;
+  time: number;
+  request: {
+    method: string;
+    url: string;
+    httpVersion: string;
+    headers: NamedValue[];
+    queryString: NamedValue[];
+    cookies: [];
+    headersSize: number;
+    bodySize: number;
+    postData?: { mimeType: string; text: string };
+  };
+  response: {
+    status: number;
+    statusText: string;
+    httpVersion: string;
+    headers: NamedValue[];
+    cookies: [];
+    content: { size: number; mimeType: string; text?: string };
+    redirectURL: string;
+    headersSize: number;
+    bodySize: number;
+  };
+  cache: Record<string, never>;
+  timings: { send: number; wait: number; receive: number };
+}
+
 /** A recording as it is saved: a HAR file with one field of our own. */
 export interface SavedFile {
   log: {
     version: '1.2';
     creator: { name: 'QADaddy'; version: string };
-    entries: Entry[];
+    entries: SavedEntry[];
     _QADaddy: {
       version: 1;
       secrets: 'removed' | 'kept';

@@ -4,14 +4,16 @@
 // does not check, the choices for the refusal test (see refusals.js), what was done on the page, and whether its secrets were
 // taken out when it was saved.
 import { readActions, savedAction, typedSecrets, withRows, withVariables } from './actions.ts';
-import { generateBrowserTest } from './browser-test.js';
-import { correlate } from './correlate.ts';
+import { generateBrowserTest } from './browser-test.ts';
+import { correlate, expected, isObject } from './correlate.ts';
 import { generateBash, generateTypeScript } from './codegen.ts';
 import { entryToStep, originOf, selectEntries } from './har.ts';
 import { generatePlaywright } from './playwright.ts';
-import { removeSecrets } from './redact.js';
+import { removeSecrets } from './redact.ts';
 import { generateRefusalTest } from './refusal-test.js';
 import { NO_CHOICES, hasChoices, readChoices } from './refusals.js';
+import type { BrowserTest } from './browser-test.ts';
+import type { Action, Cookie, Entry, EntryResponse, Link, NamedValue, Recording, SavedEntry, SavedFile, Step, Target } from './types.ts';
 
 // The scripts made from the calls. browserTest() below makes the one from the clicks, and refusalTest() the one that asks for what must be refused.
 export const GENERATORS = { typescript: generateTypeScript, bash: generateBash, playwright: generatePlaywright };
@@ -25,8 +27,11 @@ const SAVED_RESPONSE_HEADER = /^(content-type|set-cookie)$/i;
 // What TextDecoder puts where the bytes are not text.
 const NOT_TEXT = '�';
 
+/** `kept` are the entries of `steps`, and `activeLinks` the links that are ticked. */
+interface Chain { kept: Entry[]; steps: Step[]; links: Link[]; activeLinks: Link[]; unlinked: Target[] }
+
 /** The steps of a recording with the entry each one came from, all links, the ticked ones, and the values no earlier response returned. */
-export function chainOf({ entries, origins, untickedLinks }) {
+export function chainOf({ entries, origins, untickedLinks }: Pick<Recording, 'entries' | 'origins' | 'untickedLinks'>): Chain {
   const kept = selectEntries(entries, origins);
   const steps = kept.map(entryToStep);
   const { links, unlinked } = correlate(steps);
@@ -36,30 +41,30 @@ export function chainOf({ entries, origins, untickedLinks }) {
 // ---------- saving ----------
 
 /** The name to save a recording as: the address of its first step, or of its first page when it has no step. */
-export function fileName(recording) {
+export function fileName(recording: Recording): string {
   const [first] = chainOf(recording).steps;
-  const { host } = new URL(first?.url ?? recording.actions[0].page);
+  const { host } = new URL(first?.url ?? expected(recording.actions[0], 'a step or an action').page);
   return `${host.replaceAll(':', '-') || 'recording'}.har.json`;
 }
 
 // The text of a response as the engine reads it, or undefined when Chrome did not deliver it.
 // Binary data is left out: no step can take a value from it, and it cannot be searched for secrets.
-function savedText(entry, step) {
+function savedText(entry: Entry, step: Step): string | undefined {
   if (typeof entry.response?.content?.text !== 'string') return undefined;
   const text = step.responseBody ?? '';
   return entry.response.content.encoding === 'base64' && text.includes(NOT_TEXT) ? '' : text;
 }
 
-const plainHeaders = (headers) => (headers ?? []).map(({ name, value }) => ({ name, value }));
+const plainHeaders = (headers: NamedValue[] | null | undefined): NamedValue[] => (headers ?? []).map(({ name, value }) => ({ name, value }));
 
 // A cookie of `response.cookies` as a Set-Cookie line.
-function cookieLine({ name, value, path, expires }) {
+function cookieLine({ name, value, path, expires }: Cookie): string {
   const time = Date.parse(expires ?? '');
   return [`${name}=${value}`, ...(path ? [`Path=${path}`] : []), ...(Number.isNaN(time) ? [] : [`Expires=${new Date(time).toUTCString()}`])].join('; ');
 }
 
 // Chrome gives the cookies a response set twice, as headers and as a list. A HAR of another tool can have the list only.
-function savedResponseHeaders(response) {
+function savedResponseHeaders(response: EntryResponse | undefined): NamedValue[] {
   const headers = plainHeaders(response?.headers).filter(({ name }) => SAVED_RESPONSE_HEADER.test(name));
   if (headers.some(({ name }) => /^set-cookie$/i.test(name))) return headers;
   return [...headers, ...(response?.cookies ?? []).map((cookie) => ({ name: 'Set-Cookie', value: cookieLine(cookie) }))];
@@ -67,7 +72,7 @@ function savedResponseHeaders(response) {
 
 // One entry with every field HAR 1.2 asks for and nothing else Chrome recorded. Field by field on purpose:
 // a field that is not named here cannot carry a secret into the file.
-function savedEntry(entry) {
+function savedEntry(entry: Entry): SavedEntry {
   const { request, response } = entry;
   const step = entryToStep(entry);
   const { origin, pathname, search } = new URL(request.url);
@@ -86,7 +91,7 @@ function savedEntry(entry) {
       cookies: [], // the Cookie and Set-Cookie headers hold them
       headersSize: -1,
       bodySize: -1,
-      ...(step.body === null ? {} : { postData: { mimeType: request.postData.mimeType ?? '', text: step.body } }),
+      ...(step.body === null ? {} : { postData: { mimeType: request.postData?.mimeType ?? '', text: step.body } }),
     },
     response: {
       status: step.status,
@@ -104,18 +109,18 @@ function savedEntry(entry) {
   };
 }
 
-const withQueryString = (entry) => ({
+const withQueryString = (entry: SavedEntry): SavedEntry => ({
   ...entry,
   request: { ...entry.request, queryString: [...new URL(entry.request.url).searchParams].map(([name, value]) => ({ name, value })) },
 });
 
-const playwrightTest = (recording) => {
+const playwrightTest = (recording: Recording): string => {
   const { steps, activeLinks } = chainOf(recording);
   return GENERATORS.playwright(steps, activeLinks, { skipFields: recording.skipFields });
 };
 
-/** The entries and the actions of a recording as they are saved, without the secrets unless `redact` is false. `removed` is how many that were. */
-function savedParts(recording, redact) {
+/** The entries and the actions of a recording as they are saved, without the secrets unless `redact` is false. `removed` is how many that were, and `typed` are the ones that were typed. */
+function savedParts(recording: Recording, redact: boolean): { entries: SavedEntry[]; actions: Action[]; removed: number; typed: string[] } {
   const { kept, steps, activeLinks } = chainOf(recording);
   const entries = kept.map(savedEntry);
   const named = withVariables(recording.actions ?? [], steps, activeLinks);
@@ -127,17 +132,17 @@ function savedParts(recording, redact) {
 }
 
 /**
- * The browser test of a recording: { text, run, note, checked, calls, needed }, see browser-test.js. It is made from what Save would write,
+ * The browser test of a recording: { text, run, note, checked, calls, needed }, see browser-test.ts. It is made from what Save would write,
  * so a secret that the page showed, in the name of a button for example, is not in it, and the saved file gives the same test.
  */
-export function browserTest(recording, { redact = true } = {}) {
+export function browserTest(recording: Recording, { redact = true }: { redact?: boolean } = {}): BrowserTest {
   const { entries, actions, typed } = savedParts(recording, redact);
   const { kept, steps, activeLinks } = chainOf({ ...recording, entries });
   return generateBrowserTest({ actions, kept, steps, links: activeLinks, skipFields: recording.skipFields, typedSecrets: typed });
 }
 
 /** The refusal test of a recording: { text, run, calls, notes, second, needed }, see refusal-test.js. */
-export function refusalTest(recording, { redact = true } = {}) {
+export function refusalTest(recording: Recording, { redact = true }: { redact?: boolean } = {}): ReturnType<typeof generateRefusalTest> {
   const { steps, activeLinks } = chainOf(recording);
   return generateRefusalTest(steps, activeLinks, { redact, choices: recording.refusals });
 }
@@ -147,11 +152,11 @@ export function refusalTest(recording, { redact = true } = {}) {
  * `removed` is the number of secrets taken out. `isSameScript` is false when the file cannot give the script
  * the recording gives, because a step sends a removed secret as it was recorded.
  */
-export function toHar(recording, { version, redact = true }) {
+export function toHar(recording: Recording, { version, redact = true }: { version: string; redact?: boolean }): { text: string; removed: number; isSameScript: boolean } {
   const { entries, actions, removed } = savedParts(recording, redact);
   // A key holds the field names of a body, so only keys the saved steps have are written.
   const keys = new Set(chainOf({ ...recording, entries }).links.map(({ key }) => key));
-  const log = {
+  const log: SavedFile['log'] = {
     version: '1.2',
     creator: { name: 'QADaddy', version },
     entries: entries.map(withQueryString),
@@ -171,18 +176,18 @@ export function toHar(recording, { version, redact = true }) {
 
 // ---------- opening ----------
 
-const isMissingOr = (isRight) => (value) => value === undefined || value === null || isRight(value);
-const isText = (value) => typeof value === 'string';
-const isListOf = (isItem) => isMissingOr((value) => Array.isArray(value) && value.every(isItem));
-const isNamedValues = isListOf((item) => isText(item?.name) && isText(item?.value));
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isNamedValue = (item: unknown): item is NamedValue => isObject(item) && isText(item.name) && isText(item.value);
+const isNamedValues = (value: unknown): value is NamedValue[] | null | undefined => value === undefined || value === null || (Array.isArray(value) && value.every(isNamedValue));
 
-// Only what the engine reads is checked.
-const isEntry = (entry) => isText(entry?.request?.method) && isText(entry.request.url) && originOf(entry.request.url) !== null
-  && isNamedValues(entry.request.headers) && isNamedValues(entry.response?.headers) && isNamedValues(entry.response?.cookies);
+// Only what the engine reads is checked. A response that is no object is one without headers.
+const isEntry = (entry: unknown): entry is Entry => isObject(entry) && isObject(entry.request)
+  && isText(entry.request.method) && isText(entry.request.url) && originOf(entry.request.url) !== null && isNamedValues(entry.request.headers)
+  && (!isObject(entry.response) || (isNamedValues(entry.response.headers) && isNamedValues(entry.response.cookies)));
 
-const textsOf = (value) => (Array.isArray(value) ? value.filter(isText) : []);
+const textsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter(isText) : []);
 
-function parseHar(text) {
+function parseHar(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
@@ -191,13 +196,15 @@ function parseHar(text) {
 }
 
 /** The recording in the text of a HAR file, QADaddy's own or another one. Throws an Error with a message for the user when it cannot be opened. */
-export function fromHar(text) {
-  const log = parseHar(text)?.log;
-  const field = log?._QADaddy ?? {};
-  if (field.version > FILE_VERSION) throw new Error(TOO_NEW);
-  if (!Array.isArray(log?.entries) || !log.entries.every(isEntry)) throw new Error(NOT_A_HAR);
+export function fromHar(text: string): Recording {
+  const file = parseHar(text);
+  const log: Record<string, unknown> = isObject(file) && isObject(file.log) ? file.log : {};
+  const field: Record<string, unknown> = isObject(log._QADaddy) ? log._QADaddy : {};
+  const { entries } = log;
+  if (Number(field.version) > FILE_VERSION) throw new Error(TOO_NEW);
+  if (!Array.isArray(entries) || !entries.every(isEntry)) throw new Error(NOT_A_HAR);
   return {
-    entries: log.entries, origins: textsOf(field.origins), untickedLinks: textsOf(field.untickedLinks), skipFields: textsOf(field.skipFields),
+    entries, origins: textsOf(field.origins), untickedLinks: textsOf(field.untickedLinks), skipFields: textsOf(field.skipFields),
     refusals: readChoices(field.refusals),
     actions: readActions(field.actions), isCleaned: field.secrets === 'removed',
   };

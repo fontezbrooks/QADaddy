@@ -228,13 +228,14 @@ One file, `clicks.spec.ts`, with one `test(...)` that opens the page you started
 5. the exact text
 6. a short CSS selector: the id, the `name`, a link's address, or a mark of another test tool such as `data-cy`
 
-When none of them finds one element only, the test takes the first rule that finds several and counts: `.nth(1)`. A comment there says that another run may find another element. An element without any name gets a CSS path of tags and places, which breaks when the page is built differently. Ids of records and generated ids such as `radix-12` are not used. What is in a field is never used either. A checkbox that is drawn with CSS is ticked by its label.
+When none of them finds one element only, the test takes the first rule that finds several and counts: `.nth(1)`. A comment there says that another run may find another element. An element without any name gets a CSS path of tags and places, which breaks when the page is built differently. A hidden copy of an element, under `aria-hidden="true"` or `inert`, does not count: nobody can use it. Ids of records and generated ids such as `radix-12` are not used. What is in a field is never used either. A checkbox that is drawn with CSS is ticked by its label.
 
 **Repeated rows.** When the element is in a row (`li`, `tr`, `article`, or the role `listitem`, `row` or `treeitem`), or holds an id itself, the recorder looks for the id of the record: in the text of the row, in the addresses of its links, and in the attributes `id` and `data-*`. An id counts only when an answer from before the click returned it. **The file keeps that id, where it stood and the kind of row, and nothing else of the row.** So press **Start** before the list is loaded.
 
-- The record was **made while you recorded**: the test takes the id of this run, from the answer of the call that made it. When that answer had no id, it takes the record that is new in the list.
+- The record was **made while you recorded**: the test takes the id of this run, from the answer of the call that made it. When that answer had no id, it takes the record that is new in the list: in the answer to the same call, with the same query or variables.
 - The record was **there before**: the test finds that same record again, wherever it stands in the list now. Its id is then in the test, also in the addresses the test waits for. On another database it is not there.
-- A row in a row, a row that is clicked itself, a menu of a row that is drawn elsewhere, and a list that draws only the rows in sight (the test scrolls) work too.
+- **Not certain:** a record was first seen after a write, but holds no text that the write sent. Many pages note each visit with a small write, so this alone does not make the record new. The test keeps the recorded id, and a comment says so. When that record is gone, the test fails. It does not open another one without a word.
+- A row in a row, a row that is clicked itself, a menu of a row that is drawn elsewhere, and a list that draws only the rows in sight (the test scrolls) work too. A row may take 20 seconds. When its list took longer than 5 seconds in the recording, it may take twice that time and 10 seconds more.
 - **Without an id** the test takes the same number in the list. A comment says so, and the report warns when there are more or fewer than in the recording.
 - Short numbers such as `42` do not count as ids. Nor does an id that only a closed shadow root or a drawing holds.
 
@@ -243,14 +244,14 @@ When none of them finds one element only, the test takes the first rule that fin
 **Which calls are checked.** A call belongs to the action before it, as in the list, so `×` on a request takes it out of this test too.
 
 - Writes (anything but `GET`, `HEAD` and a GraphQL query) that started within a second of the action, or within a second of another call that did.
-- Reads when the action made no write and the read started within a second.
+- Reads that started within a second of the action.
 - Any call from whose answer a later address needs an id.
-- Not: the refresh of a list after a write, left-out steps, calls that got no answer, and the second of two equal calls.
+- Not: a read that the page had already made before a write of the same action, with the same query or variables. That is a refresh, and how often a page does it depends on its speed. Nor left-out steps, calls that got no answer, and the second of two equal calls.
 - Not: a write that started later, and a call that the page repeats on a timer. The page may have made those by itself. A line at the top of the test counts all calls that are not checked, by reason. A comment names each such write: `// Not checked: POST /api/ping. It began 7 s after this action, ...`.
 
 **When the page makes a call by itself,** on load or on a timer, it can come before the click in a slow run and after it in a fast one. The test allows both. It knows how many such calls there were since the page was opened (`nth: 2`), so it still fails when a click no longer makes its call. An id is taken from a call that was sent after the action, and from an older one only when no newer one comes within 2 seconds.
 
-A call is recognised by its method, address and path, for GraphQL also by its operation. The query does not count. An id in the path must be the one of this run. Ids in a body are not checked, because the page chooses them. Then the status and [the fields](#field-checks) are checked. A call that does not come within 10 seconds fails its step, or within 20 seconds after the page was opened, when that is later.
+A call is recognised by its method, address and path, for GraphQL also by its operation. The query does not count. An id in the path must be the one of this run. Ids in a body are not checked, because the page chooses them. Then the status and [the fields](#field-checks) are checked. A call that does not come within 10 seconds fails its step, or within 20 seconds after the page was opened, when that is later. One that took longer than 5 seconds in the recording gets twice that time on top of the 10 seconds.
 
 **When a page moves on right after a call,** as many do after the sign-in, Chrome drops the answer before Playwright can read it. So in Chromium the test reads the answers it checks just before the page gets them. In another browser such a step can fail. Only Chromium was tried.
 

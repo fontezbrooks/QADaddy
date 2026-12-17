@@ -10,7 +10,7 @@ import { basename, join } from 'node:path';
 import { connect } from 'node:tls';
 import { parseArgs } from 'node:util';
 import { buildPlan } from '../extension/lib/codegen.ts';
-import { GENERATORS, browserTest, chainOf, fromHar, refusalTest } from '../extension/lib/recording.js';
+import { GENERATORS, browserTest, chainOf, fromHar, refusalTest } from '../extension/lib/recording.ts';
 import { SAME_ACCOUNT } from '../extension/lib/refusal-test.js';
 
 const USAGE = 'Usage: qadaddy generate <file> [--format playwright|typescript|bash|browser|refusals], or qadaddy run [--browser|--refusals] <file...> [-- <Playwright options>]';

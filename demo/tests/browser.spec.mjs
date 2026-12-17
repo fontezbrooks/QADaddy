@@ -13,7 +13,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
-import { browserTest, fromHar } from '../../extension/lib/recording.js';
+import { browserTest, fromHar } from '../../extension/lib/recording.ts';
 import { harEntry } from '../../extension/test/helpers.js';
 import * as clicksPage from './clicks-page.mjs';
 import { executablePath, serveExtension, skip } from './panel-page.mjs';

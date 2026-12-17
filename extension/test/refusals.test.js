@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_STATUSES, NO_CHOICES, parseStatuses } from '../lib/refusals.js';
-import { fromHar, refusalTest, toHar } from '../lib/recording.js';
+import { fromHar, refusalTest, toHar } from '../lib/recording.ts';
 import { DEMO_ORIGIN, harEntry } from './helpers.js';
 import { FIRST, SECOND, miniSite, runRefusals } from './mini-site.js';
 

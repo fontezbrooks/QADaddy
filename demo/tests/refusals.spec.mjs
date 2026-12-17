@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { inflateRawSync } from 'node:zlib';
-import { fromHar, refusalTest, toHar } from '../../extension/lib/recording.js';
+import { fromHar, refusalTest, toHar } from '../../extension/lib/recording.ts';
 import { brokenSite, filesUnder, listen } from './proxy.mjs';
 import { build, start } from './site.mjs';
 

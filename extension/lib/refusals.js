@@ -2,7 +2,7 @@
 // without the CSRF token, or as another user. refusal-test.js writes the test from this.
 // A refusal that comes for another reason proves nothing, so a call that cannot be sent with one thing wrong only is
 // left out, and `notes` says why.
-import { isGraphql, isRead } from './browser-test.js';
+import { isGraphql, isRead } from './browser-test.ts';
 import { PASSWORD_FIELD, SECRET_FIELD, fieldKey, requestFields } from './codegen.ts';
 import { SCHEME, formFields, isIdLike, leaves, parseJson, safeDecode } from './correlate.ts';
 
@@ -27,7 +27,10 @@ export function parseStatuses(text) {
   return { statuses: [...new Set(words.map(Number).filter(canRefuse))], invalid: words.filter((word) => !canRefuse(Number(word))) };
 }
 
-/** No choice made: `statuses` holds only the kinds whose statuses differ from the default. */
+/**
+ * No choice made: `statuses` holds only the kinds whose statuses differ from the default.
+ * @type {import('./types.ts').Choices}
+ */
 export const NO_CHOICES = { statuses: {}, openCalls: [] };
 
 /** The choices in a saved file. What is no choice is left out. */

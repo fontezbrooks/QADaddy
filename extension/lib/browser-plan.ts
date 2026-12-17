@@ -22,6 +22,11 @@ export const isOpen = ({ kind }: Pick<Action, 'kind'>): boolean => kind === 'ope
 export const isFrame = ({ kind }: Pick<Action, 'kind'>): boolean => kind === 'frame';
 /** The item of `list` at `index`, which is there by construction: the calls and the actions are known by their places. */
 export const itemAt = <T>(list: T[], index: number): T => expected(list[index], 'an item at this place');
+/** The step at `index` of the plan, which is one that the test waits for or opens. */
+export function sentAt(plan: Plan, index: number): SentStep {
+  const step = itemAt(plan.steps, index);
+  return expected(step.leftOut === undefined ? step : undefined, 'a step that is not left out');
+}
 
 /** A call that an action waits for, see checkedCalls(). */
 export interface CheckedCall extends Partial<Pick<ToldApart, 'like' | 'unlike'>> {
@@ -361,10 +366,4 @@ export function planTest({ actions, kept, steps, links, typedSecrets = [] }: Tes
     secrets,
     unsure,
   };
-}
-
-/** The step at `index` of the plan, which is one that the test waits for or opens. */
-export function sentAt(plan: Plan, index: number): SentStep {
-  const step = itemAt(plan.steps, index);
-  return expected(step.leftOut === undefined ? step : undefined, 'a step that is not left out');
 }

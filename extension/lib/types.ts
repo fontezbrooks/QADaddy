@@ -190,7 +190,7 @@ interface Done {
   dialogs?: Dialog[];
   isHost?: true;
 }
-/** An action as it is saved. Of `Done` an `open` has only the dialogs. But a file can give it the rest and an element too, and those are kept. */
+/** An action as it is saved. The recorder gives an `open` no element, no locator and no value. A file can, and then they are kept. */
 export type Action = Done & (
   | { kind: 'open'; element?: PageElement; isBack?: true }
   | { kind: ElementKind; element: PageElement });

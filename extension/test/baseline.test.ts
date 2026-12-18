@@ -6,22 +6,27 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { browserTest, fromHar, refusalTest, toHar } from '../lib/recording.ts';
+import { get, parse, recordOf, text } from './helpers.ts';
 
 interface Hashes { redacted: string; kept: string }
-interface Baseline { refusals: Hashes; browser?: Hashes }
+interface Baseline { refusals: Hashes; browser: Hashes | undefined }
 
 const SAVED = 'share-with-clicks.har.json';
 const read = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8');
 const textOf = (name: string): string => read(name === SAVED ? `./saved/${name}` : `./fixtures/${name}`);
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
-const baseline: Record<string, Baseline> = JSON.parse(read('./baseline.json'));
+const hashesIn = (value: unknown): Hashes => ({ redacted: text(get(value, 'redacted'), 'a hash'), kept: text(get(value, 'kept'), 'a hash') });
+const baseline = new Map(Object.entries(recordOf(parse(read('./baseline.json')), 'the baseline')).map(([name, value]): [name: string, hashes: Baseline] => {
+  const browser = get(value, 'browser');
+  return [name, { refusals: hashesIn(get(value, 'refusals')), browser: browser === undefined ? undefined : hashesIn(browser) }];
+}));
 
 test('there is a baseline for the six recordings and the saved file', () => {
-  assert.equal(Object.keys(baseline).length, 7);
-  assert.notEqual(baseline[SAVED]?.browser, undefined);
+  assert.equal(baseline.size, 7);
+  assert.notEqual(baseline.get(SAVED)?.browser, undefined);
 });
 
-for (const [name, { refusals, browser }] of Object.entries(baseline)) {
+for (const [name, { refusals, browser }] of baseline) {
   test(`the refusal test of ${name} is the same byte for byte, with the secrets redacted or not`, () => {
     const recording = fromHar(textOf(name));
 
@@ -41,11 +46,11 @@ for (const [name, { refusals, browser }] of Object.entries(baseline)) {
 }
 
 test('a file saved before the port, with clicks, refusal choices and fields not to check, comes back byte for byte', () => {
-  const text = textOf(SAVED);
+  const saved = textOf(SAVED);
 
-  const { text: again, removed } = toHar(fromHar(text), { version: '0.1.0' });
+  const { text: again, removed } = toHar(fromHar(saved), { version: '0.1.0' });
 
-  assert.equal(again, text);
+  assert.equal(again, saved);
   assert.equal(removed, 0);
 });
 

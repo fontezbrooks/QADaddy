@@ -1,4 +1,4 @@
-// What is taken out of a recording when it is saved (lib/redact.js). The secrets are listed here by hand, so
+// What is taken out of a recording when it is saved (lib/redact.ts). The secrets are listed here by hand, so
 // that a rule that misses one cannot hide it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -233,6 +233,14 @@ test('JSON inside a text of an answer', () => {
   const state = JSON.stringify({ password: 'hunter2', deep: JSON.stringify({ accessToken: 'qq11' }) });
 
   checkClean([harEntry({ url: API, response: { state } })], ['hunter2', 'qq11']);
+});
+
+test('of an answer in XML only the elements with a secret name lose their text', () => {
+  const answer = '<user><name>Ann</name><accessToken>qq11ww22</accessToken></user>';
+
+  const saved = checkGone([harEntry({ url: API, response: answer, mimeType: 'text/xml' })], ['qq11ww22']);
+
+  assert.match(saved.text, /<name>Ann<\/name>/);
 });
 
 test('an answer that is nearly JSON: a guard before it, one object per line, server-sent events, JavaScript, XML, a form', () => {

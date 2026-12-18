@@ -1,4 +1,4 @@
-// What was done on the page (lib/actions.js), and how it is saved with a recording. The recorder that runs in the
+// What was done on the page (lib/actions.ts), and how it is saved with a recording. The recorder that runs in the
 // page is tried in a real Chromium, in demo/tests/clicks.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -76,6 +76,32 @@ test('a page that a click loaded is not an opening of its own, and one without a
   assert.equal(pages([open(1), click(2, 'Save'), open(60, `${SITE}/rooms`)]), 2, 'long after the click');
   assert.equal(pages([open(1), fill(2, 'Search', 'x'), open(2.1, `${SITE}/search?q=x`)]), 2, 'Enter in a form without a button: no click is there to repeat');
   assert.equal(pages([open(1), click(2, 'Rooms'), open(2.1, `${SITE}/rooms`), open(3, `${SITE}/`, { isBack: true })]), 2, 'the Back button of the browser');
+});
+
+// How long after a click a page can begin to load and still have been opened by it. To another address it is shorter, because most
+// clicks that lead there are lost, and then the click before must not take their place.
+const LED_BY_CLICK: [where: string, page: string, seconds: number, kinds: string[]][] = [
+  ['at the same address 5 s after a click was opened by it', `${SITE}/rooms`, 5, ['click']],
+  ['at the same address more than 5 s after a click is an opening of its own', `${SITE}/rooms`, 5.001, ['click', 'open']],
+  ['at another address 0.5 s after a click was opened by it', 'https://pay.test/checkout', 0.5, ['click']],
+  ['at another address more than 0.5 s after a click is an opening of its own', 'https://pay.test/checkout', 0.501, ['click', 'open']],
+];
+for (const [where, page, seconds, wanted] of LED_BY_CLICK) {
+  test(`a page ${where}`, () => {
+    assert.deepEqual(kinds(addEvents([], [click(2, 'Go'), open(2 + seconds, page)])), wanted);
+  });
+}
+
+test('a question of the browser that came before any action belongs to none, and is dropped', () => {
+  assert.deepEqual(addEvents([], [{ kind: 'dialog', type: 'alert', isAccepted: true, at: at(1) }]), []);
+});
+
+test('typing keeps the row of the field as it was at the click into it, before the typing changed the page', () => {
+  const waysTo = (id: string) => [{ rows: [{ kind: 'li', in: 'text', id }] }];
+
+  const [typed] = addEvents([], [click(1, 'x', { ref: 'field:Name', ways: waysTo('before-1234') }), fill(2, 'Name', 'Lobby', { ways: waysTo('after-1234') })]);
+
+  assert.deepEqual(there(typed, 'the action').ways, waysTo('before-1234'));
 });
 
 // ---------- what a page can send: an event is only as good as the page it comes from ----------
@@ -364,6 +390,12 @@ for (const [what, odd] of Object.entries(ODD_IN_FILE)) {
     assert.match(browserTest(recording).text, /repeats the recorded clicks/);
   });
 }
+
+test('an element that a file gives to an opening stays in the file', () => {
+  const actions = [{ at: at(1), page: `${SITE}/`, kind: 'open', element: { tag: 'a', name: 'Rooms' } }];
+
+  assert.deepEqual(fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions } } })).actions, actions);
+});
 
 test('a typed secret without a value, and a choice with a value and a secret, stay in the file', () => {
   const element = { tag: 'input', name: 'N' };

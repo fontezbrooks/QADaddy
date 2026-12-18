@@ -1,7 +1,7 @@
 // Secrets in application/x-www-form-urlencoded and multipart/form-data bodies.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { correlate } from '../lib/correlate.ts';
+import { correlate, formFields } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript, secretFields } from '../lib/codegen.ts';
 import { entryToStep } from '../lib/har.ts';
 import type { NamedValue, Step } from '../lib/types.ts';
@@ -196,6 +196,12 @@ test('params are not used for a body that is not a form, or when there are none'
   assert.equal(entryToStep(entry({ mimeType: FORM, text: '', params: [] })).body, '');
 });
 
+test('a field without a name is sent as recorded next to the variables of a sign-in', () => {
+  const { ts } = generateBoth([formStep('=x&email=sam%40example.com&password=hunter2')]);
+
+  assert.ok(ts.includes('`=x&email=${encodeURIComponent(EMAIL)}&password=${encodeURIComponent(PASSWORD)}`'), ts);
+});
+
 // ---------- multipart/form-data ----------
 
 const multipartStep = (fields: [disposition: string, value: string][]): Step => formStep(multipart(fields), { type: `multipart/form-data; boundary=${BOUNDARY}` });
@@ -214,6 +220,15 @@ test('a secret-named multipart field becomes an environment variable, sent as ty
     assert.doesNotMatch(script, /urlencode|encodeURIComponent/);
   }
 });
+
+const PART = multipart([['name="password"', 'hunter2 and more']]);
+for (const [where, end] of Object.entries({ 'before the value of a field': PART.indexOf('\r\n\r\n') + 2, 'in the value of a field': PART.indexOf(' and more') })) {
+  test(`a multipart body that was cut off ${where} has no field that can be read`, () => {
+    const step = { ...multipartStep([]), body: PART.slice(0, end) };
+
+    assert.deepEqual(formFields(step), { encoded: false, fields: [] });
+  });
+}
 
 test('a multipart body without secrets is generated exactly as before', () => {
   const fields: [disposition: string, value: string][] = [['name="user"', 'sam'], ['name="note"', `it's "x"`]];

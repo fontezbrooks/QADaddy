@@ -1,44 +1,19 @@
-// The fixture recorded on demo/ after it began asking for a CSRF token on writes. Pure: no server needed.
+// The links and the scripts of the fixture recorded on demo/ after it began asking for a CSRF token on writes. Pure: no server
+// needed. What the fixture holds is checked in fixtures.test.ts.
 // The end-to-end replay of this fixture is demo/tests/replay.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
 import type { Step } from '../lib/types.ts';
-import { get, isSignIn, itemAt, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, parse, responseId, text, there } from './helpers.ts';
+import { isTokenCall, itemAt, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, recordedToken, responseId, there } from './helpers.ts';
 
 const CSRF_HEADER = 'x-csrf-token';
-
-const headerValues = (step: Step): string[] => step.headers.filter(({ name }) => name.toLowerCase() === CSRF_HEADER).map(({ value }) => value);
-const isTokenCall = (step: Step): boolean => step.method === 'GET' && new URL(step.url).pathname === '/api/csrf';
-const recordedToken = (): string => text(get(parse(String(there(loadCsrfSteps().find(isTokenCall), 'the token call').responseBody)), 'data', 'csrfToken'), 'the token');
 
 const scripts = (steps: Step[], options?: { redact?: boolean }): [bash: string, ts: string] => {
   const { links } = correlate(steps);
   return [generateBash(steps, links, options), generateTypeScript(steps, links, options)];
 };
-
-test('the CSRF recording signs in, asks for the token once and sends it on each of the three writes', () => {
-  const steps = loadCsrfSteps();
-  const writes = loadCsrfWriteSteps();
-  const token = recordedToken();
-
-  assert.ok(isSignIn(itemAt(steps, 0)), 'the first API step is the sign-in');
-  assert.equal(steps.filter(isTokenCall).length, 1);
-  assert.match(token, /^[0-9a-f]{64}$/);
-  assert.ok(steps.findIndex(isTokenCall) < steps.findIndex((step) => headerValues(step).length > 0), 'the token call comes before the first write');
-  assert.equal(writes.length, 3);
-  for (const step of writes) {
-    assert.equal(step.status, 201);
-    assert.deepEqual(headerValues(step), [token]);
-  }
-});
-
-test('only the writes of the CSRF recording carry the token header', () => {
-  for (const step of loadCsrfSteps().filter((candidate) => candidate.method === 'GET' || isSignIn(candidate))) {
-    assert.deepEqual(headerValues(step), [], `${step.method} ${step.url}`);
-  }
-});
 
 test('correlation on the CSRF recording links the two ids and the token header of each write to the token call', () => {
   const steps = loadCsrfSteps();

@@ -1,4 +1,5 @@
-// The fixture recorded on demo/ (the Next.js site with real sign-in). Pure: no server needed.
+// The links and the scripts of the fixture recorded on demo/ (the Next.js site with real sign-in). Pure: no server needed. What the
+// fixture holds is checked in fixtures.test.ts.
 // The end-to-end replay of this fixture is demo/tests/replay.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import { join } from 'node:path';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
 import type { NamedValue, Step } from '../lib/types.ts';
-import { get, isSignIn, itemAt, loadDemoEntries, loadDemoSteps, loadDemoWriteSteps, parse, responseId, text, there } from './helpers.ts';
+import { get, itemAt, loadDemoEntries, loadDemoSteps, loadDemoWriteSteps, parse, responseId, text, there } from './helpers.ts';
 
 const SESSION_COOKIE = 'better-auth.session_token';
 // The seeded demo user's password. Local test credentials, printed in demo/README.md; not a secret.
@@ -35,35 +36,6 @@ const scripts = (steps: Step[], options?: { redact?: boolean }): [bash: string, 
   const { links } = correlate(steps);
   return [generateBash(steps, links, options), generateTypeScript(steps, links, options)];
 };
-
-test('the demo/ recording starts with a sign-in whose response sets the session cookie', () => {
-  const steps = loadDemoSteps();
-  const signInEntry = there(loadDemoEntries().find(({ request }) => request.url.endsWith('/api/auth/sign-in/email')), 'the sign-in entry');
-
-  assert.ok(isSignIn(itemAt(steps, 0)), 'the first API step is the sign-in');
-  assert.equal(itemAt(steps, 0).status, 200);
-  assert.equal(get(parse(String(itemAt(steps, 0).body)), 'password'), DEMO_PASSWORD);
-  assert.equal(typeof get(parse(String(itemAt(steps, 0).responseBody)), 'token'), 'string', 'the sign-in response body was recorded');
-  assert.match(headerValues(there(there(signInEntry.response, 'its response').headers, 'its headers'), 'set-cookie').join('\n'), /better-auth\.session_token=[^;]+;.*HttpOnly/i);
-});
-
-test('the demo/ recording holds the three writes, each sent with the session cookie', () => {
-  const writes = loadDemoWriteSteps();
-
-  assert.deepEqual(writes.map((step) => new URL(step.url).pathname.split('/').length), [3, 3, 5]);
-  for (const step of writes) {
-    assert.equal(step.status, 201);
-    assert.match(headerValues(step.headers, 'cookie').join(), /better-auth\.session_token=/);
-  }
-});
-
-test('the demo/ recording keeps a few non-API entries as noise, without their bodies', () => {
-  const apiTypes: (string | undefined)[] = ['fetch', 'xhr'];
-  const noise = loadDemoEntries().filter((entry) => !apiTypes.includes(entry._resourceType));
-
-  assert.ok(noise.length >= 2 && noise.length <= 3, `expected 2 or 3 noise entries, got ${noise.length}`);
-  for (const entry of noise) assert.equal(there(there(entry.response, 'its response').content, 'its content').text, undefined);
-});
 
 test('correlation on the demo/ recording links the room id and the asset id, and nothing else', () => {
   const steps = loadDemoSteps();

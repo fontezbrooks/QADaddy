@@ -1,26 +1,16 @@
-// The refusal test: which calls it sends next to the recorded ones, what it says about them, and what it leaves out.
-// It runs here against a small copy of the demo's API (mini-site.ts). demo/tests/refusals.spec.mjs runs it with the real
-// Playwright against the demo itself.
+// The refusal test when it runs: what it sends next to the recorded calls, what it takes for a refusal, and what it says. It runs here
+// against a small copy of the demo's API (mini-site.ts). demo/tests/refusals.spec.mjs runs it with the real Playwright against
+// the demo itself. Which calls get a test is in refusals-steps.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { DEFAULT_STATUSES, NO_CHOICES, parseStatuses } from '../lib/refusals.ts';
 import { fromHar, refusalTest, toHar } from '../lib/recording.ts';
-import type { Choices, Entry, Recording } from '../lib/types.ts';
-import { DEMO_ORIGIN, get, harEntry, itemAt, messageOf, parse, recordOf, text, there } from './helpers.ts';
+import type { Entry } from '../lib/types.ts';
+import { DEMO_ORIGIN, get, harEntry, itemAt, jwt, messageOf, parse, recordOf, text, there } from './helpers.ts';
 import { FIRST, SECOND, miniSite, runRefusals } from './mini-site.ts';
 import type { Site, SiteAnswer, SiteCall } from './mini-site.ts';
-
-const ENV = { PASSWORD: FIRST.password };
-const BOTH = { ...ENV, EMAIL_2: SECOND.email, PASSWORD_2: SECOND.password };
-const API = 'https://api.example.com';
-const UUID = '11111111-1111-4111-8111-111111111111';
-const OTHER_UUID = '22222222-2222-4222-8222-222222222222';
-
-const fixture = (name: string): Recording => fromHar(readFileSync(new URL(`./fixtures/demo-${name}-chain.har.json`, import.meta.url), 'utf8'));
-const recordingOf = (entries: Entry[], refusals: Choices = NO_CHOICES): Recording => ({ entries, origins: [], untickedLinks: [], skipFields: [], actions: [], isCleaned: false, refusals });
-const pathOf = ({ url }: { url: string }): string => new URL(url).pathname;
-const callOf = (call: { method: string; url: string }): string => `${call.method} ${pathOf(call)}`;
+import { API, BEARER, BOTH, ENV, MAKE, READ, REFUSE, SIGN_IN, UUID, callOf, callsOf, fixture, made, notesOf, runNotes } from './refusal-recordings.ts';
+import type { NotesOptions } from './refusal-recordings.ts';
 
 /** The share chain, and after its room was made a `GET` of that room. */
 function withRoomRead() {
@@ -30,43 +20,6 @@ function withRoomRead() {
   const read = { ...rest, request: { method: 'GET', url: request.url.replace(/\/assets$/, ''), headers: there(request.headers, 'its headers').filter(({ name }) => /^cookie$/i.test(name)) }, response: { ...response, status: 200 } };
   return { ...recording, entries: recording.entries.toSpliced(at + 1, 0, read) };
 }
-
-// A chain of its own: sign in with a bearer token, make a record, use it.
-const SIGN_IN = harEntry({ method: 'POST', url: `${API}/login`, body: { email: 'sam@example.com', password: 'secret-1' }, response: { accessToken: 'token-abc123def456' }, second: 1 });
-const BEARER = { Authorization: 'Bearer token-abc123def456' };
-const MAKE = harEntry({ method: 'POST', url: `${API}/notes`, headers: BEARER, body: { text: 'hi' }, status: 201, response: { id: UUID }, second: 2 });
-const READ = harEntry({ url: `${API}/notes/${UUID}`, headers: BEARER, response: { id: UUID, text: 'hi' }, second: 3 });
-
-const made = (entries: Entry[], refusals?: Choices) => refusalTest(recordingOf(entries, refusals));
-/** The calls the test of `entries` sends that must be refused, as "kind: call". */
-const callsOf = (entries: Entry[], refusals?: Choices): string[] => made(entries, refusals).calls.map(({ kind, call }) => `${kind}: ${call}`);
-const notesOf = (entries: Entry[], refusals?: Choices): string => made(entries, refusals).notes.join('\n');
-
-/** Runs the notes chain against answers of its own: `refused(call, kind)` gives the answer to the calls that should be refused. */
-interface NotesOptions { env?: Record<string, string>; refusals?: Choices; real?: (call: SiteCall, who: string) => SiteAnswer | undefined }
-
-function runNotes(entries: Entry[], refused: (call: SiteCall, kind: string) => SiteAnswer, { env = { PASSWORD: 'a', EMAIL_2: 'b@example.com', PASSWORD_2: 'b' }, refusals, real = () => undefined }: NotesOptions = {}) {
-  let count = 0;
-  const owners = new Map<string, string>();
-  const answerTo = (call: SiteCall): SiteAnswer => {
-    const who = /token-for-(\w)/.exec(call.headers.Authorization ?? '')?.[1];
-    const ok = (body: unknown, status = 200): SiteAnswer => ({ status, body: JSON.stringify(body) });
-    if (pathOf(call) === '/login') return get(call.data, 'password') === 'wrong' ? { status: 401 } : ok({ accessToken: `token-for-${get(call.data, 'password')}-0000000001` });
-    const id = Object.keys(Object.fromEntries(owners)).find((known) => `${call.url}${JSON.stringify(call.data ?? '')}`.includes(known));
-    if (who === undefined) return refused(call, 'no sign-in');
-    if (id !== undefined && owners.get(id) !== who) return refused(call, 'other user');
-    const own = real(call, who);
-    if (own) return own;
-    if (call.method === 'POST' && id === undefined) {
-      const fresh = `33333333-3333-4333-8333-${String((count += 1)).padStart(12, '0')}`;
-      owners.set(fresh, who);
-      return ok({ id: fresh }, 201);
-    }
-    return ok({ id, text: 'hi' });
-  };
-  return runRefusals(made(entries, refusals).text, { answerTo }, { env });
-}
-const REFUSE = (_call: SiteCall, kind: string): SiteAnswer => ({ status: kind === 'no sign-in' ? 401 : 404 });
 
 // ---------- healthy chains ----------
 
@@ -149,6 +102,15 @@ test('without sign-in: a token in the query is taken out, and a recorded COOKIE 
 
   assert.deepEqual(problems, []);
   assert.deepEqual(sent.filter(({ status }) => status === 401).map(({ url, cookies }) => [url, cookies]), [[`${API}/feed?page=1&size=2`, {}], [`${API}/last`, {}]]);
+});
+
+test('without sign-in: a token in the query is taken out of an address that takes an id of this run', async () => {
+  const read = harEntry({ url: `${API}/notes/${UUID}?access_token=abcdef123456`, headers: BEARER, response: { id: UUID }, second: 3 });
+
+  const { sent } = await runNotes([SIGN_IN, MAKE, read], REFUSE, { env: { PASSWORD: 'a', ACCESS_TOKEN: 'live' } });
+
+  const alone = sent.filter(({ method, headers }) => method === 'GET' && headers.Authorization === undefined).map(({ url }) => url);
+  assert.deepEqual(alone, [`${API}/notes/33333333-3333-4333-8333-000000000001`]);
 });
 
 test('a key that the sign-in sent too belongs to the app and stays in every call', async () => {
@@ -254,400 +216,29 @@ test('a site that looks at the token first refuses the call without sign-in beca
   assert.deepEqual(otherWords.problems, []);
 });
 
-// ---------- N3: which steps ----------
+test('a text that says it is JSON and is not is sent as bytes, in the refused call too, because Playwright would quote it', async () => {
+  const lines = '{"a":1}\n{"b":2}';
 
-test('which steps get a test: not the sign-in, not what came before it, and the same call once', () => {
-  const calls = refusalTest(fixture('csrf')).calls.map(({ kind, call, index }) => `${index + 1} ${kind}: ${call}`);
+  const { sent } = await runNotes([SIGN_IN, { ...MAKE, request: { ...MAKE.request, postData: { mimeType: 'application/json', text: lines } } }], REFUSE);
 
-  assert.deepEqual(calls, [
-    '4 no sign-in: GET /api/assets', '5 no sign-in: GET /api/rooms', '6 no sign-in: GET /api/csrf',
-    '7 no sign-in: POST /api/assets', '7 no CSRF token: POST /api/assets',
-    '10 no sign-in: POST /api/rooms', '10 no CSRF token: POST /api/rooms',
-    '13 no sign-in: POST /api/rooms/*/assets', '13 no CSRF token: POST /api/rooms/*/assets',
-    ...Array(3).fill('13 other user: POST /api/rooms/*/assets'),
-  ]);
-  const before = harEntry({ url: `${API}/config`, headers: { Cookie: 'visit=1' } });
-  assert.deepEqual(callsOf([before, SIGN_IN, MAKE, READ]), ['no sign-in: POST /notes', 'no sign-in: GET /notes/*', 'other user: GET /notes/*']);
+  const bodies = sent.filter(({ url }) => url.endsWith('/notes')).map(({ data }) => data);
+  assert.deepEqual(bodies, Array(2).fill(Buffer.from(lines)), 'without sign-in, and the real one');
 });
 
-test('which steps get a test: a cookie that is not the session\'s is no sign-in, and a call without any is not tested', () => {
-  const signIn = harEntry({ method: 'POST', url: `${API}/login`, body: { email: 'a@example.com', password: 'x' }, responseHeaders: { 'Set-Cookie': 'sid=abc; Path=/' }, second: 1 });
-  const entries = [signIn,
-    harEntry({ url: `${API}/mine`, headers: { Cookie: 'visit=1; sid=abc' }, second: 2 }),
-    harEntry({ url: 'https://stats.example.com/seen', headers: { Cookie: 'visit=1' }, second: 3 }),
-    harEntry({ url: 'https://cdn.example.com/words', second: 4 })];
-
-  assert.deepEqual(callsOf(entries), ['no sign-in: GET /mine']);
-});
-
-test('which steps get a test: one recorded with an error gets none and is listed', () => {
-  const entries = [SIGN_IN, MAKE, { ...READ, response: { ...READ.response, status: 404 } }];
-
-  assert.deepEqual(callsOf(entries), ['no sign-in: POST /notes']);
-  assert.match(notesOf(entries), /^GET \/notes\/\*: it was recorded with the status 404/m);
-});
-
-test('which steps get a test: one that was answered with a redirect gets none, because a refusal can look the same', () => {
-  const entries = [SIGN_IN, MAKE, { ...READ, response: { ...READ.response, status: 302 } }];
-
-  assert.deepEqual(callsOf(entries), ['no sign-in: POST /notes']);
-  assert.match(notesOf(entries), /GET \/notes\/\*: it was recorded with a redirect/);
-});
-
-test('which steps get a test: a later sign-in and a sign-out are not sent without sign-in, because both work without it', () => {
-  const again = { ...SIGN_IN, startedDateTime: '2026-12-14T18:00:08.000Z' };
-  const out = harEntry({ method: 'POST', url: `${API}/auth/sign-out`, headers: BEARER, body: {}, second: 7 });
-  const withCookie = { ...again, request: { ...again.request, headers: [...there(again.request.headers, 'its headers'), { name: 'Authorization', value: BEARER.Authorization }] } };
-
-  assert.deepEqual(callsOf([SIGN_IN, MAKE, out, withCookie]), ['no sign-in: POST /notes']);
-  assert.match(notesOf([SIGN_IN, MAKE, out, withCookie]), /no sign-in: POST \/auth\/sign-out: it ends the session/);
-  assert.match(notesOf([SIGN_IN, MAKE, out, withCookie]), /no sign-in: POST \/login: it has a password/);
-});
-
-test('which steps get a test: only a record that this run made is used, and the others are listed', () => {
-  const list = harEntry({ url: `${API}/notes`, headers: BEARER, response: [{ id: UUID }], second: 2 });
-  const write = harEntry({ method: 'DELETE', url: `${API}/notes/${UUID}`, headers: BEARER, second: 4 });
-  const old = harEntry({ method: 'DELETE', url: `${API}/notes/${OTHER_UUID}`, headers: BEARER, second: 5 });
-
-  assert.ok(!callsOf([SIGN_IN, list, READ]).some((call) => call.startsWith('other user')));
-  assert.match(notesOf([SIGN_IN, list, READ]), /other user: GET \/notes\/\*: .*no POST of this recording gave its id/);
-  assert.deepEqual(callsOf([SIGN_IN, MAKE, old]), ['no sign-in: POST /notes'], 'nothing is sent to a record that only the recording knows');
-  assert.match(notesOf([SIGN_IN, MAKE, old]), /DELETE \/notes\/\*: .*id from the recording/);
-  assert.ok(callsOf([SIGN_IN, MAKE, write]).includes('other user: DELETE /notes/*'));
-});
-
-test('which steps get a test: a write to a record from a list is sent to nobody else, and one that makes a new record below it is', () => {
-  const token = { ...BEARER, 'X-CSRF-Token': 'csrf-abc123def456' };
-  const list = harEntry({ url: `${API}/notes`, headers: BEARER, response: { csrfToken: 'csrf-abc123def456', list: [{ id: UUID }] }, second: 2 });
-  const write = (method: string, path: string, response: unknown, second: number): Entry => harEntry({ method, url: `${API}/notes/${UUID}${path}`, headers: token, response, second });
-  const changes = [write('DELETE', '', {}, 4), write('PATCH', '', { id: UUID }, 5), write('POST', '/archive', { id: UUID }, 6)];
-  const make = write('POST', '/pages', { id: OTHER_UUID }, 7);
-  const change = harEntry({ method: 'DELETE', url: `${API}/notes/${UUID}/pages/${OTHER_UUID}`, headers: token, second: 8 });
-
-  assert.deepEqual(callsOf([SIGN_IN, list, ...changes]), ['no sign-in: GET /notes']);
-  for (const call of ['DELETE /notes/*', 'PATCH /notes/*', 'POST /notes/*/archive']) {
-    for (const kind of ['no sign-in', 'no CSRF token']) assert.ok(notesOf([SIGN_IN, list, ...changes]).includes(`${kind}: ${call}: it changes a record that was there before the run`), call);
-  }
-  assert.deepEqual(new Set(callsOf([SIGN_IN, list, make, change]).slice(1)), new Set([
-    'no sign-in: POST /notes/*/pages', 'no CSRF token: POST /notes/*/pages', 'no sign-in: DELETE /notes/*/pages/*', 'no CSRF token: DELETE /notes/*/pages/*', 'other user: DELETE /notes/*/pages/*',
-  ]));
-});
-
-const WITH_TOKEN = { ...BEARER, 'X-CSRF-Token': 'csrf-abc123def456' };
-const TOKEN = harEntry({ url: `${API}/csrf`, headers: BEARER, response: { csrfToken: 'csrf-abc123def456' }, second: 2 });
-/** A write at second 4, after a sign-in, a token and a note with the id UUID. */
-type EntryMore = Omit<Parameters<typeof harEntry>[0], 'url'>;
-const writeOf = (method: string, path: string, body: unknown, response: unknown, more: EntryMore = {}): Entry => harEntry({ method, url: `${API}${path}`, headers: WITH_TOKEN, body, response, second: 4, ...more });
-const mutation = (operationName: string, text: string, variables: unknown = {}) => ({ operationName, query: `mutation ${operationName} { ${text} }`, variables });
-const SET_THEME = mutation('SetTheme', 'setTheme(theme: "dark") { theme }');
-const THEME_SET = { data: { setTheme: { theme: 'dark' } } };
-const CHANGE_NOTE = { ...mutation('ChangeNote', 'changeNote(id: $id) { id }', { id: UUID }), query: 'mutation ChangeNote($id: ID!) { changeNote(id: $id) { id } }' };
-const NOTE_CHANGED = { data: { changeNote: { id: UUID } } };
-const ADD_NOTE = mutation('AddNote', 'addNote { id }');
-const NOTE_ADDED = { data: { addNote: { id: OTHER_UUID } } };
-/** What the refusal test does with the last of these writes: the kinds it sends, and the notes about it. */
-function handled(write: Entry) {
-  const { calls, notes } = made([SIGN_IN, TOKEN, MAKE, write]);
-  return { kinds: [...new Set(calls.filter(({ index }) => index === 3).map(({ kind }) => kind))], notes: notes.join('\n') };
+/** What the test of a call with a token says when the server refuses the call, and the token of this run has expired. */
+async function saysOfExpired(): Promise<string> {
+  const token = (year: number): string => `Bearer ${jwt({ exp: Date.UTC(year, 0, 2, 3, 4, 5) / 1000 })}`;
+  const read = harEntry({ url: `${API}/notes`, headers: { Authorization: token(2100) }, response: { ok: true } });
+  const { error } = await runRefusals(made([read]).text, { answerTo: () => ({ status: 401, body: 'no' }) }, { env: { AUTHORIZATION: token(2026) } });
+  return messageOf(error);
 }
 
-const NAMES_NO_RECORD: Record<string, Entry> = {
-  'a PUT without an id': writeOf('PUT', '/me/settings', { theme: 'dark' }, { theme: 'dark' }),
-  'a PATCH without an id': writeOf('PATCH', '/profile', { name: 'Sam' }, { name: 'Sam' }),
-  'a PUT whose answer has an id that was not seen before': writeOf('PUT', '/me/settings', { theme: 'dark' }, { id: OTHER_UUID, theme: 'dark' }),
-  'a DELETE without an id': writeOf('DELETE', '/cart', undefined, {}),
-  'a POST that saves a setting': writeOf('POST', '/settings', { theme: 'dark' }, { ok: true }),
-  'a POST whose answer has only an id that was seen before': writeOf('POST', '/settings', { theme: 'dark' }, { id: UUID }),
-  'a POST whose answer has only the id of a person': writeOf('POST', '/settings', { theme: 'dark' }, { theme: 'dark', user: { id: OTHER_UUID } }),
-  'a POST whose answer has only the id of the request': writeOf('POST', '/settings', { theme: 'dark' }, { theme: 'dark', requestId: OTHER_UUID }),
-  'a POST with an empty answer': writeOf('POST', '/seen', {}, '', { status: 204 }),
-  'a POST whose answer was lost': writeOf('POST', '/seen', {}, undefined, { text: undefined }),
-  'a sign-out': writeOf('POST', '/auth/sign-out', {}, {}),
-  'a GraphQL mutation without an id': writeOf('POST', '/graphql', SET_THEME, THEME_SET),
-  'a GraphQL mutation with the id in its text': writeOf('POST', '/graphql', mutation('ChangeNote', `changeNote(id: "${UUID}") { id }`), NOTE_CHANGED),
-  'a batch that changes a record of the run and a setting': writeOf('POST', '/graphql', [CHANGE_NOTE, SET_THEME], [NOTE_CHANGED, THEME_SET]),
-  'a batch that makes a record and changes a setting': writeOf('POST', '/graphql', [ADD_NOTE, SET_THEME], [NOTE_ADDED, THEME_SET]),
-  'a batch that makes a record and changes one whose id stands in its text': writeOf('POST', '/graphql', [ADD_NOTE, mutation('ChangeNote', `changeNote(id: "${UUID}") { id }`)], [NOTE_ADDED, NOTE_CHANGED]),
-  'a batch that got one answer for all': writeOf('POST', '/graphql', [ADD_NOTE, ADD_NOTE], NOTE_ADDED),
-};
-for (const [name, write] of Object.entries(NAMES_NO_RECORD)) {
-  test(`which steps get a test: ${name} names no record and makes none, so it is sent to nobody and listed`, () => {
-    const { kinds, notes } = handled(write);
-
-    assert.deepEqual(kinds, []);
-    assert.match(notes, /no CSRF token: .*: it names no record that the run made, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting/);
-    assert.match(notes, name === 'a sign-out' ? /no sign-in: .*: it ends the session/ : /no sign-in: .*: it names no record that the run made/);
-  });
-}
-
-const BOTH_KINDS = ['no sign-in', 'no CSRF token'];
-const ALL_KINDS = [...BOTH_KINDS, 'other user'];
-const STILL_TESTED: Record<string, [write: Entry, wanted: string[]]> = {
-  'a POST that makes a record': [writeOf('POST', '/pages', {}, { id: OTHER_UUID }), BOTH_KINDS],
-  'a POST that makes a record with a short number as its id, also when an earlier answer has that number in a time': [writeOf('POST', '/pages', {}, { id: 42 }), BOTH_KINDS],
-  'a POST that makes a record below one of the run': [writeOf('POST', `/notes/${UUID}/pages`, {}, { id: OTHER_UUID }), ALL_KINDS],
-  'a change of a record of the run': [writeOf('PATCH', `/notes/${UUID}`, { text: 'ho' }, { ok: true }), ALL_KINDS],
-  'a DELETE of a record of the run, with an empty answer': [writeOf('DELETE', `/notes/${UUID}`, undefined, '', { status: 204 }), ALL_KINDS],
-  'a GraphQL mutation that makes a record': [writeOf('POST', '/graphql', ADD_NOTE, NOTE_ADDED), BOTH_KINDS],
-  'a GraphQL mutation that changes a record of the run': [writeOf('POST', '/graphql', CHANGE_NOTE, NOTE_CHANGED), ALL_KINDS],
-  'a batch that changes a record of the run, makes one and reads': [writeOf('POST', '/graphql', [CHANGE_NOTE, ADD_NOTE, { query: 'query Me { me { name } }' }], [NOTE_CHANGED, NOTE_ADDED, { data: { me: { name: 'Sam' } } }]), ALL_KINDS],
-  'a GET without an id': [harEntry({ url: `${API}/me/settings`, headers: BEARER, response: { theme: 'dark' }, second: 4 }), ['no sign-in']],
-  'a GraphQL query sent by POST': [harEntry({ method: 'POST', url: `${API}/graphql`, headers: BEARER, body: { query: 'query Me { me { name } }' }, response: { data: { me: { name: 'Sam' } } }, second: 4 }), ['no sign-in']],
-};
-for (const [name, [write, wanted]] of Object.entries(STILL_TESTED)) {
-  test(`which steps get a test: ${name} is tested`, () => {
-    const { calls, notes } = made([SIGN_IN, { ...TOKEN, response: { ...TOKEN.response, content: { mimeType: 'application/json', text: '{"csrfToken":"csrf-abc123def456","at":"2026-12-14T18:00:42Z"}' } } }, MAKE, write]);
-
-    assert.deepEqual(new Set(calls.filter(({ index }) => index === 3).map(({ kind }) => kind)), new Set(wanted));
-    assert.deepEqual(notes, []);
-  });
-}
-
-test('which steps get a test: a POST whose answer has a short number as its id that a list had before makes nothing', () => {
-  const list = harEntry({ url: `${API}/pages`, headers: BEARER, response: [{ id: 42 }], second: 3 });
-
-  assert.ok(!callsOf([SIGN_IN, list, writeOf('POST', '/settings', { theme: 'dark' }, { id: 42 })]).includes('no sign-in: POST /settings'));
-  assert.ok(callsOf([SIGN_IN, list, writeOf('POST', '/pages', {}, { id: 43 })]).includes('no sign-in: POST /pages'));
+test('a refused real call whose token has expired is named with the time, and with the variable for a new one', async () => {
+  assert.match(await saysOfExpired(), /The token in AUTHORIZATION expired at 2026-01-02T03:04:05Z\. .*AUTHORIZATION='Bearer <new token>' npx playwright test /);
 });
 
-// ---------- a recording without its sign-in ----------
-
-// The page asks for its settings before anybody is signed in, and its first answer sets a cookie. The sign-in goes to another address, which is
-// not in the recording. From then on every call has a token that no recorded answer gave.
-const VISIT = { Cookie: 'visit=abc' };
-const OUTSIDE = { ...VISIT, Authorization: 'Bearer token-from-elsewhere-123' };
-// Accept-Encoding comes from the network, as Cookie does: a call that was recorded with it and without a Cookie had none.
-const WHOLE = { 'Accept-Encoding': 'gzip' };
-const GIVES = { responseHeaders: { 'Set-Cookie': 'visit=abc; Path=/' }, second: 1 };
-const helloOf = (path: string, more: EntryMore = {}): Entry => harEntry({ url: `${API}${path}`, headers: WHOLE, response: { ok: true }, ...GIVES, ...more });
-const HELLO = helloOf('/hello');
-/** The first call as a GraphQL query sent by POST, with the body as it is. */
-const askHello = (body: unknown, more: EntryMore = {}): Entry => helloOf('/graphql', { method: 'POST', body, response: { data: { ok: true } }, ...more });
-const asked = (path: string, headers: Record<string, string>, second: number, more: EntryMore = {}): Entry => harEntry({ url: `${API}${path}`, headers, response: { text: path }, second, ...more });
-const EARLY = asked('/settings?of=page', VISIT, 2);
-const LATER = [asked('/me', OUTSIDE, 4), asked('/notes', OUTSIDE, 5)];
-
-test('no sign-in in the recording: it is said, with what it means and what to do', () => {
-  const { noSignIn, text } = made([HELLO, EARLY, ...LATER]);
-
-  assert.match(noSignIn, /^The recording holds no sign-in/);
-  assert.match(noSignIn, /cannot tell for sure which calls were sent signed in/);
-  assert.match(noSignIn, /another address.*"Origins to keep"/);
-  assert.ok(text.split('\n').filter((line) => line.startsWith('//')).join('\n').includes(noSignIn));
-  assert.equal(made([SIGN_IN, MAKE, READ]).noSignIn, '');
-});
-
-test('no sign-in in the recording: a call that the page sent without a session, a token or a key is listed and not tested', () => {
-  assert.deepEqual(callsOf([HELLO, EARLY, ...LATER]), ['no sign-in: GET /me', 'no sign-in: GET /notes']);
-  assert.match(notesOf([HELLO, EARLY, ...LATER]), /no sign-in: GET \/settings: the page itself sent it before it had a token, with no more than a cookie that everybody gets/);
-});
-
-// Each of these could be a call that was signed in, so it has to stay in the test.
-const NOT_CERTAIN: Record<string, Entry[]> = {
-  'no later call has a token: the cookie can be the session': [HELLO, EARLY, asked('/me', VISIT, 4)],
-  'a later call has no token: not every signed-in call needs one': [HELLO, EARLY, ...LATER, asked('/team', VISIT, 6)],
-  'only writes have the token: the reads are signed in by the cookie': [HELLO, EARLY, asked('/notes', { ...VISIT, 'X-CSRF-Token': 'csrf-from-the-page-1' }, 4, { method: 'POST', body: {}, response: { id: UUID } })],
-  'a recorded answer gave the token: it is no sign of a sign-in elsewhere': [HELLO, EARLY, asked('/token', VISIT, 3, { response: { accessToken: 'token-from-elsewhere-123' } }), ...LATER],
-  'it has a cookie that no recorded answer set: that can be an older session': [HELLO, asked('/settings?of=page', { Cookie: 'visit=abc; sid=old' }, 2), ...LATER],
-  'its cookies were not recorded': [HELLO, asked('/settings?of=page', {}, 2), ...LATER],
-  'the cookie came from a write: that can be a sign-in with a code': [helloOf('/hello', { method: 'POST', body: { pin: 'x' } }), EARLY, ...LATER],
-  'the cookie came from an address with a code in it: that can be a link from a mail': [helloOf('/hello?t=abc123def456ghi'), EARLY, ...LATER],
-  'the cookie came from a short code in the address': [helloOf('/hello?code=1234'), EARLY, ...LATER],
-  'the cookie came from a sign-in page': [helloOf('/auth/callback'), EARLY, ...LATER],
-  'the cookie came from a call with a cookie of its own': [helloOf('/hello', { headers: { ...WHOLE, Cookie: 'old=1' } }), EARLY, ...LATER],
-  'it has a token in its address': [HELLO, asked('/settings?token=abc123def456', VISIT, 2), ...LATER],
-};
-for (const [why, entries] of Object.entries(NOT_CERTAIN)) {
-  test(`no sign-in in the recording: the call stays in the test when ${why}`, () => {
-    assert.ok(callsOf(entries).includes('no sign-in: GET /settings'));
-  });
-}
-
-// What the first call holds, whose answer set the cookie. With each of these somebody could have been signed in, or nobody can read it.
-const TEXT = 'query { ok: check';
-const CAN_SIGN_IN: Record<string, Entry> = {
-  'a text in the query': askHello({ query: 'query { verify(code: "1234") { ok } }' }),
-  'a text in a query whose names say nothing': askHello({ operationName: 'Load', query: 'query Load { a(b: "fluffy") { c } }' }),
-  'a number in the query': askHello({ query: `${TEXT}(b: 1234) }` }),
-  'a small number in the query': askHello({ query: `${TEXT}(b: 7) }` }),
-  'a word without quotes in the query': askHello({ query: `${TEXT}(b: FLUFFY) }` }),
-  'a block text in the query': askHello({ query: `${TEXT}(b: """\n1234\n""") }` }),
-  'a text in an input object': askHello({ query: `${TEXT}(input: { b: { c: "x" } }) }` }),
-  'a word in an input object next to a variable': askHello({ query: `query Q($a: ID) { check(input: { a: $a, b: FLUFFY }) }`, variables: { a: 'x' } }),
-  'a text in a list': askHello({ query: `${TEXT}(list: ["x", "y"]) }` }),
-  'a text behind a variable': askHello({ query: 'query Q($a: ID) { check(a: $a, b: "x") }', variables: { a: 'x' } }),
-  'a value that a variable has by itself': askHello({ query: 'query Q($a: Int = 1234) { check(a: $a) }' }),
-  'a text in a directive': askHello({ query: 'query { me @as(who: "x") { ok } }' }),
-  'a comment in the query': askHello({ query: 'query { # 1234\n me }' }),
-  'a query that is cut off': askHello({ query: 'query { check(a: $a' }),
-  'a text in the second part of a batch': askHello([{ query: 'query { a }' }, { query: 'query { b(c: "x") }' }], { response: [{ data: { a: 1 } }, { data: { b: 1 } }] }),
-  'a field that signs in, without a value': askHello({ query: 'query { loginAsGuest { ok } }' }),
-  'a text in a query in the address': helloOf(`/graphql?query=${encodeURIComponent('{ check(b: "x") }')}`),
-  'a word in a query in the address': helloOf(`/graphql?query=${encodeURIComponent('query { check(b: FLUFFY) }')}`),
-  'a persisted query without its text': askHello({ operationName: 'Load', extensions: { persistedQuery: { version: 1, sha256Hash: 'ab' } } }),
-  'a persisted query in the address, with its variables': helloOf(`/graphql?operationName=Load&variables=${encodeURIComponent('{"a":"1234"}')}`),
-  'a persisted query in the address, with its hash': helloOf(`/graphql?operationName=Load&extensions=${encodeURIComponent('{"persistedQuery":{"sha256Hash":"ab"}}')}`),
-  'a variable with a short code': askHello({ query: 'query Q($a: String) { check(a: $a) }', variables: { a: 'x7Kp' } }),
-  'a variable with an address for mail': askHello({ query: 'query Q($a: String) { check(a: $a) }', variables: { a: 'sam@example.com' } }),
-  'a variable with several words': askHello({ query: 'query Q($a: String) { check(a: $a) }', variables: { a: 'correct horse battery' } }),
-  'a variable with JSON in it': askHello({ query: 'query Q($a: String) { check(a: $a) }', variables: { a: '{"b":"c"}' } }),
-  'a short code in the address': helloOf('/hello?of=x7Kp'),
-  'a code as the name of a parameter': helloOf('/hello?x7Kp9'),
-  'a short code in the path': helloOf('/j/x7Kp'),
-  'a body that is neither JSON nor a form': helloOf('/hello', { method: 'GET', body: 'x7Kp', type: 'text/plain' }),
-  'a header with a name of its own': helloOf('/hello', { headers: { ...WHOLE, 'Session-Id': 'abc' } }),
-  'a header with a value of its own': helloOf('/hello', { headers: { ...WHOLE, 'My-Thing': 'x7Kp9' } }),
-  'a key of the app in a header': helloOf('/hello', { headers: { ...WHOLE, 'X-Api-Key': 'abc' } }),
-  'headers that Chrome did not record whole': helloOf('/hello', { headers: {} }),
-};
-for (const [what, first] of Object.entries(CAN_SIGN_IN)) {
-  test(`no sign-in in the recording: a read after it stays in the test when the first call had ${what}`, () => {
-    const { calls } = made([first, EARLY, ...LATER]);
-    assert.ok(calls.some(({ call }) => call === 'GET /settings'));
-  });
-}
-
-// The same for the call itself that would be left out: what it sends can be a session.
-const CAN_BE_SESSION: Record<string, Entry> = {
-  'a header with a name of its own': asked('/settings', { ...VISIT, 'Session-Id': 'abc' }, 2),
-  'a session in its address': asked('/settings?sid=x7Kp9', VISIT, 2),
-  'a session in its address that is a plain word': asked('/settings?sid=abc', VISIT, 2),
-  'a key in its address that is a plain word': asked('/settings?key=abc', VISIT, 2),
-  'a body of several parts, of which one can be a file': asked('/settings', VISIT, 2, { type: 'multipart/form-data; boundary=x', body: '--x\r\nContent-Disposition: form-data; name="a"; filename="b"\r\n\r\nx7Kp\r\n--x--\r\n' }),
-  'a text in its query': harEntry({ method: 'POST', url: `${API}/settings`, headers: VISIT, body: { query: '{ me(session: "x") }' }, response: { data: { me: 1 } }, second: 2 }),
-  'a body that nobody can read': asked('/settings', VISIT, 2, { body: 'x7Kp', type: 'text/plain' }),
-};
-for (const [what, entry] of Object.entries(CAN_BE_SESSION)) {
-  test(`no sign-in in the recording: a call stays in the test when it has ${what}`, () => {
-    assert.ok(made([HELLO, entry, ...LATER]).calls.some(({ index }) => index === 1));
-  });
-}
-
-test('no sign-in in the recording: a very long text in a query is looked through at once', () => {
-  const started = performance.now();
-  made([askHello({ query: `query { a(b: ${'x'.repeat(300_000)}) }` }), EARLY, ...LATER]);
-  assert.ok(performance.now() - started < 2_000);
-});
-
-const HARMLESS: Record<string, Entry> = {
-  'a read without anything': HELLO,
-  'a query without an argument': askHello({ operationName: 'Settings2', query: 'query Settings2 { settings { theme ...Words } } fragment Words on Settings { words { title } }' }),
-  'a query without a name, and an alias in it': askHello({ query: '{ mine: settings { theme } }' }),
-  'a query with variables that hold nothing secret': askHello({ operationName: 'Settings', query: 'query Settings($of: Place!, $langs: [String!]!, $n: Int, $on: Boolean) { settings(of: $of, langs: $langs, n: $n) @include(if: $on) { theme } }', variables: { of: 'PAGE', langs: ['en-US', 'de'], n: 20, on: true, at: null } }),
-  'a batch of such queries': askHello([{ query: 'query { a }' }, { query: 'query Q($of: Place) { b(of: $of) }', variables: { of: 'page' } }], { response: [{ data: { a: 1 } }, { data: { b: 1 } }] }),
-  'a query in the address without an argument': helloOf(`/graphql?query=${encodeURIComponent('{ settings { theme } }')}`),
-  'words in the address, and a version in the path': helloOf('/api/v2/page-settings.json?of=page&lang=en-US&n=20'),
-  'the headers of a browser, and one of its own with a word': helloOf('/hello', { headers: { ...WHOLE, 'User-Agent': 'Mozilla/5.0', 'sec-ch-ua': '"Chromium";v="140"', Referer: `${API}/start?x=7Kp9`, 'X-Requested-With': 'XMLHttpRequest' } }),
-};
-for (const [what, first] of Object.entries(HARMLESS)) {
-  test(`no sign-in in the recording: the call before the token is listed and not tested when the first call was ${what}`, () => {
-    const { calls, notes } = made([first, EARLY, ...LATER]);
-    assert.ok(!calls.some(({ call }) => call === 'GET /settings'));
-    assert.ok(notes.some((note) => note.startsWith('no sign-in: GET /settings: the page itself sent it')));
-  });
-}
-
-test('a recording with its sign-in is not changed by that rule', () => {
-  const entries = [HELLO, { ...SIGN_IN, startedDateTime: there(EARLY.startedDateTime, 'its time') }, asked('/settings', VISIT, 3), ...LATER];
-
-  assert.ok(callsOf(entries).includes('no sign-in: GET /me'));
-  assert.doesNotMatch(notesOf(entries), /the page itself sent it/);
-});
-
-// ---------- the same call before the sign-in and after it ----------
-
-test('a call that the page sent before the sign-in too, with other values, is tested, and its failure says so', async () => {
-  const before = harEntry({ url: `${API}/flags?of=page`, response: { a: 1 }, second: 0 });
-  const after = harEntry({ url: `${API}/flags?of=team`, headers: BEARER, response: { a: 1 }, second: 3 });
-  const { problems } = await runNotes([before, SIGN_IN, after, { ...READ, request: { ...READ.request, url: `${API}/mine` } }], () => ({ status: 200, body: '{"a":1}' }));
-
-  assert.equal(problems.length, 2);
-  assert.match(itemAt(problems, 0), /^Step 3, GET \/flags, was NOT refused without sign-in/);
-  assert.match(itemAt(problems, 0), /The page sends this call before the sign-in too, so it may be open on purpose\. Look whether it answers more for these values than anybody may see\./);
-  assert.doesNotMatch(itemAt(problems, 1), /before the sign-in too/);
-});
-
-test('the same call before the sign-in is known by the operation of GraphQL, not by the address alone', () => {
-  const query = (operation: Record<string, unknown>, second: number, headers: Record<string, string>, variables: unknown): Entry => harEntry({ method: 'POST', url: `${API}/graphql`, headers, body: { ...operation, variables }, response: { data: { a: 1 } }, second });
-  const isMarked = (first: Record<string, unknown>, then: Record<string, unknown>): boolean => made([query(first, 0, {}, { of: 1 }), SIGN_IN, query(then, 3, BEARER, { of: 2 })]).text.includes('isAlsoBefore: true');
-  const [flags, me] = [{ operationName: 'Flags', query: 'query Flags { a }' }, { operationName: 'Me', query: 'query Me { a }' }];
-
-  assert.ok(isMarked(flags, flags));
-  assert.ok(!isMarked(flags, me));
-  assert.ok(isMarked({ query: '{ a }' }, { query: '{ a }' }), 'without a name its text tells');
-  assert.ok(!isMarked({ query: '{ a }' }, { query: '{ a b }' }));
-  assert.ok(isMarked({ query: '{ a }' }, { query: '{ a }' }));
-});
-
-// ---------- the numbers ----------
-
-test('the numbers of the steps add up: tested, the same again, left out, and not signed in', () => {
-  const list = (second: number): Entry => harEntry({ url: `${API}/notes`, headers: BEARER, response: [{ id: UUID }], second });
-  const error = (second: number): Entry => ({ ...harEntry({ url: `${API}/broken?at=${second}`, headers: BEARER, second }), response: { status: 500, headers: [], content: {} } });
-  const entries = [harEntry({ url: `${API}/open`, second: 0 }), SIGN_IN, MAKE, READ, list(4), list(5), list(6), error(7), error(8), harEntry({ url: `${API}/marked`, headers: BEARER, second: 9 }), harEntry({ url: 'https://cdn.example.com/words', second: 10 })];
-  const { counts, summary, notes, text } = made(entries, { statuses: {}, openCalls: ['GET /marked'] });
-
-  assert.deepEqual(counts, { steps: 11, tested: 3, repeated: 2, leftOut: 2, open: 1, early: 2, notSignedIn: 1, notReplayed: 0 });
-  const { steps, ...parts } = counts;
-  assert.equal(Object.values(parts).reduce((sum, number) => sum + number, 0), steps);
-  assert.equal(summary, 'Of 11 recorded calls 3 are tested. 2 more are exactly the same as a tested one. 2 are left out, and the reasons are listed. 1 is in "Calls not to check". 2 came before the sign-in or are the sign-in. 1 was sent without a session, a token or a key.');
-  assert.deepEqual(notes, ['GET /broken: it was recorded with the status 500, so nothing shows that the call is right (2 calls: steps 8 and 9)']);
-  assert.ok(text.includes(`// ${summary}`));
-});
-
-for (const name of ['csrf', 'api-key', 'share', 'action', 'signin', 'clock-room']) {
-  test(`the numbers of the ${name} recording add up`, () => {
-    const recording = name === 'clock-room' ? fromHar(readFileSync(new URL('./fixtures/clock-room-chain.har.json', import.meta.url), 'utf8')) : fixture(name);
-    const { counts, calls } = refusalTest(recording);
-    const { steps, ...parts } = there(counts, 'the counts');
-
-    assert.equal(Object.values(parts).reduce((sum, number) => sum + number, 0), steps);
-    assert.equal(parts.tested, new Set(calls.map(({ index }) => index)).size);
-  });
-}
-
-test('a GraphQL read whose recorded answer held no data is left out, and the reason says what stays unseen and how to get it tested', () => {
-  const empty = harEntry({ method: 'POST', url: `${API}/graphql`, headers: BEARER, body: { operationName: 'Notes', query: 'query Notes { notes { id } }' }, response: { data: { notes: [] } }, second: 3 });
-
-  assert.deepEqual(callsOf([SIGN_IN, MAKE, empty]), ['no sign-in: POST /notes']);
-  assert.match(notesOf([SIGN_IN, MAKE, empty]), /POST \/graphql Notes: its recorded answer held no data, an empty list for example, so a refusal would look the same\. A hole here stays unseen\. Record it again when there is something in it, and it is tested$/);
-});
-
-test('a long chain in which each record hangs under the two before it is planned at once', () => {
-  const id = (number: number): string => `11111111-1111-4111-8111-${String(number).padStart(12, '0')}`;
-  const chain = Array.from({ length: 45 }, (_, at) => harEntry({ method: 'POST', url: `${API}/notes`, headers: BEARER, body: { firstId: at > 0 ? id(at - 1) : 'none', secondId: at > 1 ? id(at - 2) : 'none' }, response: { id: id(at) }, second: at + 2 }));
-  const started = performance.now();
-
-  assert.ok(callsOf([SIGN_IN, ...chain]).some((call) => call.startsWith('other user')));
-  assert.ok(performance.now() - started < 5_000);
-});
-
-test('which steps get a test: the id of a person in the answer to a write is not a record that the write made', () => {
-  for (const response of [{ id: OTHER_UUID, ownerId: UUID }, { id: OTHER_UUID, owner: { id: UUID } }]) {
-    const make = harEntry({ method: 'POST', url: `${API}/notes`, headers: BEARER, body: {}, response, second: 2 });
-    const remove = harEntry({ method: 'DELETE', url: `${API}/users/${UUID}`, headers: BEARER, second: 3 });
-
-    assert.ok(!callsOf([SIGN_IN, make, remove]).some((call) => call.startsWith('other user')));
-  }
-});
-
-test('which steps get a test: ids in a query, a form and a JSON body, and an unticked link is an id from the recording', () => {
-  const query = harEntry({ url: `${API}/search?note=${UUID}`, headers: BEARER, second: 3 });
-  const form = harEntry({ method: 'POST', url: `${API}/share`, headers: BEARER, type: 'application/x-www-form-urlencoded', body: `noteId=${UUID}&to=x`, second: 4 });
-  const json = harEntry({ method: 'POST', url: `${API}/copy`, headers: BEARER, body: { noteId: UUID }, second: 5 });
-
-  const others = callsOf([SIGN_IN, MAKE, query, form, json]).filter((call) => call.startsWith('other user'));
-  assert.deepEqual(others, ['other user: GET /search', 'other user: POST /share', 'other user: POST /copy']);
-
-  const unticked = refusalTest({ ...recordingOf([SIGN_IN, MAKE, json]), untickedLinks: ['2:body:["noteId"]'] });
-  assert.ok(unticked.calls.every(({ call }) => call !== 'POST /copy'));
-});
-
-test('a call with a password or a token in its body is not sent without sign-in, and the reason is listed', () => {
-  const renew = harEntry({ method: 'POST', url: `${API}/renew`, headers: BEARER, body: { refreshToken: 'abcdef123456' }, second: 3 });
-
-  assert.deepEqual(callsOf([SIGN_IN, MAKE, renew]), ['no sign-in: POST /notes']);
-  assert.match(notesOf([SIGN_IN, MAKE, renew]), /no sign-in: POST \/renew: .*password or a token in its body/);
+test('the command for a run with a new token names the file of the refusal test', { todo: 'it names chain.spec.ts, the file of the Playwright test: expiryHelper() in lib/playwright.ts knows no other' }, async () => {
+  assert.match(await saysOfExpired(), /npx playwright test refusals\.spec\.ts/);
 });
 
 // ---------- N4: what counts as refused ----------
@@ -821,6 +412,22 @@ test('an open call is named with both explanations and the words that mark it, a
   assert.ok(marked.calls.some(({ call }) => call === 'GET /api/csrf'), 'the others are still tested');
 });
 
+const ONLY_OTHERS = { ...NO_CHOICES, openCalls: ['no sign-in: POST /notes', 'no sign-in: GET /notes/*'] };
+
+test('when only a second user is left to test, the test is named after that and sends nothing without sign-in', async () => {
+  const { tests, sent, problems } = await runNotes([SIGN_IN, MAKE, READ], REFUSE, { refusals: ONLY_OTHERS });
+
+  assert.deepEqual([tests, problems], [['refuses calls as another user'], []]);
+  assert.deepEqual(sent.filter(({ headers, url }) => headers.Authorization === undefined && !url.endsWith('/login')), []);
+});
+
+test('when only a second user is left to test and there is none, nothing is sent, and a skipped test says what is missing', async () => {
+  const { tests, skippedTests, sent } = await runNotes([SIGN_IN, MAKE, READ], REFUSE, { refusals: ONLY_OTHERS, env: { PASSWORD: 'a' } });
+
+  assert.deepEqual([tests, sent], [[], []]);
+  assert.deepEqual(skippedTests, ['NOT tested as another user: 1 call. Set EMAIL_2 and PASSWORD_2 to a second test account.']);
+});
+
 test('a mark without a kind is for all kinds, one with a kind for that one, and one that fits no call is named', () => {
   const marks = (...openCalls: string[]) => callsOf([SIGN_IN, MAKE, READ], { ...NO_CHOICES, openCalls });
 
@@ -954,6 +561,43 @@ test('the second account is signed in with a user name too, in JSON and in a for
     assert.equal(second.reason, '');
     assert.deepEqual(sent.filter(({ url }) => url.endsWith('/login')).map(({ data }) => data), [typeof expected === 'string' ? 'grant_type=password&username=sam&password=a' : { username: 'sam', password: 'a' }, expected]);
   }
+});
+
+/** A site with a sign-in page that gives a new token each time, and the bodies of the sign-ins that it got. */
+function pageWithToken(nameOnPage: string) {
+  let given = 0;
+  const signIns: unknown[] = [];
+  const answerTo = (call: SiteCall): SiteAnswer => {
+    if (call.url.endsWith('/page')) return { status: 200, body: JSON.stringify({ csrfToken: `csrf-page-${(given += 1)}-0000`, lastUser: nameOnPage }) };
+    if (call.url.endsWith('/login')) { signIns.push(call.data); return { status: 200, body: '{"accessToken":"token-abc123def457"}' }; }
+    return { status: call.headers.Authorization === undefined ? 401 : 200, body: JSON.stringify({ id: `33333333-3333-4333-8333-${String(signIns.length).padStart(12, '0')}` }) };
+  };
+  return { site: { answerTo }, signIns };
+}
+
+test('the second user signs in with the token of its own sign-in page, and with its own name also when an answer had that of the first', async () => {
+  const name = 'sam-4f9a2c7e11';
+  const page = harEntry({ url: `${API}/page`, response: { csrfToken: 'csrf-abc123def456', lastUser: name }, second: 0 });
+  const signIn = harEntry({ method: 'POST', url: `${API}/login`, body: { csrfToken: 'csrf-abc123def456', username: name, password: 'secret-1' }, response: { accessToken: 'token-abc123def456' }, second: 1 });
+  const { site, signIns } = pageWithToken(name);
+
+  await runRefusals(made([page, signIn, MAKE, READ]).text, site, { env: { PASSWORD: 'a', EMAIL_2: 'b@x', PASSWORD_2: 'b' } });
+
+  assert.deepEqual(signIns, [{ csrfToken: 'csrf-page-1-0000', username: name, password: 'a' }, { csrfToken: 'csrf-page-2-0000', username: 'b@x', password: 'b' }]);
+});
+
+test('the second user is sent on to another page only where the recording was', async () => {
+  const cookie = { Cookie: 'sid=abc' };
+  const signIn = harEntry({ method: 'POST', url: `${API}/login`, body: { email: 'sam@example.com', password: 'secret-1' }, status: 303, responseHeaders: { 'Set-Cookie': 'sid=abc; Path=/' }, second: 1 });
+  const make = { ...MAKE, request: { ...MAKE.request, headers: [{ name: 'Cookie', value: 'sid=abc' }] } };
+  const entries = [signIn, make, harEntry({ url: `${API}/notes/${UUID}`, headers: cookie, status: 304, second: 3 })];
+  let count = 0;
+  const site: Site = { answerTo: (call) => (call.url.endsWith('/login') ? { status: 303, location: '/', cookies: { sid: String(get(call.data, 'email')) } } : { status: call.method === 'POST' ? 201 : 200, body: JSON.stringify({ id: `33333333-3333-4333-8333-${String((count += 1)).padStart(12, '0')}` }) }) };
+
+  const { sent } = await runRefusals(made(entries).text, site, { env: { PASSWORD: 'a', EMAIL_2: 'b@x', PASSWORD_2: 'b' } });
+
+  const own = sent.filter(({ url, data, cookies }) => (url.endsWith('/login') ? get(data, 'email') : cookies.sid) === 'b@x').map(({ method, url, options }) => [callOf({ method, url }).replace(/33333333\S+/, '*'), options.maxRedirects]);
+  assert.deepEqual(own, [['POST /login', undefined], ['POST /notes', 0], ['GET /notes/*', 0], ['GET /notes/*', 0]]);
 });
 
 test('a token of the first user that no answer gave is never sent by the second, and the step is listed', () => {

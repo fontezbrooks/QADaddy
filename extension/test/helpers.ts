@@ -164,6 +164,16 @@ export const loadCsrfSessionSteps = (): Step[] => loadCsrfSteps().filter((step) 
 /** The three writes of the recording with the CSRF token, without the sign-in, the token call and the list refreshes. */
 export const loadCsrfWriteSteps = (): Step[] => loadCsrfSteps().filter(isDemoWrite);
 
+/** The values of the headers of a step with this name, which is given in small letters. */
+export const headerValues = (step: Step, wanted: string): string[] => step.headers.filter(({ name }) => name.toLowerCase() === wanted).map(({ value }) => value);
+
+/** The call that gets the CSRF token, and the token that the recording with it holds. */
+export const isTokenCall = (step: Step): boolean => step.method === 'GET' && pathOf(step) === '/api/csrf';
+export const recordedToken = (): string => text(get(parse(String(there(loadCsrfSteps().find(isTokenCall), 'the token call').responseBody)), 'data', 'csrfToken'), 'the token');
+
+/** The API key that the recording with one holds. */
+export const recordedKey = (): string => text(get(parse(String(there(loadApiKeySteps().find(isKeyCreate), 'the call that creates the key').responseBody)), 'key'), 'the key');
+
 /** The three writes only, without the page's list refreshes. */
 export const loadWriteSteps = (): Step[] => loadSteps().filter((step) => step.method === 'POST');
 

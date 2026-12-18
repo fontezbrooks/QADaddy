@@ -50,7 +50,8 @@ export const skip = existsSync(executablePath)
 /** The text of an element as a person sees it. Its textContent would hold the hidden parts too. */
 export const shownText = async (locator: Locator): Promise<string> => {
   await locator.waitFor({ state: "attached" });
-  return (await locator.allInnerTexts()).join("");
+  const texts = await locator.allInnerTexts();
+  return texts.join("");
 };
 
 /** Starts a server for `handler` on a free port. Returns its address and a function that stops it. */

@@ -213,9 +213,14 @@ for (const [flags, variables] of KINDS) {
   test(`"${name}" writes what generate prints, but for the lines with a command`, async () => {
     const folder = makeProject("rooms.har.json");
     const format = itemAt([...flags, "--playwright"], 0).slice(2);
-    const printed = (
-      await cli(folder, "generate", "rooms.har.json", "--format", format)
-    ).split("\n");
+    const generated = await cli(
+      folder,
+      "generate",
+      "rooms.har.json",
+      "--format",
+      format
+    );
+    const printed = generated.split("\n");
     await cli(folder, "run", ...flags, "rooms.har.json");
 
     const [, ...lines] = written(folder).split("\n");

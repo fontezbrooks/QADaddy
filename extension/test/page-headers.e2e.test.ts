@@ -80,6 +80,17 @@ const small = (headers: Headers): Headers =>
   Object.fromEntries(
     Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])
   );
+const notesAnswer = (
+  method: string,
+  path: string
+): [status: number, body: unknown] => {
+  if (path === "/login") {
+    return [200, { accessToken: "token-of-this-run-0001" }];
+  }
+  return method === "POST"
+    ? [201, { id: UUID }]
+    : [200, { id: UUID, text: "hi" }];
+};
 const siteAnswer = ({
   method,
   path,
@@ -88,11 +99,7 @@ const siteAnswer = ({
   if (headers.apikey === undefined) {
     return [401, { message: "No API key found in request" }];
   }
-  return path === "/login"
-    ? [200, { accessToken: "token-of-this-run-0001" }]
-    : method === "POST"
-      ? [201, { id: UUID }]
-      : [200, { id: UUID, text: "hi" }];
+  return notesAnswer(method, path);
 };
 
 before(async () => {

@@ -19,6 +19,7 @@ import {
   get,
   parse,
   stringOf as textOf,
+  fieldOf,
 } from "../../extension/test/helpers.ts";
 import { brokenSite, listen } from "./proxy.ts";
 import { ranOf } from "./reading.ts";
@@ -221,7 +222,7 @@ test("the wrong password of the second account, and one account twice, are said 
 test("a refused call that gets no answer is not a refusal, and its cookie and token are not printed", async () => {
   // Hangs up on every write without a token, and passes the rest on.
   const site = await brokenSite(app, "none");
-  const gate = await listen((call, response) => {
+  const gate = await listen(async (call, response) => {
     if (
       call.method === "POST" &&
       !call.url.startsWith("/api/auth/") &&
@@ -230,7 +231,7 @@ test("a refused call that gets no answer is not a refusal, and its cookie and to
       response.destroy();
       return;
     }
-    fetch(site.base + call.url, {
+    const answer = await fetch(site.base + call.url, {
       method: call.method,
       headers: Object.fromEntries(
         Object.entries(call.headers)
@@ -240,14 +241,13 @@ test("a refused call that gets no answer is not a refusal, and its cookie and to
           .map(([name, value]) => [name, String(value)])
       ),
       ...(call.body ? { body: call.body } : {}),
-    }).then(async (answer) =>
-      response
-        .writeHead(answer.status, {
-          "content-type": "application/json",
-          "set-cookie": answer.headers.getSetCookie(),
-        })
-        .end(await answer.text())
-    );
+    });
+    response
+      .writeHead(answer.status, {
+        "content-type": "application/json",
+        "set-cookie": answer.headers.getSetCookie(),
+      })
+      .end(await answer.text());
   });
   try {
     const folder = makeProject({ csrf: fixture("csrf") });
@@ -316,13 +316,14 @@ test("the tool works from its packed file, installed in an empty folder: a healt
   // Without --ignore-scripts npm would build dist/ again, under the other spec files that use it at the same time.
   const [packedFile] = [
     parse(
-      (
-        await exec(
+      await fieldOf(
+        exec(
           "npm",
           ["pack", "--json", "--ignore-scripts", "--pack-destination", folder],
           { cwd: ROOT, env: npmEnv }
-        )
-      ).stdout
+        ),
+        "stdout"
+      )
     ),
   ].flat();
   const filename = textOf(

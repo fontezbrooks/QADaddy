@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
-import { get } from "../../extension/test/helpers.ts";
+import { get, fieldOf } from "../../extension/test/helpers.ts";
 import {
   PASSWORD,
   UNKNOWN_ID,
@@ -94,13 +94,13 @@ test("rejects API calls without a valid session cookie", async () => {
   assert.equal(missing.status, 401);
   assert.equal(typeof get(missing.json, "error"), "string");
   assert.equal(
-    (await anonymous("POST", "/api/rooms", { name: "Nope" })).status,
+    await fieldOf(anonymous("POST", "/api/rooms", { name: "Nope" }), "status"),
     401
   );
 
   const forged = cookie.replace(/[=].*/u, "=forged-token.forged-signature");
   assert.equal(
-    (await makeClient(app.base, forged)("GET", "/api/assets")).status,
+    await fieldOf(makeClient(app.base, forged)("GET", "/api/assets"), "status"),
     401
   );
 });
@@ -118,7 +118,10 @@ test("the seeded demo user signs in and gets an HttpOnly session cookie", async 
     /session_token=[^;]+;.*SameSite=Lax/iu
   );
   assert.equal(
-    (await makeClient(app.base, signedIn.cookie)("GET", "/api/assets")).status,
+    await fieldOf(
+      makeClient(app.base, signedIn.cookie)("GET", "/api/assets"),
+      "status"
+    ),
     200
   );
 
@@ -133,13 +136,13 @@ test("the seeded demo user signs in and gets an HttpOnly session cookie", async 
 test("signing out ends the session", async () => {
   const carol = await signUp(app.base, "carol@example.com");
   const client = makeClient(app.base, carol);
-  assert.equal((await client("GET", "/api/assets")).status, 200);
+  assert.equal(await fieldOf(client("GET", "/api/assets"), "status"), 200);
 
   assert.equal(
-    (await auth(app.base, "/sign-out", {}, { Cookie: carol })).status,
+    await fieldOf(auth(app.base, "/sign-out", {}, { Cookie: carol }), "status"),
     200
   );
-  assert.equal((await client("GET", "/api/assets")).status, 401);
+  assert.equal(await fieldOf(client("GET", "/api/assets"), "status"), 401);
 });
 
 // ---------- CSRF token ----------
@@ -148,8 +151,11 @@ test("a write without the CSRF token is 403; reads need no token", async () => {
   const noToken = makeClient(app.base, cookie);
   const asset = await createAsset();
   const room = await createRoom("Guarded");
-  assert.equal((await noToken("GET", "/api/assets")).status, 200);
-  assert.equal((await noToken("GET", `/api/rooms/${room.id}`)).status, 200);
+  assert.equal(await fieldOf(noToken("GET", "/api/assets"), "status"), 200);
+  assert.equal(
+    await fieldOf(noToken("GET", `/api/rooms/${room.id}`), "status"),
+    200
+  );
 
   const writes: [method: string, path: string, body?: object][] = [
     ["POST", "/api/assets", CLOCK],
@@ -165,16 +171,19 @@ test("a write without the CSRF token is 403; reads need no token", async () => {
     assert.match(errorOf(refused), /X-CSRF-Token/u);
   }
   assert.deepEqual(
-    get((await api("GET", `/api/rooms/${room.id}`)).json, "data"),
+    get(await fieldOf(api("GET", `/api/rooms/${room.id}`), "json"), "data"),
     room,
     "nothing was changed"
   );
-  assert.equal((await api("GET", `/api/assets/${asset.id}`)).status, 200);
+  assert.equal(
+    await fieldOf(api("GET", `/api/assets/${asset.id}`), "status"),
+    200
+  );
 });
 
 test("the CSRF token is given to a signed-in user only and stays the same for the session", async () => {
   assert.equal(
-    (await makeClient(app.base, null)("GET", "/api/csrf")).status,
+    await fieldOf(makeClient(app.base, null)("GET", "/api/csrf"), "status"),
     401
   );
 
@@ -182,11 +191,12 @@ test("the CSRF token is given to a signed-in user only and stays the same for th
   assert.match(token, /^[0-9a-f]{64}$/u);
   assert.equal(await fetchCsrfToken(app.base, cookie), token);
   assert.equal(
-    (
-      await makeClient(app.base, cookie, token)("POST", "/api/rooms", {
+    await fieldOf(
+      makeClient(app.base, cookie, token)("POST", "/api/rooms", {
         name: "With token",
-      })
-    ).status,
+      }),
+      "status"
+    ),
     201
   );
 });
@@ -219,7 +229,7 @@ test("another session's CSRF token, or one that is not a token, is refused", asy
     );
   }
   assert.ok(
-    !itemsOf(get((await api("GET", "/api/rooms")).json, "data")).some(
+    !itemsOf(get(await fieldOf(api("GET", "/api/rooms"), "json"), "data")).some(
       (room) => room.name === "Wrong token"
     )
   );
@@ -230,38 +240,42 @@ test("a stale CSRF token, from a session that has ended, is refused in the next 
   const first = await signUp(app.base, email);
   const stale = await fetchCsrfToken(app.base, first);
   assert.equal(
-    (
-      await makeClient(app.base, first, stale)("POST", "/api/rooms", {
+    await fieldOf(
+      makeClient(app.base, first, stale)("POST", "/api/rooms", {
         name: "First session",
-      })
-    ).status,
+      }),
+      "status"
+    ),
     201
   );
 
   assert.equal(
-    (await auth(app.base, "/sign-out", {}, { Cookie: first })).status,
+    await fieldOf(auth(app.base, "/sign-out", {}, { Cookie: first }), "status"),
     200
   );
-  const second = (
-    await auth(app.base, "/sign-in/email", { email, password: PASSWORD })
-  ).cookie;
+  const second = await fieldOf(
+    auth(app.base, "/sign-in/email", { email, password: PASSWORD }),
+    "cookie"
+  );
   assert.equal(
-    (
-      await makeClient(app.base, second, stale)("POST", "/api/rooms", {
+    await fieldOf(
+      makeClient(app.base, second, stale)("POST", "/api/rooms", {
         name: "Stale token",
-      })
-    ).status,
+      }),
+      "status"
+    ),
     403
   );
 
   const current = await fetchCsrfToken(app.base, second);
   assert.notEqual(current, stale);
   assert.equal(
-    (
-      await makeClient(app.base, second, current)("POST", "/api/rooms", {
+    await fieldOf(
+      makeClient(app.base, second, current)("POST", "/api/rooms", {
         name: "Second session",
-      })
-    ).status,
+      }),
+      "status"
+    ),
     201
   );
 });
@@ -269,7 +283,7 @@ test("a stale CSRF token, from a session that has ended, is refused in the next 
 test("Better Auth's own routes ask for no CSRF token", async () => {
   const grace = await signUp(app.base, "grace@example.com");
   assert.equal(
-    (await auth(app.base, "/sign-out", {}, { Cookie: grace })).status,
+    await fieldOf(auth(app.base, "/sign-out", {}, { Cookie: grace }), "status"),
     200
   );
 });
@@ -387,7 +401,10 @@ test("creates, lists, fetches and deletes rooms", async () => {
   const removed = await api("DELETE", `/api/rooms/${room.id}`);
   assert.equal(removed.status, 200);
   assert.equal(get(removed.json, "data", "id"), room.id);
-  assert.equal((await api("GET", `/api/rooms/${room.id}`)).status, 404);
+  assert.equal(
+    await fieldOf(api("GET", `/api/rooms/${room.id}`), "status"),
+    404
+  );
 });
 
 test("rejects invalid room input with 400", async () => {
@@ -428,23 +445,35 @@ test("one asset can be in several rooms and a room can hold several assets", asy
 
   for (const room of [first, second]) {
     assert.equal(
-      (await api("POST", `/api/rooms/${room.id}/assets`, { assetId: clock.id }))
-        .status,
+      await fieldOf(
+        api("POST", `/api/rooms/${room.id}/assets`, { assetId: clock.id }),
+        "status"
+      ),
       201
     );
   }
   assert.equal(
-    (await api("POST", `/api/rooms/${first.id}/assets`, { assetId: video.id }))
-      .status,
+    await fieldOf(
+      api("POST", `/api/rooms/${first.id}/assets`, { assetId: video.id }),
+      "status"
+    ),
     201
   );
 
   assert.deepEqual(
-    get((await api("GET", `/api/rooms/${first.id}`)).json, "data", "assetIds"),
+    get(
+      await fieldOf(api("GET", `/api/rooms/${first.id}`), "json"),
+      "data",
+      "assetIds"
+    ),
     [clock.id, video.id]
   );
   assert.deepEqual(
-    get((await api("GET", `/api/rooms/${second.id}`)).json, "data", "assetIds"),
+    get(
+      await fieldOf(api("GET", `/api/rooms/${second.id}`), "json"),
+      "data",
+      "assetIds"
+    ),
     [clock.id]
   );
 });
@@ -466,22 +495,29 @@ test("adding to a room fails clearly for unknown ids, bad input and duplicates",
   assert.match(errorOf(unknownAsset), /asset/iu);
 
   assert.equal(
-    (await api("POST", `/api/rooms/${room.id}/assets`, {})).status,
+    await fieldOf(api("POST", `/api/rooms/${room.id}/assets`, {}), "status"),
     400
   );
   assert.equal(
-    (await api("POST", `/api/rooms/${room.id}/assets`, { assetId: 7 })).status,
+    await fieldOf(
+      api("POST", `/api/rooms/${room.id}/assets`, { assetId: 7 }),
+      "status"
+    ),
     400
   );
 
   assert.equal(
-    (await api("POST", `/api/rooms/${room.id}/assets`, { assetId: asset.id }))
-      .status,
+    await fieldOf(
+      api("POST", `/api/rooms/${room.id}/assets`, { assetId: asset.id }),
+      "status"
+    ),
     201
   );
   assert.equal(
-    (await api("POST", `/api/rooms/${room.id}/assets`, { assetId: asset.id }))
-      .status,
+    await fieldOf(
+      api("POST", `/api/rooms/${room.id}/assets`, { assetId: asset.id }),
+      "status"
+    ),
     409
   );
 });
@@ -497,12 +533,18 @@ test("removes an asset from a room without deleting the asset", async () => {
   );
   assert.equal(removed.status, 200);
   assert.deepEqual(get(removed.json, "data", "assetIds"), []);
-  assert.equal((await api("GET", `/api/assets/${asset.id}`)).status, 200);
+  assert.equal(
+    await fieldOf(api("GET", `/api/assets/${asset.id}`), "status"),
+    200
+  );
 
   const again = await api("DELETE", `/api/rooms/${room.id}/assets/${asset.id}`);
   assert.equal(again.status, 404);
   assert.equal(
-    (await api("DELETE", `/api/rooms/${UNKNOWN_ID}/assets/${asset.id}`)).status,
+    await fieldOf(
+      api("DELETE", `/api/rooms/${UNKNOWN_ID}/assets/${asset.id}`),
+      "status"
+    ),
     404
   );
 });
@@ -517,24 +559,43 @@ test("deleting an asset removes it from every room", async () => {
   const removed = await api("DELETE", `/api/assets/${asset.id}`);
   assert.equal(removed.status, 200);
   assert.equal(get(removed.json, "data", "id"), asset.id);
-  assert.equal((await api("GET", `/api/assets/${asset.id}`)).status, 404);
+  assert.equal(
+    await fieldOf(api("GET", `/api/assets/${asset.id}`), "status"),
+    404
+  );
   assert.deepEqual(
-    get((await api("GET", `/api/rooms/${room.id}`)).json, "data", "assetIds"),
+    get(
+      await fieldOf(api("GET", `/api/rooms/${room.id}`), "json"),
+      "data",
+      "assetIds"
+    ),
     [keep.id]
   );
 });
 
 test("returns 404 for unknown ids and routes, 405 for unsupported methods", async () => {
-  assert.equal((await api("GET", `/api/assets/${UNKNOWN_ID}`)).status, 404);
-  assert.equal((await api("DELETE", `/api/assets/${UNKNOWN_ID}`)).status, 404);
-  assert.equal((await api("GET", `/api/rooms/${UNKNOWN_ID}`)).status, 404);
-  assert.equal((await api("DELETE", `/api/rooms/${UNKNOWN_ID}`)).status, 404);
   assert.equal(
-    (await api("GET", `/api/rooms/${UNKNOWN_ID}/assets`)).status,
+    await fieldOf(api("GET", `/api/assets/${UNKNOWN_ID}`), "status"),
     404
   );
-  assert.equal((await api("GET", "/api/nothing")).status, 404);
-  assert.equal((await api("PUT", "/api/assets", {})).status, 405);
+  assert.equal(
+    await fieldOf(api("DELETE", `/api/assets/${UNKNOWN_ID}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(api("GET", `/api/rooms/${UNKNOWN_ID}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(api("DELETE", `/api/rooms/${UNKNOWN_ID}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(api("GET", `/api/rooms/${UNKNOWN_ID}/assets`), "status"),
+    404
+  );
+  assert.equal(await fieldOf(api("GET", "/api/nothing"), "status"), 404);
+  assert.equal(await fieldOf(api("PUT", "/api/assets", {}), "status"), 405);
 });
 
 // ---------- ownership ----------
@@ -548,16 +609,40 @@ test("a user cannot see, change or use another user's assets and rooms", async (
     app.base,
     await signUp(app.base, "bob@example.com")
   );
-  assert.deepEqual(get((await bob("GET", "/api/assets")).json, "data"), []);
-  assert.deepEqual(get((await bob("GET", "/api/rooms")).json, "data"), []);
+  assert.deepEqual(
+    get(await fieldOf(bob("GET", "/api/assets"), "json"), "data"),
+    []
+  );
+  assert.deepEqual(
+    get(await fieldOf(bob("GET", "/api/rooms"), "json"), "data"),
+    []
+  );
 
-  assert.equal((await bob("GET", `/api/assets/${asset.id}`)).status, 404);
-  assert.equal((await bob("DELETE", `/api/assets/${asset.id}`)).status, 404);
-  assert.equal((await bob("GET", `/api/rooms/${room.id}`)).status, 404);
-  assert.equal((await bob("GET", `/api/rooms/${room.id}/assets`)).status, 404);
-  assert.equal((await bob("DELETE", `/api/rooms/${room.id}`)).status, 404);
   assert.equal(
-    (await bob("DELETE", `/api/rooms/${room.id}/assets/${asset.id}`)).status,
+    await fieldOf(bob("GET", `/api/assets/${asset.id}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(bob("DELETE", `/api/assets/${asset.id}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(bob("GET", `/api/rooms/${room.id}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(bob("GET", `/api/rooms/${room.id}/assets`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(bob("DELETE", `/api/rooms/${room.id}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(
+      bob("DELETE", `/api/rooms/${room.id}/assets/${asset.id}`),
+      "status"
+    ),
     404
   );
 
@@ -565,29 +650,35 @@ test("a user cannot see, change or use another user's assets and rooms", async (
   const bobAsset = await createAsset(VIDEO, bob);
   const bobRoom = await createRoom("Bob's room", bob);
   assert.equal(
-    (
-      await bob("POST", `/api/rooms/${room.id}/assets`, {
+    await fieldOf(
+      bob("POST", `/api/rooms/${room.id}/assets`, {
         assetId: bobAsset.id,
-      })
-    ).status,
+      }),
+      "status"
+    ),
     404
   );
   assert.equal(
-    (
-      await bob("POST", `/api/rooms/${bobRoom.id}/assets`, {
+    await fieldOf(
+      bob("POST", `/api/rooms/${bobRoom.id}/assets`, {
         assetId: asset.id,
-      })
-    ).status,
+      }),
+      "status"
+    ),
     404
   );
 
   assert.deepEqual(
-    get((await api("GET", `/api/rooms/${room.id}`)).json, "data", "assetIds"),
+    get(
+      await fieldOf(api("GET", `/api/rooms/${room.id}`), "json"),
+      "data",
+      "assetIds"
+    ),
     [asset.id]
   );
   assert.ok(
-    !itemsOf(get((await api("GET", "/api/assets")).json, "data")).some(
-      (item) => item.id === bobAsset.id
-    )
+    !itemsOf(
+      get(await fieldOf(api("GET", "/api/assets"), "json"), "data")
+    ).some((item) => item.id === bobAsset.id)
   );
 });

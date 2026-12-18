@@ -20,6 +20,7 @@ import {
   there,
   listening,
   closeServer,
+  fieldOf,
 } from "../../extension/test/helpers.ts";
 import { itemOf } from "./reading.ts";
 import type { Item } from "./reading.ts";
@@ -56,7 +57,8 @@ export const listen = async (
 ): Promise<Listening> => {
   const received: Call[] = [];
   const server = createServer(async (request, response) => {
-    const body = (await bodyOf(request)).toString();
+    const sent = await bodyOf(request);
+    const body = sent.toString();
     const call = {
       method: there(request.method, "a method"),
       url: there(request.url, "an address"),
@@ -185,8 +187,10 @@ export const brokenSite = async (
     };
   };
   const readAs = async (who: Who, url: string): Promise<boolean> =>
-    (await ask({ method: "GET", url, headers: { ...who }, body: "" }))
-      .status === 200;
+    (await fieldOf(
+      ask({ method: "GET", url, headers: { ...who }, body: "" }),
+      "status"
+    )) === 200;
 
   const answerTo = async (call: Call): Promise<Answer> => {
     const { cookie, "x-api-key": key, "x-csrf-token": token } = call.headers;

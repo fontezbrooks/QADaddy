@@ -233,10 +233,9 @@ test(
         "Save as chain.mts and run with Node 22.18 or newer (on Node 23: 23.6 or newer): QADADDY_AUTHORIZATION='...' node chain.mts";
 
       assert.equal(await text(), nodeRun);
+      const shown = await page.locator("#output").inputValue();
       assert.ok(
-        (await page.locator("#output").inputValue())
-          .replace(":  ", ": ")
-          .includes(nodeRun),
+        shown.replace(":  ", ": ").includes(nodeRun),
         "the script has the same line"
       );
       const placeOf = async (id: string) =>

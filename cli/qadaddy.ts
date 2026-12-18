@@ -271,7 +271,8 @@ const lacksBrowser = async (isHeaded: boolean): Promise<boolean> => {
     return !existsSync(chromium.executablePath());
   }
   try {
-    await (await chromium.launch()).close();
+    const browser = await chromium.launch();
+    await browser.close();
     return false;
   } catch (error) {
     return messageOf(error).includes("Executable doesn't exist");

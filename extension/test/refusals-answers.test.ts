@@ -18,6 +18,7 @@ import {
   itemAt,
   stringOf,
   there,
+  fieldOf,
 } from "./helpers.ts";
 import { miniSite, runRefusals } from "./mini-site.ts";
 import type { SiteAnswer, SiteCall } from "./mini-site.ts";
@@ -46,7 +47,11 @@ const run = (answer: SiteAnswer) =>
 
 test("what counts as refused: the statuses of each kind, and never 400, 408, 422, 429, 5xx or no answer", async () => {
   for (const status of [403, 404]) {
-    assert.deepEqual((await run({ status })).problems, [], String(status));
+    assert.deepEqual(
+      await fieldOf(run({ status }), "problems"),
+      [],
+      String(status)
+    );
   }
   for (const [status, reason] of [
     [400, /wrong in another way/u],
@@ -91,19 +96,18 @@ test("what counts as refused: without sign-in a redirect to a sign-in page, whic
     "/Account/LogOn",
     "/auth/signin",
   ]) {
-    assert.deepEqual((await runRedirect(location)).problems, [], location);
-  }
-  for (const location of ["/notes/", "/authors", "/", undefined]) {
-    assert.match(
-      (await runRedirect(location)).problems[0] ?? "",
-      /not clear/u,
-      String(location)
+    assert.deepEqual(
+      await fieldOf(runRedirect(location), "problems"),
+      [],
+      location
     );
   }
-  assert.ok(
-    (await runRedirect("/login")).sent.filter(({ status }) => status === 302)
-      .length === 2
-  );
+  for (const location of ["/notes/", "/authors", "/", undefined]) {
+    const redirected = await runRedirect(location);
+    assert.match(redirected.problems[0] ?? "", /not clear/u, String(location));
+  }
+  const signInRun = await runRedirect("/login");
+  assert.ok(signInRun.sent.filter(({ status }) => status === 302).length === 2);
 });
 
 const hidden = (_call: SiteCall, kind: string): SiteAnswer => ({
@@ -113,16 +117,18 @@ const hidden = (_call: SiteCall, kind: string): SiteAnswer => ({
 test("what counts as refused: the setting changes one kind, and takes no status that proves nothing", async () => {
   const entries = [SIGN_IN, MAKE, READ];
 
-  assert.equal((await runNotes(entries, hidden)).problems.length, 3);
+  const counted = await runNotes(entries, hidden);
+  assert.equal(counted.problems.length, 3);
   assert.deepEqual(
-    (
-      await runNotes(entries, hidden, {
+    await fieldOf(
+      runNotes(entries, hidden, {
         refusals: {
           statuses: { noSignIn: [404], otherUser: [410] },
           openCalls: [],
         },
-      })
-    ).problems,
+      }),
+      "problems"
+    ),
     []
   );
   assert.deepEqual(parseStatuses("401, 404 403"), {
@@ -238,14 +244,30 @@ test("GraphQL: errors and an empty answer are told from data", async () => {
     { errors: [{ message: "Not found" }], data: { note: null } },
     { errors: [{ message: "no", extensions: { code: "FORBIDDEN" } }] },
   ]) {
-    assert.deepEqual((await runBody(body)).problems, [], JSON.stringify(body));
+    assert.deepEqual(
+      await fieldOf(runBody(body), "problems"),
+      [],
+      JSON.stringify(body)
+    );
   }
   assert.match(
-    itemAt((await runBody({ data: { note: { text: "secret" } } })).problems, 0),
+    itemAt(
+      await fieldOf(
+        runBody({ data: { note: { text: "secret" } } }),
+        "problems"
+      ),
+      0
+    ),
     /NOT refused/u
   );
   assert.doesNotMatch(
-    itemAt((await runBody({ data: { note: { text: "secret" } } })).problems, 0),
+    itemAt(
+      await fieldOf(
+        runBody({ data: { note: { text: "secret" } } }),
+        "problems"
+      ),
+      0
+    ),
     /The answer was empty/u
   );
   for (const body of [
@@ -253,7 +275,7 @@ test("GraphQL: errors and an empty answer are told from data", async () => {
     { errors: [{ message: "Forbidden" }], data: { note: { text: "x" } } },
   ]) {
     assert.match(
-      itemAt((await runBody(body)).problems, 0),
+      itemAt(await fieldOf(runBody(body), "problems"), 0),
       /not clear/u,
       JSON.stringify(body)
     );
@@ -321,7 +343,7 @@ test('GraphQL: errors that say "not allowed" are a refusal of a query and of a m
     '[{"errors":[{"message":"not allowed"}],"data":null},{"data":{"x":null},"errors":[{"message":"Forbidden"}]}]',
   ]) {
     assert.deepEqual(
-      (await runGraphql({ alone: body, foreign: body })).problems,
+      await fieldOf(runGraphql({ alone: body, foreign: body }), "problems"),
       [],
       body
     );

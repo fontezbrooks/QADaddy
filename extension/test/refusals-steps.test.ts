@@ -39,7 +39,9 @@ test("which steps get a test: not the sign-in, not what came before it, and the 
     "10 no CSRF token: POST /api/rooms",
     "13 no sign-in: POST /api/rooms/*/assets",
     "13 no CSRF token: POST /api/rooms/*/assets",
-    ...Array(3).fill("13 other user: POST /api/rooms/*/assets"),
+    ...Array.from({ length: 3 }).fill(
+      "13 other user: POST /api/rooms/*/assets"
+    ),
   ]);
   const before = harEntry({
     url: `${API}/config`,

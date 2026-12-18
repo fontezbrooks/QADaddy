@@ -16,6 +16,7 @@ import {
   parse,
   recordOf,
   there,
+  fieldOf,
 } from "./helpers.ts";
 import { FIRST, SECOND, miniSite, runRefusals } from "./mini-site.ts";
 import type { Site, SiteAnswer, SiteCall } from "./mini-site.ts";
@@ -207,7 +208,10 @@ test("without a second account the other kinds run, and a skipped test names wha
   }
   assert.deepEqual([second.calls, second.reason], [3, ""]);
   assert.match(
-    itemAt((await runRefusals(text, miniSite(), { env: BOTH })).tests, 0),
+    itemAt(
+      await fieldOf(runRefusals(text, miniSite(), { env: BOTH }), "tests"),
+      0
+    ),
     /another user/u
   );
 });

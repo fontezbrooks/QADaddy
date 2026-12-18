@@ -229,6 +229,14 @@ const RoomInvites = ({
   const [invites, setInvites] = useState<Invite[]>([]);
   const path = `/api/rooms/${room.id}/invites`;
 
+  const load = async () => {
+    try {
+      setInvites(await api<Invite[]>("GET", path));
+    } catch (error) {
+      onError(error);
+    }
+  };
+
   const create = () =>
     run(`Created an invite to ${room.name}`, async () => {
       const created = await api<Invite>("POST", path);
@@ -256,7 +264,7 @@ const RoomInvites = ({
       className="invites"
       onToggle={(event) => {
         if (event.currentTarget.open) {
-          api<Invite[]>("GET", path).then(setInvites, onError);
+          load();
         }
       }}
     >
@@ -448,11 +456,13 @@ const ApiKeys = ({ run, onError }: { run: Run; onError: OnError }) => {
   );
   const [isUsingKey, setIsUsingKey] = useState(false);
 
-  const loadKeys = async () =>
-    setKeys(
-      (await api<{ apiKeys: ApiKey[] }>("GET", "/api/auth/api-key/list"))
-        .apiKeys
+  const loadKeys = async () => {
+    const result = await api<{ apiKeys: ApiKey[] }>(
+      "GET",
+      "/api/auth/api-key/list"
     );
+    return setKeys(result.apiKeys);
+  };
 
   // Ticked: every call to the demo's own API sends the key and no cookie. `run` then reloads the lists that way.
   const switchKey = (key: string | undefined) => {
@@ -622,13 +632,12 @@ export const Dashboard = ({ email }: { email: string }) => {
         Demo target for QADaddy. Every action below is a JSON API call, except
         renaming a room, which is a Server Action; ids come from the server.
       </p>
-      <p
+      <output
         className={message.isError ? "message error" : "message"}
-        role="status"
         aria-live="polite"
       >
         {message.text}
-      </p>
+      </output>
 
       <div className="columns">
         <section aria-labelledby="assets-heading">

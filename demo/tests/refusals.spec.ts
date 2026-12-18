@@ -25,6 +25,7 @@ import {
   recordOf,
   stringOf as textOf,
   there,
+  fieldOf,
 } from "../../extension/test/helpers.ts";
 import { brokenSite } from "./proxy.ts";
 import type { Fault } from "./proxy.ts";
@@ -384,7 +385,7 @@ test("a fault that only looks like a refusal is found: without its own token the
     const [first, second] = await Promise.all([signIn(FIRST), signIn(SECOND)]);
     const tokenOf = async (Cookie: string): Promise<string> =>
       textOf(
-        get((await send("/api/csrf", { Cookie })).data, "csrfToken"),
+        get(await fieldOf(send("/api/csrf", { Cookie }), "data"), "csrfToken"),
         "the CSRF token"
       );
     const [tokenOfFirst, tokenOfSecond] = await Promise.all([
@@ -392,23 +393,25 @@ test("a fault that only looks like a refusal is found: without its own token the
       tokenOf(second),
     ]);
     const room = get(
-      (
-        await send(
+      await fieldOf(
+        send(
           "/api/rooms",
           { Cookie: first, "X-CSRF-Token": tokenOfFirst },
           { name: "Open" }
-        )
-      ).data,
+        ),
+        "data"
+      ),
       "id"
     );
     const assetId = get(
-      (
-        await send(
+      await fieldOf(
+        send(
           "/api/assets",
           { Cookie: second, "X-CSRF-Token": tokenOfSecond },
           { type: "clock", name: "Mine", timezone: "UTC" }
-        )
-      ).data,
+        ),
+        "data"
+      ),
       "id"
     );
     const add = (headers: Record<string, string>) =>
@@ -417,14 +420,18 @@ test("a fault that only looks like a refusal is found: without its own token the
         { Cookie: second, ...headers },
         { assetId }
       );
-    assert.equal((await add({})).status, 403, "this looks like a refusal");
     assert.equal(
-      (await add({ "X-CSRF-Token": tokenOfFirst })).status,
+      await fieldOf(add({}), "status"),
+      403,
+      "this looks like a refusal"
+    );
+    assert.equal(
+      await fieldOf(add({ "X-CSRF-Token": tokenOfFirst }), "status"),
       403,
       "and this too"
     );
     assert.equal(
-      (await add({ "X-CSRF-Token": tokenOfSecond })).status,
+      await fieldOf(add({ "X-CSRF-Token": tokenOfSecond }), "status"),
       201,
       "but the room is open"
     );

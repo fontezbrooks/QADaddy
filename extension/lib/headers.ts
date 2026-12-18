@@ -171,8 +171,8 @@ const isSame = (a: NamedValue, b: NamedValue): boolean =>
  * `headers` with a name that is there twice as one header with both values, which means the same in HTTP. A script in TypeScript can hold a name only once.
  * ponytail: not for the headers that were sent before there was this rule, such as X-Note, so that their scripts stay as they are.
  */
-export const joinRepeated = (headers: NamedValue[]): NamedValue[] => {
-  return headers.flatMap((header, index) => {
+export const joinRepeated = (headers: NamedValue[]): NamedValue[] =>
+  headers.flatMap((header, index) => {
     if (!isOther(header)) {
       return [header];
     }
@@ -192,4 +192,3 @@ export const joinRepeated = (headers: NamedValue[]): NamedValue[] => {
       },
     ];
   });
-};

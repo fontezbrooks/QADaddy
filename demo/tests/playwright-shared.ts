@@ -40,13 +40,14 @@ export const play = async (
   base: NodeJS.ProcessEnv,
   args = ""
 ): Promise<{ code: unknown; printed: string }> => {
-  const typed = Object.entries(values).reduce((line, [name, value]) => {
+  let typed = command;
+  for (const [name, value] of Object.entries(values)) {
     assert.ok(
-      line.includes(`${name}='...'`),
+      typed.includes(`${name}='...'`),
       `the command has a place for ${name}`
     );
-    return line.replace(`${name}='...'`, () => `${name}='${value}'`);
-  }, command);
+    typed = typed.replace(`${name}='...'`, () => `${name}='${value}'`);
+  }
   const env = { ...cleanEnv, ...base, PLAYWRIGHT_HTML_OPEN: "never" };
   const result = await ranOf(
     run("sh", ["-c", `${typed} ${args}`], { cwd: folder, env })

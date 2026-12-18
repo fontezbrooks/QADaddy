@@ -31,6 +31,7 @@ import {
   listOf,
   stringOf as textOf,
   there,
+  fieldOf,
 } from "../../extension/test/helpers.ts";
 import { serve } from "./panel-page.ts";
 import type { Site } from "./site.ts";
@@ -186,7 +187,8 @@ const entryOf = async (
   askedAt: (request: Request) => number
 ): Promise<Entry> => {
   const response = there(await request.response(), "an answer");
-  const type = (await response.allHeaders())["content-type"] ?? "";
+  const answerHeaders = await response.allHeaders();
+  const type = answerHeaders["content-type"] ?? "";
   const text = await response.text().catch(() => null);
   const { responseEnd } = request.timing();
   const body = request.postData();
@@ -279,11 +281,10 @@ export const withPage = async (
     const recorded = () =>
       until(
         async () =>
-          (
-            await evaluate(
-              "window[Symbol.for('QADaddy recorder')] !== undefined"
-            )
-          ).value === true,
+          (await fieldOf(
+            evaluate("window[Symbol.for('QADaddy recorder')] !== undefined"),
+            "value"
+          )) === true,
         "the recorder in the page"
       );
     await panel.exposeFunction("__eval", async (expression: string) => {
@@ -323,6 +324,7 @@ export const withPage = async (
     /** The list as [text of the action, [its calls]]. Calls before the first action stand under ''. */
     const list = () =>
       panel.locator("#steps").evaluate((node): ListedActions => {
+        // Runs in the page, so it has to be in here.
         const textIn = (item: Element, selector: string): string => {
           const found = item.querySelector(selector);
           if (found === null) {
@@ -348,12 +350,15 @@ export const withPage = async (
           ...actionsIn,
         ];
       });
-    const actions = async () => (await list()).map(([text]) => text);
+    const actions = async () => {
+      const listed = await list();
+      return listed.map(([text]) => text);
+    };
     const seen = (text: string) =>
-      until(
-        async () => (await actions()).includes(text),
-        `"${text}" in the list`
-      );
+      until(async () => {
+        const noted = await actions();
+        return noted.includes(text);
+      }, `"${text}" in the list`);
     const toggle = () => panel.click("#toggle");
     const begin = async () => {
       await toggle();
@@ -375,7 +380,10 @@ export const withPage = async (
       return texts;
     };
     const written = async () =>
-      textOf((await evaluate("window.name")).value, "the name of the window");
+      textOf(
+        await fieldOf(evaluate("window.name"), "value"),
+        "the name of the window"
+      );
     await act({
       page,
       panel,

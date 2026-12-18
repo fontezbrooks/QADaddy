@@ -129,6 +129,7 @@ ul {
   font-style: italic;
 }
 .message {
+  display: block;
   min-height: 1.5em;
   margin: 0 0 12px;
   font-weight: 600;

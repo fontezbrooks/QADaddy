@@ -438,8 +438,8 @@ const summaryOf = ({
   early,
   notSignedIn,
   notReplayed,
-}: Counts): string => {
-  return [
+}: Counts): string =>
+  [
     `Of ${count(steps, "recorded call")} ${are(tested)} tested.`,
     ...(repeated > 0
       ? [`${are(repeated, " more")} exactly the same as a tested one.`]
@@ -460,7 +460,6 @@ const summaryOf = ({
       : []),
     ...(notReplayed > 0 ? [`${notReplayed} cannot be replayed.`] : []),
   ].join(" ");
-};
 
 // Who the first user is: a variable, or the user name as it was recorded.
 const firstAddress = ({ plan, refusals }: Context): FirstAddress => {

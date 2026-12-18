@@ -322,11 +322,11 @@ const open2 = (...entries: Entry[]): string =>
 const listNamed = (seconds: number, team: unknown, ids: string[]): Entry =>
   gql(seconds, "query L { list { id } }", { team }, ids);
 
-test("a record is new in a list only for the same list and after a write that can have made it", () => {
-  const write = (variables: unknown): Entry =>
-    gql(5, "mutation V { v }", variables, []);
+const visitWith = (variables: unknown): Entry =>
+  gql(5, "mutation V { v }", variables, []);
 
-  const visit = write({ page: "/rooms", type: "room" });
+test("a record is new in a list only for the same list and after a write that can have made it", () => {
+  const visit = visitWith({ page: "/rooms", type: "room" });
   for (const text of [
     open2(
       listNamed(1.5, "a", [OTHER_ID]),
@@ -349,7 +349,7 @@ test("a record is new in a list only for the same list and after a write that ca
   assert.match(
     open2(
       listNamed(1.5, "a", [OTHER_ID]),
-      write({ name: "Boardroom" }),
+      visitWith({ name: "Boardroom" }),
       listNamed(5.5, "a", [ID, OTHER_ID])
     ),
     /newId\(/u
@@ -374,23 +374,24 @@ test("a record is new in a list that was empty before", () => {
   assert.match(text, /newId\(rooms\d, rooms\d, \["data",0,"id"\], 0\)/u);
 });
 
+const listByName = (seconds: number, ...names: string[]): Entry =>
+  call(seconds, "GET", "/api/rooms", {
+    response: {
+      data: names.map((name) => ({
+        id: name === "Boardroom" ? ID : OTHER_ID,
+        name,
+      })),
+    },
+  });
+
 test("a record is new in a list when a form that was sent to another address had its typed name", () => {
-  const list = (seconds: number, ...names: string[]): Entry =>
-    call(seconds, "GET", "/api/rooms", {
-      response: {
-        data: names.map((name) => ({
-          id: name === "Boardroom" ? ID : OTHER_ID,
-          name,
-        })),
-      },
-    });
   const save = call(5, "POST", "/save", {
     type: "application/x-www-form-urlencoded",
     body: "title=Boardroom",
   });
 
   const text = textOf(
-    [list(1.5, "Kitchen"), save, list(5.5, "Boardroom", "Kitchen")],
+    [listByName(1.5, "Kitchen"), save, listByName(5.5, "Boardroom", "Kitchen")],
     [
       open(1),
       fill(3, "Name", "Boardroom"),
@@ -403,12 +404,12 @@ test("a record is new in a list when a form that was sent to another address had
 });
 
 test("a record of a list that nobody had read before a write to its address is found by its place in the list", () => {
-  const list = call(9, "GET", "/api/rooms", {
+  const listed = call(9, "GET", "/api/rooms", {
     response: { data: [{ id: ID }] },
   });
 
   const text = textOf(
-    [call(5, "POST", "/api/rooms", { status: 204, response: "" }), list],
+    [call(5, "POST", "/api/rooms", { status: 204, response: "" }), listed],
     [
       open(1),
       click(4.9, "Create"),

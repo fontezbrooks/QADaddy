@@ -13,7 +13,7 @@ import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 
 import { browserTest, fromHar } from "../../extension/lib/recording.ts";
-import { get, listOf, parse } from "../../extension/test/helpers.ts";
+import { get, listOf, parse, fieldOf } from "../../extension/test/helpers.ts";
 import {
   SPEEDS,
   html,
@@ -448,7 +448,7 @@ test(
       }
       isBroken = true;
       assert.match(
-        (await play(folder, {})).printed,
+        await fieldOf(play(folder, {}), "printed"),
         /› Click "Open" › \d\. GET \/api\/team/u
       );
     } finally {
@@ -470,10 +470,8 @@ test(
         response
           .writeHead(200, { ...CORS, "Content-Type": "application/json" })
           .end('{"ok":true}');
-      setTimeout(
-        answer,
-        call.method === "OPTIONS" ? 300 : call.url === "/api/me" ? 1400 : 0
-      );
+      const ownDelay = call.url === "/api/me" ? 1400 : 0;
+      setTimeout(answer, call.method === "OPTIONS" ? 300 : ownDelay);
     });
     const site = await listen((call, response) =>
       html(
@@ -687,9 +685,9 @@ test(
 const recordPair = (site: Listening, api?: string) =>
   recordOnSite(
     site,
-    async (page) => {
-      await page.getByRole("button").click();
-      await page.getByText("Done").waitFor();
+    async (tab) => {
+      await tab.getByRole("button").click();
+      await tab.getByText("Done").waitFor();
     },
     api
   );

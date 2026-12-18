@@ -493,11 +493,10 @@ const runBash = (
     writeFileSync(at(`bin/${name}`), code, { mode: 0o755 });
   }
   const { steps, activeLinks } = chainOf(recording);
-  steps
-    .filter(({ leftOut }) => leftOut === null)
-    .forEach(({ responseBody }, index) =>
-      writeFileSync(at(`answers/${index}`), responseBody ?? "")
-    );
+  const sent = steps.filter(({ leftOut }) => leftOut === null);
+  for (const [index, { responseBody }] of sent.entries()) {
+    writeFileSync(at(`answers/${index}`), responseBody ?? "");
+  }
   writeFileSync(at("chain.sh"), generateBash(steps, activeLinks, { redact }));
   const secrets = Object.fromEntries(
     requiredNames(buildPlan(steps, activeLinks, redact), redact).map((name) => [

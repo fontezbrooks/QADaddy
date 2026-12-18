@@ -6,7 +6,11 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
-import { get, stringOf as textOf } from "../../extension/test/helpers.ts";
+import {
+  get,
+  stringOf as textOf,
+  fieldOf,
+} from "../../extension/test/helpers.ts";
 import {
   UNKNOWN_ID,
   UUID_PATTERN,
@@ -118,26 +122,41 @@ test("the owner creates an invite for a room, lists it, reads it by id and revok
   });
   assert.deepEqual(
     get(
-      (await api("GET", `/api/rooms/${room.id}/invites/${invite.id}`)).json,
+      await fieldOf(
+        api("GET", `/api/rooms/${room.id}/invites/${invite.id}`),
+        "json"
+      ),
       "data"
     ),
     invite
   );
   assert.deepEqual(
-    get((await api("GET", `/api/rooms/${room.id}/invites`)).json, "data"),
+    get(
+      await fieldOf(api("GET", `/api/rooms/${room.id}/invites`), "json"),
+      "data"
+    ),
     [invite]
   );
   assert.deepEqual(
-    get((await api("GET", `/api/rooms/${other.id}/invites`)).json, "data"),
+    get(
+      await fieldOf(api("GET", `/api/rooms/${other.id}/invites`), "json"),
+      "data"
+    ),
     []
   );
   // The invite is found under its own room only.
   assert.equal(
-    (await api("GET", `/api/rooms/${other.id}/invites/${invite.id}`)).status,
+    await fieldOf(
+      api("GET", `/api/rooms/${other.id}/invites/${invite.id}`),
+      "status"
+    ),
     404
   );
   assert.equal(
-    (await api("DELETE", `/api/rooms/${other.id}/invites/${invite.id}`)).status,
+    await fieldOf(
+      api("DELETE", `/api/rooms/${other.id}/invites/${invite.id}`),
+      "status"
+    ),
     404
   );
 
@@ -149,15 +168,24 @@ test("the owner creates an invite for a room, lists it, reads it by id and revok
   assert.equal(revoked.status, 200);
   assert.deepEqual(get(revoked.json, "data"), { id: invite.id });
   assert.equal(
-    (await api("GET", `/api/rooms/${room.id}/invites/${invite.id}`)).status,
+    await fieldOf(
+      api("GET", `/api/rooms/${room.id}/invites/${invite.id}`),
+      "status"
+    ),
     404
   );
   assert.equal(
-    (await api("DELETE", `/api/rooms/${room.id}/invites/${invite.id}`)).status,
+    await fieldOf(
+      api("DELETE", `/api/rooms/${room.id}/invites/${invite.id}`),
+      "status"
+    ),
     404
   );
   assert.deepEqual(
-    get((await api("GET", `/api/rooms/${room.id}/invites`)).json, "data"),
+    get(
+      await fieldOf(api("GET", `/api/rooms/${room.id}/invites`), "json"),
+      "data"
+    ),
     []
   );
 });
@@ -173,13 +201,19 @@ test("a room can have several invites, each with its own id, and they go when th
   assert.notEqual(first.id, second.id);
   assert.deepEqual(
     itemsOf(
-      get((await api("GET", `/api/rooms/${room.id}/invites`)).json, "data")
+      get(
+        await fieldOf(api("GET", `/api/rooms/${room.id}/invites`), "json"),
+        "data"
+      )
     ).map(({ id }) => id),
     [first.id, second.id]
   );
   await api("DELETE", `/api/rooms/${room.id}`);
   assert.equal(
-    (await api("GET", `/api/rooms/${room.id}/invites/${first.id}`)).status,
+    await fieldOf(
+      api("GET", `/api/rooms/${room.id}/invites/${first.id}`),
+      "status"
+    ),
     404
   );
 });
@@ -190,11 +224,11 @@ test("invites fail clearly for unknown ids, and writes with the cookie need the 
   const withoutToken = makeClient(app.base, cookie);
 
   assert.equal(
-    (await api("POST", `/api/rooms/${UNKNOWN_ID}/invites`)).status,
+    await fieldOf(api("POST", `/api/rooms/${UNKNOWN_ID}/invites`), "status"),
     404
   );
   assert.equal(
-    (await api("GET", `/api/rooms/${UNKNOWN_ID}/invites`)).status,
+    await fieldOf(api("GET", `/api/rooms/${UNKNOWN_ID}/invites`), "status"),
     404
   );
   const unknown = await api(
@@ -204,39 +238,48 @@ test("invites fail clearly for unknown ids, and writes with the cookie need the 
   assert.equal(unknown.status, 404);
   assert.match(errorOf(unknown), /Invite not found/u);
   assert.equal(
-    (await api("POST", `/api/rooms/${room.id}/invites/${UNKNOWN_ID}/accept`))
-      .status,
+    await fieldOf(
+      api("POST", `/api/rooms/${room.id}/invites/${UNKNOWN_ID}/accept`),
+      "status"
+    ),
     404
   );
   assert.equal(
-    (await withoutToken("POST", `/api/rooms/${room.id}/invites`)).status,
+    await fieldOf(
+      withoutToken("POST", `/api/rooms/${room.id}/invites`),
+      "status"
+    ),
     403
   );
   assert.equal(
-    (await withoutToken("DELETE", `/api/rooms/${room.id}/invites/${invite.id}`))
-      .status,
+    await fieldOf(
+      withoutToken("DELETE", `/api/rooms/${room.id}/invites/${invite.id}`),
+      "status"
+    ),
     403
   );
   assert.equal(
-    (
-      await withoutToken(
-        "POST",
-        `/api/rooms/${room.id}/invites/${invite.id}/accept`
-      )
-    ).status,
+    await fieldOf(
+      withoutToken("POST", `/api/rooms/${room.id}/invites/${invite.id}/accept`),
+      "status"
+    ),
     403
   );
   assert.equal(
-    (
-      await makeClient(app.base, null)(
+    await fieldOf(
+      makeClient(app.base, null)(
         "GET",
         `/api/rooms/${room.id}/invites/${invite.id}`
-      )
-    ).status,
+      ),
+      "status"
+    ),
     401
   );
   assert.equal(
-    (await api("GET", `/api/rooms/${room.id}/invites/${invite.id}`)).status,
+    await fieldOf(
+      api("GET", `/api/rooms/${room.id}/invites/${invite.id}`),
+      "status"
+    ),
     200,
     "the invite is still there"
   );
@@ -252,45 +295,55 @@ test("a user cannot create, list, read or revoke invites of another user's room"
   const heidiRoom = await createRoom("Heidi's room", heidi);
 
   assert.equal(
-    (await heidi("POST", `/api/rooms/${room.id}/invites`)).status,
+    await fieldOf(heidi("POST", `/api/rooms/${room.id}/invites`), "status"),
     404
   );
   assert.equal(
-    (await heidi("GET", `/api/rooms/${room.id}/invites`)).status,
+    await fieldOf(heidi("GET", `/api/rooms/${room.id}/invites`), "status"),
     404
   );
   assert.equal(
-    (await heidi("GET", `/api/rooms/${room.id}/invites/${invite.id}`)).status,
+    await fieldOf(
+      heidi("GET", `/api/rooms/${room.id}/invites/${invite.id}`),
+      "status"
+    ),
     404
   );
   assert.equal(
-    (await heidi("DELETE", `/api/rooms/${room.id}/invites/${invite.id}`))
-      .status,
+    await fieldOf(
+      heidi("DELETE", `/api/rooms/${room.id}/invites/${invite.id}`),
+      "status"
+    ),
     404
   );
   // Alice's invite under Heidi's own room.
   assert.equal(
-    (await heidi("GET", `/api/rooms/${heidiRoom.id}/invites/${invite.id}`))
-      .status,
+    await fieldOf(
+      heidi("GET", `/api/rooms/${heidiRoom.id}/invites/${invite.id}`),
+      "status"
+    ),
     404
   );
   assert.equal(
-    (await heidi("DELETE", `/api/rooms/${heidiRoom.id}/invites/${invite.id}`))
-      .status,
+    await fieldOf(
+      heidi("DELETE", `/api/rooms/${heidiRoom.id}/invites/${invite.id}`),
+      "status"
+    ),
     404
   );
   assert.equal(
-    (
-      await heidi(
-        "POST",
-        `/api/rooms/${heidiRoom.id}/invites/${invite.id}/accept`
-      )
-    ).status,
+    await fieldOf(
+      heidi("POST", `/api/rooms/${heidiRoom.id}/invites/${invite.id}/accept`),
+      "status"
+    ),
     404
   );
 
   assert.deepEqual(
-    get((await api("GET", `/api/rooms/${room.id}/invites`)).json, "data"),
+    get(
+      await fieldOf(api("GET", `/api/rooms/${room.id}/invites`), "json"),
+      "data"
+    ),
     [invite]
   );
 });
@@ -323,55 +376,88 @@ test("a second user accepts an invite and can then read the room, and nothing mo
   );
   assert.deepEqual(
     get(
-      (await api("GET", `/api/rooms/${room.id}/invites/${invite.id}`)).json,
+      await fieldOf(
+        api("GET", `/api/rooms/${room.id}/invites/${invite.id}`),
+        "json"
+      ),
       "data"
     ),
     get(accepted.json, "data"),
     "the owner sees it was accepted"
   );
   assert.deepEqual(
-    get((await ivan("GET", `/api/rooms/${room.id}`)).json, "data", "assetIds"),
+    get(
+      await fieldOf(ivan("GET", `/api/rooms/${room.id}`), "json"),
+      "data",
+      "assetIds"
+    ),
     [asset.id]
   );
   assert.deepEqual(
-    get((await ivan("GET", `/api/rooms/${room.id}/assets`)).json, "data"),
+    get(
+      await fieldOf(ivan("GET", `/api/rooms/${room.id}/assets`), "json"),
+      "data"
+    ),
     [asset]
   );
 
   // A guest reads the room. The room is not in the guest's list, and every write is still the owner's.
-  assert.deepEqual(get((await ivan("GET", "/api/rooms")).json, "data"), []);
-  assert.equal((await ivan("GET", `/api/assets/${asset.id}`)).status, 404);
-  assert.equal((await ivan("DELETE", `/api/rooms/${room.id}`)).status, 404);
+  assert.deepEqual(
+    get(await fieldOf(ivan("GET", "/api/rooms"), "json"), "data"),
+    []
+  );
   assert.equal(
-    (
-      await ivan("POST", `/api/rooms/${room.id}/assets`, {
+    await fieldOf(ivan("GET", `/api/assets/${asset.id}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(ivan("DELETE", `/api/rooms/${room.id}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(
+      ivan("POST", `/api/rooms/${room.id}/assets`, {
         assetId: ivanAsset.id,
-      })
-    ).status,
+      }),
+      "status"
+    ),
     404
   );
   assert.equal(
-    (await ivan("DELETE", `/api/rooms/${room.id}/assets/${asset.id}`)).status,
+    await fieldOf(
+      ivan("DELETE", `/api/rooms/${room.id}/assets/${asset.id}`),
+      "status"
+    ),
     404
   );
   assert.equal(
-    (await ivan("POST", `/api/rooms/${room.id}/invites`)).status,
+    await fieldOf(ivan("POST", `/api/rooms/${room.id}/invites`), "status"),
     404
   );
   assert.equal(
-    (await ivan("GET", `/api/rooms/${room.id}/invites`)).status,
+    await fieldOf(ivan("GET", `/api/rooms/${room.id}/invites`), "status"),
     404
   );
   assert.equal(
-    (await ivan("GET", `/api/rooms/${room.id}/invites/${invite.id}`)).status,
+    await fieldOf(
+      ivan("GET", `/api/rooms/${room.id}/invites/${invite.id}`),
+      "status"
+    ),
     404
   );
   assert.equal(
-    (await ivan("DELETE", `/api/rooms/${room.id}/invites/${invite.id}`)).status,
+    await fieldOf(
+      ivan("DELETE", `/api/rooms/${room.id}/invites/${invite.id}`),
+      "status"
+    ),
     404
   );
   assert.deepEqual(
-    get((await api("GET", `/api/rooms/${room.id}`)).json, "data", "assetIds"),
+    get(
+      await fieldOf(api("GET", `/api/rooms/${room.id}`), "json"),
+      "data",
+      "assetIds"
+    ),
     [asset.id]
   );
 });
@@ -393,56 +479,73 @@ test("an invite is accepted once, never by the owner, and revoking it ends the a
   assert.equal(own.status, 409);
   assert.match(errorOf(own), /own/u);
   assert.equal(
-    (await judy("GET", `/api/rooms/${room.id}`)).status,
+    await fieldOf(judy("GET", `/api/rooms/${room.id}`), "status"),
     404,
     "knowing the ids is not enough: the invite must be accepted"
   );
-  assert.equal((await judy("POST", acceptPath)).status, 200);
+  assert.equal(await fieldOf(judy("POST", acceptPath), "status"), 200);
   for (const client of [judy, mallory]) {
     const again = await client("POST", acceptPath);
     assert.equal(again.status, 409);
     assert.match(errorOf(again), /already/u);
   }
-  assert.equal((await mallory("GET", `/api/rooms/${room.id}`)).status, 404);
-  assert.equal((await judy("GET", `/api/rooms/${room.id}`)).status, 200);
-
   assert.equal(
-    (await api("DELETE", `/api/rooms/${room.id}/invites/${invite.id}`)).status,
+    await fieldOf(mallory("GET", `/api/rooms/${room.id}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(judy("GET", `/api/rooms/${room.id}`), "status"),
     200
   );
 
-  assert.equal((await judy("GET", `/api/rooms/${room.id}`)).status, 404);
-  assert.equal((await judy("GET", `/api/rooms/${room.id}/assets`)).status, 404);
   assert.equal(
-    (await judy("POST", acceptPath)).status,
+    await fieldOf(
+      api("DELETE", `/api/rooms/${room.id}/invites/${invite.id}`),
+      "status"
+    ),
+    200
+  );
+
+  assert.equal(
+    await fieldOf(judy("GET", `/api/rooms/${room.id}`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(judy("GET", `/api/rooms/${room.id}/assets`), "status"),
+    404
+  );
+  assert.equal(
+    await fieldOf(judy("POST", acceptPath), "status"),
     404,
     "a revoked invite cannot be accepted"
   );
 });
 
 test("an API key manages the invites of its owner's rooms, with no CSRF token", async () => {
-  const withKey = keyClient((await createKey()).key);
+  const withKey = keyClient(await fieldOf(createKey(), "key"));
   const room = await createRoom("Key room");
 
   const created = await withKey("POST", `/api/rooms/${room.id}/invites`);
 
   assert.equal(created.status, 201);
   assert.equal(
-    (
-      await withKey(
+    await fieldOf(
+      withKey(
         "GET",
         `/api/rooms/${room.id}/invites/${get(created.json, "data", "id")}`
-      )
-    ).status,
+      ),
+      "status"
+    ),
     200
   );
   assert.equal(
-    (
-      await withKey(
+    await fieldOf(
+      withKey(
         "DELETE",
         `/api/rooms/${room.id}/invites/${get(created.json, "data", "id")}`
-      )
-    ).status,
+      ),
+      "status"
+    ),
     200
   );
 });
@@ -460,25 +563,29 @@ test("saves data, sessions and API keys to the SQLite file and loads them after 
     dave = await signUp(first.base, "dave@example.com");
     key = textOf(
       get(
-        (
-          await auth(
+        await fieldOf(
+          auth(
             first.base,
             "/api-key/create",
             { name: "Kept" },
             { Cookie: dave }
-          )
-        ).json,
+          ),
+          "json"
+        ),
         "key"
       ),
       "the key"
     );
     const firstApi = await clientFor(first.base, dave);
     asset = itemOf(
-      get((await firstApi("POST", "/api/assets", CLOCK)).json, "data")
+      get(await fieldOf(firstApi("POST", "/api/assets", CLOCK), "json"), "data")
     );
     room = itemOf(
       get(
-        (await firstApi("POST", "/api/rooms", { name: "Persistent" })).json,
+        await fieldOf(
+          firstApi("POST", "/api/rooms", { name: "Persistent" }),
+          "json"
+        ),
         "data"
       )
     );
@@ -493,12 +600,15 @@ test("saves data, sessions and API keys to the SQLite file and loads them after 
   try {
     const secondApi = makeClient(second.base, dave);
     assert.deepEqual(
-      get((await secondApi("GET", `/api/assets/${asset.id}`)).json, "data"),
+      get(
+        await fieldOf(secondApi("GET", `/api/assets/${asset.id}`), "json"),
+        "data"
+      ),
       asset
     );
     assert.deepEqual(
       get(
-        (await secondApi("GET", `/api/rooms/${room.id}`)).json,
+        await fieldOf(secondApi("GET", `/api/rooms/${room.id}`), "json"),
         "data",
         "assetIds"
       ),
@@ -506,13 +616,10 @@ test("saves data, sessions and API keys to the SQLite file and loads them after 
     );
     assert.deepEqual(
       get(
-        (
-          await keyClient(
-            key,
-            {},
-            second.base
-          )("GET", `/api/assets/${asset.id}`)
-        ).json,
+        await fieldOf(
+          keyClient(key, {}, second.base)("GET", `/api/assets/${asset.id}`),
+          "json"
+        ),
         "data"
       ),
       asset

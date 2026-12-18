@@ -62,6 +62,7 @@ export const surveyLocators = async (
         el,
         ...(el.shadowRoot ? within(el.shadowRoot) : []),
       ]);
+    // Runs in the page, so it has to be in here.
     const isShown = (el: Element) =>
       el.checkVisibility({ visibilityProperty: true }) &&
       el.getBoundingClientRect().width > 0 &&
@@ -101,30 +102,28 @@ export const surveyLocators = async (
 
 /** The row of one of the recorder's ways as a Playwright locator, as the browser test writes it. */
 const rowLocator = (page: Page, { rows, locator }: Row): Locator => {
-  const row = rows.reduce<Page | Locator>(
-    (around, { kind, in: place, isOwn, id, isShown }) => {
-      const found = isOwn
-        ? around.locator(`${kind}[${place}*="${id}"]`)
-        : around
-            .locator(kind)
-            .filter(
-              place === "text"
-                ? { hasText: id }
-                : { has: page.locator(`[${place}*="${id}"]`) }
-            );
-      return isShown
-        ? found.and(
-            page.locator(
-              ':not([aria-hidden="true"], [aria-hidden="true"] *, [inert], [inert] *)'
-            )
+  let around: Page | Locator = page;
+  for (const { kind, in: place, isOwn, id, isShown: isSeen } of rows) {
+    const found: Locator = isOwn
+      ? around.locator(`${kind}[${place}*="${id}"]`)
+      : around
+          .locator(kind)
+          .filter(
+            place === "text"
+              ? { hasText: id }
+              : { has: page.locator(`[${place}*="${id}"]`) }
+          );
+    around = isSeen
+      ? found.and(
+          page.locator(
+            ':not([aria-hidden="true"], [aria-hidden="true"] *, [inert], [inert] *)'
           )
-        : found;
-    },
-    page
-  );
+        )
+      : found;
+  }
   return locator === undefined
-    ? there(isLocator(row) ? row : null, "a row")
-    : finderOf(row, locator);
+    ? there(isLocator(around) ? around : null, "a row")
+    : finderOf(around, locator);
 };
 
 interface SurveyedRow {
@@ -152,6 +151,7 @@ export const surveyRows = async (
         window,
         Symbol.for("QADaddy recorder")
       );
+      // Runs in the page, so it has to be in here.
       const idsIn = (text: string) =>
         [
           ...(text.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu) ??
@@ -226,14 +226,9 @@ export const surveyRows = async (
       const written = rowLocator(page, way);
       const count = await written.count();
       const isRight = count === 1 && (await written.evaluate(isUsed, element));
-      result =
-        count === 1
-          ? isRight
-            ? "right"
-            : "wrong"
-          : count === 0
-            ? "none"
-            : "several";
+      const oneOnly = isRight ? "right" : "wrong";
+      const others = count === 0 ? "none" : "several";
+      result = count === 1 ? oneOnly : others;
       // drawn anew meanwhile
       if (
         result !== "right" &&

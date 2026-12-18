@@ -142,12 +142,21 @@ const viaWorker = entry(`${API}/posts`, {
   time: 9,
 });
 
+/** The entries as the panel has them when they came in one after the other. */
+const added = (given: Entry[]): Entry[] => {
+  let entries: Entry[] = [];
+  for (const one of given) {
+    entries = addEntry(entries, one);
+  }
+  return entries;
+};
+
 test("a call that a service worker passes on is one step: the headers the worker sent and the body the page got", () => {
   for (const order of [
     [viaPage, viaWorker],
     [viaWorker, viaPage],
   ]) {
-    const entries = order.reduce(addEntry, []);
+    const entries = added(order);
 
     assert.equal(entries.length, 1);
     const step = itemAt(toSteps(entries), 0);
@@ -166,13 +175,13 @@ const later = (item: Entry): Entry => ({
 test("two like calls through a service worker stay two steps, and a call the worker makes by itself stays a step", () => {
   const own = entry(`${API}/sync`, { at: 700 });
 
-  const entries = [
+  const entries = added([
     viaWorker,
     viaPage,
     later(viaWorker),
     later(viaPage),
     own,
-  ].reduce(addEntry, []);
+  ]);
 
   assert.deepEqual(
     entries.map(({ request }) => request.url),
@@ -184,7 +193,7 @@ test("a like call that did not go through the worker at that moment is not merge
   const answeredFromCache = entry(`${API}/me`, { viaWorker: true, time: 2 });
   const laterCall = entry(`${API}/me`, { at: 900 });
 
-  assert.equal([answeredFromCache, laterCall].reduce(addEntry, []).length, 2);
+  assert.equal(added([answeredFromCache, laterCall]).length, 2);
 });
 
 test("an unrelated like call at the same moment stays a step: another answer, or the page was answered from a cache", () => {
@@ -206,19 +215,18 @@ test("an unrelated like call at the same moment stays a step: another answer, or
     headers: [bearer("other")],
   });
 
-  assert.equal([page, otherUser].reduce(addEntry, []).length, 2);
-  assert.equal([otherUser, page].reduce(addEntry, []).length, 2);
+  assert.equal(added([page, otherUser]).length, 2);
+  assert.equal(added([otherUser, page]).length, 2);
   assert.equal(
-    [fromCache, entry(`${API}/me`, { at: 10, text: "" })].reduce(addEntry, [])
-      .length,
+    added([fromCache, entry(`${API}/me`, { at: 10, text: "" })]).length,
     2
   );
   // A worker that also puts the answer into its cache reads it, so its copy has the same body.
   assert.equal(
-    [
+    added([
       page,
       entry(`${API}/me`, { at: 10, text: '{"id":"user-77aa01bc9"}' }),
-    ].reduce(addEntry, []).length,
+    ]).length,
     1
   );
 });

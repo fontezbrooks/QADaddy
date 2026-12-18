@@ -17,7 +17,7 @@ import { chromium } from "playwright-core";
 import type { Browser, Locator } from "playwright-core";
 
 import type { Locator as Written } from "../../extension/lib/types.ts";
-import { get, parse, there } from "../../extension/test/helpers.ts";
+import { get, parse, there, fieldOf } from "../../extension/test/helpers.ts";
 import {
   at,
   entry,
@@ -144,13 +144,10 @@ const recordChain = (): Promise<Chain> =>
           await page.getByLabel("Type").focus();
           await page.keyboard.press("v");
         });
-        await until(
-          async () =>
-            (await list()).some(
-              ([text]) => text === 'Choose "Video" in "Type"'
-            ),
-          "the choice"
-        );
+        await until(async () => {
+          const listed = await list();
+          return listed.some(([text]) => text === 'Choose "Video" in "Type"');
+        }, "the choice");
         await toggle();
         await until(() => panel.locator("#save").isEnabled(), "the last click");
         await panel.check("input[name=language][value=browser]");
@@ -455,10 +452,10 @@ test(
           await page.getByLabel("Nick").click();
           await page.keyboard.type("Ann");
           await page.keyboard.press("Tab");
-          await until(
-            async () => (await list()).at(-1)?.[1].length === 1,
-            "the call"
-          );
+          await until(async () => {
+            const listed = await list();
+            return listed.at(-1)?.[1].length === 1;
+          }, "the call");
           await toggle();
           await panel.check("input[name=language][value=browser]");
 
@@ -497,12 +494,12 @@ test(
       const body = call.body === "" ? {} : parse(call.body);
       const [operationName, n] = [get(body, "operationName"), get(body, "n")];
       const isSlow = operationName === "Slow" || n === 0;
+      const record = { id: ids[Number(n)], [`only${n}`]: 1 };
+      const apiAnswer = call.method === "DELETE" ? {} : record;
       const answer =
         call.url === "/graphql"
           ? { data: { [String(operationName)]: 1 } }
-          : call.method === "DELETE"
-            ? {}
-            : { id: ids[Number(n)], [`only${n}`]: 1 };
+          : apiAnswer;
       if (call.url === "/sign-in") {
         html(response, page);
       } else {
@@ -555,7 +552,7 @@ test("the written tests pass a strict type check", { skip }, async () => {
     elsewhere,
   ];
   const texts = [
-    (await recordChain()).text,
+    await fieldOf(recordChain(), "text"),
     testOf([], all),
     testOf(
       [
@@ -613,9 +610,9 @@ test("the written tests pass a strict type check", { skip }, async () => {
       ]
     ),
   ];
-  texts.forEach((text, index) =>
-    writeFileSync(path.join(folder, `clicks-${index}.spec.ts`), text)
-  );
+  for (const [index, text] of texts.entries()) {
+    writeFileSync(path.join(folder, `clicks-${index}.spec.ts`), text);
+  }
   writeFileSync(
     path.join(folder, "tsconfig.json"),
     JSON.stringify({

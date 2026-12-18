@@ -435,14 +435,14 @@ test("the generated files pass a strict type check, with secrets redacted or not
       },
     ],
   ];
-  chains.forEach((steps, index) => {
+  for (const [index, steps] of chains.entries()) {
     for (const redact of [true, false]) {
       writeFileSync(
         nodePath.join(folder, `chain-${index}-${redact}.spec.ts`),
         generatePlaywright(steps, correlate(steps).links, { redact })
       );
     }
-  });
+  }
   writeFileSync(
     nodePath.join(folder, "tsconfig.json"),
     JSON.stringify({

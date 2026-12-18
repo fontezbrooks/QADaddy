@@ -16,6 +16,7 @@ import {
   parse,
   recordOf,
   stringOf as textOf,
+  fieldOf,
 } from "../../extension/test/helpers.ts";
 import { itemOf } from "./reading.ts";
 import type { Item } from "./reading.ts";
@@ -46,14 +47,11 @@ const api = async (
     "Content-Type": "application/json",
   };
   if (method !== "GET" && !path.startsWith("/api/auth/")) {
+    const csrfResponse = await fetch(`${app.base}/api/csrf`, {
+      headers: { Cookie: cookie },
+    });
     headers["X-CSRF-Token"] = textOf(
-      get(
-        await (
-          await fetch(`${app.base}/api/csrf`, { headers: { Cookie: cookie } })
-        ).json(),
-        "data",
-        "csrfToken"
-      ),
+      get(await csrfResponse.json(), "data", "csrfToken"),
       "the CSRF token"
     );
   }
@@ -153,7 +151,11 @@ const createRoom = async (
 };
 
 const nameOf = async (cookie: string, roomId: string): Promise<unknown> =>
-  get((await api(cookie, "GET", `/api/rooms/${roomId}`)).json, "data", "name");
+  get(
+    await fieldOf(api(cookie, "GET", `/api/rooms/${roomId}`), "json"),
+    "data",
+    "name"
+  );
 /** What the action says went wrong. '' when it says nothing. */
 const errorIn = (result: unknown): string =>
   textOf(get(result ?? {}, "error") ?? "", "the error");
@@ -193,7 +195,10 @@ test("the owner renames a room with the Server Action, and the JSON API then ret
   assert.match(answer.type, /^text\/x-component/u);
   assert.deepEqual(answer.result, { name: "Main boardroom" });
   assert.deepEqual(
-    get((await api(owner, "GET", `/api/rooms/${room.id}`)).json, "data"),
+    get(
+      await fieldOf(api(owner, "GET", `/api/rooms/${room.id}`), "json"),
+      "data"
+    ),
     { ...room, name: "Main boardroom" }
   );
 });
@@ -215,18 +220,18 @@ test("another user cannot rename the room, and neither can a guest who accepted 
   const guest = await signUp("gina@example.com");
   const invite = itemOf(
     get(
-      (await api(owner, "POST", `/api/rooms/${room.id}/invites`)).json,
+      await fieldOf(
+        api(owner, "POST", `/api/rooms/${room.id}/invites`),
+        "json"
+      ),
       "data"
     )
   );
   assert.equal(
-    (
-      await api(
-        guest,
-        "POST",
-        `/api/rooms/${room.id}/invites/${invite.id}/accept`
-      )
-    ).status,
+    await fieldOf(
+      api(guest, "POST", `/api/rooms/${room.id}/invites/${invite.id}/accept`),
+      "status"
+    ),
     200
   );
   assert.equal(
@@ -252,17 +257,20 @@ test("the action validates the name as the JSON API does, and the room id", asyn
     assert.match(errorIn(answer.result), /"name"/u, answer.text);
   }
   assert.deepEqual(
-    (
-      await renameRoom("00000000-0000-4000-8000-000000000000", "Nowhere", {
+    await fieldOf(
+      renameRoom("00000000-0000-4000-8000-000000000000", "Nowhere", {
         cookie: owner,
-      })
-    ).result,
+      }),
+      "result"
+    ),
     { error: "Room not found: 00000000-0000-4000-8000-000000000000" }
   );
   assert.match(
     errorIn(
-      (await renameRoom(["not", "a", "string"], "Nowhere", { cookie: owner }))
-        .result
+      await fieldOf(
+        renameRoom(["not", "a", "string"], "Nowhere", { cookie: owner }),
+        "result"
+      )
     ),
     /Room not found/u
   );

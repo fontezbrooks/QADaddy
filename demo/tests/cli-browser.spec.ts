@@ -127,9 +127,10 @@ const makeRoom = async (site: Site, name: string): Promise<string> => {
     await create(page, name, "Create room");
     const rooms = itemsOf(
       get(
-        await page.evaluate(async (): Promise<unknown> =>
-          (await fetch("/api/rooms")).json()
-        ),
+        await page.evaluate(async (): Promise<unknown> => {
+          const response = await fetch("/api/rooms");
+          return response.json();
+        }),
         "data"
       )
     );

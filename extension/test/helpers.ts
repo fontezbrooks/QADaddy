@@ -28,15 +28,18 @@ const isNamedValues = (value: unknown): boolean =>
 export const parse = (json: string): unknown => JSON.parse(json);
 
 /** What `value.a.b` reads: `get(value, 'a', 'b')`. A step into null or undefined throws a TypeError, as in JavaScript. */
-export const get = (value: unknown, ...path: (string | number)[]): unknown =>
-  path.reduce<unknown>((inside, key) => {
+export const get = (value: unknown, ...path: (string | number)[]): unknown => {
+  let inside = value;
+  for (const key of path) {
     if (inside === null || inside === undefined) {
       throw new TypeError(
         `Cannot read properties of ${inside} (reading '${key}')`
       );
     }
-    return Reflect.get(new Object(inside), key);
-  }, value);
+    inside = Reflect.get(new Object(inside), key);
+  }
+  return inside;
+};
 
 /** A value that the test knows is text. */
 export const stringOf = (value: unknown, what: string): string => {
@@ -67,6 +70,15 @@ export const recordOf = (
     throw new TypeError(`Expected ${what} to be an object.`);
   }
   return value;
+};
+
+/** One field of what `work` gives. */
+export const fieldOf = async <Value, Field extends keyof Value>(
+  work: Promise<Value>,
+  field: Field
+): Promise<Value[Field]> => {
+  const value = await work;
+  return value[field];
 };
 
 /** What stopped `work`, or null when nothing did. */
@@ -402,35 +414,33 @@ export const harEntry = ({
   second = 0,
   resourceType = "fetch",
   ...content
-}: HandEntry): Entry => {
-  return {
-    _resourceType: resourceType,
-    startedDateTime: new Date(
-      Date.UTC(2026, 11, 14, 18, 0, second)
-    ).toISOString(),
-    time: 5,
-    request: {
-      method,
-      url,
-      headers: asHeaders({
-        ...(body === undefined ? {} : { "Content-Type": type }),
-        ...headers,
-      }),
-      ...(body === undefined
-        ? {}
-        : { postData: { mimeType: type, text: asText(body) } }),
+}: HandEntry): Entry => ({
+  _resourceType: resourceType,
+  startedDateTime: new Date(
+    Date.UTC(2026, 11, 14, 18, 0, second)
+  ).toISOString(),
+  time: 5,
+  request: {
+    method,
+    url,
+    headers: asHeaders({
+      ...(body === undefined ? {} : { "Content-Type": type }),
+      ...headers,
+    }),
+    ...(body === undefined
+      ? {}
+      : { postData: { mimeType: type, text: asText(body) } }),
+  },
+  response: {
+    status,
+    headers: asHeaders(responseHeaders),
+    content: {
+      mimeType: "application/json",
+      text: asText(response),
+      ...content,
     },
-    response: {
-      status,
-      headers: asHeaders(responseHeaders),
-      content: {
-        mimeType: "application/json",
-        text: asText(response),
-        ...content,
-      },
-    },
-  };
-};
+  },
+});
 
 /** An unsigned JWT with these claims. */
 export const jwt = (claims: unknown): string =>

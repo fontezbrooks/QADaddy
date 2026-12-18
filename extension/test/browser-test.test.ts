@@ -430,6 +430,21 @@ test("a question is answered as the person did, and the call after it belongs to
 const sendBody = (seconds: number, body: unknown): Entry =>
   call(seconds, "POST", "/graphql", { body });
 
+const isAwaited = (body: unknown): boolean =>
+  there(
+    waits(
+      textOf(
+        [
+          sendBody(1.5, body),
+          call(5, "POST", "/api/save"),
+          sendBody(5.1, body),
+        ],
+        [open(1), click(4.9, "Go")]
+      )
+    )['Click "Go"'],
+    "the step"
+  ).length === 2;
+
 test("a GraphQL query is a read, and everything else that is sent to it is a write", () => {
   const READS = [
     { query: 'query A($query: String) { a(mutation: "x") { id } }' },
@@ -445,20 +460,6 @@ test("a GraphQL query is a read, and everything else that is sent to it is a wri
     { operationName: "B", query: "query A { a } mutation B { b }" },
     { query: "subscription S { s }" },
   ];
-  const isAwaited = (body: unknown): boolean =>
-    there(
-      waits(
-        textOf(
-          [
-            sendBody(1.5, body),
-            call(5, "POST", "/api/save"),
-            sendBody(5.1, body),
-          ],
-          [open(1), click(4.9, "Go")]
-        )
-      )['Click "Go"'],
-      "the step"
-    ).length === 2;
 
   assert.deepEqual(
     READS.map(isAwaited),

@@ -8,7 +8,7 @@ import { correlate } from "../lib/correlate.ts";
 import { parseFields } from "../lib/fields.ts";
 import { generatePlaywright } from "../lib/playwright.ts";
 import type { Step } from "../lib/types.ts";
-import { get, makeStep, messageOf, there } from "./helpers.ts";
+import { get, makeStep, messageOf, there, fieldOf } from "./helpers.ts";
 import { answer, play } from "./stand-in.ts";
 
 const API = "https://api.example.com";
@@ -293,7 +293,10 @@ test("an answer that is not JSON, is empty or was not delivered is not checked",
 
   assert.doesNotMatch(text, /fieldChanges|response\.json/u);
   assert.equal(
-    (await play(text, { reply: () => answer(200, "anything") })).error,
+    await fieldOf(
+      play(text, { reply: () => answer(200, "anything") }),
+      "error"
+    ),
     null
   );
 });
@@ -307,13 +310,18 @@ test("a recorded error is checked like any other answer", async () => {
   ]);
 
   assert.equal(
-    (await play(text, { reply: () => answer(404, { error: "No such room" }) }))
-      .error,
+    await fieldOf(
+      play(text, { reply: () => answer(404, { error: "No such room" }) }),
+      "error"
+    ),
     null
   );
   assert.match(
     messageOf(
-      (await play(text, { reply: () => answer(404, { message: "x" }) })).error
+      await fieldOf(
+        play(text, { reply: () => answer(404, { message: "x" }) }),
+        "error"
+      )
     ),
     /error is missing$/u
   );

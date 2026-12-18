@@ -16,6 +16,7 @@ import {
   listOf,
   parse,
   stringOf as textOf,
+  fieldOf,
 } from "../../extension/test/helpers.ts";
 import {
   html,
@@ -298,7 +299,7 @@ test(
       const sorted = await play(makeProject(text), {}, ["--repeat-each=2"]);
       assert.equal(sorted.code, 0, sorted.printed.slice(0, 2000));
 
-      const pair = makeProject((await recordPair(site)).text);
+      const pair = makeProject(await fieldOf(recordPair(site), "text"));
       for (const kind of ["list", "count"]) {
         site.send = [gql(kind), gql(kind)];
         const same = await play(pair, {}, ["--repeat-each=2"]);

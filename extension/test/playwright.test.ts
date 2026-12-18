@@ -25,6 +25,7 @@ import {
   responseId,
   stringOf,
   there,
+  fieldOf,
 } from "./helpers.ts";
 import { API, APP, ID, JSON_TYPE, generate } from "./playwright-shared.ts";
 import { answer, asRecorded, play } from "./stand-in.ts";
@@ -572,12 +573,13 @@ test("a refused token that expired is named with its time and the way to pass a 
   ]);
   const failure = async (token: string, status: number): Promise<string> =>
     messageOf(
-      (
-        await play(text, {
+      await fieldOf(
+        play(text, {
           env: { QADADDY_AUTHORIZATION: token },
           reply: () => answer(status, "no"),
-        })
-      ).error
+        }),
+        "error"
+      )
     );
 
   assert.match(

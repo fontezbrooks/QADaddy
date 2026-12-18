@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import type { Browser } from "playwright-core";
 
-import { get, itemAt, there } from "../../extension/test/helpers.ts";
+import { get, itemAt, there, fieldOf } from "../../extension/test/helpers.ts";
 import * as clicksPage from "./clicks-page.ts";
 import { create, signIn, smallSite, until } from "./clicks-page.ts";
 import { SETTLE_MS, PAGES, savedActions } from "./clicks-shared.ts";
@@ -195,7 +195,8 @@ test("an element is named as a person sees it", { skip }, async () => {
       await page.mouse.click(600, 700);
       await seen('Type "one" in "Notes"');
 
-      assert.deepEqual((await actions()).slice(1), [
+      const noted = await actions();
+      assert.deepEqual(noted.slice(1), [
         'Click "Close"',
         'Click "Delete it"',
         'Click "Print"',
@@ -225,10 +226,8 @@ test(
         await page.click("[data-testid=labelled]");
         await seen('Click "Delete it"');
 
-        assert.deepEqual((await actions()).slice(1), [
-          'Click "Go"',
-          'Click "Delete it"',
-        ]);
+        const noted = await actions();
+        assert.deepEqual(noted.slice(1), ['Click "Go"', 'Click "Delete it"']);
       }
     );
   }
@@ -243,18 +242,22 @@ test(
       async ({ page, begin, list, seen }) => {
         await begin();
         await page.click("button");
-        await until(async () => (await list()).length === 2, "the click");
+        await until(
+          async () => (await fieldOf(list(), "length")) === 2,
+          "the click"
+        );
         await page.focus("input");
         await page.keyboard.type("ab");
         await sleep(SETTLE_MS);
         await page.click("button");
         await seen('Type "ab" in "Search"');
-        await until(
-          async () => (await list()).at(-1)?.[1].length === 1,
-          "the last call"
-        );
+        await until(async () => {
+          const listed = await list();
+          return listed.at(-1)?.[1].length === 1;
+        }, "the last call");
 
-        assert.deepEqual((await list()).slice(1), [
+        const listed = await list();
+        assert.deepEqual(listed.slice(1), [
           ['Click "Buy"', ["POST /api/buy"]],
           [
             'Type "ab" in "Search"',
@@ -318,10 +321,8 @@ test(
         await seen('Click "Stay"');
         await toggle();
 
-        assert.deepEqual((await actions()).slice(1), [
-          'Click "Move"',
-          'Click "Stay"',
-        ]);
+        const noted = await actions();
+        assert.deepEqual(noted.slice(1), ['Click "Move"', 'Click "Stay"']);
         assert.deepEqual(
           savedActions(await save()).map((action) =>
             String(get(action, "page")).replace(site.base, "")
@@ -345,7 +346,7 @@ test(
         await seen(`Open ${site.base}/search`);
         await page.goBack();
         await until(
-          async () => (await actions()).length === 3,
+          async () => (await fieldOf(actions(), "length")) === 3,
           "the page before"
         );
 
@@ -376,11 +377,12 @@ test(
         );
         await page.click("button");
         await until(
-          async () => (await actions()).length === 4,
+          async () => (await fieldOf(actions(), "length")) === 4,
           "the second click"
         );
 
-        assert.deepEqual((await actions()).slice(1), [
+        const noted = await actions();
+        assert.deepEqual(noted.slice(1), [
           'Click "Outside"',
           'Not recorded: what you did in the embedded frame "Payment"',
           'Click "Outside"',
@@ -405,7 +407,8 @@ test(
         await page.locator("closed-box").click();
         await seen("Click <closed-box>");
 
-        assert.deepEqual((await actions()).slice(1), [
+        const noted = await actions();
+        assert.deepEqual(noted.slice(1), [
           'Type "Ann" in "Nick"',
           'Tick "News"',
           'Click "Open inner"',

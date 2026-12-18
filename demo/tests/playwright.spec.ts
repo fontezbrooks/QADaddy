@@ -120,8 +120,12 @@ const getJson = async (
   site: Site,
   path: string,
   cookie: string
-): Promise<unknown> =>
-  (await fetch(site.base + path, { headers: { Cookie: cookie } })).json();
+): Promise<unknown> => {
+  const response = await fetch(site.base + path, {
+    headers: { Cookie: cookie },
+  });
+  return response.json();
+};
 const serverState = async (
   site: Site,
   cookie: string

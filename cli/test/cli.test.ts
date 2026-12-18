@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { GENERATORS, browserTest, chainOf, fromHar, refusalTest, toHar } from '../../extension/lib/recording.ts';
 import type { RecordedAction, Recording } from '../../extension/lib/types.ts';
-import { get, itemAt, listOf, parse, portOf, recordOf, text, there } from '../../extension/test/helpers.ts';
+import { get, itemAt, listOf, messageOf, parse, portOf, recordOf, text, there } from '../../extension/test/helpers.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = join(ROOT, 'dist/cli/qadaddy.js');
@@ -574,13 +574,11 @@ const npm = (args: string[], cwd: string) => new Promise<string>((resolve, rejec
 });
 const readJson = (file: string): unknown => parse(readFileSync(join(ROOT, file), 'utf8'));
 
-/**
- * Packs the tool and installs it in an empty folder, once for all tests: { folder, installed, paths }. `npm test` has just built
- * it. Without --ignore-scripts npm would build it again, under the tests that use it at the same time.
- */
+/** The tool as it was packed and installed: the folder of the project, the folder of the package in it, and the paths of the packed files. */
 interface Packed { folder: string; installed: string; paths: string[] }
-let packed: Promise<Packed> | undefined;
-const installPacked = (): Promise<Packed> => (packed ??= (async () => {
+
+// `npm test` has just built the tool. Without --ignore-scripts npm would build it again, under the tests that use it at the same time.
+async function installPacked(): Promise<Packed> {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   const info = itemAt([parse(await npm(['pack', '--json', '--ignore-scripts', '--pack-destination', folder], ROOT))].flat(), 0);
@@ -588,21 +586,36 @@ const installPacked = (): Promise<Packed> => (packed ??= (async () => {
   writeFileSync(join(folder, 'package.json'), '{"private":true}');
   await npm(['install', '-D', '--offline', '--no-audit', '--no-fund', `./${filename}`], folder);
   return { folder, installed: join(folder, 'node_modules/qadaddy'), paths: files.map((file) => text(get(file, 'path'), 'a packed path')).sort() };
-})());
+}
 
-test('the packed file installs in an empty folder without a network or an account, works, and holds the engine of the panel', async () => {
-  const { folder, installed } = await installPacked();
+let packed: Promise<Packed> | undefined;
+/**
+ * What each test below needs: the packed tool, installed in an empty folder. It is installed once, for all of them. When that
+ * fails, each test that needs it fails with the same words, so one cause is not read as several faults.
+ */
+async function theInstalledTool(): Promise<Packed> {
+  packed ??= installPacked();
+  return packed.catch((cause: unknown) => { throw new Error(`This test needs the packed tool installed in an empty folder, and that failed: ${messageOf(cause)}`); });
+}
+
+test('the packed tool installs in an empty folder without a network or an account, and prints a script there', async () => {
+  const { folder } = await theInstalledTool();
 
   const printed = await npm(['exec', '--offline', '--', 'qadaddy', 'generate', CSRF], folder);
 
   assert.equal(printed, scriptOf(readFileSync(CSRF, 'utf8'), 'playwright'));
+});
+
+test('the installed package holds the engine of the panel, file by file', async () => {
+  const { installed } = await theInstalledTool();
   const lib = readdirSync(join(ROOT, 'dist/extension/lib')).sort();
+
   assert.deepEqual(readdirSync(join(installed, 'dist/extension/lib')).sort(), lib);
   for (const name of lib) assert.equal(readFileSync(join(installed, 'dist/extension/lib', name), 'utf8'), readFileSync(join(ROOT, 'dist/extension/lib', name), 'utf8'), name);
 });
 
 test('a project can import each path that it could before the tool was built: the engine, the tool and package.json', async () => {
-  const { folder, installed } = await installPacked();
+  const { folder, installed } = await theInstalledTool();
   const engine = LIB.map((name) => `qadaddy/extension/lib/${name}.js`);
   const code = `
     const names = await Promise.all(${JSON.stringify(engine)}.map(async (path) => Object.keys(await import(path))));
@@ -620,13 +633,13 @@ test('a project can import each path that it could before the tool was built: th
 });
 
 test('the package holds exactly the files that may become public', async () => {
-  const { paths } = await installPacked();
+  const { paths } = await theInstalledTool();
 
   assert.deepEqual(paths, PACKED);
 });
 
 test('no packed file has an email address, a home folder or a link to the private repository in it', async () => {
-  const { installed } = await installPacked();
+  const { installed } = await theInstalledTool();
 
   for (const path of PACKED) {
     const text = readFileSync(join(installed, path), 'utf8');
@@ -636,7 +649,7 @@ test('no packed file has an email address, a home folder or a link to the privat
 
 // GitHub shows .github/README.md before the one in the root. npm reads the one in the root, for the package and for its page.
 test('the packed README is the one for npm, and nothing in it needs the repository', async () => {
-  const { installed } = await installPacked();
+  const { installed } = await theInstalledTool();
   const text = readFileSync(join(installed, 'README.md'), 'utf8');
 
   assert.match(text, /^# qadaddy\n/);

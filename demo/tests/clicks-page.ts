@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import { runInThisContext } from "node:vm";
 
 import type {
   Browser,
@@ -28,7 +29,7 @@ import {
   get,
   itemAt,
   listOf,
-  text as textOf,
+  stringOf as textOf,
   there,
 } from "../../extension/test/helpers.ts";
 import { serve } from "./panel-page.ts";
@@ -229,7 +230,7 @@ export const withPage = async (
     isStorageWatched?: boolean;
   },
   address: string,
-  use: (beside: Beside) => Promise<void>
+  act: (beside: Beside) => Promise<void>
 ): Promise<void> => {
   const [pageContext, panelContext] = await Promise.all([
     browser.newContext(),
@@ -245,10 +246,13 @@ export const withPage = async (
     // window.name stays when the next page loads, so it can keep what was written just before.
     if (isStorageWatched) {
       await page.addInitScript(() => {
-        const { setItem } = Storage.prototype;
-        Storage.prototype.setItem = function (name: string, text: string) {
+        const { setItem: store } = Storage.prototype;
+        Storage.prototype.setItem = function setItem(
+          name: string,
+          text: string
+        ) {
           window.name += `${name} ${text}\n`;
-          return setItem.call(this, name, text);
+          store.call(this, name, text);
         };
       });
     }
@@ -256,21 +260,22 @@ export const withPage = async (
     // As DevTools does it. page.evaluate() uses the page's own eval(), which a Content-Security-Policy can forbid.
     const devtools = await pageContext.newCDPSession(page);
     const askedAt = await watchAsked(devtools);
-    const evaluate = (expression: string): Promise<Omit<Eval, "expression">> =>
-      devtools
-        .send("Runtime.evaluate", { expression, returnByValue: true })
-        .then(
-          ({ result, exceptionDetails }) =>
-            exceptionDetails
-              ? {
-                  failure: {
-                    isException: true,
-                    value: exceptionDetails.exception?.description,
-                  },
-                }
-              : { value: result.value },
-          () => ({ failure: { isError: true, code: "E_FAILED" } })
+    const evaluate = async (
+      expression: string
+    ): Promise<Omit<Eval, "expression">> => {
+      try {
+        const { result, exceptionDetails } = await devtools.send(
+          "Runtime.evaluate",
+          { expression, returnByValue: true }
         );
+        const value = exceptionDetails?.exception?.description;
+        return exceptionDetails
+          ? { failure: { isException: true, value } }
+          : { value: result.value };
+      } catch {
+        return { failure: { isError: true, code: "E_FAILED" } };
+      }
+    };
     const recorded = () =>
       until(
         async () =>
@@ -306,7 +311,7 @@ export const withPage = async (
             }),
           entry
         )
-        .catch(() => {});
+        .catch(() => null);
     });
     await panel.addInitScript(FAKE_CHROME);
     await panel.goto(`${extension.base}/panel.html`);
@@ -371,7 +376,7 @@ export const withPage = async (
     };
     const written = async () =>
       textOf((await evaluate("window.name")).value, "the name of the window");
-    await use({
+    await act({
       page,
       panel,
       evals,
@@ -403,7 +408,7 @@ export const isLocator = (value: unknown): value is Locator =>
 
 /** The Playwright locator in `around` (a page, or a row of it) that the browser test has for a locator of the recorder: its own code is run. */
 export const finderOf = (around: Page | Locator, locator: Written): Locator => {
-  const made: unknown = new Function("page", `return ${locatorCode(locator)}`)(
+  const made: unknown = runInThisContext(`(page) => ${locatorCode(locator)}`)(
     around
   );
   if (!isLocator(made)) {
@@ -441,13 +446,13 @@ export const eventsIn = (value: unknown): RecordedEvent[] => {
 };
 
 /**
- * Records `use(page)` on a page with `html`, without the panel, and gives `check` the events, `find` (what Playwright finds
+ * Records `act(page)` on a page with `html`, without the panel, and gives `check` the events, `find` (what Playwright finds
  * for a locator) and the page.
  */
 export const recordOn = async (
   browser: Browser | BrowserContext,
   html: string,
-  use: (page: Page) => unknown,
+  act: (page: Page) => unknown,
   check: (
     events: RecordedEvent[],
     find: (locator: Written | undefined) => Locator,
@@ -459,7 +464,7 @@ export const recordOn = async (
     await page.setContent(`<!doctype html><title>x</title>${html}`);
     const call = recorderCall({ startedAt: Date.now() });
     await page.evaluate(call);
-    await use(page);
+    await act(page);
     const events = eventsIn(await page.evaluate(call));
     await check(
       events,

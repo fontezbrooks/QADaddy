@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -26,7 +27,14 @@ import { fileURLToPath } from "node:url";
 
 import { fromHar, toHar } from "../../extension/lib/recording.ts";
 import type { Entry } from "../../extension/lib/types.ts";
-import { get, portOf, recordOf, there } from "../../extension/test/helpers.ts";
+import {
+  get,
+  portOf,
+  recordOf,
+  there,
+  listening,
+  closeServer,
+} from "../../extension/test/helpers.ts";
 import { changedSite, filesUnder, listen } from "./proxy.ts";
 import { build, start } from "./site.ts";
 import type { Site } from "./site.ts";
@@ -114,12 +122,11 @@ const startRun = (
   child.stderr.on("data", (chunk) => {
     printed += chunk;
   });
-  return {
-    child,
-    ended: new Promise<Ended>((resolve) =>
-      child.once("close", (code) => resolve({ code, printed }))
-    ),
+  const end = async (): Promise<Ended> => {
+    await once(child, "close");
+    return { code: child.exitCode, printed };
   };
+  return { child, ended: end() };
 };
 const runTool = (
   folder: string,
@@ -297,17 +304,11 @@ const behindOwnCertificate = async (
       );
     }
   );
-  await new Promise<void>((resolve) => {
-    server.listen(0, "localhost", resolve);
-  });
+  await listening(server, "localhost");
   return {
     base: `https://localhost:${portOf(server)}`,
     cert,
-    stop: () =>
-      new Promise<void>((resolve) => {
-        server.close(() => resolve());
-        server.closeAllConnections();
-      }),
+    stop: () => closeServer(server),
   };
 };
 

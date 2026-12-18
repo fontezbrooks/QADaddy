@@ -22,7 +22,7 @@ import {
   itemAt,
   listOf,
   parse,
-  text,
+  stringOf,
   there,
 } from "./helpers.ts";
 
@@ -32,7 +32,7 @@ const read = (file: string): string =>
   readFileSync(new URL(file, import.meta.url), "utf-8");
 const FIXTURES = readdirSync(new URL("fixtures/", import.meta.url))
   .filter((name) => name.endsWith(".har.json"))
-  .sort();
+  .toSorted();
 
 /** A recording as the panel holds it after a recording with every address kept. */
 const recordingOf = (
@@ -462,19 +462,19 @@ test("the fields not to check come back, and the Playwright test is the same wit
   assert.deepEqual(opened.skipFields, ["data.assetIds", "user"]);
   assert.deepEqual(shown(opened), shown(recording));
   assert.ok(
-    text(get(shown(opened), "playwright"), "the Playwright test").includes(
+    stringOf(get(shown(opened), "playwright"), "the Playwright test").includes(
       '{"data":{"id":"string","name":"string","createdAt":"string"}}'
     ),
     "without assetIds"
   );
   assert.ok(
-    text(get(shown(opened), "playwright"), "the Playwright test").includes(
+    stringOf(get(shown(opened), "playwright"), "the Playwright test").includes(
       '{"data":[{"id":"string","name":"string","assetIds":["string"]'
     ),
     "data[].assetIds is another field"
   );
   assert.doesNotMatch(
-    text(get(shown(opened), "playwright"), "the Playwright test"),
+    stringOf(get(shown(opened), "playwright"), "the Playwright test"),
     /"user"/u
   );
   assert.equal(save(recording).isSameScript, true);

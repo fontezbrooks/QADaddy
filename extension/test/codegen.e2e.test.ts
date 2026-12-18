@@ -25,7 +25,9 @@ import {
   portOf,
   recordOf,
   responseId,
-  text,
+  stringOf,
+  listening,
+  endOf,
 } from "./helpers.ts";
 
 const API = "https://api.test";
@@ -75,7 +77,7 @@ before(async () => {
       .writeHead(200, { "Content-Type": "application/json" })
       .end(JSON.stringify(answers[received.length - 1] ?? {}));
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listening(server);
   base = `http://127.0.0.1:${portOf(server)}`;
   dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-codegen-e2e-"));
 });
@@ -115,19 +117,16 @@ const start = async (
   writeFileSync(file, script, { mode: 0o755 });
   answers = replies;
   const [program, ...args] = [...command, file];
-  const ended: unknown = await promisify(execFile)(
-    text(program, "the program"),
-    args,
-    { env: { PATH: process.env.PATH, ...env } }
-  ).then(
-    (output) => ({ ...output, code: 0 }),
-    (error: unknown) => error
+  const ended: unknown = await endOf(
+    promisify(execFile)(stringOf(program, "the program"), args, {
+      env: { PATH: process.env.PATH, ...env },
+    })
   );
   return {
     script,
     code: get(ended, "code"),
-    stdout: text(get(ended, "stdout"), "its output"),
-    stderr: text(get(ended, "stderr"), "its errors"),
+    stdout: stringOf(get(ended, "stdout"), "its output"),
+    stderr: stringOf(get(ended, "stderr"), "its errors"),
   };
 };
 
@@ -175,7 +174,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
           method,
           headers["content-type"],
         ]),
-        Array(3).fill(["POST", "application/json"])
+        Array.from({ length: 3 }, () => ["POST", "application/json"])
       );
       assert.deepEqual(
         received.slice(0, 2).map(({ path, body }) => [path, parse(body)]),
@@ -225,7 +224,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
 
       assert.deepEqual(
         received.map(({ headers }) => headers.authorization),
-        Array(3).fill("Bearer live")
+        Array.from({ length: 3 }).fill("Bearer live")
       );
     }
   );
@@ -318,7 +317,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
       assert.equal(code, 0);
       assert.deepEqual(
         received.map(({ headers }) => headers.authorization),
-        Array(3).fill(RECORDED_TOKEN)
+        Array.from({ length: 3 }).fill(RECORDED_TOKEN)
       );
     }
   );
@@ -335,7 +334,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
 
       assert.deepEqual(
         received.map(({ headers }) => headers.authorization),
-        Array(3).fill("Bearer live")
+        Array.from({ length: 3 }).fill("Bearer live")
       );
     }
   );

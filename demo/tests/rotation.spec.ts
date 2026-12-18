@@ -29,7 +29,7 @@ import {
   loadCsrfSteps,
   parse,
   responseId,
-  text as textOf,
+  stringOf as textOf,
 } from "../../extension/test/helpers.ts";
 import { itemsOf, ranOf } from "./reading.ts";
 import type { Item } from "./reading.ts";

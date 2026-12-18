@@ -31,9 +31,11 @@ import {
   jwt,
   loadWriteSteps,
   portOf,
-  text,
+  stringOf,
   there,
   withToken,
+  listening,
+  endOf,
 } from "./helpers.ts";
 
 // The server runs in this process, so child processes must be async or they would deadlock it.
@@ -112,7 +114,7 @@ before(async () => {
       .writeHead(status, { "Content-Type": "application/json" })
       .end(JSON.stringify(body));
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listening(server);
   base = `http://127.0.0.1:${portOf(server)}`;
   dir = mkdtempSync(path.join(tmpdir(), "qadaddy-run-e2e-"));
 });
@@ -166,16 +168,15 @@ const start = async ({
     BASE_URL: base,
     PATH: `${path.dirname(node)}${path.delimiter}${process.env.PATH}`,
   };
-  const result: unknown = await run("sh", ["-c", typed], {
-    cwd: folder,
-    env,
-  }).then(
-    (output) => ({ ...output, code: 0 }),
-    (error: unknown) => error
+  const result: unknown = await endOf(
+    run("sh", ["-c", typed], {
+      cwd: folder,
+      env,
+    })
   );
   const [stdout, stderr] = [
-    text(get(result, "stdout"), "its output"),
-    text(get(result, "stderr"), "its errors"),
+    stringOf(get(result, "stdout"), "its output"),
+    stringOf(get(result, "stderr"), "its errors"),
   ];
   return {
     code: get(result, "code"),

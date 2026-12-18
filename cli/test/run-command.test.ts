@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, before, after } from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import { RUN } from "../../extension/lib/plan.ts";
 import { fromHar, toHar } from "../../extension/lib/recording.ts";
@@ -134,24 +135,19 @@ const makeProject = (...names: string[]): string => {
 };
 
 // A BASE_URL of the shell that runs these tests would be in each command.
-const start = (
+const start = async (
   program: string,
   args: string[],
   cwd: string,
   env: Record<string, string> = ENV
-) =>
-  new Promise<string>((resolve, reject) => {
-    execFile(
-      program,
-      args,
-      {
-        cwd,
-        env: { ...process.env, BASE_URL: undefined, ...env },
-        maxBuffer: 1e8,
-      },
-      (error, stdout) => (error ? reject(error) : resolve(stdout))
-    );
+): Promise<string> => {
+  const { stdout } = await promisify(execFile)(program, args, {
+    cwd,
+    env: { ...process.env, BASE_URL: undefined, ...env },
+    maxBuffer: 1e8,
   });
+  return stdout;
+};
 const cli = (folder: string, ...args: string[]): Promise<string> =>
   start(process.execPath, [CLI, ...args], folder);
 const written = (folder: string, name = "rooms"): string =>
@@ -179,10 +175,10 @@ const commandsIn = (
   text: string
 ): { top: string; renewal: string | undefined } => ({
   top: there(
-    /^\/\/ .* or newer.*?:  (?<command>.*)$/mu.exec(text)?.[1],
+    /^\/\/ .* or newer.*?: {2}(?<command>.*)$/mu.exec(text)?.[1],
     "the command at the top"
   ),
-  renewal: /Network tab and run:  (?<command>.*)",$/mu.exec(text)?.[1],
+  renewal: /Network tab and run: {2}(?<command>.*)",$/mu.exec(text)?.[1],
 });
 const shown = (names: string[], token = ""): string =>
   names
@@ -354,11 +350,11 @@ test(
 test("the first lines still say what the run needs", async () => {
   assert.match(
     await textOfRun(),
-    /^\/\/ Run it again with @playwright\/test 1\.50 or newer:  /mu
+    /^\/\/ Run it again with @playwright\/test 1\.50 or newer: {2}/mu
   );
   assert.match(
     await textOfRun("--browser"),
-    /^\/\/ Run it again with @playwright\/test 1\.50 or newer and its Chromium \(npx playwright install chromium\):  /mu
+    /^\/\/ Run it again with @playwright\/test 1\.50 or newer and its Chromium \(npx playwright install chromium\): {2}/mu
   );
 });
 

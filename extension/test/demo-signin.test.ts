@@ -20,7 +20,7 @@ import {
   loadDemoWriteSteps,
   parse,
   responseId,
-  text,
+  stringOf,
   there,
 } from "./helpers.ts";
 
@@ -60,7 +60,7 @@ const recordedSessionValues = (): [
   return [
     cookie,
     decodeURIComponent(cookie),
-    text(
+    stringOf(
       get(parse(String(there(response.content, "its content").text)), "token"),
       "the token"
     ),

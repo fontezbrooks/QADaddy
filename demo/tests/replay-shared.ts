@@ -20,6 +20,8 @@ export const DEMO_USER = {
   email: "demo@example.com",
   password: "demo-password",
 };
+/** What the environment of a script needs when its sign-in was recorded. */
+export const PASSWORD_ONLY = { QADADDY_PASSWORD: DEMO_USER.password };
 
 const hasTool = (tool: string): boolean => {
   try {

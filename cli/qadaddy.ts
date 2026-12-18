@@ -1,7 +1,8 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 // The command line tool: reads saved recordings, prints their scripts and runs them with the Playwright of the
 // current project, as API tests or in a browser. It holds arguments, files and messages only. The engine is the one of the panel, in extension/lib/.
-import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -177,8 +178,8 @@ const testName = (file: string): string => {
 };
 
 /** [{ file, name }] for the files of a run. Throws when two would become one test. A Mac does not tell "A" from "a" in a file name. */
-const nameTests = (files: string[]): NamedFile[] => {
-  return files.map((file, index) => {
+const nameTests = (files: string[]): NamedFile[] =>
+  files.map((file, index) => {
     const name = testName(file);
     const other = files
       .slice(0, index)
@@ -192,7 +193,6 @@ const nameTests = (files: string[]): NamedFile[] => {
     }
     return { file, name };
   });
-};
 
 const shellWord = (text: string): string =>
   /^[\w./-][\w./:=@%+,-]*$/u.test(text) ? text : shellQuote(text);
@@ -201,8 +201,8 @@ const isSecretName = (name: string): boolean =>
 const HIDDEN = "'...'";
 
 /** The options for Playwright as the command in a test shows them, without the value of one whose name says that it is a secret. */
-const shownOptions = (options: string[]): string[] => {
-  return options.flatMap((option, index) => {
+const shownOptions = (options: string[]): string[] =>
+  options.flatMap((option, index) => {
     const before = options[index - 1] ?? "";
     // It shares out the recordings of a run, and the command has only one: each part but the first would be empty.
     if (/^--shard(?:=|$)/u.test(option) || before === "--shard") {
@@ -220,14 +220,13 @@ const shownOptions = (options: string[]): string[] => {
       isSecretName(name) ? `${dashes}${name}=${HIDDEN}` : shellWord(option),
     ];
   });
-};
 
 // The addresses that this run was given, BASE_URL, BASE_URL_2 and so on, without their values: one can name an internal system. An empty
 // one is among them, because the test does not take the recorded address for it either.
 const givenAddresses = (): string[] =>
   Object.keys(process.env)
     .filter((name) => /^BASE_URL(?:_\d+)?$/u.test(name))
-    .sort()
+    .toSorted()
     .map((name) => `${name}=${HIDDEN}`);
 
 /** The command that makes and starts the test of one recording again, as a person types it. */
@@ -259,8 +258,8 @@ const findPlaywright = (): string => {
 /** What is used of Playwright itself. It is the one of the project, so its own types are not here. */
 interface Playwright {
   chromium: {
-    executablePath(): string;
-    launch(): Promise<{ close(): Promise<void> }>;
+    executablePath: () => string;
+    launch: () => Promise<{ close: () => Promise<void> }>;
   };
 }
 
@@ -415,26 +414,27 @@ const NOT_TRUSTED = new Set([
 const ANSWER_MS = 5000;
 
 /** Whether Node refuses the certificate of an address. Only says hello to it, with the check that every call of the test makes. */
-const isNotTrusted = (origin: string): boolean | Promise<boolean> => {
+const isNotTrusted = async (origin: string): Promise<boolean> => {
   if (!URL.canParse(origin) || new URL(origin).protocol !== "https:") {
     return false;
   }
   const { hostname, port } = new URL(origin);
   const host = hostname.replaceAll(/^\[|\]$/gu, "");
-  return new Promise((resolve) => {
-    const socket = connect({
-      host,
-      port: Number(port || 443),
-      ...(isIP(host) ? {} : { servername: host }),
-    });
-    const end = (answer: boolean): void => {
-      socket.destroy();
-      resolve(answer);
-    };
-    socket.setTimeout(ANSWER_MS, () => end(false));
-    socket.on("secureConnect", () => end(false));
-    socket.on("error", (error) => end(NOT_TRUSTED.has(codeOf(error))));
+  const socket = connect({
+    host,
+    port: Number(port || 443),
+    ...(isIP(host) ? {} : { servername: host }),
   });
+  try {
+    await once(socket, "secureConnect", {
+      signal: AbortSignal.timeout(ANSWER_MS),
+    });
+    return false;
+  } catch (error) {
+    return NOT_TRUSTED.has(codeOf(error));
+  } finally {
+    socket.destroy();
+  }
 };
 
 /** How this Node can be told to trust what the computer trusts. The variable is there since 22.19 and 24.6, the option since 22.15 and 23.8. */

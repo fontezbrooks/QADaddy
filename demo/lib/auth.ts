@@ -65,8 +65,8 @@ const sessionRotation = () =>
 
 // The cookie-signing secret and the site URL come from BETTER_AUTH_SECRET and BETTER_AUTH_URL.
 // AUTH_RATE_LIMIT=off turns Better Auth's rate limit off, for tests that sign in many times.
-const createAuth = () => {
-  return betterAuth({
+const createAuth = () =>
+  betterAuth({
     database: drizzleAdapter(getDb(), { provider: "sqlite", schema }),
     emailAndPassword: { enabled: true },
     ...(process.env.AUTH_RATE_LIMIT === "off"
@@ -83,7 +83,6 @@ const createAuth = () => {
     ],
     telemetry: { enabled: false },
   });
-};
 
 type Auth = ReturnType<typeof createAuth>;
 const cache = globalThis as { demoAuth?: Auth };

@@ -135,11 +135,10 @@ export const endOf = (entry: Entry): number =>
 export const selectEntries = (
   entries: unknown[],
   origins: string[] = []
-): Entry[] => {
-  return entries
+): Entry[] =>
+  entries
     .filter((entry) => isApiEntry(entry, origins))
     .toSorted((a, b) => startedAt(a) - startedAt(b));
-};
 
 /** The addresses whose API calls the filter `origins` hides, as `{ origin, count }`, the most calls first. */
 export const hiddenOrigins = (
@@ -218,7 +217,7 @@ const decodeContent = (content: Content | undefined): string | null => {
   }
   try {
     return new TextDecoder().decode(
-      Uint8Array.from(atob(content.text), (char) => char.charCodeAt(0))
+      Uint8Array.from(atob(content.text), (char) => char.codePointAt(0) ?? 0)
     );
   } catch {
     return null;
@@ -314,6 +313,5 @@ export const entryToStep = (entry: unknown): Step => {
   };
 };
 
-export const toSteps = (entries: unknown[], origins: string[] = []): Step[] => {
-  return selectEntries(entries, origins).map(entryToStep);
-};
+export const toSteps = (entries: unknown[], origins: string[] = []): Step[] =>
+  selectEntries(entries, origins).map(entryToStep);

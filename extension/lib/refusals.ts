@@ -143,7 +143,7 @@ const foreignSets = (
   ];
   const singles = made
     .filter((step) => !here.some((other) => above(other).has(step)))
-    .flatMap((step) => [withParents(step), [step]]);
+    .flatMap((step): number[][] => [withParents(step), [step]]);
   const all = [...new Set(made.flatMap(withParents))];
   const sets = (made.length === 0 ? [] : [all, ...singles]).map((set) =>
     set.toSorted((a, b) => a - b)
@@ -479,9 +479,9 @@ export const planRefusals = (
       ...one,
       isMarked: isOpen(one.kind, name),
     }));
-    const used = kinds.filter((one) => !one.isMarked);
+    const unmarked = kinds.filter((one) => !one.isMarked);
     return {
-      tests: used
+      tests: unmarked
         .filter(({ reason }) => reason === "")
         .flatMap(({ kind, sets }) =>
           sets.map((foreign) => ({
@@ -491,10 +491,10 @@ export const planRefusals = (
             foreign,
           }))
         ),
-      notes: used
+      notes: unmarked
         .filter(({ reason }) => reason !== "")
         .map(({ kind, reason }) => `${kind.mark}: ${name}: ${reason}`),
-      isMarked: used.length < kinds.length,
+      isMarked: unmarked.length < kinds.length,
     };
   });
 
@@ -555,7 +555,7 @@ export const planRefusals = (
       reason: noSecond || (others.length === 0 && !isMarked ? NO_RECORDS : ""),
     },
     queryTokens: (index) =>
-      secretsIn(index, true).map(({ keys }) => itemAt(keys, 0)),
+      secretsIn(index, true).map((secret) => itemAt(secret.keys, 0)),
     fieldKey: (index, { where, at }) => fieldKey(index, where, at),
   };
 };

@@ -430,7 +430,7 @@ test("a call counts as the same only with the same method, address, body and sta
   }
 });
 
-test("a redirect with a JSON body is not checked, because the test sees the answer it leads to, and a 304 is", async () => {
+test("a redirect with a JSON body is not checked, because the test sees the answer it leads to, and a 304 is", () => {
   for (const status of [301, 302, 303, 307, 308]) {
     assert.doesNotMatch(
       generate([

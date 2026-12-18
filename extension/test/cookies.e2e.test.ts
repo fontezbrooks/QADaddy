@@ -20,7 +20,16 @@ import { promisify } from "node:util";
 
 import { generateBash, generateTypeScript } from "../lib/codegen.ts";
 import type { Link, NamedValue, Step } from "../lib/types.ts";
-import { get, itemAt, makeStep, portOf, text, there } from "./helpers.ts";
+import {
+  get,
+  itemAt,
+  makeStep,
+  portOf,
+  stringOf,
+  there,
+  failureOf,
+  listening,
+} from "./helpers.ts";
 
 // The servers run in this process, so child processes must be async or they would deadlock them.
 const run = promisify(execFile);
@@ -80,7 +89,7 @@ const cookiesOf = (
       })
   );
 
-const listen = (name: string): Promise<Server> => {
+const listen = async (name: string): Promise<Server> => {
   const server = createServer(async (request, response) => {
     for await (const chunk of request) {
       void chunk;
@@ -116,9 +125,8 @@ const listen = (name: string): Promise<Server> => {
     });
     response.end(JSON.stringify(body));
   });
-  return new Promise((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve(server))
-  );
+  await listening(server);
+  return server;
 };
 
 before(async () => {
@@ -254,17 +262,14 @@ for (const [language, command, file, generate, needs] of scripts) {
       const { tmp, env } = environment(`fail-${file}`);
       const failing = [login, step(`${A}/fail`), step(`${A}/items`)];
 
-      const error = await run(
-        command,
-        [writeScript(`fail-${file}`, generate(failing, []))],
-        { env }
-      ).then(
-        () => null,
-        (error_: unknown) => error_
+      const error = await failureOf(
+        run(command, [writeScript(`fail-${file}`, generate(failing, []))], {
+          env,
+        })
       );
 
       assert.ok(error, "the script stops on the HTTP error");
-      assert.match(text(get(error, "stderr"), "its errors"), /500/u);
+      assert.match(stringOf(get(error, "stderr"), "its errors"), /500/u);
       assert.ok(
         !`${get(error, "stdout")}${get(error, "stderr")}`.includes(
           SESSION_TOKEN

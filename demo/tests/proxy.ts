@@ -1,6 +1,7 @@
 // Small servers for the spec files: one that answers as a test says, and one that stands before the demo site and
 // changes its answers.
 
+import { once } from "node:events";
 import { readdirSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import type {
@@ -15,8 +16,10 @@ import {
   get,
   parse,
   portOf,
-  text,
+  stringOf,
   there,
+  listening,
+  closeServer,
 } from "../../extension/test/helpers.ts";
 import { itemOf } from "./reading.ts";
 import type { Item } from "./reading.ts";
@@ -63,14 +66,8 @@ export const listen = async (
     received.push(call);
     handle(call, response);
   });
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const stop = () =>
-    new Promise<void>((resolve) => {
-      server.close(() => resolve());
-      server.closeAllConnections();
-    });
+  await listening(server);
+  const stop = () => closeServer(server);
   return { base: `http://127.0.0.1:${portOf(server)}`, received, stop };
 };
 
@@ -154,29 +151,36 @@ export const brokenSite = async (
   // the cookie of the last session that was given out
   let session: string | null = null;
 
-  const ask = (call: Call, changed: OutgoingHttpHeaders = {}) =>
-    new Promise<Answer>((resolve) => {
-      const { "content-length": ignored, ...headers }: OutgoingHttpHeaders = {
-        ...call.headers,
-        ...changed,
-        host,
-        "accept-encoding": "identity",
-      };
-      if (headers.origin) {
-        headers.origin = site.base;
-      }
-      const forwarded = httpRequest(
-        { hostname, port, path: call.url, method: call.method, headers },
-        async (answer) => {
-          resolve({
-            status: statusOf(answer),
-            headers: answer.headers,
-            body: (await bodyOf(answer)).toString(),
-          });
-        }
-      );
-      forwarded.end(call.body);
+  const ask = async (
+    call: Call,
+    changed: OutgoingHttpHeaders = {}
+  ): Promise<Answer> => {
+    const { "content-length": ignored, ...headers }: OutgoingHttpHeaders = {
+      ...call.headers,
+      ...changed,
+      host,
+      "accept-encoding": "identity",
+    };
+    if (headers.origin) {
+      headers.origin = site.base;
+    }
+    const forwarded = httpRequest({
+      hostname,
+      port,
+      path: call.url,
+      method: call.method,
+      headers,
     });
+    forwarded.end(call.body);
+    const [first]: IncomingMessage[] = await once(forwarded, "response");
+    const answer = there(first, "an answer");
+    const body = await bodyOf(answer);
+    return {
+      status: statusOf(answer),
+      headers: answer.headers,
+      body: body.toString(),
+    };
+  };
   const readAs = async (who: Who, url: string): Promise<boolean> =>
     (await ask({ method: "GET", url, headers: { ...who }, body: "" }))
       .status === 200;
@@ -228,7 +232,7 @@ export const brokenSite = async (
         "x-csrf-token": tokens.get(owner.who.cookie),
       });
     }
-    const assetId = text(
+    const assetId = stringOf(
       get(parse(call.body), "assetId"),
       "the id of the asset"
     );
@@ -253,7 +257,7 @@ export const brokenSite = async (
     if (call.url === "/api/csrf" && answer.status === 200) {
       tokens.set(
         call.headers.cookie,
-        text(get(parse(answer.body), "data", "csrfToken"), "the CSRF token")
+        stringOf(get(parse(answer.body), "data", "csrfToken"), "the CSRF token")
       );
     }
     if (call.url === "/api/rooms" && answer.status === 201) {

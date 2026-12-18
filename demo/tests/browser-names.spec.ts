@@ -15,7 +15,7 @@ import {
   itemAt,
   listOf,
   parse,
-  text as textOf,
+  stringOf as textOf,
 } from "../../extension/test/helpers.ts";
 import {
   html,

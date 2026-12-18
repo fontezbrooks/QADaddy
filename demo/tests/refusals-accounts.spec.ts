@@ -15,7 +15,11 @@ import { test, before, after } from "node:test";
 
 import { fromHar, refusalTest } from "../../extension/lib/recording.ts";
 import type { Entry, Recording } from "../../extension/lib/types.ts";
-import { get, parse, text as textOf } from "../../extension/test/helpers.ts";
+import {
+  get,
+  parse,
+  stringOf as textOf,
+} from "../../extension/test/helpers.ts";
 import { brokenSite, listen } from "./proxy.ts";
 import { ranOf } from "./reading.ts";
 import {

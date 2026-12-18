@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { browserTest, fromHar, refusalTest, toHar } from "../lib/recording.ts";
-import { get, parse, recordOf, text } from "./helpers.ts";
+import { get, parse, recordOf, stringOf } from "./helpers.ts";
 
 interface Hashes {
   redacted: string;
@@ -28,8 +28,8 @@ const textOf = (name: string): string =>
 const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
 const hashesIn = (value: unknown): Hashes => ({
-  redacted: text(get(value, "redacted"), "a hash"),
-  kept: text(get(value, "kept"), "a hash"),
+  redacted: stringOf(get(value, "redacted"), "a hash"),
+  kept: stringOf(get(value, "kept"), "a hash"),
 });
 const baseline = new Map(
   Object.entries(recordOf(parse(read("./baseline.json")), "the baseline")).map(
@@ -97,7 +97,7 @@ test("the saved file has every kind of action and every choice in it, so that th
     actions.flatMap((action: object) => Object.keys(action))
   );
 
-  assert.deepEqual([...kinds].sort(), [
+  assert.deepEqual([...kinds].toSorted(), [
     "check",
     "click",
     "fill",
@@ -106,7 +106,7 @@ test("the saved file has every kind of action and every choice in it, so that th
     "select",
     "uncheck",
   ]);
-  assert.deepEqual([...fields].sort(), [
+  assert.deepEqual([...fields].toSorted(), [
     "at",
     "dialogs",
     "element",

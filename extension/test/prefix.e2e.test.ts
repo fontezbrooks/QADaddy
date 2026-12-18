@@ -48,7 +48,10 @@ import {
   messageOf,
   parse,
   portOf,
-  text,
+  stringOf,
+  listening,
+  endOf,
+  failureOf,
 } from "./helpers.ts";
 import {
   API,
@@ -137,7 +140,7 @@ before(async () => {
         response.writeHead(status).end(JSON.stringify(value));
       });
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listening(server);
   base = `http://127.0.0.1:${portOf(server)}`;
   dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-prefix-"));
 });
@@ -169,16 +172,15 @@ const start = async (
   // bash does not look at the name
   const file = nodePath.join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
-  const ended: unknown = await promisify(execFile)(program, [file], {
-    cwd: dir,
-    env: { PATH: process.env.PATH, BASE_URL: base, ...env },
-  }).then(
-    (output) => ({ ...output, code: 0 }),
-    (error: unknown) => error
+  const ended: unknown = await endOf(
+    promisify(execFile)(program, [file], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, BASE_URL: base, ...env },
+    })
   );
   return {
     isPassed: get(ended, "code") === 0,
-    said: text(get(ended, "stderr"), "its errors"),
+    said: stringOf(get(ended, "stderr"), "its errors"),
     got: JSON.stringify(got),
   };
 };
@@ -213,24 +215,19 @@ const playBrowser = async (env: Env): Promise<Ran> => {
     on: () => page,
     context: () => ({
       on: () => page,
-      newCDPSession: async () => ({ send: async () => {}, on: () => {} }),
+      newCDPSession: () =>
+        Promise.resolve({ send: () => Promise.resolve(), on: () => null }),
     }),
     route: async () => {},
-    goto: async (address: string) => {
+    goto: (address: string) => {
       opened.push(address);
-      throw new Error(OPENED);
+      return Promise.reject(new Error(OPENED));
     },
   };
   const error = await withLoaded(
     browserTest(visitOf(CLICKED, CLICKS)).text,
     env,
-    ({ tests }) =>
-      itemAt(tests, 0)
-        .body({ page })
-        .then(
-          () => null,
-          (error_: unknown) => error_
-        )
+    ({ tests }) => failureOf(itemAt(tests, 0).body({ page }))
   );
   const said = messageOf(error);
   return outcome(said === OPENED ? "" : said, opened);
@@ -580,7 +577,7 @@ const readIn = (script: string): string[] =>
 
 test("no script of a recording in this repository reads a name without the prefix, but for the addresses", () => {
   const folders = ["fixtures", "saved"].map(
-    (name) => new URL(`./${name}/`, import.meta.url)
+    (name) => new URL(`${name}/`, import.meta.url)
   );
   const recordings = folders.flatMap((folder) =>
     readdirSync(folder).map((name) =>

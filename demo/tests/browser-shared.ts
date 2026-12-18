@@ -4,7 +4,7 @@ import {
   get,
   listOf,
   parse,
-  text as textOf,
+  stringOf as textOf,
 } from "../../extension/test/helpers.ts";
 import { testIn } from "./browser-project.ts";
 import type * as clicksPage from "./clicks-page.ts";

@@ -148,8 +148,8 @@ const causedCalls = (
   actions: Action[],
   made: number[][],
   kept: Entry[]
-): Set<number> => {
-  return new Set(
+): Set<number> =>
+  new Set(
     made.flatMap(
       (calls, at) =>
         calls.reduce<{ caused: number[]; until: number }>(
@@ -167,7 +167,6 @@ const causedCalls = (
         ).caused
     )
   );
-};
 
 /**
  * The same for reads, with less time after a call. A page also reads when it is scrolled or when the mouse is over a link, and
@@ -179,8 +178,8 @@ const promptCalls = (
   kept: Entry[],
   caused: Set<number>,
   isWrite: (index: number) => boolean
-): Set<number> => {
-  return new Set(
+): Set<number> =>
+  new Set(
     made.flatMap((calls, at) =>
       calls.reduce<number[]>((prompt, index) => {
         const start = startedAt(itemAt(kept, index));
@@ -201,7 +200,6 @@ const promptCalls = (
       }, [])
     )
   );
-};
 
 // Where a page is, without what changes in it. Some pages keep their place after a "#".
 const placeOfPage = ({ page }: Pick<Action, "page">): string =>

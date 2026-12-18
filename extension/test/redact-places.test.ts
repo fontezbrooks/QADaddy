@@ -12,7 +12,7 @@ import {
   jwt,
   parse,
   recordOf,
-  text,
+  stringOf,
   there,
 } from "./helpers.ts";
 import {
@@ -86,7 +86,7 @@ test("a signed link in an answer", () => {
 
   checkClean(entries, ["AKIA123", "deadbeef0011"]);
   assert.match(
-    text(
+    stringOf(
       get(opened(entries).entries, 0, "response", "content", "text"),
       "the answer"
     ),
@@ -432,7 +432,7 @@ test("a known token as a field name in an answer, as the first and as the tenth 
   ] satisfies [Entry[], string][]) {
     checkClean(entries, ["abc123def456"]);
     const answer = parse(
-      text(
+      stringOf(
         get(opened(entries).entries.at(-1), "response", "content", "text"),
         "the answer"
       )
@@ -490,7 +490,7 @@ test("names that look like a value stay, and so does the same word elsewhere", (
     Object.keys(
       recordOf(
         parse(
-          text(
+          stringOf(
             get(opened(entries).entries, 0, "request", "postData", "text"),
             "the body"
           )

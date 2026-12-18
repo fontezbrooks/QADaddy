@@ -28,7 +28,15 @@ import {
   refusalTest,
 } from "../lib/recording.ts";
 import type { Entry, Recording } from "../lib/types.ts";
-import { get, itemAt, messageOf, portOf, text } from "./helpers.ts";
+import {
+  get,
+  itemAt,
+  messageOf,
+  portOf,
+  stringOf,
+  listening,
+  endOf,
+} from "./helpers.ts";
 import {
   API,
   MAKE,
@@ -103,7 +111,7 @@ before(async () => {
     const { status, body } = siteAnswer(method, url, headers.accept);
     request.resume().on("end", () => response.writeHead(status).end(body));
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listening(server);
   base = `http://127.0.0.1:${portOf(server)}`;
   dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-accept-"));
 });
@@ -133,17 +141,20 @@ const start = async (program: string, script: string): Promise<Ran> => {
   const file = nodePath.join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
   const env = { PATH: process.env.PATH, BASE_URL: base, QADADDY_PASSWORD: "a" };
-  const ended: unknown = await promisify(execFile)(program, [file], {
-    cwd: dir,
-    env,
-  }).then(
-    (output) => ({ ...output, code: 0 }),
-    (error: unknown) => error
+  const ended: unknown = await endOf(
+    promisify(execFile)(program, [file], {
+      cwd: dir,
+      env,
+    })
   );
   const isPassed =
     get(ended, "code") === 0 &&
-    text(get(ended, "stdout"), "its output").includes('"hi"');
-  return { isPassed, said: text(get(ended, "stderr"), "its errors"), accepts };
+    stringOf(get(ended, "stdout"), "its output").includes('"hi"');
+  return {
+    isPassed,
+    said: stringOf(get(ended, "stderr"), "its errors"),
+    accepts,
+  };
 };
 
 const playTest = async (script: string): Promise<Ran> => {

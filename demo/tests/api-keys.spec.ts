@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
-import { get, text as textOf } from "../../extension/test/helpers.ts";
+import { get, stringOf as textOf } from "../../extension/test/helpers.ts";
 import {
   errorOf,
   request,
@@ -332,19 +332,22 @@ test("the calls that manage keys take the session cookie from this origin only, 
 test("a write with the cookie and no key still needs the CSRF token, also for a user who has a key", async () => {
   await createKey();
   const noToken = makeClient(app.base, cookie);
-  const before = get((await api("GET", "/api/rooms")).json, "data");
+  const roomsBefore = get((await api("GET", "/api/rooms")).json, "data");
 
   assert.equal(
     (await noToken("POST", "/api/rooms", { name: "Cookie, no token" })).status,
     403
   );
-  assert.deepEqual(get((await api("GET", "/api/rooms")).json, "data"), before);
+  assert.deepEqual(
+    get((await api("GET", "/api/rooms")).json, "data"),
+    roomsBefore
+  );
 });
 
 test("when a key is sent it decides alone: the cookie next to it is not looked at", async () => {
   const frank = await signUp(app.base, "key-frank@example.com");
   const frankKey = (await createKey(frank)).key;
-  const before = get((await api("GET", "/api/rooms")).json, "data");
+  const roomsBefore = get((await api("GET", "/api/rooms")).json, "data");
 
   // Alice's cookie with Frank's key and no CSRF token: the room is Frank's, as the key says.
   const made = await keyClient(frankKey, { Cookie: cookie })(
@@ -374,7 +377,7 @@ test("when a key is sent it decides alone: the cookie next to it is not looked a
   assert.equal(refusedWrite.status, 401);
   assert.deepEqual(
     get((await api("GET", "/api/rooms")).json, "data"),
-    before,
+    roomsBefore,
     "nothing changed in the cookie's account"
   );
 });

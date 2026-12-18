@@ -15,7 +15,15 @@ import { promisify } from "node:util";
 
 import { GENERATORS, chainOf, refusalTest } from "../lib/recording.ts";
 import type { Entry, NamedValue } from "../lib/types.ts";
-import { get, itemAt, messageOf, portOf, text } from "./helpers.ts";
+import {
+  get,
+  itemAt,
+  messageOf,
+  portOf,
+  stringOf,
+  listening,
+  endOf,
+} from "./helpers.ts";
 import {
   MAKE,
   READ,
@@ -100,7 +108,7 @@ before(async () => {
       .resume()
       .on("end", () => response.writeHead(status).end(JSON.stringify(body)));
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listening(server);
   base = `http://127.0.0.1:${portOf(server)}`;
   dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-page-headers-"));
 });
@@ -134,16 +142,15 @@ const start = async (
   const file = nodePath.join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
   calls = [];
-  const ended: unknown = await promisify(execFile)(program, [file], {
-    cwd: dir,
-    env: { PATH: process.env.PATH, BASE_URL: base, ...env },
-  }).then(
-    (output) => ({ ...output, code: 0 }),
-    (error: unknown) => error
+  const ended: unknown = await endOf(
+    promisify(execFile)(program, [file], {
+      cwd: dir,
+      env: { PATH: process.env.PATH, BASE_URL: base, ...env },
+    })
   );
   return {
     isPassed: get(ended, "code") === 0,
-    said: text(get(ended, "stderr"), "its errors"),
+    said: stringOf(get(ended, "stderr"), "its errors"),
     calls,
   };
 };

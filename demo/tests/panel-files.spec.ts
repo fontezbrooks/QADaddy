@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test, before, after } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
@@ -261,7 +262,7 @@ test(
       await page
         .getByLabel("Fields not to check")
         .fill("data.assetIds, data[].timezone");
-      const before = {
+      const shownBefore = {
         steps: await stepTexts(page),
         unticked: await isUnticked(page),
         output: await output(),
@@ -281,9 +282,9 @@ test(
           unticked: await isUnticked(page),
           output: await output(),
         },
-        before
+        shownBefore
       );
-      assert.equal(before.unticked.filter(Boolean).length, 1);
+      assert.equal(shownBefore.unticked.filter(Boolean).length, 1);
       assert.equal(
         await page.locator("#origins").inputValue(),
         `${ORIGIN}, ${API}`
@@ -293,7 +294,7 @@ test(
         "data.assetIds, data[].timezone"
       );
       assert.ok(
-        itemAt(before.output, 2).includes(
+        itemAt(shownBefore.output, 2).includes(
           '{"data":{"id":"string","name":"string","createdAt":"string"}}'
         ),
         "data.assetIds is left out"
@@ -430,13 +431,8 @@ test(
       await open(page, text);
       await page.locator("#redact:disabled").waitFor();
 
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) => {
-            window.__late();
-            setTimeout(resolve, 300);
-          })
-      );
+      await page.evaluate(() => window.__late());
+      await sleep(300);
 
       assert.equal(await page.locator("#steps li").count(), API_CALLS);
     });
@@ -574,7 +570,7 @@ test(
       await status.fill("");
       await openCalls.fill("");
       assert.match(await text(), /"other user": \[403, 404\]/u);
-      const before = await text();
+      const scriptBefore = await text();
 
       await open(page, saved.text);
       await page.getByText("Opened saved.har.json.").waitFor();
@@ -583,7 +579,7 @@ test(
         [await status.inputValue(), await openCalls.inputValue()],
         ["404", "no sign-in: GET /api/csrf"]
       );
-      assert.notEqual(await text(), before);
+      assert.notEqual(await text(), scriptBefore);
     });
   }
 );

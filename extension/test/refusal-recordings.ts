@@ -22,7 +22,7 @@ export const OTHER_UUID = "22222222-2222-4222-8222-222222222222";
 export const fixture = (name: string): Recording =>
   fromHar(
     readFileSync(
-      new URL(`./fixtures/demo-${name}-chain.har.json`, import.meta.url),
+      new URL(`fixtures/demo-${name}-chain.har.json`, import.meta.url),
       "utf-8"
     )
   );
@@ -92,7 +92,7 @@ export const runNotes = (
       QADADDY_PASSWORD_2: "b",
     },
     refusals,
-    real = () => {},
+    real,
   }: NotesOptions = {}
 ) => {
   let count = 0;
@@ -121,7 +121,7 @@ export const runNotes = (
     if (id !== undefined && owners.get(id) !== who) {
       return refused(call, "other user");
     }
-    const own = real(call, who);
+    const own = real?.(call, who);
     if (own) {
       return own;
     }

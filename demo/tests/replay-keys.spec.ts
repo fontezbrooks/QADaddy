@@ -19,7 +19,7 @@ import {
   parse,
   recordedKey as keyInRecording,
   responseId,
-  text as textOf,
+  stringOf as textOf,
   there,
 } from "../../extension/test/helpers.ts";
 import { itemOf, itemsOf } from "./reading.ts";
@@ -32,6 +32,7 @@ import {
   post,
   cleanEnv,
   languages,
+  PASSWORD_ONLY,
 } from "./replay-shared.ts";
 import { build, start } from "./site.ts";
 import type { Site } from "./site.ts";
@@ -78,12 +79,10 @@ const getData = async (path: string, cookie: string): Promise<unknown> =>
 
 const serverState = async (
   cookie: string
-): Promise<{ assets: Item[]; rooms: Item[] }> => {
-  return {
-    assets: itemsOf(await getData("/api/assets", cookie)),
-    rooms: itemsOf(await getData("/api/rooms", cookie)),
-  };
-};
+): Promise<{ assets: Item[]; rooms: Item[] }> => ({
+  assets: itemsOf(await getData("/api/assets", cookie)),
+  rooms: itemsOf(await getData("/api/rooms", cookie)),
+});
 const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({
   ...cleanEnv,
   BASE_URL: app.base,
@@ -102,7 +101,8 @@ const checkTwoRuns = async (
     cookie: string
   ) => NodeJS.ProcessEnv | Promise<NodeJS.ProcessEnv> = scriptEnv,
   recorded = recordedIds,
-  moreIds: (room: Item, cookie: string) => Promise<string[]> = async () => []
+  moreIds: (room: Item, cookie: string) => Promise<string[]> = () =>
+    Promise.resolve([])
 ): Promise<void> => {
   const cookie = await signIn();
   const created: string[] = [];
@@ -144,7 +144,7 @@ const writeScript = (name: string, text: string): string => {
 
 // Only QADADDY_PASSWORD: no QADADDY_COOKIE, no QADADDY_EMAIL, no QADADDY_X_CSRF_TOKEN. The recorded session was signed out before the fixture was written.
 const chainEnv = (
-  extra: NodeJS.ProcessEnv = { QADADDY_PASSWORD: DEMO_USER.password },
+  extra: NodeJS.ProcessEnv = PASSWORD_ONLY,
   base = app.base
 ): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: base, ...extra });
 
@@ -470,13 +470,13 @@ for (const [language, command, file, generate, needs] of languages) {
     { skip: needs },
     async () => {
       const text = generate(actionChain, actionLinks);
-      const notRenamed = async (room: Item): Promise<string[]> => {
+      const notRenamed = (room: Item): Promise<string[]> => {
         assert.equal(
           room.name,
           "Boardroom",
           "no run renamed its room: the rename was the Server Action"
         );
-        return [];
+        return Promise.resolve([]);
       };
 
       assert.ok(

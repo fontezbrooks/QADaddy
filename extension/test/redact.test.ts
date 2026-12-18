@@ -15,7 +15,7 @@ import {
   jwt,
   listOf,
   parse,
-  text,
+  stringOf,
   there,
 } from "./helpers.ts";
 import {
@@ -68,7 +68,7 @@ const RECORDED: Record<string, string[]> = {
 const loadFixture = (name: string): Entry[] =>
   entriesIn(
     readFileSync(
-      new URL(`./fixtures/${name}.har.json`, import.meta.url),
+      new URL(`fixtures/${name}.har.json`, import.meta.url),
       "utf-8"
     ),
     name
@@ -122,7 +122,7 @@ test("secrets in a form, and the other fields stay as they were typed", () => {
 
   checkClean(entries, ["p&w 1", "ab+/9kPq2xYz=="]);
   assert.match(
-    text(
+    stringOf(
       get(opened(entries).entries, 0, "request", "postData", "text"),
       "the body"
     ),
@@ -140,7 +140,7 @@ test("secrets in a multipart body", () => {
 
   checkClean(entries, ["hunter2"]);
   assert.match(
-    text(
+    stringOf(
       get(opened(entries).entries, 0, "request", "postData", "text"),
       "the body"
     ),
@@ -159,7 +159,7 @@ test("a JWT: its stand-in says when it expires and nothing else", () => {
 
   checkClean(signedIn, [token, itemAt(token.split("."), 1)]);
   checkClean(alone, [token, itemAt(token.split("."), 1)]);
-  const [, claims] = text(
+  const [, claims] = stringOf(
     get(opened(alone).entries, 0, "request", "headers", 0, "value"),
     "the header"
   ).split(".");
@@ -182,7 +182,7 @@ test("a token of digits only, as a number and as text", () => {
   assert.equal(
     typeof get(
       parse(
-        text(
+        stringOf(
           get(opened(entries).entries, 0, "response", "content", "text"),
           "the answer"
         )
@@ -237,7 +237,7 @@ test('headers: authorization of any kind and keys without "X-", and the scheme w
     "short",
   ]);
   assert.match(
-    text(
+    stringOf(
       get(opened(entries).entries, 1, "request", "headers", 0, "value"),
       "the header"
     ),
@@ -259,7 +259,7 @@ test("cookies: every value goes, the names and the rest stay, and a deleted cook
 
   checkClean(entries, ["abc123def456", "dark", "flag"]);
   assert.match(
-    text(
+    stringOf(
       get(opened(entries).entries, 0, "response", "headers", 0, "value"),
       "the header"
     ),
@@ -292,7 +292,7 @@ test("in an answer: tokens under any secret name, in lists and parents, and a se
   assert.equal(
     get(
       parse(
-        text(
+        stringOf(
           get(opened(entries).entries, 0, "response", "content", "text"),
           "the answer"
         )
@@ -315,7 +315,7 @@ test("in an answer: a short number is a secret under the name of a code, and a c
   };
   const entries = [harEntry({ url: API, response })];
   const cleaned = parse(
-    text(
+    stringOf(
       get(opened(entries).entries, 0, "response", "content", "text"),
       "the answer"
     )
@@ -357,28 +357,28 @@ test("a plain word that is also a password is removed as the password, and where
   assert.equal(save(entries).isSameScript, true);
   assert.notEqual(
     get(
-      parse(text(get(login, "request", "postData", "text"), "the body")),
+      parse(stringOf(get(login, "request", "postData", "text"), "the body")),
       "password"
     ),
     "demo"
   );
   assert.equal(
     get(
-      parse(text(get(login, "request", "postData", "text"), "the body")),
+      parse(stringOf(get(login, "request", "postData", "text"), "the body")),
       "name"
     ),
     "demo"
   );
   assert.notEqual(
     get(
-      parse(text(get(login, "response", "content", "text"), "the answer")),
+      parse(stringOf(get(login, "response", "content", "text"), "the answer")),
       "typed"
     ),
     "demo"
   );
   assert.equal(
     get(
-      parse(text(get(room, "request", "postData", "text"), "the body")),
+      parse(stringOf(get(room, "request", "postData", "text"), "the body")),
       "name"
     ),
     "demo"
@@ -392,11 +392,11 @@ test("an empty secret stays empty", () => {
   ]).entries;
 
   assert.deepEqual(
-    parse(text(get(entry, "request", "postData", "text"), "the body")),
+    parse(stringOf(get(entry, "request", "postData", "text"), "the body")),
     { password: "", token: null }
   );
   assert.deepEqual(
-    parse(text(get(entry, "response", "content", "text"), "the answer")),
+    parse(stringOf(get(entry, "response", "content", "text"), "the answer")),
     { token: "" }
   );
 });

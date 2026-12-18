@@ -14,7 +14,7 @@ import {
   itemAt,
   loadActionSteps,
   responseId,
-  text,
+  stringOf,
 } from "./helpers.ts";
 
 const steps = loadActionSteps();
@@ -44,12 +44,12 @@ test("the Server Action and the two ?_rsc= page fetches are steps marked as left
   assert.equal(pageFetches.length, 2);
   assert.equal(leftOut.length, 3);
   assert.match(
-    text(action.leftOut, "its reason"),
+    stringOf(action.leftOut, "its reason"),
     /^Next\.js Server Action: /u
   );
   for (const step of pageFetches) {
     assert.match(
-      text(step.leftOut, "its reason"),
+      stringOf(step.leftOut, "its reason"),
       /^Next\.js page fetch \(\?_rsc=\): /u
     );
   }
@@ -111,7 +111,7 @@ test("scripts from the action recording leave the three steps out with a comment
       /next-action|WebKitFormBoundary|\$K1|Main boardroom|multipart/iu
     );
     assert.ok(
-      !script.includes(text(header(action, "next-action"), "the action id"))
+      !script.includes(stringOf(header(action, "next-action"), "the action id"))
     );
     for (const id of [assetId, roomId]) {
       assert.ok(!script.includes(id), `${id} is not in the script`);

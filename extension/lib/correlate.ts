@@ -8,7 +8,6 @@ import type {
   JsonPath,
   Leaf,
   Link,
-  NamedValue,
   Place,
   Source,
   Step,
@@ -215,15 +214,14 @@ export const SCHEME = /^(?<scheme>[A-Za-z][A-Za-z0-9_-]* )(?<token>\S+)$/u;
 type RequestValue = Place & { value: Leaf["value"] };
 
 // Each header with the part of its value that can come from a response: all of it, or what follows a scheme word.
-const headerValues = (step: Step): RequestValue[] => {
-  return step.headers.flatMap(({ name, value }, index): RequestValue[] => {
+const headerValues = (step: Step): RequestValue[] =>
+  step.headers.flatMap(({ name, value }, index): RequestValue[] => {
     if (UNLINKED_HEADER.test(name)) {
       return [];
     }
     const [, prefix = "", token = value] = SCHEME.exec(value) ?? [];
     return [{ where: "header", at: index, value: token, prefix }];
   });
-};
 
 // The hash that stands for a GraphQL query is part of the page's code, not a record.
 export const isQueryHash = ({ path }: { path: JsonPath }): boolean =>

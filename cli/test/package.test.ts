@@ -23,7 +23,7 @@ import {
   messageOf,
   parse,
   recordOf,
-  text,
+  stringOf,
 } from "../../extension/test/helpers.ts";
 import { ROOT, CSRF, dir, scriptOf } from "./tool.ts";
 
@@ -69,7 +69,7 @@ const PACKED = [
     "extension/lib/refusal-steps",
     ...LIB.map((name) => `extension/lib/${name}`),
   ].flatMap((path) => [`dist/${path}.js`, `dist/${path}.d.ts`]),
-].sort();
+].toSorted();
 const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/iu;
 const HOME_FOLDER = /\/(?:Users|home)\/\w|[A-Z]:\\Users\\/u;
 const REPOSITORY_LINK = /github\.com\//iu;
@@ -78,18 +78,20 @@ const REPOSITORY_LINK = /github\.com\//iu;
 const npmEnv = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !/^npm_/iu.test(name))
 );
-const npm = (args: string[], cwd: string) =>
-  new Promise<string>((resolve, reject) => {
-    execFile(
-      "npm",
-      args,
-      { cwd, env: npmEnv, shell: process.platform === "win32" },
-      (error, stdout, stderr) =>
-        error
-          ? reject(new Error(`npm ${args.join(" ")}: ${stderr}`))
-          : resolve(stdout)
-    );
-  });
+const npm = async (args: string[], cwd: string): Promise<string> => {
+  try {
+    const { stdout } = await promisify(execFile)("npm", args, {
+      cwd,
+      env: npmEnv,
+      shell: process.platform === "win32",
+    });
+    return stdout;
+  } catch (error) {
+    throw new Error(`npm ${args.join(" ")}: ${get(error, "stderr")}`, {
+      cause: error,
+    });
+  }
+};
 const readJson = (file: string): unknown =>
   parse(readFileSync(nodePath.join(ROOT, file), "utf-8"));
 
@@ -116,7 +118,7 @@ const installPacked = async (): Promise<Packed> => {
     0
   );
   const [filename, files] = [
-    text(get(info, "filename"), "the name of the packed file"),
+    stringOf(get(info, "filename"), "the name of the packed file"),
     listOf(get(info, "files"), "the packed files"),
   ];
   writeFileSync(nodePath.join(folder, "package.json"), '{"private":true}');
@@ -127,7 +129,9 @@ const installPacked = async (): Promise<Packed> => {
   return {
     folder,
     installed: nodePath.join(folder, "node_modules/qadaddy"),
-    paths: files.map((file) => text(get(file, "path"), "a packed path")).sort(),
+    paths: files
+      .map((file) => stringOf(get(file, "path"), "a packed path"))
+      .toSorted(),
   };
 };
 
@@ -136,7 +140,7 @@ let packed: Promise<Packed> | undefined;
  * What each test below needs: the packed tool, installed in an empty folder. It is installed once, for all of them. When that
  * fails, each test that needs it fails with the same words, so one cause is not read as several faults.
  */
-const theInstalledTool = async (): Promise<Packed> => {
+const theInstalledTool = (): Promise<Packed> => {
   packed ??= installPacked();
   return packed.catch((error: unknown) => {
     throw new Error(
@@ -158,10 +162,10 @@ test("the packed tool installs in an empty folder without a network or an accoun
 
 test("the installed package holds the engine of the panel, file by file", async () => {
   const { installed } = await theInstalledTool();
-  const lib = readdirSync(nodePath.join(ROOT, "dist/extension/lib")).sort();
+  const lib = readdirSync(nodePath.join(ROOT, "dist/extension/lib")).toSorted();
 
   assert.deepEqual(
-    readdirSync(nodePath.join(installed, "dist/extension/lib")).sort(),
+    readdirSync(nodePath.join(installed, "dist/extension/lib")).toSorted(),
     lib
   );
   for (const name of lib) {
@@ -194,7 +198,7 @@ test("a project can import each path that it could before the tool was built: th
   const [names, name, tool] = [
     get(imported, "names"),
     get(imported, "name"),
-    text(get(imported, "tool"), "the path of the tool"),
+    stringOf(get(imported, "tool"), "the path of the tool"),
   ];
   const own = await Promise.all(
     LIB.map(async (file) =>
@@ -244,7 +248,7 @@ test("the packed README is the one for npm, and nothing in it needs the reposito
   );
   assert.match(
     readFileSync(nodePath.join(ROOT, ".github/README.md"), "utf-8"),
-    /^<h1 align="center">\n  <img src="\.\.\/docs\/banner\.svg" alt="QADaddy"/u
+    /^<h1 align="center">\n {2}<img src="\.\.\/docs\/banner\.svg" alt="QADaddy"/u
   );
 });
 
@@ -269,7 +273,7 @@ test("package.json is ready for npm: public, without links to a private page, an
     ["qadaddy", undefined, "appDaddy Studios", "MIT", { node: ">=22" }]
   );
   assert.ok(
-    text(description, "the description").length > 0 &&
+    stringOf(description, "the description").length > 0 &&
       listOf(keywords, "the keywords").length > 0
   );
   assert.equal(dependencies, undefined);
@@ -287,7 +291,7 @@ test("package.json is ready for npm: public, without links to a private page, an
     ["npm test", "npm run build"]
   );
   assert.match(
-    text(get(scripts, "test"), "the test script"),
+    stringOf(get(scripts, "test"), "the test script"),
     /^npm run typecheck && npm run build && node --test /u
   );
   for (const field of ["repository", "bugs", "homepage"]) {

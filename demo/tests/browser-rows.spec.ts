@@ -650,9 +650,7 @@ test(
       const { text, made } = await recordOnSite(site, async (tab) => {
         const answers = [true, false, true];
         tab.on("dialog", async (dialog) => {
-          await new Promise<void>((done) => {
-            setTimeout(done, 1500);
-          });
+          await sleep(1500);
           await (answers.shift() ? dialog.accept() : dialog.dismiss());
         });
         for (const name of ["Yes", "No", "Tell", "Plain"]) {

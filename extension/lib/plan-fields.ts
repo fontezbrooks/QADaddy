@@ -53,14 +53,13 @@ export const toRef = (link: Link): Ref => {
   };
 };
 
-const mergeStrings = (parts: PlanPart[]): PlanPart[] => {
-  return parts.reduce<PlanPart[]>((merged, part) => {
+const mergeStrings = (parts: PlanPart[]): PlanPart[] =>
+  parts.reduce<PlanPart[]>((merged, part) => {
     const last = merged.at(-1);
     return typeof part === "string" && typeof last === "string"
       ? [...merged.slice(0, -1), last + part]
       : [...merged, part];
   }, []);
-};
 
 const joinParts = (groups: PlanPart[][], separator: string): PlanPart[] =>
   groups.flatMap((group, index) =>
@@ -230,8 +229,8 @@ export const requestFields = (step: Step): RequestField[] => [
  * In the body of a step that sends a password, the address (email) is listed too, as `optional`:
  * it is not hidden, it is a variable whose default is the recorded address.
  */
-export const secretFields = (steps: Step[], links: Link[]): SecretField[] => {
-  return steps.flatMap((step, index) => {
+export const secretFields = (steps: Step[], links: Link[]): SecretField[] =>
+  steps.flatMap((step, index) => {
     const isLinked = ({ where, at }: RequestField): boolean =>
       links.some(
         (link) =>
@@ -272,7 +271,6 @@ export const secretFields = (steps: Step[], links: Link[]): SecretField[] => {
         : [];
     });
   });
-};
 
 // One variable per (name, value): the same secret sent twice shares a variable, and a different
 // value under a taken name gets NAME_2, NAME_3... so a replay never sends the wrong one.

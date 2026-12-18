@@ -23,7 +23,7 @@ import {
   messageOf,
   parse,
   responseId,
-  text,
+  stringOf,
   there,
 } from "./helpers.ts";
 import { API, APP, ID, JSON_TYPE, generate } from "./playwright-shared.ts";
@@ -338,7 +338,10 @@ test("a request that gets no answer fails with the reason only: Playwright adds 
   });
 
   assert.equal(messageOf(error), "apiRequestContext.get: connect ECONNREFUSED");
-  assert.doesNotMatch(text(get(error, "stack"), "its stack"), /live-token/u);
+  assert.doesNotMatch(
+    stringOf(get(error, "stack"), "its stack"),
+    /live-token/u
+  );
 });
 
 // ---------- linked values ----------

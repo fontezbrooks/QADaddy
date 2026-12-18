@@ -36,11 +36,11 @@ export const role = (kind: string, name: string): Written => ({
 /** An action `seconds` after the start, with the fields `more`. testOf() takes it only when it is a whole one. */
 export const action = <
   Kind extends RecordedAction["kind"],
-  More extends object,
+  Fields extends object,
 >(
   kind: Kind,
   seconds: number,
-  more: More
+  more: Fields
 ) => ({ kind, at: at(seconds), page: `${SITE}/sign-in`, ...more });
 export const click = (seconds: number, name: string) =>
   action("click", seconds, {

@@ -363,8 +363,11 @@ test("a token in a header goes only to the address that it was recorded for", ()
 
   const { bash = "" } = scriptsOf(recording);
 
-  assert.match(bash, /BASE_URL\}\/x" \\\n  -H "apikey: \$QADADDY_APIKEY"/u);
-  assert.match(bash, /BASE_URL_2\}\/x" \\\n  -H "apikey: \$QADADDY_APIKEY_2"/u);
+  assert.match(bash, /BASE_URL\}\/x" \\\n {2}-H "apikey: \$QADADDY_APIKEY"/u);
+  assert.match(
+    bash,
+    /BASE_URL_2\}\/x" \\\n {2}-H "apikey: \$QADADDY_APIKEY_2"/u
+  );
 });
 
 // ---------- linked ----------

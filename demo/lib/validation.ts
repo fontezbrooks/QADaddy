@@ -6,11 +6,12 @@ const MAX_URL_LENGTH = 2000;
 const ALLOWED_URL_PROTOCOLS = ["http:", "https:", "rtsp:", "rtmp:"];
 
 export class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string
-  ) {
+  override name = "HttpError";
+  readonly status: number;
+
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -49,7 +50,7 @@ const requireTimezone = (value: unknown): string => {
     );
   }
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    Intl.DateTimeFormat("en-US", { timeZone: value });
   } catch {
     throw new HttpError(
       400,

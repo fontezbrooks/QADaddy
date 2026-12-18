@@ -11,7 +11,11 @@ import { chromium } from "playwright-core";
 import type { Locator } from "playwright-core";
 
 import type { Entry } from "../../extension/lib/types.ts";
-import { portOf } from "../../extension/test/helpers.ts";
+import {
+  portOf,
+  listening,
+  closeServer,
+} from "../../extension/test/helpers.ts";
 import type { Site } from "./site.ts";
 
 /** A finished call as Chrome's DevTools hands it to the panel: the entry, and a function that gets its answer. */
@@ -52,14 +56,8 @@ export const shownText = async (locator: Locator): Promise<string> => {
 /** Starts a server for `handler` on a free port. Returns its address and a function that stops it. */
 export const serve = async (handler: RequestListener): Promise<Site> => {
   const server = createServer(handler);
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const stop = () =>
-    new Promise<void>((resolve) => {
-      server.close(() => resolve());
-      server.closeAllConnections();
-    });
+  await listening(server);
+  const stop = () => closeServer(server);
   return { base: `http://127.0.0.1:${portOf(server)}`, stop };
 };
 

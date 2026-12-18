@@ -36,7 +36,7 @@ const toBase64Url = (value: Json): string =>
   btoa(JSON.stringify(value))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/u, "");
+    .replace(/[=]+$/u, "");
 
 const expiryOf = (token: string): number | null => {
   try {

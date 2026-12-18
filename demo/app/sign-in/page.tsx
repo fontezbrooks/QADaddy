@@ -98,7 +98,9 @@ export default function SignInPage() {
             }
           />
         </label>
-        <button disabled={isSending}>{labels.submit}</button>
+        <button type="submit" disabled={isSending}>
+          {labels.submit}
+        </button>
       </form>
       <p>
         <button

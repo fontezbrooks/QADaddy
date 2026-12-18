@@ -98,7 +98,7 @@ test("rejects API calls without a valid session cookie", async () => {
     401
   );
 
-  const forged = cookie.replace(/=.*/u, "=forged-token.forged-signature");
+  const forged = cookie.replace(/[=].*/u, "=forged-token.forged-signature");
   assert.equal(
     (await makeClient(app.base, forged)("GET", "/api/assets")).status,
     401

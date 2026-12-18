@@ -142,16 +142,15 @@ export const deleteAsset = (userId: string, id: string): { id: string } => {
 
 // ---------- rooms ----------
 
-export const listRooms = (userId: string): Room[] => {
+export const listRooms = (userId: string): Room[] =>
   // ponytail: one extra query per room for its asset ids; join and group if a user ever has many rooms.
-  return getDb()
+  getDb()
     .select()
     .from(rooms)
     .where(eq(rooms.userId, userId))
     .orderBy(INSERT_ORDER)
     .all()
     .map(toRoom);
-};
 
 export const createRoom = (userId: string, name: string): Room => {
   const row = {

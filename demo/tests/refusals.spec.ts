@@ -23,7 +23,7 @@ import {
   get,
   itemAt,
   recordOf,
-  text as textOf,
+  stringOf as textOf,
   there,
 } from "../../extension/test/helpers.ts";
 import { brokenSite } from "./proxy.ts";

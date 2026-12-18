@@ -192,7 +192,7 @@ test("bracketed form names are named after the nearest secret-looking key", () =
     )
   );
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /=one|=two|=three|=four/u);
+    assert.doesNotMatch(script, /[=]one|=two|=three|=four/u);
   }
 });
 

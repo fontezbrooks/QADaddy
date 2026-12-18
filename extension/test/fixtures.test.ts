@@ -27,7 +27,7 @@ import {
   recordedToken,
   responseId,
   sendsApiKey,
-  text,
+  stringOf,
   there,
 } from "./helpers.ts";
 
@@ -147,7 +147,7 @@ test("fixture demo-csrf: each of the three writes made a record and sent the tok
       step.status,
       headerValues(step, "x-csrf-token"),
     ]),
-    Array(3).fill([201, [token]])
+    Array.from({ length: 3 }, () => [201, [token]])
   );
 });
 
@@ -283,7 +283,10 @@ test("fixture demo-share: the invite is read and taken back by its own id, below
 
   assert.deepEqual(
     last.map((step) => [pathOf(step), step.status]),
-    Array(2).fill([`/api/rooms/${room}/invites/${invite}`, 200])
+    Array.from({ length: 2 }, () => [
+      `/api/rooms/${room}/invites/${invite}`,
+      200,
+    ])
   );
 });
 
@@ -334,7 +337,7 @@ test("fixture demo-action: the body of the Server Action is the room and its new
     )
   );
 
-  const body = text(action().body, "its body");
+  const body = stringOf(action().body, "its body");
 
   assert.match(
     headerValues(action(), "content-type").join(","),
@@ -348,7 +351,7 @@ test("fixture demo-action: the body of the Server Action is the room and its new
 
 test("fixture demo-action: the answer to the Server Action is a stream of rows of React, with the new name in it", () => {
   assert.match(
-    text(action().responseBody, "its answer"),
+    stringOf(action().responseBody, "its answer"),
     /^0:\{.*\}\n1:\{"name":"Main boardroom"\}\n$/u
   );
 });

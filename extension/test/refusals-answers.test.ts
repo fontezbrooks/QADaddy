@@ -11,7 +11,14 @@ import {
   parseStatuses,
 } from "../lib/refusals.ts";
 import type { Entry } from "../lib/types.ts";
-import { DEMO_ORIGIN, get, harEntry, itemAt, text, there } from "./helpers.ts";
+import {
+  DEMO_ORIGIN,
+  get,
+  harEntry,
+  itemAt,
+  stringOf,
+  there,
+} from "./helpers.ts";
 import { miniSite, runRefusals } from "./mini-site.ts";
 import type { SiteAnswer, SiteCall } from "./mini-site.ts";
 import {
@@ -197,7 +204,7 @@ const runGraphql = ({
     // The first user makes its record first: 1 is the first user's, 2 the second one's.
     const isForeign =
       call.headers.Authorization.includes("token-for-b") &&
-      text(get(call.data, "variables", "id"), "the id").endsWith("1");
+      stringOf(get(call.data, "variables", "id"), "the id").endsWith("1");
     return isForeign
       ? { status: 200, body: foreign }
       : ok({ data: { note: { text: "hi" } } });

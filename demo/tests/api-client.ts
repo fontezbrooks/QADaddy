@@ -2,7 +2,11 @@
 
 import assert from "node:assert/strict";
 
-import { get, parse, text as textOf } from "../../extension/test/helpers.ts";
+import {
+  get,
+  parse,
+  stringOf as textOf,
+} from "../../extension/test/helpers.ts";
 
 export const PASSWORD = "correct-horse-battery";
 

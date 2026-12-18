@@ -52,7 +52,7 @@ function fileWith(mark: string, kind: 'whole' | 'blocked' | 'left out'): string 
   const leftOut: Call = { path: `/${mark}?${mark}=${mark}`, headers: { 'Next-Action': mark }, answerType: 'text/x-component', answer: LOST };
   const whole: Call[] = [
     { path: '/login', body: JSON.stringify({ email: 'ada@a.test', password: mark, [mark]: mark, [`${mark}token`]: mark, list: [mark, 1] }), answer: { [mark]: ID, deep: { [`k${mark}`]: [{ [`${mark}k`]: ITEM }] }, text: mark }, setCookie: `${mark}=${mark}; Path=/` },
-    { path: `/rooms/${ID}/${mark}?${mark}=${mark}&token=${mark}&id=${ITEM}#${mark}`, headers: { 'X-Note': mark, 'X-Api-Key': mark, [`X-${mark}`]: mark, [mark]: ID, 'X-Room': `Bearer ${ITEM}`, Cookie: `${mark}=${mark}`, Origin: 'http://a.test' } },
+    { path: `/rooms/${ID}/${mark}?${mark}=${mark}&token=${mark}&id=${ITEM}#${mark}`, headers: { Accept: mark, 'X-Note': mark, 'X-Api-Key': mark, [`X-${mark}`]: mark, [mark]: ID, 'X-Room': `Bearer ${ITEM}`, Cookie: `${mark}=${mark}`, Origin: 'http://a.test' } },
     { path: '/graphql', body: JSON.stringify({ operationName: mark, query: `mutation A { a(x: ${JSON.stringify(mark)}) }`, variables: { [mark]: ITEM, b: mark } }), headers: { Authorization: `Bearer ${jwt}.x` }, answer: { data: { [mark]: mark } } },
     { path: '/graphql', body: JSON.stringify({ operationName: mark, query: 'query A { a }', variables: { [mark]: `other ${mark}` } }), answer: { data: { [mark]: 1 } } },
     { path: '/form', type: 'application/x-www-form-urlencoded', body: form },
@@ -107,7 +107,7 @@ function refusalsWith(mark: string): Recording {
   const marked = [`mutation ${'A'} { a }`, 'query B { b }'].map((query, index) => ({
     ...last,
     startedDateTime: new Date(Date.parse(last.startedDateTime ?? '') + 1000 * (index + 1)).toISOString(),
-    request: { ...last.request, url: `http://localhost:3000/api/${mark}/graphql?${mark}=${mark}`, postData: { mimeType: 'application/json', text: JSON.stringify({ operationName: mark, query, variables: { [mark]: mark } }) } },
+    request: { ...last.request, headers: [...(last.request.headers ?? []).filter(({ name }) => !/^accept$/i.test(name)), { name: 'Accept', value: mark }], url: `http://localhost:3000/api/${mark}/graphql?${mark}=${mark}`, postData: { mimeType: 'application/json', text: JSON.stringify({ operationName: mark, query, variables: { [mark]: mark } }) } },
     // A call that failed is named in a note: nothing shows what its right answer is.
     ...(index === 1 && last.response !== undefined ? { response: { ...last.response, status: 500 } } : {}),
   }));

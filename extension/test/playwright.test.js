@@ -7,8 +7,8 @@ import { correlate } from '../lib/correlate.ts';
 import { generateTypeScript, howToRun } from '../lib/codegen.ts';
 import { toSteps } from '../lib/har.ts';
 import { generatePlaywright } from '../lib/playwright.ts';
-import { jwt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadWriteSteps, makeStep, responseId } from './helpers.js';
-import { answer, asRecorded, play } from './stand-in.js';
+import { jwt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadWriteSteps, makeStep, responseId } from './helpers.ts';
+import { answer, asRecorded, play } from './stand-in.ts';
 
 const API = 'https://api.example.com';
 const APP = 'https://app.example.com';

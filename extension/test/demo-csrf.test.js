@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { isSignIn, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, responseId } from './helpers.js';
+import { isSignIn, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, responseId } from './helpers.ts';
 
 const CSRF_HEADER = 'x-csrf-token';
 

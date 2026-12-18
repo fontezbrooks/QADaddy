@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate, isIdLike } from '../lib/correlate.ts';
 import { isApiEntry, parseOrigins, toSteps } from '../lib/har.ts';
-import { DEMO_ORIGIN, loadEntries, loadSteps, loadWriteSteps, makeStep, responseId } from './helpers.js';
+import { DEMO_ORIGIN, loadEntries, loadSteps, loadWriteSteps, makeStep, responseId } from './helpers.ts';
 
 const UUID_A = '3f2b8c1e-9d4a-4b7f-8e21-5c6d7a8b9c0d';
 const API = 'https://api.test';

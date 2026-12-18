@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateBash, generateTypeScript, howToRun } from '../lib/codegen.ts';
 import { correlate } from '../lib/correlate.ts';
-import { jwt, makeStep } from './helpers.js';
+import { jwt, makeStep } from './helpers.ts';
 
 const API = 'https://api.example.com';
 const OTHER = 'https://other.example.com';

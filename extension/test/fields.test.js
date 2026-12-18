@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { parseFields } from '../lib/fields.ts';
 import { generatePlaywright } from '../lib/playwright.ts';
-import { makeStep } from './helpers.js';
-import { answer, play } from './stand-in.js';
+import { makeStep } from './helpers.ts';
+import { answer, play } from './stand-in.ts';
 
 const API = 'https://api.example.com';
 const CHANGED = 'fields that changed since the recording';

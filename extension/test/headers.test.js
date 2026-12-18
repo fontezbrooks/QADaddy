@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript, isHardCodedHeader } from '../lib/codegen.ts';
-import { loadSteps, makeStep } from './helpers.js';
+import { loadSteps, makeStep } from './helpers.ts';
 
 const API = 'https://api.test';
 const TOKEN = '3c3fed2d0c3e95aea990f8d2c37331dc';

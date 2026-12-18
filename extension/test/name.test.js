@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { makeStep } from './helpers.js';
+import { makeStep } from './helpers.ts';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 

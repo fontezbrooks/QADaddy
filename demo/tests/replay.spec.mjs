@@ -31,7 +31,7 @@ import { generateBash, generateTypeScript } from '../../extension/lib/codegen.ts
 import {
   isDemoWrite, isKeyCreate, isSignIn, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, loadKeyOnlySteps, loadShareSteps,
   responseId,
-} from '../../extension/test/helpers.js';
+} from '../../extension/test/helpers.ts';
 import { build, start } from './site.mjs';
 
 // Async, so the test process can go on reading the server's output while a script runs.

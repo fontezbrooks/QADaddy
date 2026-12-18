@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { blockers, generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { isDemoWrite, isSignIn, loadActionEntries, loadActionSteps, responseId } from './helpers.js';
+import { isDemoWrite, isSignIn, loadActionEntries, loadActionSteps, responseId } from './helpers.ts';
 
 const steps = loadActionSteps();
 const header = (step, wanted) => step.headers.find(({ name }) => name.toLowerCase() === wanted)?.value;

@@ -11,7 +11,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { correlate } from '../lib/correlate.ts';
 import { LOWEST_NODE, generateBash, generateTypeScript, howToRun } from '../lib/codegen.ts';
-import { jwt, loadWriteSteps, withToken } from './helpers.js';
+import { jwt, loadWriteSteps, withToken } from './helpers.ts';
 
 // The server runs in this process, so child processes must be async or they would deadlock it.
 const run = promisify(execFile);

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { makeStep } from './helpers.js';
+import { makeStep } from './helpers.ts';
 
 // The servers run in this process, so child processes must be async or they would deadlock them.
 const run = promisify(execFile);

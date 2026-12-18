@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chainOf, fromHar, toHar } from '../lib/recording.ts';
-import { harEntry, jwt } from './helpers.js';
+import { harEntry, jwt } from './helpers.ts';
 
 const API = 'https://api.test';
 const APP = 'https://app.test';

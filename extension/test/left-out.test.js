@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { correlate } from '../lib/correlate.ts';
 import { blockers, cookieNote, generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { leftOutReason, toSteps } from '../lib/har.ts';
-import { makeStep } from './helpers.js';
+import { makeStep } from './helpers.ts';
 
 const run = promisify(execFile);
 const API = 'https://api.test';

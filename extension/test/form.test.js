@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript, secretFields } from '../lib/codegen.ts';
 import { entryToStep } from '../lib/har.ts';
-import { makeStep } from './helpers.js';
+import { makeStep } from './helpers.ts';
 
 const API = 'https://api.test';
 const FORM = 'application/x-www-form-urlencoded';

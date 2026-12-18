@@ -6,6 +6,9 @@ on:
     # Mondays at 09:23 UTC, which is 4:23 am Eastern time in winter and 5:23 am in summer.
     - cron: '23 9 * * 1'
   workflow_dispatch:
+  # For the proof run only. Taken out again before the merge.
+  pull_request:
+    paths: [.github/workflows/demo.yml]
 
 permissions:
   contents: read

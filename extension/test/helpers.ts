@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Server } from 'node:net';
 import { toSteps } from '../lib/har.ts';
 import type { Entry, NamedValue, Step } from '../lib/types.ts';
 
@@ -43,6 +44,13 @@ export function listOf(value: unknown, what: string): unknown[] {
 export function recordOf(value: unknown, what: string): Record<string, unknown> {
   if (!isObject(value)) throw new TypeError(`Expected ${what} to be an object.`);
   return value;
+}
+
+/** The port of a server that listens on one. */
+export function portOf(server: Server): number {
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new TypeError('Expected a server that listens on a port.');
+  return address.port;
 }
 
 /** A value that the test knows is there. */

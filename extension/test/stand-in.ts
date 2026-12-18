@@ -40,7 +40,7 @@ export interface CallOptions { method?: string; headers?: Record<string, unknown
 /** What a test gets for a call: a response, or whatever a test of the stand-in makes. */
 export type Reply = (call: SentCall, index: number) => unknown;
 
-let dir = '';
+let dir: string;
 
 before(() => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-playwright-'));

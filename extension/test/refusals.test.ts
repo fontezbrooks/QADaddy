@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { DEFAULT_STATUSES, NO_CHOICES, parseStatuses } from '../lib/refusals.ts';
 import { fromHar, refusalTest, toHar } from '../lib/recording.ts';
 import type { Entry } from '../lib/types.ts';
-import { DEMO_ORIGIN, get, harEntry, itemAt, messageOf, parse, recordOf, text, there } from './helpers.ts';
+import { DEMO_ORIGIN, get, harEntry, itemAt, jwt, messageOf, parse, recordOf, text, there } from './helpers.ts';
 import { FIRST, SECOND, miniSite, runRefusals } from './mini-site.ts';
 import type { Site, SiteAnswer, SiteCall } from './mini-site.ts';
 import { API, BEARER, BOTH, ENV, MAKE, READ, REFUSE, SIGN_IN, UUID, callOf, callsOf, fixture, made, notesOf, runNotes } from './refusal-recordings.ts';
@@ -102,6 +102,15 @@ test('without sign-in: a token in the query is taken out, and a recorded COOKIE 
 
   assert.deepEqual(problems, []);
   assert.deepEqual(sent.filter(({ status }) => status === 401).map(({ url, cookies }) => [url, cookies]), [[`${API}/feed?page=1&size=2`, {}], [`${API}/last`, {}]]);
+});
+
+test('without sign-in: a token in the query is taken out of an address that takes an id of this run', async () => {
+  const read = harEntry({ url: `${API}/notes/${UUID}?access_token=abcdef123456`, headers: BEARER, response: { id: UUID }, second: 3 });
+
+  const { sent } = await runNotes([SIGN_IN, MAKE, read], REFUSE, { env: { PASSWORD: 'a', ACCESS_TOKEN: 'live' } });
+
+  const alone = sent.filter(({ method, headers }) => method === 'GET' && headers.Authorization === undefined).map(({ url }) => url);
+  assert.deepEqual(alone, [`${API}/notes/33333333-3333-4333-8333-000000000001`]);
 });
 
 test('a key that the sign-in sent too belongs to the app and stays in every call', async () => {
@@ -205,6 +214,31 @@ test('a site that looks at the token first refuses the call without sign-in beca
   assert.equal(sameWords.problems.length, 3);
   assert.match(itemAt(sameWords.problems, 0), /^Step 7, POST \/api\/assets: it is not clear whether this is refused without sign-in\.\s.*the same answer as to the call without the CSRF token/s);
   assert.deepEqual(otherWords.problems, []);
+});
+
+test('a text that says it is JSON and is not is sent as bytes, in the refused call too, because Playwright would quote it', async () => {
+  const lines = '{"a":1}\n{"b":2}';
+
+  const { sent } = await runNotes([SIGN_IN, { ...MAKE, request: { ...MAKE.request, postData: { mimeType: 'application/json', text: lines } } }], REFUSE);
+
+  const bodies = sent.filter(({ url }) => url.endsWith('/notes')).map(({ data }) => data);
+  assert.deepEqual(bodies, Array(2).fill(Buffer.from(lines)), 'without sign-in, and the real one');
+});
+
+/** What the test of a call with a token says when the server refuses the call, and the token of this run has expired. */
+async function saysOfExpired(): Promise<string> {
+  const token = (year: number): string => `Bearer ${jwt({ exp: Date.UTC(year, 0, 2, 3, 4, 5) / 1000 })}`;
+  const read = harEntry({ url: `${API}/notes`, headers: { Authorization: token(2100) }, response: { ok: true } });
+  const { error } = await runRefusals(made([read]).text, { answerTo: () => ({ status: 401, body: 'no' }) }, { env: { AUTHORIZATION: token(2026) } });
+  return messageOf(error);
+}
+
+test('a refused real call whose token has expired is named with the time, and with the variable for a new one', async () => {
+  assert.match(await saysOfExpired(), /The token in AUTHORIZATION expired at 2026-01-02T03:04:05Z\. .*AUTHORIZATION='Bearer <new token>' npx playwright test /);
+});
+
+test('the command for a run with a new token names the file of the refusal test', { todo: 'it names chain.spec.ts, the file of the Playwright test: expiryHelper() in lib/playwright.ts knows no other' }, async () => {
+  assert.match(await saysOfExpired(), /npx playwright test refusals\.spec\.ts/);
 });
 
 // ---------- N4: what counts as refused ----------
@@ -378,6 +412,22 @@ test('an open call is named with both explanations and the words that mark it, a
   assert.ok(marked.calls.some(({ call }) => call === 'GET /api/csrf'), 'the others are still tested');
 });
 
+const ONLY_OTHERS = { ...NO_CHOICES, openCalls: ['no sign-in: POST /notes', 'no sign-in: GET /notes/*'] };
+
+test('when only a second user is left to test, the test is named after that and sends nothing without sign-in', async () => {
+  const { tests, sent, problems } = await runNotes([SIGN_IN, MAKE, READ], REFUSE, { refusals: ONLY_OTHERS });
+
+  assert.deepEqual([tests, problems], [['refuses calls as another user'], []]);
+  assert.deepEqual(sent.filter(({ headers, url }) => headers.Authorization === undefined && !url.endsWith('/login')), []);
+});
+
+test('when only a second user is left to test and there is none, nothing is sent, and a skipped test says what is missing', async () => {
+  const { tests, skippedTests, sent } = await runNotes([SIGN_IN, MAKE, READ], REFUSE, { refusals: ONLY_OTHERS, env: { PASSWORD: 'a' } });
+
+  assert.deepEqual([tests, sent], [[], []]);
+  assert.deepEqual(skippedTests, ['NOT tested as another user: 1 call. Set EMAIL_2 and PASSWORD_2 to a second test account.']);
+});
+
 test('a mark without a kind is for all kinds, one with a kind for that one, and one that fits no call is named', () => {
   const marks = (...openCalls: string[]) => callsOf([SIGN_IN, MAKE, READ], { ...NO_CHOICES, openCalls });
 
@@ -511,6 +561,43 @@ test('the second account is signed in with a user name too, in JSON and in a for
     assert.equal(second.reason, '');
     assert.deepEqual(sent.filter(({ url }) => url.endsWith('/login')).map(({ data }) => data), [typeof expected === 'string' ? 'grant_type=password&username=sam&password=a' : { username: 'sam', password: 'a' }, expected]);
   }
+});
+
+/** A site with a sign-in page that gives a new token each time, and the bodies of the sign-ins that it got. */
+function pageWithToken(nameOnPage: string) {
+  let given = 0;
+  const signIns: unknown[] = [];
+  const answerTo = (call: SiteCall): SiteAnswer => {
+    if (call.url.endsWith('/page')) return { status: 200, body: JSON.stringify({ csrfToken: `csrf-page-${(given += 1)}-0000`, lastUser: nameOnPage }) };
+    if (call.url.endsWith('/login')) { signIns.push(call.data); return { status: 200, body: '{"accessToken":"token-abc123def457"}' }; }
+    return { status: call.headers.Authorization === undefined ? 401 : 200, body: JSON.stringify({ id: `33333333-3333-4333-8333-${String(signIns.length).padStart(12, '0')}` }) };
+  };
+  return { site: { answerTo }, signIns };
+}
+
+test('the second user signs in with the token of its own sign-in page, and with its own name also when an answer had that of the first', async () => {
+  const name = 'sam-4f9a2c7e11';
+  const page = harEntry({ url: `${API}/page`, response: { csrfToken: 'csrf-abc123def456', lastUser: name }, second: 0 });
+  const signIn = harEntry({ method: 'POST', url: `${API}/login`, body: { csrfToken: 'csrf-abc123def456', username: name, password: 'secret-1' }, response: { accessToken: 'token-abc123def456' }, second: 1 });
+  const { site, signIns } = pageWithToken(name);
+
+  await runRefusals(made([page, signIn, MAKE, READ]).text, site, { env: { PASSWORD: 'a', EMAIL_2: 'b@x', PASSWORD_2: 'b' } });
+
+  assert.deepEqual(signIns, [{ csrfToken: 'csrf-page-1-0000', username: name, password: 'a' }, { csrfToken: 'csrf-page-2-0000', username: 'b@x', password: 'b' }]);
+});
+
+test('the second user is sent on to another page only where the recording was', async () => {
+  const cookie = { Cookie: 'sid=abc' };
+  const signIn = harEntry({ method: 'POST', url: `${API}/login`, body: { email: 'sam@example.com', password: 'secret-1' }, status: 303, responseHeaders: { 'Set-Cookie': 'sid=abc; Path=/' }, second: 1 });
+  const make = { ...MAKE, request: { ...MAKE.request, headers: [{ name: 'Cookie', value: 'sid=abc' }] } };
+  const entries = [signIn, make, harEntry({ url: `${API}/notes/${UUID}`, headers: cookie, status: 304, second: 3 })];
+  let count = 0;
+  const site: Site = { answerTo: (call) => (call.url.endsWith('/login') ? { status: 303, location: '/', cookies: { sid: String(get(call.data, 'email')) } } : { status: call.method === 'POST' ? 201 : 200, body: JSON.stringify({ id: `33333333-3333-4333-8333-${String((count += 1)).padStart(12, '0')}` }) }) };
+
+  const { sent } = await runRefusals(made(entries).text, site, { env: { PASSWORD: 'a', EMAIL_2: 'b@x', PASSWORD_2: 'b' } });
+
+  const own = sent.filter(({ url, data, cookies }) => (url.endsWith('/login') ? get(data, 'email') : cookies.sid) === 'b@x').map(({ method, url, options }) => [callOf({ method, url }).replace(/33333333\S+/, '*'), options.maxRedirects]);
+  assert.deepEqual(own, [['POST /login', undefined], ['POST /notes', 0], ['GET /notes/*', 0], ['GET /notes/*', 0]]);
 });
 
 test('a token of the first user that no answer gave is never sent by the second, and the step is listed', () => {

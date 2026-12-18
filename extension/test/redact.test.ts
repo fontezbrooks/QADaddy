@@ -235,6 +235,14 @@ test('JSON inside a text of an answer', () => {
   checkClean([harEntry({ url: API, response: { state } })], ['hunter2', 'qq11']);
 });
 
+test('of an answer in XML only the elements with a secret name lose their text', () => {
+  const answer = '<user><name>Ann</name><accessToken>qq11ww22</accessToken></user>';
+
+  const saved = checkGone([harEntry({ url: API, response: answer, mimeType: 'text/xml' })], ['qq11ww22']);
+
+  assert.match(saved.text, /<name>Ann<\/name>/);
+});
+
 test('an answer that is nearly JSON: a guard before it, one object per line, server-sent events, JavaScript, XML, a form', () => {
   const answers = [
     ')]}\',\n{"accessToken":"qq11ww22"}',

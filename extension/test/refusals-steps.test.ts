@@ -301,6 +301,12 @@ for (const [what, first] of Object.entries(HARMLESS)) {
   });
 }
 
+test('no sign-in in the recording: a call that the page also sent before it had a cookie or a token says so when it is named as open', () => {
+  const { text } = made([helloOf('/flags'), ...LATER, asked('/flags', OUTSIDE, 6)]);
+
+  assert.deepEqual(text.match(/\{ step: \d+, call: "[^"]*"[^}]*isAlsoBefore: true \}/g), ['{ step: 4, call: "GET /flags", isWrite: false, isAlsoBefore: true }']);
+});
+
 test('a recording with its sign-in is not changed by that rule', () => {
   const entries = [HELLO, { ...SIGN_IN, startedDateTime: there(EARLY.startedDateTime, 'its time') }, asked('/settings', VISIT, 3), ...LATER];
 
@@ -365,6 +371,35 @@ test('a GraphQL read whose recorded answer held no data is left out, and the rea
 
   assert.deepEqual(callsOf([SIGN_IN, MAKE, empty]), ['no sign-in: POST /notes']);
   assert.match(notesOf([SIGN_IN, MAKE, empty]), /POST \/graphql Notes: its recorded answer held no data, an empty list for example, so a refusal would look the same\. A hole here stays unseen\. Record it again when there is something in it, and it is tested$/);
+});
+
+for (const [what, response] of Object.entries({ 'errors next to its data': { errors: [{ message: 'slow' }], data: { notes: [{ id: UUID }] } }, 'no JSON at all': '<html>Sign in</html>' })) {
+  test(`a GraphQL read whose recorded answer held ${what} is left out, because a refusal would look the same`, () => {
+    const read = harEntry({ method: 'POST', url: `${API}/graphql`, headers: BEARER, body: { operationName: 'Notes', query: 'query Notes { notes { id } }' }, response, second: 3 });
+
+    assert.deepEqual(callsOf([SIGN_IN, MAKE, read]), ['no sign-in: POST /notes']);
+    assert.match(notesOf([SIGN_IN, MAKE, read]), /POST \/graphql Notes: its recorded answer held no data/);
+  });
+}
+
+test('which steps get a test: a record whose answer was nothing but its id is asked for by the second user', () => {
+  const make = { ...MAKE, response: { ...MAKE.response, content: { mimeType: 'application/json', text: JSON.stringify(UUID) } } };
+
+  assert.ok(callsOf([SIGN_IN, make, READ]).includes('other user: GET /notes/*'));
+});
+
+test('which steps get a test: a record is new also when the answer to a call before it was lost', () => {
+  const lost = harEntry({ url: `${API}/me`, headers: BEARER, text: undefined, second: 2 });
+
+  assert.ok(callsOf([SIGN_IN, lost, MAKE]).includes('no sign-in: POST /notes'));
+});
+
+test('which steps get a test: a write that has its CSRF token in its body too is not sent without the token, and is listed', () => {
+  const token = harEntry({ url: `${API}/csrf`, headers: BEARER, response: { csrfToken: 'csrf-abc123def456' }, second: 2 });
+  const make = harEntry({ method: 'POST', url: `${API}/notes`, headers: { ...BEARER, 'X-CSRF-Token': 'csrf-abc123def456' }, body: { _csrf: 'csrf-abc123def456' }, response: { id: UUID }, second: 3 });
+
+  assert.deepEqual(callsOf([SIGN_IN, token, make]), ['no sign-in: GET /csrf', 'no sign-in: POST /notes']);
+  assert.match(notesOf([SIGN_IN, token, make]), /no CSRF token: POST \/notes: it has the token in its address or its body too/);
 });
 
 test('a long chain in which each record hangs under the two before it is planned at once', () => {

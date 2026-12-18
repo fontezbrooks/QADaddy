@@ -138,6 +138,25 @@ test('a value a later step needs is checked where it is returned, and named with
   assert.equal(there(text.match(/response\.json\(\)/g), 'the reads').length, 1, 'a response no step needs is not read');
 });
 
+test('an answer that is nothing but an id gives it to the later steps, and is checked as "the response"', async () => {
+  const steps = [makeStep({ url: `${API}/rooms`, method: 'POST', response: ID }), makeStep({ url: `${API}/rooms/${ID}` })];
+
+  const good = await play(generate(steps), { reply: () => answer(200, '"room-new0001"') });
+  const bad = await play(generate(steps), { reply: () => answer(200, '""') });
+
+  assert.equal(itemAt(good.sent, 1).url, `${API}/rooms/room-new0001`);
+  assert.match(messageOf(bad.error), /^the response, which step 2 sends\n/);
+});
+
+test('a text whose content type an earlier answer gave is sent with the type of this run, and as it was recorded', async () => {
+  const type = 'application/vnd.api2+text';
+  const steps = [makeStep({ url: `${API}/uploads`, response: { type } }), { ...makeStep({ url: `${API}/raw`, method: 'POST', headers: [{ name: 'Content-Type', value: type }] }), body: 'not {json}' }];
+
+  const { sent } = await play(generate(steps), { reply: () => answer(200, { type: 'application/vnd.api3+text' }) });
+
+  assert.deepEqual([itemAt(sent, 1).headers, itemAt(sent, 1).data], [{ 'Content-Type': 'application/vnd.api3+text' }, 'not {json}']);
+});
+
 test('a new id of 0 is a value and is sent', async () => {
   const steps = [makeStep({ url: `${API}/items`, response: { id: 123456 } }), makeStep({ url: `${API}/items/123456` })];
 

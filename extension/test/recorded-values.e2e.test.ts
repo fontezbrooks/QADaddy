@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import nodePath from "node:path";
 import { after, before, test } from "node:test";
 
 import ts from "typescript";
@@ -452,7 +452,7 @@ const skip =
 
 let folder = "";
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), "qadaddy-values-"));
+  folder = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-values-"));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -479,8 +479,8 @@ const runBash = (
   redact: boolean,
   secret: string
 ): Run => {
-  const own = mkdtempSync(join(folder, "run-"));
-  const at = (name: string): string => join(own, name);
+  const own = mkdtempSync(nodePath.join(folder, "run-"));
+  const at = (name: string): string => nodePath.join(own, name);
   for (const name of ["bin", "calls", "answers"]) {
     mkdirSync(at(name));
   }
@@ -511,7 +511,7 @@ const runBash = (
     env: {
       ...process.env,
       ...secrets,
-      PATH: `${at("bin")}${delimiter}${process.env.PATH ?? ""}`,
+      PATH: `${at("bin")}${nodePath.delimiter}${process.env.PATH ?? ""}`,
       CALLS: at("calls"),
       ANSWERS: at("answers"),
       LEAKS: at("leaks"),
@@ -520,7 +520,9 @@ const runBash = (
 
   const calls = readdirSync(at("calls"))
     .toSorted((a, b) => Number(a) - Number(b))
-    .map((name) => readFileSync(join(at("calls"), name), "utf-8").split("\0"));
+    .map((name) =>
+      readFileSync(nodePath.join(at("calls"), name), "utf-8").split("\0")
+    );
   return {
     status,
     stderr,
@@ -586,17 +588,17 @@ test(
   "the stand-ins notice a command that got out of its quotes",
   { skip },
   () => {
-    const own = mkdtempSync(join(folder, "check-"));
-    writeFileSync(join(own, "leaked"), LEAKED, { mode: 0o755 });
+    const own = mkdtempSync(nodePath.join(folder, "check-"));
+    writeFileSync(nodePath.join(own, "leaked"), LEAKED, { mode: 0o755 });
 
     execFileSync("bash", ["-c", 'echo "$(leaked)"'], {
       env: {
         ...process.env,
-        PATH: `${own}${delimiter}${process.env.PATH ?? ""}`,
-        LEAKS: join(own, "leaks"),
+        PATH: `${own}${nodePath.delimiter}${process.env.PATH ?? ""}`,
+        LEAKS: nodePath.join(own, "leaks"),
       },
     });
 
-    assert.equal(existsSync(join(own, "leaks")), true);
+    assert.equal(existsSync(nodePath.join(own, "leaks")), true);
   }
 );

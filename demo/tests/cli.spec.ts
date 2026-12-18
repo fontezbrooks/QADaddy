@@ -19,7 +19,7 @@ import {
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -55,11 +55,11 @@ let dir: string;
 let app: Site;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-cli-e2e-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-cli-e2e-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
-  app = await start(join(dir, "cli.db"), { AUTH_RATE_LIMIT: "off" });
+  app = await start(path.join(dir, "cli.db"), { AUTH_RATE_LIMIT: "off" });
 });
 
 after(async () => {
@@ -78,13 +78,13 @@ const recorded = (chain: string): string =>
 
 /** A project with Playwright and the recordings as the panel saves them. */
 const makeProject = (): string => {
-  const folder = join(dir, randomUUID());
-  mkdirSync(join(folder, "recordings"), { recursive: true });
-  symlinkSync(NODE_MODULES, join(folder, "node_modules"));
-  writeFileSync(join(folder, "package.json"), '{"private":true}');
+  const folder = path.join(dir, randomUUID());
+  mkdirSync(path.join(folder, "recordings"), { recursive: true });
+  symlinkSync(NODE_MODULES, path.join(folder, "node_modules"));
+  writeFileSync(path.join(folder, "package.json"), '{"private":true}');
   for (const chain of CHAINS) {
     writeFileSync(
-      join(folder, `recordings/${chain}.har.json`),
+      path.join(folder, `recordings/${chain}.har.json`),
       toHar(fromHar(recorded(chain)), { version: "0.1.0" }).text
     );
   }
@@ -129,7 +129,7 @@ const runTool = (
 
 const ALL = CHAINS.map((chain) => `recordings/${chain}.har.json`);
 const writtenIn = (folder: string): string =>
-  filesUnder(join(folder, ".qadaddy"))
+  filesUnder(path.join(folder, ".qadaddy"))
     .map((file) => readFileSync(file, "utf-8"))
     .join("\n");
 
@@ -243,7 +243,10 @@ const startedBy = (pid: number | string, all = processes()): string[] => {
 const behindOwnCertificate = async (
   folder: string
 ): Promise<Site & { cert: string }> => {
-  const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
+  const [key, cert] = [
+    path.join(folder, "key.pem"),
+    path.join(folder, "cert.pem"),
+  ];
   execFileSync(
     "openssl",
     [
@@ -372,7 +375,7 @@ test("a recording of more than 30 calls gets more time than Playwright gives a t
       [31, 0],
     ] as const) {
       writeFileSync(
-        join(folder, "long.har.json"),
+        path.join(folder, "long.har.json"),
         JSON.stringify({ log: { entries: calls(count) } })
       );
       const { code, printed } = await startRun(
@@ -421,7 +424,7 @@ test(
         "none of them is left"
       );
       assert.ok(!(printed + writtenIn(folder)).includes(PASSWORD));
-      assert.ok(existsSync(join(folder, ".qadaddy/csrf.spec.ts")));
+      assert.ok(existsSync(path.join(folder, ".qadaddy/csrf.spec.ts")));
     } finally {
       await silent.stop();
     }

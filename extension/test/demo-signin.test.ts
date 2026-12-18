@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test } from "node:test";
 
 import { generateBash, generateTypeScript } from "../lib/codegen.ts";
@@ -149,7 +149,7 @@ test(
   { skip: hasBash ? false : "needs bash" },
   () => {
     const [bash, ts] = scripts(loadDemoSteps());
-    const dir = mkdtempSync(join(tmpdir(), "qadaddy-redact-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "qadaddy-redact-"));
     const { QADADDY_PASSWORD, ...env }: NodeJS.ProcessEnv = {
       ...process.env,
       QADADDY_COOKIE: "not-a-real-cookie",
@@ -160,8 +160,8 @@ test(
       name: string,
       script: string
     ): string => {
-      writeFileSync(join(dir, name), script);
-      const { status, stderr } = spawnSync(command, [join(dir, name)], {
+      writeFileSync(path.join(dir, name), script);
+      const { status, stderr } = spawnSync(command, [path.join(dir, name)], {
         env,
         encoding: "utf-8",
       });

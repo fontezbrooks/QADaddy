@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 import { test } from "node:test";
 
 import { fromHar } from "../../extension/lib/recording.ts";
@@ -200,7 +200,7 @@ for (const [reason, args, message] of WRONG) {
   test(`${reason}: one line, code 2, and nothing is written`, async () => {
     const folder = makeProject();
     const leftOut = fromHar(
-      readFileSync(join(FIXTURES, "demo-action-chain.har.json"), "utf-8")
+      readFileSync(path.join(FIXTURES, "demo-action-chain.har.json"), "utf-8")
     ).entries.filter(({ request }) => request.url.includes("_rsc"));
     const files: Record<string, string> = {
       "a.har.json": saved(),
@@ -232,7 +232,7 @@ for (const [reason, args, message] of WRONG) {
 
     assert.deepEqual([code, stdout], [2, ""], stderr);
     assert.match(stderr, message);
-    assert.equal(existsSync(join(folder, ".qadaddy")), false);
+    assert.equal(existsSync(path.join(folder, ".qadaddy")), false);
   });
 }
 
@@ -249,5 +249,5 @@ test("run in a folder without @playwright/test: one line, code 2, and nothing is
     stderr,
     "qadaddy: @playwright/test is not installed here. Run: npm install -D @playwright/test\n"
   );
-  assert.equal(existsSync(join(folder, ".qadaddy")), false);
+  assert.equal(existsSync(path.join(folder, ".qadaddy")), false);
 });

@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { promisify } from "node:util";
 
@@ -102,12 +102,12 @@ before(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${portOf(server)}`;
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-page-headers-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-page-headers-"));
 });
 
 beforeEach(() => {
   calls = [];
-  rmSync(join(dir, RAN), { force: true });
+  rmSync(nodePath.join(dir, RAN), { force: true });
 });
 
 after(() => {
@@ -131,7 +131,7 @@ const start = async (
   env: Env
 ): Promise<Ran> => {
   // bash does not look at the name
-  const file = join(dir, `${randomUUID()}.mts`);
+  const file = nodePath.join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
   calls = [];
   const ended: unknown = await promisify(execFile)(program, [file], {
@@ -344,7 +344,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
 
         assert.ok(ran.isPassed, ran.said);
         assert.deepEqual(sentAs(ran, "Prefer"), [value]);
-        assert.equal(existsSync(join(dir, RAN)), false);
+        assert.equal(existsSync(nodePath.join(dir, RAN)), false);
       }
     );
 
@@ -357,7 +357,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
         const ran = await run(entries, LIVE);
 
         assert.ok(ran.isPassed, ran.said);
-        assert.equal(existsSync(join(dir, RAN)), false);
+        assert.equal(existsSync(nodePath.join(dir, RAN)), false);
         assert.match(
           textOf(entries),
           /^ *(?:#|\/\/) The header a.* is not sent: /mu
@@ -381,7 +381,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
 
         assert.ok(ran.isPassed, ran.said);
         assert.deepEqual(sentAs(ran, "api-key"), [value]);
-        assert.equal(existsSync(join(dir, RAN)), false);
+        assert.equal(existsSync(nodePath.join(dir, RAN)), false);
       }
     );
   }
@@ -415,7 +415,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
           const ran = await run(entries, LIVE);
 
           assert.ok(ran.isPassed, ran.said);
-          assert.equal(existsSync(join(dir, RAN)), false);
+          assert.equal(existsSync(nodePath.join(dir, RAN)), false);
           assert.deepEqual(
             [
               sentAs(ran, "Prefer"),

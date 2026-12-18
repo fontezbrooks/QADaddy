@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -39,7 +39,7 @@ before(async () => {
   if (skip) {
     return;
   }
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-rows-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-rows-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
@@ -69,7 +69,9 @@ test(
   "the chain with Add on the demo passes 20 times on one database, with ever more rooms of one name",
   { skip },
   async () => {
-    const site = await start(join(dir, "rows.db"), { AUTH_RATE_LIMIT: "off" });
+    const site = await start(path.join(dir, "rows.db"), {
+      AUTH_RATE_LIMIT: "off",
+    });
     try {
       let text = "";
       await withPage(

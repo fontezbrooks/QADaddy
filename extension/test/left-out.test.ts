@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 
@@ -395,12 +395,12 @@ test(
   "a script with a blocked step stops before it sends anything, in both languages",
   { skip: !hasBash && "needs bash" },
   async () => {
-    const dir = mkdtempSync(join(tmpdir(), "qadaddy-left-out-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "qadaddy-left-out-"));
     try {
       const [bash, ts] = generateBoth(blockedChain());
       const files: [command: string, file: string, script: string][] = [
-        ["bash", join(dir, "chain.sh"), bash],
-        [process.execPath, join(dir, "chain.mts"), ts],
+        ["bash", path.join(dir, "chain.sh"), bash],
+        [process.execPath, path.join(dir, "chain.mts"), ts],
       ];
       for (const [command, file, script] of files) {
         writeFileSync(file, script);

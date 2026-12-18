@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
 import { howToRun } from "../../extension/lib/codegen.ts";
@@ -44,7 +44,7 @@ import { freePort } from "./site.ts";
 let dir: string;
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-playwright-e2e-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-playwright-e2e-"));
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -53,18 +53,18 @@ const makeProject = (
   steps: Step[],
   options: { redact?: boolean } = {}
 ): Project => {
-  const folder = join(dir, randomUUID());
+  const folder = nodePath.join(dir, randomUUID());
   const { links } = correlate(steps);
   const { file, command } = there(
     howToRun("playwright", steps, links, options),
     "a way to run the test"
   );
   const text = generatePlaywright(steps, links, options);
-  mkdirSync(join(folder, "tests"), { recursive: true });
-  symlinkSync(NODE_MODULES, join(folder, "node_modules"));
-  writeFileSync(join(folder, "package.json"), '{"private":true}');
-  writeFileSync(join(folder, "playwright.config.ts"), CONFIG);
-  writeFileSync(join(folder, "tests", file), text);
+  mkdirSync(nodePath.join(folder, "tests"), { recursive: true });
+  symlinkSync(NODE_MODULES, nodePath.join(folder, "node_modules"));
+  writeFileSync(nodePath.join(folder, "package.json"), '{"private":true}');
+  writeFileSync(nodePath.join(folder, "playwright.config.ts"), CONFIG);
+  writeFileSync(nodePath.join(folder, "tests", file), text);
   return { folder, command, text };
 };
 
@@ -171,7 +171,7 @@ for (const [name, [answer, message]] of Object.entries(FAILURES)) {
           '{"password":"live-password"}',
         ]
       );
-      const written = filesUnder(join(project.folder, "test-results"))
+      const written = filesUnder(nodePath.join(project.folder, "test-results"))
         .map((file) => readFileSync(file, "utf-8"))
         .join("\n");
       assert.doesNotMatch(
@@ -395,9 +395,9 @@ test("a site that is down is reported without the headers of the request", async
 // ---------- types ----------
 
 test("the generated files pass a strict type check, with secrets redacted or not", async () => {
-  const folder = join(dir, "types");
+  const folder = nodePath.join(dir, "types");
   mkdirSync(folder);
-  symlinkSync(NODE_MODULES, join(folder, "node_modules"));
+  symlinkSync(NODE_MODULES, nodePath.join(folder, "node_modules"));
   const token = {
     name: "Authorization",
     value: `Bearer ${jwt({ exp: 4_102_444_800 })}`,
@@ -438,13 +438,13 @@ test("the generated files pass a strict type check, with secrets redacted or not
   chains.forEach((steps, index) => {
     for (const redact of [true, false]) {
       writeFileSync(
-        join(folder, `chain-${index}-${redact}.spec.ts`),
+        nodePath.join(folder, `chain-${index}-${redact}.spec.ts`),
         generatePlaywright(steps, correlate(steps).links, { redact })
       );
     }
   });
   writeFileSync(
-    join(folder, "tsconfig.json"),
+    nodePath.join(folder, "tsconfig.json"),
     JSON.stringify({
       compilerOptions: {
         strict: true,
@@ -460,7 +460,7 @@ test("the generated files pass a strict type check, with secrets redacted or not
 
   const result = await ranOf(
     run(process.execPath, [
-      join(NODE_MODULES, "typescript/bin/tsc"),
+      nodePath.join(NODE_MODULES, "typescript/bin/tsc"),
       "-p",
       folder,
     ])

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -41,12 +41,12 @@ before(async () => {
   if (skip) {
     return;
   }
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-clicks-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-clicks-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
   [app, site, elsewhere, extension, browser] = await Promise.all([
-    start(join(dir, "clicks.db"), { AUTH_RATE_LIMIT: "off" }),
+    start(path.join(dir, "clicks.db"), { AUTH_RATE_LIMIT: "off" }),
     smallSite(PAGES),
     smallSite(PAGES),
     serveExtension(),

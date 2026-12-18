@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
 import { refusalTest } from "../../extension/lib/recording.ts";
@@ -47,11 +47,13 @@ let dir: string;
 let app: Site;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-refusals-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-refusals-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
-  app = await start(join(dir, "refusals.db"), { AUTH_RATE_LIMIT: "off" });
+  app = await start(nodePath.join(dir, "refusals.db"), {
+    AUTH_RATE_LIMIT: "off",
+  });
   for (const account of [FIRST, SECOND]) {
     const response = await fetch(`${app.base}/api/auth/sign-up/email`, {
       method: "POST",
@@ -108,12 +110,12 @@ const RECORDINGS = {
 
 /** A project with Playwright and these recordings, as the panel saves them. */
 const makeProject = (recordings: Record<string, Recording>): string => {
-  const folder = join(dir, randomUUID());
+  const folder = nodePath.join(dir, randomUUID());
   mkdirSync(folder);
-  symlinkSync(NODE_MODULES, join(folder, "node_modules"));
-  writeFileSync(join(folder, "package.json"), '{"private":true}');
+  symlinkSync(NODE_MODULES, nodePath.join(folder, "node_modules"));
+  writeFileSync(nodePath.join(folder, "package.json"), '{"private":true}');
   for (const [name, recording] of Object.entries(recordings)) {
-    writeFileSync(join(folder, `${name}.har.json`), save(recording));
+    writeFileSync(nodePath.join(folder, `${name}.har.json`), save(recording));
   }
   return folder;
 };
@@ -139,7 +141,7 @@ test("the CSRF, the API key and the share chain run twice on one database, all p
 });
 
 test("a site that replaces the session cookie part-way passes too", async () => {
-  const rotating = await start(join(dir, "rotating.db"), {
+  const rotating = await start(nodePath.join(dir, "rotating.db"), {
     AUTH_RATE_LIMIT: "off",
     AUTH_ROTATE_SESSION: "on",
   });
@@ -281,7 +283,10 @@ for (const fault of ["sign-in", "token", "read", "write"] as const) {
       assert.ok(
         all.includes("was NOT refused") &&
           inReport(
-            readFileSync(join(folder, "playwright-report/index.html"), "utf-8")
+            readFileSync(
+              nodePath.join(folder, "playwright-report/index.html"),
+              "utf-8"
+            )
           )
             .join("")
             .includes("was NOT refused"),

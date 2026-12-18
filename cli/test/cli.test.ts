@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -29,7 +29,7 @@ const START_MS = 5000;
 
 for (const fixture of readdirSync(FIXTURES)) {
   test(`generate prints the script of ${fixture} in each format, Playwright by default`, async () => {
-    const file = join(FIXTURES, fixture);
+    const file = path.join(FIXTURES, fixture);
     for (const [args, format] of [
       [[], "playwright"],
       ...Object.keys(GENERATORS).map((name): [string[], string] => [
@@ -71,7 +71,10 @@ test("generate follows the choices in the file: the origins, the unticked links 
 test("a file that holds its secrets gives scripts without them", async () => {
   const folder = makeProject();
   const file = write(folder, "kept.har.json", saved({}, { redact: false }));
-  assert.match(readFileSync(join(folder, file), "utf-8"), /demo-password/u);
+  assert.match(
+    readFileSync(path.join(folder, file), "utf-8"),
+    /demo-password/u
+  );
 
   for (const format of Object.keys(GENERATORS)) {
     const { code, stdout } = await cli(["generate", file, "--format", format], {
@@ -131,12 +134,12 @@ test("run writes one test per file and starts the Playwright of the project with
   assert.deepEqual(get(started, "args"), [
     "test",
     "--config",
-    join(".qadaddy", "playwright.config.mjs"),
+    path.join(".qadaddy", "playwright.config.mjs"),
     "--reporter=junit",
     "--retries",
     "2",
   ]);
-  assert.deepEqual(readdirSync(join(folder, ".qadaddy")).sort(), [
+  assert.deepEqual(readdirSync(path.join(folder, ".qadaddy")).sort(), [
     ".gitignore",
     "my-room-2.spec.ts",
     "plain.spec.ts",
@@ -144,7 +147,7 @@ test("run writes one test per file and starts the Playwright of the project with
     "rooms.spec.ts",
   ]);
   const [first, ...rest] = readFileSync(
-    join(folder, ".qadaddy/rooms.spec.ts"),
+    path.join(folder, ".qadaddy/rooms.spec.ts"),
     "utf-8"
   ).split("\n");
   assert.equal(
@@ -160,11 +163,11 @@ test("run writes one test per file and starts the Playwright of the project with
     )
   );
   assert.match(
-    readFileSync(join(folder, ".qadaddy/.gitignore"), "utf-8"),
+    readFileSync(path.join(folder, ".qadaddy/.gitignore"), "utf-8"),
     /^\*$/mu
   );
   const config = get(
-    await import(join(folder, ".qadaddy/playwright.config.mjs")),
+    await import(path.join(folder, ".qadaddy/playwright.config.mjs")),
     "default"
   );
   assert.deepEqual(config, {
@@ -229,11 +232,11 @@ test("run removes the tests it made before, and nothing else in its folder", asy
   const { code } = await cli(["run", "b.har.json"], { cwd: folder });
 
   assert.equal(code, 0);
-  assert.equal(existsSync(join(folder, ".qadaddy/a.spec.ts")), false);
-  assert.equal(existsSync(join(folder, ".qadaddy/b.spec.ts")), true);
+  assert.equal(existsSync(path.join(folder, ".qadaddy/a.spec.ts")), false);
+  assert.equal(existsSync(path.join(folder, ".qadaddy/b.spec.ts")), true);
   for (const [name, text] of Object.entries(theirs)) {
     assert.equal(
-      readFileSync(join(folder, ".qadaddy", name), "utf-8"),
+      readFileSync(path.join(folder, ".qadaddy", name), "utf-8"),
       text,
       name
     );
@@ -253,11 +256,11 @@ test("run does not write over a file it did not make: it says so and starts noth
     assert.deepEqual([code, stdout], [2, ""]);
     assert.equal(
       stderr,
-      `qadaddy: ${join(".qadaddy", name)} is not a file that qadaddy made. Move it away first.\n`
+      `qadaddy: ${path.join(".qadaddy", name)} is not a file that qadaddy made. Move it away first.\n`
     );
-    assert.deepEqual(readdirSync(join(folder, ".qadaddy")), [name]);
+    assert.deepEqual(readdirSync(path.join(folder, ".qadaddy")), [name]);
     assert.equal(
-      readFileSync(join(folder, ".qadaddy", name), "utf-8"),
+      readFileSync(path.join(folder, ".qadaddy", name), "utf-8"),
       "their own"
     );
   }
@@ -268,9 +271,9 @@ test("a test made from a file that holds its secrets has none on disk", async ()
   write(folder, "kept.har.json", saved({}, { redact: false }));
   await cli(["run", "kept.har.json"], { cwd: folder });
 
-  for (const name of readdirSync(join(folder, ".qadaddy"))) {
+  for (const name of readdirSync(path.join(folder, ".qadaddy"))) {
     assert.doesNotMatch(
-      readFileSync(join(folder, ".qadaddy", name), "utf-8"),
+      readFileSync(path.join(folder, ".qadaddy", name), "utf-8"),
       /demo-password|session_token=/u,
       name
     );
@@ -279,7 +282,7 @@ test("a test made from a file that holds its secrets has none on disk", async ()
 
 /** The process of the stand-in, once it has started. */
 const startedPid = async (folder: string): Promise<number> => {
-  const file = join(folder, "started.txt");
+  const file = path.join(folder, "started.txt");
   for (
     const deadline = Date.now() + START_MS;
     Date.now() < deadline;
@@ -323,7 +326,10 @@ for (const signal of [
       child.kill(signal);
 
       assert.equal(await ended, 130);
-      assert.equal(readFileSync(join(folder, "signal.txt"), "utf-8"), signal);
+      assert.equal(
+        readFileSync(path.join(folder, "signal.txt"), "utf-8"),
+        signal
+      );
       assert.equal(isAlive(playwright), false);
     }
   );

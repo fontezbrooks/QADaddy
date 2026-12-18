@@ -5,7 +5,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -18,7 +18,7 @@ export interface Site {
 }
 
 const DEMO_DIR = fileURLToPath(new URL("..", import.meta.url));
-const NEXT_BIN = join(DEMO_DIR, "node_modules/next/dist/bin/next");
+const NEXT_BIN = path.join(DEMO_DIR, "node_modules/next/dist/bin/next");
 const HOST = "127.0.0.1";
 const READY_TIMEOUT_MS = 30_000;
 const POLL_MS = 100;
@@ -34,7 +34,7 @@ const serverEnv = (dbFile: string, base: string): NodeJS.ProcessEnv => ({
 
 /** Runs `next build`. The build never opens the database; `dbFile` only has to be a path. */
 export const build = (
-  dbFile = join(tmpdir(), "qadaddy-demo-build.db")
+  dbFile = path.join(tmpdir(), "qadaddy-demo-build.db")
 ): void => {
   const result = spawnSync(process.execPath, [NEXT_BIN, "build"], {
     cwd: DEMO_DIR,

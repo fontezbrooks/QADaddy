@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, beforeEach, after } from "node:test";
 import { promisify } from "node:util";
 
@@ -80,7 +80,7 @@ before(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${portOf(server)}`;
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-redact-e2e-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-redact-e2e-"));
 });
 
 beforeEach(() => {
@@ -108,7 +108,7 @@ const env = () => ({
 });
 
 const writeScript = (name: string, text: string): string => {
-  const script = join(dir, name);
+  const script = nodePath.join(dir, name);
   writeFileSync(script, text);
   return script;
 };

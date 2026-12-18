@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 
 import { chromium } from "playwright-core";
@@ -65,12 +65,12 @@ before(async () => {
   if (skip) {
     return;
   }
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-browser-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-browser-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
   [app, extension, browser] = await Promise.all([
-    start(join(dir, "browser.db"), { AUTH_RATE_LIMIT: "off" }),
+    start(path.join(dir, "browser.db"), { AUTH_RATE_LIMIT: "off" }),
     serveExtension(),
     chromium.launch({ executablePath }),
   ]);
@@ -541,9 +541,9 @@ test(
 // ---------- types ----------
 
 test("the written tests pass a strict type check", { skip }, async () => {
-  const folder = join(dir, "types");
+  const folder = path.join(dir, "types");
   mkdirSync(folder);
-  symlinkSync(NODE_MODULES, join(folder, "node_modules"));
+  symlinkSync(NODE_MODULES, path.join(folder, "node_modules"));
   const elsewhere = action("open", 9, { page: "https://pay.test/a" });
   const all = [
     typed,
@@ -612,10 +612,10 @@ test("the written tests pass a strict type check", { skip }, async () => {
     ),
   ];
   texts.forEach((text, index) =>
-    writeFileSync(join(folder, `clicks-${index}.spec.ts`), text)
+    writeFileSync(path.join(folder, `clicks-${index}.spec.ts`), text)
   );
   writeFileSync(
-    join(folder, "tsconfig.json"),
+    path.join(folder, "tsconfig.json"),
     JSON.stringify({
       compilerOptions: {
         strict: true,
@@ -632,7 +632,7 @@ test("the written tests pass a strict type check", { skip }, async () => {
 
   const result = await ranOf(
     run(process.execPath, [
-      join(NODE_MODULES, "typescript/bin/tsc"),
+      path.join(NODE_MODULES, "typescript/bin/tsc"),
       "-p",
       folder,
     ])

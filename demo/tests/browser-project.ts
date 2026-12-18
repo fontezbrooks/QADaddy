@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
-import { join } from "node:path";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -31,16 +31,16 @@ const STEPS_REPORTER = `module.exports = class { printsToStdio() { return true; 
 
 /** A new Playwright project in `dir` that holds `text` as its test. */
 export const projectIn = (dir: string, text: string): string => {
-  const folder = join(dir, randomUUID());
-  mkdirSync(join(folder, "tests"), { recursive: true });
-  symlinkSync(NODE_MODULES, join(folder, "node_modules"));
-  writeFileSync(join(folder, "package.json"), '{"private":true}');
+  const folder = path.join(dir, randomUUID());
+  mkdirSync(path.join(folder, "tests"), { recursive: true });
+  symlinkSync(NODE_MODULES, path.join(folder, "node_modules"));
+  writeFileSync(path.join(folder, "package.json"), '{"private":true}');
   writeFileSync(
-    join(folder, "playwright.config.ts"),
+    path.join(folder, "playwright.config.ts"),
     "import { defineConfig } from '@playwright/test';\nexport default defineConfig({ testDir: './tests', use: { launchOptions: { slowMo: Number(process.env.SLOW_MS ?? 0) } } });\n"
   );
-  writeFileSync(join(folder, "steps.cjs"), STEPS_REPORTER);
-  writeFileSync(join(folder, "tests/clicks.spec.ts"), text);
+  writeFileSync(path.join(folder, "steps.cjs"), STEPS_REPORTER);
+  writeFileSync(path.join(folder, "tests/clicks.spec.ts"), text);
   return folder;
 };
 
@@ -49,7 +49,7 @@ export const play = async (
   env: NodeJS.ProcessEnv,
   args: string[] = []
 ): Promise<{ code: unknown; printed: string }> => {
-  const cli = join(NODE_MODULES, "@playwright/test/cli.js");
+  const cli = path.join(NODE_MODULES, "@playwright/test/cli.js");
   const result = await ranOf(
     run(process.execPath, [cli, "test", "clicks.spec.ts", ...args], {
       cwd: folder,

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 import { test } from "node:test";
 
 import { fromHar, refusalTest } from "../../extension/lib/recording.ts";
@@ -47,11 +47,11 @@ test("run --refusals writes one refusal test per file, starts the Playwright of 
     assert.deepEqual(get(parse(stdout), "args"), [
       "test",
       "--config",
-      join(".qadaddy", "playwright.config.mjs"),
+      path.join(".qadaddy", "playwright.config.mjs"),
       "--reporter=junit",
     ]);
     const [, ...rest] = readFileSync(
-      join(folder, ".qadaddy/a.spec.ts"),
+      path.join(folder, ".qadaddy/a.spec.ts"),
       "utf-8"
     ).split("\n");
     assert.equal(
@@ -171,7 +171,7 @@ test("run --refusals says when a recording has no sign-in for a second user, and
   );
   assert.ok(
     there(numbers, "the fourth line").endsWith(
-      `What is not tested, and why, is at the top of ${join(".qadaddy", "lost.spec.ts")}.`
+      `What is not tested, and why, is at the top of ${path.join(".qadaddy", "lost.spec.ts")}.`
     )
   );
   assert.equal(end, "");
@@ -227,7 +227,7 @@ test("run --refusals starts nothing when a value is missing, when both accounts 
     });
 
     assert.deepEqual([code, stdout, stderr], [2, "", `qadaddy: ${message}\n`]);
-    assert.equal(existsSync(join(folder, ".qadaddy")), false);
+    assert.equal(existsSync(path.join(folder, ".qadaddy")), false);
   }
 });
 

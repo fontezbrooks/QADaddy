@@ -2,7 +2,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { inflateRawSync } from "node:zlib";
@@ -13,7 +13,7 @@ import { filesUnder } from "./proxy.ts";
 import { ranOf } from "./reading.ts";
 
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const CLI = join(ROOT, "dist/cli/qadaddy.js");
+const CLI = path.join(ROOT, "dist/cli/qadaddy.js");
 export const NODE_MODULES = fileURLToPath(
   new URL("../node_modules", import.meta.url)
 );
@@ -115,9 +115,11 @@ export const inReport = (html: string): string[] =>
 /** Everything that a run wrote in `folder`: the tests, the results, and the HTML report, when there is one, with what is packed in it. */
 export const writtenIn = (folder: string): string => {
   const files = [".qadaddy", "playwright-report"]
-    .filter((name) => existsSync(join(folder, name)))
+    .filter((name) => existsSync(path.join(folder, name)))
     .flatMap((name) =>
-      filesUnder(join(folder, name)).map((file) => readFileSync(file, "utf-8"))
+      filesUnder(path.join(folder, name)).map((file) =>
+        readFileSync(file, "utf-8")
+      )
     );
   return [...files, ...files.flatMap(inReport)].join("\n");
 };

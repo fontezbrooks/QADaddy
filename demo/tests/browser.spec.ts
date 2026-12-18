@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 
 import { chromium } from "playwright-core";
@@ -58,12 +58,12 @@ before(async () => {
   if (skip) {
     return;
   }
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-browser-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-browser-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
   [app, extension, browser] = await Promise.all([
-    start(join(dir, "browser.db"), { AUTH_RATE_LIMIT: "off" }),
+    start(path.join(dir, "browser.db"), { AUTH_RATE_LIMIT: "off" }),
     serveExtension(),
     chromium.launch({ executablePath }),
   ]);
@@ -319,7 +319,7 @@ test(
       printed,
       /The server answered 401: .*Invalid email or password/u
     );
-    const written = filesUnder(join(folder, "test-results"))
+    const written = filesUnder(path.join(folder, "test-results"))
       .map((file) => readFileSync(file, "utf-8"))
       .join("\n");
     assert.match(

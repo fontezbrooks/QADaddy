@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -25,9 +25,9 @@ import type { RecordedAction, Recording } from "../../extension/lib/types.ts";
 import { itemAt } from "../../extension/test/helpers.ts";
 
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-export const CLI = join(ROOT, "dist/cli/qadaddy.js");
-export const FIXTURES = join(ROOT, "extension/test/fixtures");
-export const CSRF = join(FIXTURES, "demo-csrf-chain.har.json");
+export const CLI = path.join(ROOT, "dist/cli/qadaddy.js");
+export const FIXTURES = path.join(ROOT, "extension/test/fixtures");
+export const CSRF = path.join(FIXTURES, "demo-csrf-chain.har.json");
 
 // Prints what it was started with. With FAKE_WAIT it stays until a signal comes, and writes down which one. With FAKE_KILL it is killed at once.
 const FAKE_PLAYWRIGHT = `
@@ -53,23 +53,23 @@ const launch = async () => {
 module.exports = { chromium: { launch, executablePath: () => process.env.FAKE_HEADED ?? __filename } };
 `;
 
-export const dir = mkdtempSync(join(tmpdir(), "qadaddy-cli-"));
+export const dir = mkdtempSync(path.join(tmpdir(), "qadaddy-cli-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A new folder, with the stand-in for Playwright unless `hasPlaywright` is false. */
 export const makeProject = ({
   hasPlaywright = true,
 }: { hasPlaywright?: boolean } = {}): string => {
-  const folder = join(dir, randomUUID());
-  const fake = join(folder, "node_modules/@playwright/test");
+  const folder = path.join(dir, randomUUID());
+  const fake = path.join(folder, "node_modules/@playwright/test");
   mkdirSync(hasPlaywright ? fake : folder, { recursive: true });
   if (hasPlaywright) {
     writeFileSync(
-      join(fake, "package.json"),
+      path.join(fake, "package.json"),
       '{"name":"@playwright/test","version":"1.66.0","exports":{".":"./index.js","./cli":"./cli.js"}}'
     );
-    writeFileSync(join(fake, "index.js"), FAKE_LIBRARY);
-    writeFileSync(join(fake, "cli.js"), FAKE_PLAYWRIGHT);
+    writeFileSync(path.join(fake, "index.js"), FAKE_LIBRARY);
+    writeFileSync(path.join(fake, "cli.js"), FAKE_PLAYWRIGHT);
   }
   return folder;
 };
@@ -99,8 +99,8 @@ export const cli = (
   });
 
 export const write = (folder: string, name: string, text: string): string => {
-  mkdirSync(join(folder, name, ".."), { recursive: true });
-  writeFileSync(join(folder, name), text);
+  mkdirSync(path.join(folder, name, ".."), { recursive: true });
+  writeFileSync(path.join(folder, name), text);
   return name;
 };
 const isFormat = (name: string): name is keyof typeof GENERATORS =>

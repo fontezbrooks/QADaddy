@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingHttpHeaders, Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, beforeEach, after } from "node:test";
 import { promisify } from "node:util";
 
@@ -273,7 +273,7 @@ before(async () => {
   const addressOf = (server: Server): string =>
     `http://127.0.0.1:${portOf(server)}`;
   [app, api] = [addressOf(itemAt(servers, 0)), addressOf(itemAt(servers, 1))];
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-real-site-e2e-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-real-site-e2e-"));
 });
 
 beforeEach(() => {
@@ -315,7 +315,7 @@ for (const [language, command, file, generate, needs] of [
       const steps = toSteps(entries, [app, api]);
       const { links, unlinked } = correlate(steps);
       const text = generate(steps, links);
-      const script = join(dir, file);
+      const script = path.join(dir, file);
       writeFileSync(script, text);
 
       assert.deepEqual(unlinked, []);

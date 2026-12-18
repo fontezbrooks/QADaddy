@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -112,23 +112,23 @@ const expiring = (): string => {
 
 let dir: string;
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-command-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-command-"));
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A new folder with the stand-in for Playwright and the recording under each of these names. */
 const makeProject = (...names: string[]): string => {
-  const folder = join(dir, randomUUID());
-  const fake = join(folder, "node_modules/@playwright/test");
+  const folder = path.join(dir, randomUUID());
+  const fake = path.join(folder, "node_modules/@playwright/test");
   mkdirSync(fake, { recursive: true });
   writeFileSync(
-    join(fake, "package.json"),
+    path.join(fake, "package.json"),
     '{"name":"@playwright/test","exports":{".":"./index.js","./cli":"./cli.js"}}'
   );
-  writeFileSync(join(fake, "index.js"), FAKE_LIBRARY);
-  writeFileSync(join(fake, "cli.js"), FAKE_CLI);
+  writeFileSync(path.join(fake, "index.js"), FAKE_LIBRARY);
+  writeFileSync(path.join(fake, "cli.js"), FAKE_CLI);
   for (const name of names) {
-    writeFileSync(join(folder, name), expiring());
+    writeFileSync(path.join(folder, name), expiring());
   }
   return folder;
 };
@@ -155,7 +155,7 @@ const start = (
 const cli = (folder: string, ...args: string[]): Promise<string> =>
   start(process.execPath, [CLI, ...args], folder);
 const written = (folder: string, name = "rooms"): string =>
-  readFileSync(join(folder, `.qadaddy/${name}.spec.ts`), "utf-8");
+  readFileSync(path.join(folder, `.qadaddy/${name}.spec.ts`), "utf-8");
 
 /** The text of the test that `run` writes for the recording "rooms.har.json". */
 const textOfRun = (...args: string[]): Promise<string> =>
@@ -406,7 +406,7 @@ test(
       const args = [
         "test",
         "--config",
-        join(".qadaddy", "playwright.config.mjs"),
+        path.join(".qadaddy", "playwright.config.mjs"),
         ...options,
       ];
       assert.deepEqual(first, {

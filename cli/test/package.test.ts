@@ -11,7 +11,7 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -91,7 +91,7 @@ const npm = (args: string[], cwd: string) =>
     );
   });
 const readJson = (file: string): unknown =>
-  parse(readFileSync(join(ROOT, file), "utf-8"));
+  parse(readFileSync(nodePath.join(ROOT, file), "utf-8"));
 
 /** The tool as it was packed and installed: the folder of the project, the folder of the package in it, and the paths of the packed files. */
 interface Packed {
@@ -102,7 +102,7 @@ interface Packed {
 
 // `npm test` has just built the tool. Without --ignore-scripts npm would build it again, under the tests that use it at the same time.
 const installPacked = async (): Promise<Packed> => {
-  const folder = join(dir, randomUUID());
+  const folder = nodePath.join(dir, randomUUID());
   mkdirSync(folder);
   const info = itemAt(
     [
@@ -119,14 +119,14 @@ const installPacked = async (): Promise<Packed> => {
     text(get(info, "filename"), "the name of the packed file"),
     listOf(get(info, "files"), "the packed files"),
   ];
-  writeFileSync(join(folder, "package.json"), '{"private":true}');
+  writeFileSync(nodePath.join(folder, "package.json"), '{"private":true}');
   await npm(
     ["install", "-D", "--offline", "--no-audit", "--no-fund", `./${filename}`],
     folder
   );
   return {
     folder,
-    installed: join(folder, "node_modules/qadaddy"),
+    installed: nodePath.join(folder, "node_modules/qadaddy"),
     paths: files.map((file) => text(get(file, "path"), "a packed path")).sort(),
   };
 };
@@ -158,16 +158,19 @@ test("the packed tool installs in an empty folder without a network or an accoun
 
 test("the installed package holds the engine of the panel, file by file", async () => {
   const { installed } = await theInstalledTool();
-  const lib = readdirSync(join(ROOT, "dist/extension/lib")).sort();
+  const lib = readdirSync(nodePath.join(ROOT, "dist/extension/lib")).sort();
 
   assert.deepEqual(
-    readdirSync(join(installed, "dist/extension/lib")).sort(),
+    readdirSync(nodePath.join(installed, "dist/extension/lib")).sort(),
     lib
   );
   for (const name of lib) {
     assert.equal(
-      readFileSync(join(installed, "dist/extension/lib", name), "utf-8"),
-      readFileSync(join(ROOT, "dist/extension/lib", name), "utf-8"),
+      readFileSync(
+        nodePath.join(installed, "dist/extension/lib", name),
+        "utf-8"
+      ),
+      readFileSync(nodePath.join(ROOT, "dist/extension/lib", name), "utf-8"),
       name
     );
   }
@@ -197,7 +200,7 @@ test("a project can import each path that it could before the tool was built: th
     LIB.map(async (file) =>
       Object.keys(
         await import(
-          `../../extension/lib/${file}.${existsSync(join(ROOT, `extension/lib/${file}.ts`)) ? "ts" : "js"}`
+          `../../extension/lib/${file}.${existsSync(nodePath.join(ROOT, `extension/lib/${file}.ts`)) ? "ts" : "js"}`
         )
       )
     )
@@ -206,7 +209,7 @@ test("a project can import each path that it could before the tool was built: th
   assert.equal(name, "qadaddy");
   assert.equal(
     realpathSync(fileURLToPath(tool)),
-    realpathSync(join(installed, "dist/cli/qadaddy.js"))
+    realpathSync(nodePath.join(installed, "dist/cli/qadaddy.js"))
   );
 });
 
@@ -220,7 +223,7 @@ test("no packed file has an email address, a home folder or a link to the privat
   const { installed } = await theInstalledTool();
 
   for (const path of PACKED) {
-    const text = readFileSync(join(installed, path), "utf-8");
+    const text = readFileSync(nodePath.join(installed, path), "utf-8");
     for (const pattern of [EMAIL_ADDRESS, HOME_FOLDER, REPOSITORY_LINK]) {
       assert.doesNotMatch(text, pattern, path);
     }
@@ -230,7 +233,7 @@ test("no packed file has an email address, a home folder or a link to the privat
 // GitHub shows .github/README.md before the one in the root. npm reads the one in the root, for the package and for its page.
 test("the packed README is the one for npm, and nothing in it needs the repository", async () => {
   const { installed } = await theInstalledTool();
-  const text = readFileSync(join(installed, "README.md"), "utf-8");
+  const text = readFileSync(nodePath.join(installed, "README.md"), "utf-8");
 
   assert.match(text, /^# qadaddy\n/u);
   assert.match(text, /npm install -D qadaddy @playwright\/test/u);
@@ -240,7 +243,7 @@ test("the packed README is the one for npm, and nothing in it needs the reposito
     "a relative link or a picture"
   );
   assert.match(
-    readFileSync(join(ROOT, ".github/README.md"), "utf-8"),
+    readFileSync(nodePath.join(ROOT, ".github/README.md"), "utf-8"),
     /^<h1 align="center">\n  <img src="\.\.\/docs\/banner\.svg" alt="QADaddy"/u
   );
 });

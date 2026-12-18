@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
 import { get, text as textOf } from "../../extension/test/helpers.ts";
@@ -30,12 +30,12 @@ let cookie: string;
 let api: Client;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-demo-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-demo-"));
   if (!process.env.SKIP_BUILD) {
-    build(join(dir, "build.db"));
+    build(nodePath.join(dir, "build.db"));
   }
   // The rate limit is off: these tests sign up and sign in more often than 3 times in 10 seconds.
-  app = await start(join(dir, "test.db"), { AUTH_RATE_LIMIT: "off" });
+  app = await start(nodePath.join(dir, "test.db"), { AUTH_RATE_LIMIT: "off" });
   cookie = await signUp(app.base, "alice@example.com");
   api = await clientFor(app.base, cookie);
 });

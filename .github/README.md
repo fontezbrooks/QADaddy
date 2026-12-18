@@ -29,7 +29,7 @@
 
 **QADaddy** writes a script that replays the whole chain of calls. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`), bash (`curl` and `jq`), a Playwright API test, a Playwright browser test that repeats your clicks, or a Playwright test of what the API must refuse.
 
-<img src="../docs/panel.png" width="100%" alt="The demo site on the left and the QADaddy panel on the right, while it records. Record clicks is ticked. The panel lists the clicks and typed values with the 14 requests they made, starting with the sign-in, two of them left out of the script. Below are two detected links (the CSRF token header of each write), the choice between TypeScript, bash, Playwright test, Browser test and Refusal test, and the generated TypeScript script">
+<img src="../docs/panel.png" width="100%" alt="The demo site on the left and the QADaddy panel on the right, while it records. Record clicks is ticked. The panel lists the opened pages, clicks and typed values with the 18 requests they made, starting with the sign-in, two of them left out of the script. Below are two detected links (the CSRF token header of each write), the choice between TypeScript, bash, Playwright test, Browser test and Refusal test, and the start of the generated TypeScript script">
 <p align="right"><sub>A recording made on the demo site. Another one, with <a href="../docs/example.md">the script it gives</a>, is in the docs.</sub></p>
 
 </td></tr></table>

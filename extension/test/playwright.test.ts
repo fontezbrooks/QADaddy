@@ -305,6 +305,15 @@ test('a refused token that expired is named with its time and the way to pass a 
   for (const [token, status] of [[expired, 500], [later, 401], ['Bearer opaque', 401]] satisfies [string, number][]) assert.doesNotMatch(await failure(token, status), /expired/);
 });
 
+test('each command in the Playwright test, the one for a new token too, names the file of the Playwright test', () => {
+  const text = generate([makeStep({ url: `${API}/me`, headers: [{ name: 'Authorization', value: `Bearer ${jwt({ exp: Date.UTC(2100, 0, 1) / 1000 })}` }] })]);
+
+  assert.deepEqual(text.match(/AUTHORIZATION='.*?' npx playwright test [\w.]+/g), [
+    "AUTHORIZATION='...' npx playwright test chain.spec.ts",
+    "AUTHORIZATION='Bearer <new token>' npx playwright test chain.spec.ts",
+  ]);
+});
+
 // ---------- left-out steps ----------
 
 test('a left-out step sends nothing and is a skipped step at its place', async () => {

@@ -445,7 +445,7 @@ export function generateRefusalTest(steps: Step[], links: Link[], { redact = tru
     ...(hasOthers ? SECOND_HELPERS.slice(1) : []),
     ...tsMissing(plan, redact),
     ...REFUSAL,
-    ...(plan.expiring.length > 0 ? expiryHelper(plan, redact) : []),
+    ...(plan.expiring.length > 0 ? expiryHelper('refusals', plan, redact) : []),
     ...REASON_ONLY,
   ].join('\n');
   return { text, run, calls, notes, noSignIn, counts, summary, second: { ...second, firstAddress: address }, needed: requiredNames(plan, true) };

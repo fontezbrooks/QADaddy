@@ -98,6 +98,9 @@ export function ruleOf(header: NamedValue): HeaderRule {
   return isSecretHeaderName(name) || holdsSecret(header) ? 'secret' : 'recorded';
 }
 
+/** True for a header that is a secret whatever its value. For one that takes its value from an earlier answer: that is often an id as random as a token. */
+export const isSecretWhateverValue = (name: string): boolean => ruleOf({ name, value: 'any' }) === 'secret';
+
 /**
  * `headers` with a name that is there twice as one header with both values, which means the same in HTTP. A script in TypeScript can hold a name only once.
  * ponytail: not for the headers that were sent before there was this rule, such as X-Note, so that their scripts stay as they are.

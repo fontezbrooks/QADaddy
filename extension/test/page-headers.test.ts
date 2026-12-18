@@ -227,6 +227,33 @@ test('a call that was sent with nothing but an api key counts as signed in, as o
   assert.deepEqual(callsWith('apikey'), callsWith('X-Api-Key'));
 });
 
+/** The call without sign-in that the refusal test sends at the step of `GET /notes`. */
+const refusedNotes = (entries: Entry[]): string => /await mustRefuse\(run, "no sign-in", call, async \(\) => \(await nobody\(\)\)\.get\(`\$\{BASE_URL\}\/notes`[\s\S]*?\);\n/.exec(refusalTest(recordingOf(entries)).text)?.[0] ?? '';
+for (const [name, value] of [['sid', 'recorded-7q'], ['Signature', 'recorded-7q'], ['app-data', HEX]] as const) {
+  test(`${name} with a secret can be the sign-in: it is taken away with the sign-in, and a call with nothing else is tested`, () => {
+    const alone = refusedNotes([harEntry({ url: `${API}/notes`, headers: { [name]: value }, second: 1 })]);
+    const both = refusedNotes([harEntry({ url: `${API}/notes`, headers: { Authorization: 'Bearer recorded-1', [name]: value, Prefer: 'count=exact' }, second: 1 })]);
+
+    assert.notEqual(alone, '');
+    assert.match(both, /Prefer: "count=exact"/);
+    for (const call of [alone, both]) assert.doesNotMatch(call, /QADADDY_/);
+  });
+
+  test(`${name} with a secret that the sign-in call sent too belongs to the app, and stays`, () => {
+    const signIn = { ...SIGN_IN, request: { ...SIGN_IN.request, headers: [...(SIGN_IN.request.headers ?? []), { name, value }] } };
+    const read = harEntry({ url: `${API}/notes`, headers: { Authorization: 'Bearer token-abc123def456', [name]: value }, second: 2 });
+
+    assert.match(refusedNotes([signIn, read]), new RegExp(`QADADDY_${name.toUpperCase().replace('-', '_')} `));
+  });
+}
+
+test('sid with a value that an earlier answer gave is taken away with the sign-in, and an id in a header with a plain name stays', () => {
+  const refused = ['sid', 'app-data'].map((name) => refusedNotes([SIGN_IN, harEntry({ url: `${API}/me`, headers: { Authorization: 'Bearer token-abc123def456' }, response: { given: TOKEN }, second: 2 }),
+    harEntry({ url: `${API}/notes`, headers: { Authorization: 'Bearer token-abc123def456', [name]: TOKEN }, second: 3 })]));
+
+  assert.deepEqual(refused.map((call) => [call !== '', call.includes('me2.given')]), [[true, false], [true, true]]);
+});
+
 // ---------- saved files, the browser test and the panel ----------
 
 test('a file that an older QADaddy saved gives the new headers, with no secret in clear', () => {

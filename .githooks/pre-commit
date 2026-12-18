@@ -1,0 +1,10 @@
+#!/bin/sh
+# Fixes the staged files with Ultracite (.lintstagedrc.json), and refuses the commit when a finding is left.
+# Turn it on once for a clone: git config core.hooksPath .githooks
+# To commit without it in an emergency: git commit --no-verify
+
+if [ ! -x node_modules/.bin/lint-staged ]; then
+  echo 'QADaddy: the staged files were not checked, because nothing is installed. Run npm ci and commit again.' >&2
+  exit 1
+fi
+exec node_modules/.bin/lint-staged

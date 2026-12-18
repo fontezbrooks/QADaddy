@@ -1,8 +1,8 @@
-// The rules for the files of this repository: TypeScript only, no file over 800 lines, no way around the type check, and no
-// Node API in the code that runs in Chrome. New files count before they are committed.
+// The rules for the files of this repository: TypeScript only, no file over 800 lines and no way around the type check. New
+// files count before they are committed. That the code that runs in Chrome uses no Node API, `npm run typecheck` checks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,8 +16,6 @@ const inFolder = (folder: string, extension: string, names: string): string[] =>
 // The JavaScript that the port has not reached yet. This list only gets shorter: a file leaves it when it becomes TypeScript.
 const NOT_PORTED_YET = [
   ...inFolder('cli', '.js', 'test/cli.test'),
-  ...inFolder('extension', '.js', 'devtools panel'),
-  ...inFolder('extension/lib', '.js', 'recorder'),
   ...inFolder('extension/test', '.js', 'helpers mini-site stand-in'),
   ...inFolder('extension/test', '.test.js', `
     actions browser-test codegen cookies.e2e cookies correlate demo-action demo-api-key demo-csrf demo-share demo-signin expiry fields form
@@ -107,17 +105,4 @@ test('no TypeScript source has any, a cast, a "!" for "not null" or a comment th
   const found = files.filter(isOurs).flatMap((file) => waysAround(read(file)).map((way) => `${file}:${way}`));
 
   assert.deepEqual(found, []);
-});
-
-// ---------- browser code ----------
-
-// `npm run typecheck` sees this in TypeScript files only. This covers the JavaScript that is left: go over it with the settings
-// for browser code, and look only for names and modules that do not exist there. When no JavaScript is left, this test can go.
-test('the code of the extension uses no name that Chrome does not have, such as Buffer or process', () => {
-  const tsc = join(ROOT, 'node_modules/typescript/bin/tsc');
-
-  const { stdout, stderr } = spawnSync(process.execPath, [tsc, '-p', 'tsconfig.browser.json', '--checkJs', '--pretty', 'false'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1e8 });
-
-  assert.match(stdout, /^extension\/.*: error TS7006: /m, `the JavaScript was not checked: ${stdout.slice(0, 500)}${stderr}`);
-  assert.deepEqual(stdout.split('\n').filter((line) => /Cannot find (name|module|namespace)/.test(line)), []);
 });

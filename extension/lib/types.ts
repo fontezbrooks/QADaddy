@@ -42,7 +42,7 @@ export interface Entry {
   response?: EntryResponse;
   startedDateTime?: string;
   time?: number;
-  _resourceType?: string;
+  _resourceType?: string | undefined;
   isMerged?: true;
 }
 
@@ -71,7 +71,9 @@ export interface FormBody { encoded: boolean; fields: FormField[] }
  * form-field index, or the index of the header in `step.headers`. `prefix` is the scheme word before the value ("Bearer "), or ''.
  */
 export type Place =
-  | { where: 'path' | 'query' | 'form'; at: number }
+  | { where: 'path'; at: number }
+  | { where: 'query'; at: number }
+  | { where: 'form'; at: number }
   | { where: 'body'; at: JsonPath }
   | { where: 'header'; at: number; prefix: string };
 

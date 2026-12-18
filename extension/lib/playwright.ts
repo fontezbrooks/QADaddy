@@ -5,7 +5,7 @@ import {
   tsBody, tsHeaders, tsMissing, tsUrl, tsVariables,
 } from './codegen.ts';
 import { FIELD_CHANGES, responseShapes } from './fields.ts';
-import type { JsonPath, Link, NeededValue, Plan, PlannedStep, SentStep, Shape, Step } from './types.ts';
+import type { JsonPath, Link, NeededValue, Output, Plan, PlannedStep, SentStep, Shape, Step } from './types.ts';
 
 // The methods Playwright's request context has a function for. Any other one goes through request.fetch().
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
@@ -102,13 +102,13 @@ function testStep(step: PlannedStep, index: number, plan: Plan, shape: Shape | n
   ];
 }
 
-export const expiryHelper = (plan: Plan, redact: boolean): string[] => [
+export const expiryHelper = (language: Output, plan: Plan, redact: boolean): string[] => [
   '',
   '// Says that a token has expired when the server refused it. The token itself is not shown.',
   'function expiredToken(response: APIResponse, name: string, token: string): string {',
   "  if (![401, 403].includes(response.status())) return '';",
   '  const renewals: Record<string, string> = {',
-  ...plan.expiring.map((token) => `    ${token.name}: ${JSON.stringify(renewal('playwright', plan, redact, token))},`),
+  ...plan.expiring.map((token) => `    ${token.name}: ${JSON.stringify(renewal(language, plan, redact, token))},`),
   '  };',
   '  try {',
   "    const [, claims = ''] = token.split('.');",
@@ -164,7 +164,7 @@ export function generatePlaywright(steps: Step[], links: Link[], { redact = true
     ...missing,
     ...(shapes.some((shape) => shape !== null) ? FIELD_CHANGES : []),
     ...REFUSAL,
-    ...(plan.expiring.length > 0 ? expiryHelper(plan, redact) : []),
+    ...(plan.expiring.length > 0 ? expiryHelper('playwright', plan, redact) : []),
     ...REASON_ONLY,
   ].join('\n');
 }

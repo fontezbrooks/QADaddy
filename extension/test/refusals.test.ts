@@ -237,8 +237,16 @@ test('a refused real call whose token has expired is named with the time, and wi
   assert.match(await saysOfExpired(), /The token in AUTHORIZATION expired at 2026-01-02T03:04:05Z\. .*AUTHORIZATION='Bearer <new token>' npx playwright test /);
 });
 
-test('the command for a run with a new token names the file of the refusal test', { todo: 'it names chain.spec.ts, the file of the Playwright test: expiryHelper() in lib/playwright.ts knows no other' }, async () => {
+test('the command for a run with a new token names the file of the refusal test', async () => {
   assert.match(await saysOfExpired(), /npx playwright test refusals\.spec\.ts/);
+});
+
+test('a token that does not say when it expires puts no command for a new one into the refusal test', () => {
+  const { text } = made([harEntry({ url: `${API}/notes`, headers: { Authorization: 'Bearer opaque' }, response: { ok: true } })]);
+
+  assert.match(text, /AUTHORIZATION/);
+  assert.doesNotMatch(text, /expire|new token/);
+  assert.deepEqual(text.match(/npx playwright test \S+/g), ['npx playwright test refusals.spec.ts'], 'only the one at the top');
 });
 
 // ---------- N4: what counts as refused ----------

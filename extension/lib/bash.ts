@@ -5,7 +5,7 @@ import type { Json, JsonPath, Link, Plan, PlannedBody, PlannedStep, Ref, Step } 
 
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-const shellQuote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+export const shellQuote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
 // A plain word, such as GET, stays as it is.
 const shellWord = (text: string): string => (/^[\w-]+$/.test(text) ? text : shellQuote(text));
 const escapeDoubleQuoted = (text: string): string => text.replace(/[\\"$`]/g, '\\$&');

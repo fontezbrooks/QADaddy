@@ -9,8 +9,10 @@ import { constants } from 'node:os';
 import { basename, join } from 'node:path';
 import { connect } from 'node:tls';
 import { parseArgs } from 'node:util';
+import { shellQuote } from '../extension/lib/bash.ts';
 import { buildPlan } from '../extension/lib/codegen.ts';
 import { expected, isObject } from '../extension/lib/correlate.ts';
+import { SECRET_FIELD, SECRET_HEADER } from '../extension/lib/plan.ts';
 import { GENERATORS, browserTest, chainOf, fromHar, refusalTest } from '../extension/lib/recording.ts';
 import { SAME_ACCOUNT } from '../extension/lib/refusal-test.ts';
 import type { BrowserTest } from '../extension/lib/browser-test.ts';
@@ -60,23 +62,24 @@ function addressesOf(recording: Recording): Address[] {
 
 // { text, needed }: the script, and the variables it cannot do without. Secrets are read from the environment, also when the
 // file still holds them. A refusal test has more: its `calls`, its `notes` and what it needs a second account for, `second`.
-function scriptOf(recording: Recording, format: Format): Script {
+// `again` is the command line of a run, which the test then names in place of a file to save.
+function scriptOf(recording: Recording, format: Format, again?: string): Script {
   if (format === 'browser' || format === 'refusals') {
-    const script = (format === 'browser' ? browserTest : refusalTest)(recording);
+    const script = (format === 'browser' ? browserTest : refusalTest)(recording, { again });
     if (script.run === null) throw new Error(script.text.replace('// ', '').trim());
     return script;
   }
   const { steps, activeLinks } = chainOf(recording);
   if (steps.every(({ leftOut }) => leftOut)) throw new Error('There are no requests to replay in this file.');
-  return { text: GENERATORS[format](steps, activeLinks, { redact: true, skipFields: recording.skipFields }), needed: [] };
+  return { text: GENERATORS[format](steps, activeLinks, { redact: true, skipFields: recording.skipFields, again }), needed: [] };
 }
 
 /** The script of the recording in a file. Throws an Error that names the file. */
-function readScript(file: string, format: Format): Script & { addresses: Address[] } {
+function readScript(file: string, format: Format, again?: string): Script & { addresses: Address[] } {
   try {
     // TextDecoder drops a byte order mark, as the panel does.
     const recording = fromHar(new TextDecoder().decode(readFileSync(file)));
-    return { ...scriptOf(recording, format), addresses: addressesOf(recording) };
+    return { ...scriptOf(recording, format, again), addresses: addressesOf(recording) };
   } catch (error) {
     throw new Error(`${file}: ${FILE_ERRORS[codeOf(error)] ?? messageOf(error)}`);
   }
@@ -108,6 +111,28 @@ function nameTests(files: string[]): NamedFile[] {
     if (other !== undefined) throw new Error(`${other} and ${file} would both become ${name}. Rename one.`);
     return { file, name };
   });
+}
+
+const shellWord = (text: string): string => (/^[\w./-][\w./:=@%+,-]*$/.test(text) ? text : shellQuote(text));
+const isSecretName = (name: string): boolean => SECRET_FIELD.test(name) || SECRET_HEADER.test(name);
+const HIDDEN = "'...'";
+
+/** The options for Playwright as the command in a test shows them, without the value of one whose name says that it is a secret. */
+function shownOptions(options: string[]): string[] {
+  return options.flatMap((option, index) => {
+    const before = options[index - 1] ?? '';
+    // It shares out the recordings of a run, and the command has only one: each part but the first would be empty.
+    if (/^--shard(=|$)/.test(option) || before === '--shard') return [];
+    if (/^--?[\w-]+$/.test(before) && isSecretName(before.replace(/^-+/, ''))) return [HIDDEN];
+    const [, dashes = '', name = ''] = /^(-*)([\w-]+)\s*[=:]/.exec(option) ?? [];
+    return [isSecretName(name) ? `${dashes}${name}=${HIDDEN}` : shellWord(option)];
+  });
+}
+
+/** The command that makes and starts the test of one recording again, as a person types it. */
+function commandOf(file: string, format: Format, options: string[]): string {
+  const shown = shownOptions(options);
+  return ['npx qadaddy run', ...(format === 'playwright' ? [] : [`--${format}`]), shellWord(file), ...(shown.length === 0 ? [] : ['--', ...shown])].join(' ');
 }
 
 const projectRequire = createRequire(join(process.cwd(), 'package.json'));
@@ -252,7 +277,7 @@ async function run(args: string[]): Promise<void> {
   if (values.browser && values.refusals) throw new Error('Use --browser or --refusals, not both.');
   const format = values.browser ? 'browser' : values.refusals ? 'refusals' : 'playwright';
   // All of it is checked before anything is written or started.
-  const tests = nameTests(files).map((test) => ({ ...test, ...readScript(test.file, format) }));
+  const tests = nameTests(files).map((test) => ({ ...test, ...readScript(test.file, format, commandOf(test.file, format, options)) }));
   checkVariables(tests);
   const gaps = tests.flatMap((test) => ('noSignIn' in test ? untested(test) : []));
   const playwright = findPlaywright();

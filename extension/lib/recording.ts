@@ -136,16 +136,16 @@ function savedParts(recording: Recording, redact: boolean): { entries: SavedEntr
  * The browser test of a recording: { text, run, note, checked, calls, needed }, see browser-test.ts. It is made from what Save would write,
  * so a secret that the page showed, in the name of a button for example, is not in it, and the saved file gives the same test.
  */
-export function browserTest(recording: Recording, { redact = true }: { redact?: boolean } = {}): BrowserTest {
+export function browserTest(recording: Recording, { redact = true, again }: { redact?: boolean; again?: string | undefined } = {}): BrowserTest {
   const { entries, actions, typed } = savedParts(recording, redact);
   const { kept, steps, activeLinks } = chainOf({ ...recording, entries });
-  return generateBrowserTest({ actions, kept, steps, links: activeLinks, skipFields: recording.skipFields, typedSecrets: typed });
+  return generateBrowserTest({ actions, kept, steps, links: activeLinks, skipFields: recording.skipFields, typedSecrets: typed, again });
 }
 
 /** The refusal test of a recording: { text, run, calls, notes, second, needed }, see refusal-test.ts. */
-export function refusalTest(recording: Recording, { redact = true }: { redact?: boolean } = {}): RefusalTest {
+export function refusalTest(recording: Recording, { redact = true, again }: { redact?: boolean; again?: string | undefined } = {}): RefusalTest {
   const { steps, activeLinks } = chainOf(recording);
-  return generateRefusalTest(steps, activeLinks, { redact, choices: recording.refusals });
+  return generateRefusalTest(steps, activeLinks, { redact, choices: recording.refusals, again });
 }
 
 /**

@@ -3,27 +3,50 @@
 // were made again for the prefix of the variables: without QADADDY_ each new text has the hash of before. A change here means that
 // a script people already use has changed, or that a file they saved no longer opens as it did.
 
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { browserTest, fromHar, refusalTest, toHar } from '../lib/recording.ts';
-import { get, parse, recordOf, text } from './helpers.ts';
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
 
-interface Hashes { redacted: string; kept: string }
-interface Baseline { refusals: Hashes; browser: Hashes | undefined }
+import { browserTest, fromHar, refusalTest, toHar } from "../lib/recording.ts";
+import { get, parse, recordOf, text } from "./helpers.ts";
 
-const SAVED = 'share-with-clicks.har.json';
-const read = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8');
-const textOf = (name: string): string => read(name === SAVED ? `./saved/${name}` : `./fixtures/${name}`);
-const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
-const hashesIn = (value: unknown): Hashes => ({ redacted: text(get(value, 'redacted'), 'a hash'), kept: text(get(value, 'kept'), 'a hash') });
-const baseline = new Map(Object.entries(recordOf(parse(read('./baseline.json')), 'the baseline')).map(([name, value]): [name: string, hashes: Baseline] => {
-  const browser = get(value, 'browser');
-  return [name, { refusals: hashesIn(get(value, 'refusals')), browser: browser === undefined ? undefined : hashesIn(browser) }];
-}));
+interface Hashes {
+  redacted: string;
+  kept: string;
+}
+interface Baseline {
+  refusals: Hashes;
+  browser: Hashes | undefined;
+}
 
-test('there is a baseline for the six recordings and the saved file', () => {
+const SAVED = "share-with-clicks.har.json";
+const read = (file: string): string =>
+  readFileSync(new URL(file, import.meta.url), "utf-8");
+const textOf = (name: string): string =>
+  read(name === SAVED ? `./saved/${name}` : `./fixtures/${name}`);
+const sha256 = (text: string): string =>
+  createHash("sha256").update(text).digest("hex");
+const hashesIn = (value: unknown): Hashes => ({
+  redacted: text(get(value, "redacted"), "a hash"),
+  kept: text(get(value, "kept"), "a hash"),
+});
+const baseline = new Map(
+  Object.entries(recordOf(parse(read("./baseline.json")), "the baseline")).map(
+    ([name, value]): [name: string, hashes: Baseline] => {
+      const browser = get(value, "browser");
+      return [
+        name,
+        {
+          refusals: hashesIn(get(value, "refusals")),
+          browser: browser === undefined ? undefined : hashesIn(browser),
+        },
+      ];
+    }
+  )
+);
+
+test("there is a baseline for the six recordings and the saved file", () => {
   assert.equal(baseline.size, 7);
   assert.notEqual(baseline.get(SAVED)?.browser, undefined);
 });
@@ -32,38 +55,78 @@ for (const [name, { refusals, browser }] of baseline) {
   test(`the refusal test of ${name} is the same byte for byte, with the secrets redacted or not`, () => {
     const recording = fromHar(textOf(name));
 
-    const found = { redacted: sha256(refusalTest(recording).text), kept: sha256(refusalTest(recording, { redact: false }).text) };
+    const found = {
+      redacted: sha256(refusalTest(recording).text),
+      kept: sha256(refusalTest(recording, { redact: false }).text),
+    };
 
     assert.deepEqual(found, refusals);
   });
 
-  if (browser === undefined) continue;
+  if (browser === undefined) {
+    continue;
+  }
   test(`the browser test of ${name} is the same byte for byte, with the secrets redacted or not`, () => {
     const recording = fromHar(textOf(name));
 
-    const found = { redacted: sha256(browserTest(recording).text), kept: sha256(browserTest(recording, { redact: false }).text) };
+    const found = {
+      redacted: sha256(browserTest(recording).text),
+      kept: sha256(browserTest(recording, { redact: false }).text),
+    };
 
     assert.deepEqual(found, browser);
   });
 }
 
-test('a file saved before the port, with clicks, refusal choices and fields not to check, comes back byte for byte', () => {
+test("a file saved before the port, with clicks, refusal choices and fields not to check, comes back byte for byte", () => {
   const saved = textOf(SAVED);
 
-  const { text: again, removed } = toHar(fromHar(saved), { version: '0.1.0' });
+  const { text: again, removed } = toHar(fromHar(saved), { version: "0.1.0" });
 
   assert.equal(again, saved);
   assert.equal(removed, 0);
 });
 
-test('the saved file has every kind of action and every choice in it, so that the test above proves something', () => {
-  const { actions, refusals, skipFields, untickedLinks, origins } = fromHar(textOf(SAVED));
+test("the saved file has every kind of action and every choice in it, so that the test above proves something", () => {
+  const { actions, refusals, skipFields, untickedLinks, origins } = fromHar(
+    textOf(SAVED)
+  );
 
   const kinds = new Set(actions.map(({ kind }: { kind: string }) => kind));
-  const fields = new Set(actions.flatMap((action: object) => Object.keys(action)));
+  const fields = new Set(
+    actions.flatMap((action: object) => Object.keys(action))
+  );
 
-  assert.deepEqual([...kinds].sort(), ['check', 'click', 'fill', 'frame', 'open', 'select', 'uncheck']);
-  assert.deepEqual([...fields].sort(), ['at', 'dialogs', 'element', 'isBack', 'isHost', 'kind', 'leftAt', 'locator', 'page', 'row', 'secret', 'value', 'values']);
-  assert.deepEqual(refusals, { statuses: { noSignIn: [401], otherUser: [403, 404, 410] }, openCalls: ['no sign-in: GET /api/rooms'] });
-  assert.deepEqual([skipFields, untickedLinks.length, origins], [['data.assetIds', 'data.createdAt'], 1, ['http://localhost:3000']]);
+  assert.deepEqual([...kinds].sort(), [
+    "check",
+    "click",
+    "fill",
+    "frame",
+    "open",
+    "select",
+    "uncheck",
+  ]);
+  assert.deepEqual([...fields].sort(), [
+    "at",
+    "dialogs",
+    "element",
+    "isBack",
+    "isHost",
+    "kind",
+    "leftAt",
+    "locator",
+    "page",
+    "row",
+    "secret",
+    "value",
+    "values",
+  ]);
+  assert.deepEqual(refusals, {
+    statuses: { noSignIn: [401], otherUser: [403, 404, 410] },
+    openCalls: ["no sign-in: GET /api/rooms"],
+  });
+  assert.deepEqual(
+    [skipFields, untickedLinks.length, origins],
+    [["data.assetIds", "data.createdAt"], 1, ["http://localhost:3000"]]
+  );
 });

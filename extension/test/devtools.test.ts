@@ -1,23 +1,42 @@
 // The page that adds the panel to DevTools, as the build gives it to Chrome. It loads its script as a classic one, in which
 // an `import` or an `export` is a syntax error: then there is no QADaddy tab, and nothing says why.
 
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-import { get, parse, text } from './helpers.ts';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 
-const BUILT = new URL('../../dist/extension/', import.meta.url);
+import { get, parse, text } from "./helpers.ts";
 
-test('the built DevTools page adds the QADaddy panel, with a page that exists', () => {
-  const page = text(get(parse(readFileSync(new URL('manifest.json', BUILT), 'utf8')), 'devtools_page'), 'the DevTools page');
-  const html = readFileSync(new URL(page, BUILT), 'utf8');
+const BUILT = new URL("../../dist/extension/", import.meta.url);
+
+test("the built DevTools page adds the QADaddy panel, with a page that exists", () => {
+  const page = text(
+    get(
+      parse(readFileSync(new URL("manifest.json", BUILT), "utf-8")),
+      "devtools_page"
+    ),
+    "the DevTools page"
+  );
+  const html = readFileSync(new URL(page, BUILT), "utf-8");
   const added: string[][] = [];
-  const chrome = { devtools: { panels: { create: (...values: string[]) => { added.push(values); } } } };
+  const chrome = {
+    devtools: {
+      panels: {
+        create: (...values: string[]) => {
+          added.push(values);
+        },
+      },
+    },
+  };
 
-  const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(([, src = '']) => src);
-  for (const src of scripts) runInNewContext(readFileSync(new URL(src, BUILT), 'utf8'), { chrome });
+  const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(
+    ([, src = ""]) => src
+  );
+  for (const src of scripts) {
+    runInNewContext(readFileSync(new URL(src, BUILT), "utf-8"), { chrome });
+  }
 
-  assert.deepEqual(added, [['QADaddy', '', 'panel.html']]);
-  assert.ok(existsSync(new URL('panel.html', BUILT)));
+  assert.deepEqual(added, [["QADaddy", "", "panel.html"]]);
+  assert.ok(existsSync(new URL("panel.html", BUILT)));
 });

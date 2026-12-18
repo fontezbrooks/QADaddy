@@ -13,6 +13,7 @@
    ```
 
    In a new folder, run `npm init -y` first, and put `node_modules/` into its `.gitignore`. To install without npm's registry, see [Without npm](#without-npm).
+
 2. Put your [saved recordings](outputs.md#save-it-for-later) into a folder of the project:
 
    ```sh
@@ -37,6 +38,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   ```
 
   A file without clicks ends it with 2, and so does a value that is not set, such as `QADADDY_PASSWORD`, or a missing browser. Then nothing is started.
+
 - **What must be refused:** `--refusals` runs the [refusal test](outputs.md#as-a-refusal-test). It sends calls that should be refused, so use a test system only, with accounts made for testing:
 
   ```sh
@@ -44,6 +46,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   ```
 
   Without `QADADDY_EMAIL_2` and `QADADDY_PASSWORD_2` it says what it did not test. With the same account twice it ends with 2.
+
 - **Another database:** a room that was there before the recording has a variable at the top of the browser test, such as `QADADDY_ROOM_ID`. Set it to the id of a room in that database. Without it the test looks for the recorded one.
 - **Variables:** each recording asks for the ones it needs, such as `QADADDY_PASSWORD`. All recordings of one command read the same ones, so two accounts need two commands, one after the other.
 - **The names begin with `QADADDY_`,** so that a test never sends something else your computer has set, such as a `GITHUB_TOKEN`. Scripts and tests you already have keep working as they are, with the old names without `QADADDY_`. A script you make new, a `qadaddy run` and the secrets of a workflow need the new names: put `QADADDY_` in front of each name you set today, but not of `BASE_URL`. An older version of `qadaddy` asks for the old names, and its message says which.

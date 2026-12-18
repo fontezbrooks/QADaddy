@@ -3,9 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22"
-  },
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
@@ -14,6 +11,15 @@
     "test": "npm run typecheck && npm --prefix .. run build && node tests/site.ts && SKIP_BUILD=1 node --test \"tests/*.spec.ts\"",
     "record": "npm --prefix .. run build && node tests/record-fixture.ts",
     "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@better-auth/api-key": "^1.7.30",
+    "better-auth": "^1.7.30",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
@@ -25,13 +31,7 @@
     "playwright-core": "^1.66.0",
     "typescript": "^7.0.2"
   },
-  "dependencies": {
-    "@better-auth/api-key": "^1.7.30",
-    "better-auth": "^1.7.30",
-    "better-sqlite3": "^13.2.0",
-    "drizzle-orm": "^0.45.4",
-    "next": "^16.5.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+  "engines": {
+    "node": ">=22"
   }
 }

@@ -20,17 +20,41 @@
 // Run alone for the transcript:
 //   node --test tests/replay.spec.ts
 
-import { test, before, after } from 'node:test';
-import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { correlate } from '../../extension/lib/correlate.ts';
-import { generateBash, generateTypeScript } from '../../extension/lib/codegen.ts';
-import { get, isSignIn, itemAt, loadCsrfSessionSteps, loadCsrfSteps, text as textOf, there } from '../../extension/test/helpers.ts';
-import { type Item, itemsOf, ranOf } from './reading.ts';
-import { type Site, build, start } from './site.ts';
-import { run, RUNS, DEMO_USER, skip, csrfWrites, recordedIds, post, cleanEnv, languages } from './replay-shared.ts';
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, before, after } from "node:test";
+
+import {
+  generateBash,
+  generateTypeScript,
+} from "../../extension/lib/codegen.ts";
+import { correlate } from "../../extension/lib/correlate.ts";
+import {
+  get,
+  isSignIn,
+  itemAt,
+  loadCsrfSessionSteps,
+  loadCsrfSteps,
+  text as textOf,
+  there,
+} from "../../extension/test/helpers.ts";
+import { itemsOf, ranOf } from "./reading.ts";
+import type { Item } from "./reading.ts";
+import {
+  run,
+  RUNS,
+  DEMO_USER,
+  skip,
+  csrfWrites,
+  recordedIds,
+  post,
+  cleanEnv,
+  languages,
+} from "./replay-shared.ts";
+import { build, start } from "./site.ts";
+import type { Site } from "./site.ts";
 
 const SIGN_INS_IN_A_ROW = 5; // more than Better Auth's default of 3 per 10 seconds
 
@@ -42,9 +66,11 @@ let dir: string;
 let app: Site;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'qadaddy-replay-'));
-  if (!process.env.SKIP_BUILD) build();
-  app = await start(join(dir, 'replay.db'), { AUTH_RATE_LIMIT: 'off' });
+  dir = mkdtempSync(join(tmpdir(), "qadaddy-replay-"));
+  if (!process.env.SKIP_BUILD) {
+    build();
+  }
+  app = await start(join(dir, "replay.db"), { AUTH_RATE_LIMIT: "off" });
 });
 
 after(async () => {
@@ -54,21 +80,46 @@ after(async () => {
 
 /** Signs the demo user in and returns the session as a Cookie header value. */
 async function signIn(): Promise<string> {
-  const response = await post(app.base, '/sign-in/email', DEMO_USER);
-  assert.equal(response.status, 200, `sign-in failed: ${await response.text()}`);
-  return response.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ');
+  const response = await post(app.base, "/sign-in/email", DEMO_USER);
+  assert.equal(
+    response.status,
+    200,
+    `sign-in failed: ${await response.text()}`
+  );
+  return response.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
 }
 
 async function signOut(cookie: string): Promise<void> {
-  assert.equal((await post(app.base, '/sign-out', {}, { Cookie: cookie })).status, 200);
+  assert.equal(
+    (await post(app.base, "/sign-out", {}, { Cookie: cookie })).status,
+    200
+  );
 }
 
-const getData = async (path: string, cookie: string): Promise<unknown> => get(await (await fetch(app.base + path, { headers: { Cookie: cookie } })).json(), 'data');
+const getData = async (path: string, cookie: string): Promise<unknown> =>
+  get(
+    await (
+      await fetch(app.base + path, { headers: { Cookie: cookie } })
+    ).json(),
+    "data"
+  );
 
-async function serverState(cookie: string): Promise<{ assets: Item[]; rooms: Item[] }> {
-  return { assets: itemsOf(await getData('/api/assets', cookie)), rooms: itemsOf(await getData('/api/rooms', cookie)) };
+async function serverState(
+  cookie: string
+): Promise<{ assets: Item[]; rooms: Item[] }> {
+  return {
+    assets: itemsOf(await getData("/api/assets", cookie)),
+    rooms: itemsOf(await getData("/api/rooms", cookie)),
+  };
 }
-const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: app.base, QADADDY_COOKIE: cookie });
+const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({
+  ...cleanEnv,
+  BASE_URL: app.base,
+  QADADDY_COOKIE: cookie,
+});
 
 /**
  * `env` gets the cookie of the session the server state is read with, for a script that uses that session.
@@ -76,8 +127,13 @@ const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_UR
  * `moreIds` checks what else a run left in its new room and returns the ids of it.
  */
 async function checkTwoRuns(
-  command: string, script: string, env: (cookie: string) => NodeJS.ProcessEnv | Promise<NodeJS.ProcessEnv> = scriptEnv,
-  recorded = recordedIds, moreIds: (room: Item, cookie: string) => Promise<string[]> = async () => [],
+  command: string,
+  script: string,
+  env: (
+    cookie: string
+  ) => NodeJS.ProcessEnv | Promise<NodeJS.ProcessEnv> = scriptEnv,
+  recorded = recordedIds,
+  moreIds: (room: Item, cookie: string) => Promise<string[]> = async () => []
 ): Promise<void> {
   const cookie = await signIn();
   const created: string[] = [];
@@ -88,15 +144,25 @@ async function checkTwoRuns(
     const afterRun = await serverState(cookie);
     const newAssets = afterRun.assets.slice(beforeRun.assets.length);
     const newRooms = afterRun.rooms.slice(beforeRun.rooms.length);
-    assert.equal(newAssets.length, 1, 'each run creates exactly one clock');
-    assert.equal(newRooms.length, 1, 'each run creates exactly one room');
+    assert.equal(newAssets.length, 1, "each run creates exactly one clock");
+    assert.equal(newRooms.length, 1, "each run creates exactly one room");
     const [asset, room] = [itemAt(newAssets, 0), itemAt(newRooms, 0)];
-    assert.deepEqual(room.assetIds, [asset.id], 'the new clock is in the new room');
+    assert.deepEqual(
+      room.assetIds,
+      [asset.id],
+      "the new clock is in the new room"
+    );
     created.push(asset.id, room.id, ...(await moreIds(room, cookie)));
   }
   assert.ok(created.length >= RUNS * 2);
-  assert.equal(new Set(created).size, created.length, 'every run got fresh ids');
-  for (const id of created) assert.ok(!recorded.includes(id), 'no recorded id was reused');
+  assert.equal(
+    new Set(created).size,
+    created.length,
+    "every run got fresh ids"
+  );
+  for (const id of created) {
+    assert.ok(!recorded.includes(id), "no recorded id was reused");
+  }
 }
 
 function writeScript(name: string, text: string): string {
@@ -105,114 +171,206 @@ function writeScript(name: string, text: string): string {
   return script;
 }
 
-test('the chain recorded after the sign-in links two ids and the token header of its three writes', () => {
-  assert.equal(steps.filter((step) => step.method === 'POST').length, 3);
-  assert.deepEqual(links.map(({ where }) => where).toSorted(), ['body', 'header', 'header', 'header', 'path']);
+test("the chain recorded after the sign-in links two ids and the token header of its three writes", () => {
+  assert.equal(steps.filter((step) => step.method === "POST").length, 3);
+  assert.deepEqual(links.map(({ where }) => where).toSorted(), [
+    "body",
+    "header",
+    "header",
+    "header",
+    "path",
+  ]);
 });
 
-test('bash: the chain recorded after the sign-in runs twice with only QADADDY_COOKIE set, with fresh ids', { skip }, async () => {
-  const text = generateBash(steps, links);
+test(
+  "bash: the chain recorded after the sign-in runs twice with only QADADDY_COOKIE set, with fresh ids",
+  { skip },
+  async () => {
+    const text = generateBash(steps, links);
 
-  assert.doesNotMatch(text, /QADADDY_X_CSRF_TOKEN/);
-  await checkTwoRuns('bash', writeScript('chain.sh', text));
-});
+    assert.doesNotMatch(text, /QADADDY_X_CSRF_TOKEN/);
+    await checkTwoRuns("bash", writeScript("chain.sh", text));
+  }
+);
 
-test('TypeScript: the chain recorded after the sign-in runs twice with only QADADDY_COOKIE set, with fresh ids', async () => {
+test("TypeScript: the chain recorded after the sign-in runs twice with only QADADDY_COOKIE set, with fresh ids", async () => {
   const text = generateTypeScript(steps, links);
 
   assert.doesNotMatch(text, /QADADDY_X_CSRF_TOKEN/);
   // .mts, so Node reads it as an ES module whatever package.json is nearby.
-  await checkTwoRuns(process.execPath, writeScript('chain.mts', text));
+  await checkTwoRuns(process.execPath, writeScript("chain.mts", text));
 });
 
-test('a redacted script refuses to run until QADADDY_COOKIE is supplied', { skip }, async () => {
-  const script = writeScript('redacted.sh', generateBash(steps, links));
-  const { QADADDY_COOKIE, ...env } = scriptEnv('');
+test(
+  "a redacted script refuses to run until QADADDY_COOKIE is supplied",
+  { skip },
+  async () => {
+    const script = writeScript("redacted.sh", generateBash(steps, links));
+    const { QADADDY_COOKIE, ...env } = scriptEnv("");
 
-  await assert.rejects(run('bash', [script], { env }), /Set QADADDY_COOKIE/);
-});
+    await assert.rejects(run("bash", [script], { env }), /Set QADADDY_COOKIE/);
+  }
+);
 
-test('with the session signed out, both scripts stop at the first call with 401', { skip }, async () => {
-  const cookie = await signIn();
-  const live = await signIn();
-  await signOut(cookie);
-  const beforeRun = await serverState(live);
+test(
+  "with the session signed out, both scripts stop at the first call with 401",
+  { skip },
+  async () => {
+    const cookie = await signIn();
+    const live = await signIn();
+    await signOut(cookie);
+    const beforeRun = await serverState(live);
 
-  await assert.rejects(run('bash', [writeScript('signed-out.sh', generateBash(steps, links))], { env: scriptEnv(cookie) }), /Not signed in/);
-  await assert.rejects(
-    run(process.execPath, [writeScript('signed-out.mts', generateTypeScript(steps, links))], { env: scriptEnv(cookie) }),
-    /failed with 401/,
-  );
-  assert.deepEqual(await serverState(live), beforeRun, 'nothing was created');
-});
+    await assert.rejects(
+      run("bash", [writeScript("signed-out.sh", generateBash(steps, links))], {
+        env: scriptEnv(cookie),
+      }),
+      /Not signed in/
+    );
+    await assert.rejects(
+      run(
+        process.execPath,
+        [writeScript("signed-out.mts", generateTypeScript(steps, links))],
+        { env: scriptEnv(cookie) }
+      ),
+      /failed with 401/
+    );
+    assert.deepEqual(await serverState(live), beforeRun, "nothing was created");
+  }
+);
 
 // ---------- the whole chain, sign-in included ----------
 
 const wholeChain = loadCsrfSteps();
 const wholeLinks = correlate(wholeChain).links;
 // Only QADADDY_PASSWORD: no QADADDY_COOKIE, no QADADDY_EMAIL, no QADADDY_X_CSRF_TOKEN. The recorded session was signed out before the fixture was written.
-const chainEnv = (extra: NodeJS.ProcessEnv = { QADADDY_PASSWORD: DEMO_USER.password }, base = app.base): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: base, ...extra });
+const chainEnv = (
+  extra: NodeJS.ProcessEnv = { QADADDY_PASSWORD: DEMO_USER.password },
+  base = app.base
+): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: base, ...extra });
 
 for (const [language, command, file, generate, needs] of languages) {
   const script = () => writeScript(file, generate(wholeChain, wholeLinks));
 
-  test(`${language}: the whole recorded chain, sign-in included, runs twice with only QADADDY_PASSWORD set`, { skip: needs }, async () => {
-    const text = generate(wholeChain, wholeLinks);
+  test(
+    `${language}: the whole recorded chain, sign-in included, runs twice with only QADADDY_PASSWORD set`,
+    { skip: needs },
+    async () => {
+      const text = generate(wholeChain, wholeLinks);
 
-    assert.ok(isSignIn(itemAt(wholeChain, 0)), 'the chain starts with the sign-in');
-    assert.doesNotMatch(text, /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/);
-    await checkTwoRuns(command, script(), () => chainEnv());
-  });
-
-  test(`${language}: the sign-in response and the CSRF token are not printed`, { skip: needs }, async () => {
-    const { stdout, stderr } = await run(command, [script()], { env: chainEnv() });
-
-    assert.doesNotMatch(stdout + stderr, /"token"|session_token|csrfToken|[0-9a-f]{64}/);
-    assert.match(stdout, /Lobby clock/, 'the other responses are');
-  });
-
-  test(`${language}: a wrong QADADDY_PASSWORD or QADADDY_EMAIL stops at step 1 with the server's message, and a missing QADADDY_PASSWORD is asked for`, { skip: needs }, async () => {
-    const live = await signIn();
-    const beforeRun = await serverState(live);
-
-    await assert.rejects(run(command, [script()], { env: chainEnv({ QADADDY_PASSWORD: 'wrong-password' }) }), /Invalid email or password/);
-    await assert.rejects(run(command, [script()], { env: chainEnv({ QADADDY_PASSWORD: DEMO_USER.password, QADADDY_EMAIL: 'nobody@example.com' }) }), /Invalid email or password/);
-    await assert.rejects(run(command, [script()], { env: chainEnv({}) }), /QADADDY_PASSWORD/);
-    assert.deepEqual(await serverState(live), beforeRun, 'nothing was created');
-  });
-
-  test(`${language}: with the rate limit on, a 429 stops the script with a readable message`, { skip: needs }, async () => {
-    const limited = await start(join(dir, `limited-${file}.db`));
-    try {
-      const signInOnly = writeScript(`sign-in-${file}`, generate(wholeChain.filter(isSignIn), []));
-      const runs: string[] = [];
-      for (let attempt = 0; attempt < SIGN_INS_IN_A_ROW; attempt += 1) {
-        const { code, stderr } = await ranOf(run(command, [signInOnly], { env: chainEnv(undefined, limited.base) }));
-        runs.push(code === 0 ? '' : stderr);
-      }
-
-      assert.equal(runs[0], '', 'the first sign-in works');
-      assert.match(runs.join('\n'), /429|Too many requests/i);
-    } finally {
-      await limited.stop();
+      assert.ok(
+        isSignIn(itemAt(wholeChain, 0)),
+        "the chain starts with the sign-in"
+      );
+      assert.doesNotMatch(
+        text,
+        /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/
+      );
+      await checkTwoRuns(command, script(), () => chainEnv());
     }
-  });
+  );
+
+  test(
+    `${language}: the sign-in response and the CSRF token are not printed`,
+    { skip: needs },
+    async () => {
+      const { stdout, stderr } = await run(command, [script()], {
+        env: chainEnv(),
+      });
+
+      assert.doesNotMatch(
+        stdout + stderr,
+        /"token"|session_token|csrfToken|[0-9a-f]{64}/
+      );
+      assert.match(stdout, /Lobby clock/, "the other responses are");
+    }
+  );
+
+  test(
+    `${language}: a wrong QADADDY_PASSWORD or QADADDY_EMAIL stops at step 1 with the server's message, and a missing QADADDY_PASSWORD is asked for`,
+    { skip: needs },
+    async () => {
+      const live = await signIn();
+      const beforeRun = await serverState(live);
+
+      await assert.rejects(
+        run(command, [script()], {
+          env: chainEnv({ QADADDY_PASSWORD: "wrong-password" }),
+        }),
+        /Invalid email or password/
+      );
+      await assert.rejects(
+        run(command, [script()], {
+          env: chainEnv({
+            QADADDY_PASSWORD: DEMO_USER.password,
+            QADADDY_EMAIL: "nobody@example.com",
+          }),
+        }),
+        /Invalid email or password/
+      );
+      await assert.rejects(
+        run(command, [script()], { env: chainEnv({}) }),
+        /QADADDY_PASSWORD/
+      );
+      assert.deepEqual(
+        await serverState(live),
+        beforeRun,
+        "nothing was created"
+      );
+    }
+  );
+
+  test(
+    `${language}: with the rate limit on, a 429 stops the script with a readable message`,
+    { skip: needs },
+    async () => {
+      const limited = await start(join(dir, `limited-${file}.db`));
+      try {
+        const signInOnly = writeScript(
+          `sign-in-${file}`,
+          generate(wholeChain.filter(isSignIn), [])
+        );
+        const runs: string[] = [];
+        for (let attempt = 0; attempt < SIGN_INS_IN_A_ROW; attempt += 1) {
+          const { code, stderr } = await ranOf(
+            run(command, [signInOnly], {
+              env: chainEnv(undefined, limited.base),
+            })
+          );
+          runs.push(code === 0 ? "" : stderr);
+        }
+
+        assert.equal(runs[0], "", "the first sign-in works");
+        assert.match(runs.join("\n"), /429|Too many requests/i);
+      } finally {
+        await limited.stop();
+      }
+    }
+  );
 }
 
-test('the sign-in rate limit is on by default and off with AUTH_RATE_LIMIT=off', async () => {
+test("the sign-in rate limit is on by default and off with AUTH_RATE_LIMIT=off", async () => {
   const statuses = async (base: string): Promise<number[]> => {
     const responses: number[] = [];
-    for (let attempt = 0; attempt < SIGN_INS_IN_A_ROW; attempt += 1) responses.push((await post(base, '/sign-in/email', DEMO_USER)).status);
+    for (let attempt = 0; attempt < SIGN_INS_IN_A_ROW; attempt += 1) {
+      responses.push((await post(base, "/sign-in/email", DEMO_USER)).status);
+    }
     return responses;
   };
-  const limited = await start(join(dir, 'limited.db'));
+  const limited = await start(join(dir, "limited.db"));
   try {
-    assert.ok((await statuses(limited.base)).includes(429), 'the default server answers 429');
+    assert.ok(
+      (await statuses(limited.base)).includes(429),
+      "the default server answers 429"
+    );
   } finally {
     await limited.stop();
   }
 
-  assert.deepEqual(await statuses(app.base), Array(SIGN_INS_IN_A_ROW).fill(200));
+  assert.deepEqual(
+    await statuses(app.base),
+    Array(SIGN_INS_IN_A_ROW).fill(200)
+  );
 });
 
 // ---------- the three writes alone: the token call was not recorded ----------
@@ -223,27 +381,62 @@ test('the sign-in rate limit is on by default and off with AUTH_RATE_LIMIT=off',
 // current token of the session it uses.
 
 const writeLinks = correlate(csrfWrites).links;
-const csrfTokenOf = async (cookie: string): Promise<string> => textOf(get(await getData('/api/csrf', cookie), 'csrfToken'), 'the CSRF token');
+const csrfTokenOf = async (cookie: string): Promise<string> =>
+  textOf(
+    get(await getData("/api/csrf", cookie), "csrfToken"),
+    "the CSRF token"
+  );
 
 for (const [language, command, file, generate, needs] of languages) {
-  const writesScript = () => writeScript(`writes-${file}`, generate(csrfWrites, writeLinks));
+  const writesScript = () =>
+    writeScript(`writes-${file}`, generate(csrfWrites, writeLinks));
 
-  test(`${language}: the three writes alone run twice when given the session's cookie and its current token`, { skip: needs }, async () => {
-    const withCurrentToken = async (cookie: string): Promise<NodeJS.ProcessEnv> => ({ ...scriptEnv(cookie), QADADDY_X_CSRF_TOKEN: await csrfTokenOf(cookie) });
+  test(
+    `${language}: the three writes alone run twice when given the session's cookie and its current token`,
+    { skip: needs },
+    async () => {
+      const withCurrentToken = async (
+        cookie: string
+      ): Promise<NodeJS.ProcessEnv> => ({
+        ...scriptEnv(cookie),
+        QADADDY_X_CSRF_TOKEN: await csrfTokenOf(cookie),
+      });
 
-    await checkTwoRuns(command, writesScript(), withCurrentToken);
-  });
-
-  test(`${language}: those writes stop with 403 without the current token, and QADADDY_X_CSRF_TOKEN is asked for when it is not set`, { skip: needs }, async () => {
-    const cookie = await signIn();
-    const otherSession = await csrfTokenOf(await signIn());
-    const recordedToken = there(itemAt(csrfWrites, 0).headers.find(({ name }) => name.toLowerCase() === 'x-csrf-token'), 'the token').value;
-    const beforeRun = await serverState(cookie);
-
-    await assert.rejects(run(command, [writesScript()], { env: scriptEnv(cookie) }), /QADADDY_X_CSRF_TOKEN/);
-    for (const stale of [otherSession, recordedToken]) {
-      await assert.rejects(run(command, [writesScript()], { env: { ...scriptEnv(cookie), QADADDY_X_CSRF_TOKEN: stale } }), /403/);
+      await checkTwoRuns(command, writesScript(), withCurrentToken);
     }
-    assert.deepEqual(await serverState(cookie), beforeRun, 'nothing was created');
-  });
+  );
+
+  test(
+    `${language}: those writes stop with 403 without the current token, and QADADDY_X_CSRF_TOKEN is asked for when it is not set`,
+    { skip: needs },
+    async () => {
+      const cookie = await signIn();
+      const otherSession = await csrfTokenOf(await signIn());
+      const recordedToken = there(
+        itemAt(csrfWrites, 0).headers.find(
+          ({ name }) => name.toLowerCase() === "x-csrf-token"
+        ),
+        "the token"
+      ).value;
+      const beforeRun = await serverState(cookie);
+
+      await assert.rejects(
+        run(command, [writesScript()], { env: scriptEnv(cookie) }),
+        /QADADDY_X_CSRF_TOKEN/
+      );
+      for (const stale of [otherSession, recordedToken]) {
+        await assert.rejects(
+          run(command, [writesScript()], {
+            env: { ...scriptEnv(cookie), QADADDY_X_CSRF_TOKEN: stale },
+          }),
+          /403/
+        );
+      }
+      assert.deepEqual(
+        await serverState(cookie),
+        beforeRun,
+        "nothing was created"
+      );
+    }
+  );
 }

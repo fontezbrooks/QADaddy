@@ -1,8 +1,8 @@
 import { defineConfig } from "oxlint";
-import react from "ultracite/oxlint/react";
-import next from "ultracite/oxlint/next";
 import drizzle from "ultracite/oxlint/drizzle";
+import next from "ultracite/oxlint/next";
 import playwright from "ultracite/oxlint/playwright";
+import react from "ultracite/oxlint/react";
 
 import root from "../oxlint.config.ts";
 

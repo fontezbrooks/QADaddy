@@ -1,1 +1,1 @@
-chrome.devtools.panels.create('QADaddy', '', 'panel.html');
+chrome.devtools.panels.create("QADaddy", "", "panel.html");

@@ -1,30 +1,53 @@
-'use client';
+"use client";
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { renameRoom } from './actions';
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 
-type AssetType = 'clock' | 'ip_stream' | 'video';
+import { renameRoom } from "./actions";
 
-type Asset = {
+type AssetType = "clock" | "ip_stream" | "video";
+
+interface Asset {
   id: string;
   type: AssetType;
   name: string;
   timezone?: string;
   url?: string;
   durationSeconds?: number | null;
-};
+}
 
-type Room = { id: string; name: string; assetIds: string[] };
+interface Room {
+  id: string;
+  name: string;
+  assetIds: string[];
+}
 /** A key as the list shows it: `start` is its first characters. The key itself is only in the answer that creates it. */
-type ApiKey = { id: string; name: string | null; start: string | null };
+interface ApiKey {
+  id: string;
+  name: string | null;
+  start: string | null;
+}
 /** An invite to one room. `acceptedAt` is set once another user has accepted it. */
-type Invite = { id: string; acceptedAt: string | null };
-type Message = { text: string; isError: boolean };
+interface Invite {
+  id: string;
+  acceptedAt: string | null;
+}
+interface Message {
+  text: string;
+  isError: boolean;
+}
 type OnError = (error: unknown) => void;
 /** Runs one UI action, shows the result, then reloads the lists. */
-type Run = (successText: string, action: () => Promise<unknown>) => Promise<void>;
+type Run = (
+  successText: string,
+  action: () => Promise<unknown>
+) => Promise<void>;
 
-const TYPE_LABELS: Record<AssetType, string> = { clock: 'Clock', ip_stream: 'IP stream', video: 'Video' };
+const TYPE_LABELS: Record<AssetType, string> = {
+  clock: "Clock",
+  ip_stream: "IP stream",
+  video: "Video",
+};
 
 const FORBIDDEN = 403;
 
@@ -32,9 +55,13 @@ const FORBIDDEN = 403;
 let csrfToken: Promise<string> | undefined;
 
 function getCsrfToken(): Promise<string> {
-  csrfToken ??= api<{ csrfToken: string }>('GET', '/api/csrf').then((data) => data.csrfToken);
+  csrfToken ??= api<{ csrfToken: string }>("GET", "/api/csrf").then(
+    (data) => data.csrfToken
+  );
   // A failed request is not kept: the next write asks again.
-  csrfToken.catch(() => { csrfToken = undefined; });
+  csrfToken.catch(() => {
+    csrfToken = undefined;
+  });
   return csrfToken;
 }
 
@@ -44,33 +71,48 @@ let apiKey: string | undefined;
 // Same-origin fetch: the browser sends the HttpOnly session cookie by itself. Every write to the
 // demo's own API also sends the CSRF token; Better Auth's routes check the Origin header instead.
 // With an API key the cookie is left out, and so is the token: a key needs none.
-async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const isAuthRoute = path.startsWith('/api/auth/');
+async function api<T>(
+  method: string,
+  path: string,
+  body?: unknown
+): Promise<T> {
+  const isAuthRoute = path.startsWith("/api/auth/");
   const key = isAuthRoute ? undefined : apiKey;
-  const needsToken = method !== 'GET' && !isAuthRoute && key === undefined;
+  const needsToken = method !== "GET" && !isAuthRoute && key === undefined;
   const response = await fetch(path, {
     method,
-    credentials: key === undefined ? 'same-origin' : 'omit',
+    credentials: key === undefined ? "same-origin" : "omit",
     headers: {
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(needsToken ? { 'X-CSRF-Token': await getCsrfToken() } : {}),
-      ...(key === undefined ? {} : { 'X-Api-Key': key }),
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(needsToken ? { "X-CSRF-Token": await getCsrfToken() } : {}),
+      ...(key === undefined ? {} : { "X-Api-Key": key }),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
   // The token went stale (signed in again in another tab): the next write asks for the new one.
-  if (needsToken && response.status === FORBIDDEN) csrfToken = undefined;
+  if (needsToken && response.status === FORBIDDEN) {
+    csrfToken = undefined;
+  }
   const json = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(json?.error ?? json?.message ?? `Request failed (${response.status})`);
+  if (!response.ok) {
+    throw new Error(
+      json?.error ?? json?.message ?? `Request failed (${response.status})`
+    );
+  }
   // Better Auth answers with the value itself; the demo's own API wraps it in { data }.
   return isAuthRoute ? json : json?.data;
 }
 
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : 'Something went wrong');
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : "Something went wrong";
 
 function assetDetail(asset: Asset): string {
-  if (asset.type === 'clock') return asset.timezone ?? '';
-  return asset.durationSeconds ? `${asset.url} (${asset.durationSeconds}s)` : (asset.url ?? '');
+  if (asset.type === "clock") {
+    return asset.timezone ?? "";
+  }
+  return asset.durationSeconds
+    ? `${asset.url} (${asset.durationSeconds}s)`
+    : (asset.url ?? "");
 }
 
 function AssetLabel({ asset }: { asset: Asset }) {
@@ -84,33 +126,71 @@ function AssetLabel({ asset }: { asset: Asset }) {
 }
 
 function AssetForm({ run }: { run: Run }) {
-  const [type, setType] = useState<AssetType>('clock');
+  const [type, setType] = useState<AssetType>("clock");
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const { durationSeconds, ...fields } = Object.fromEntries(new FormData(form));
-    const body = durationSeconds ? { ...fields, durationSeconds: Number(durationSeconds) } : fields;
+    const { durationSeconds, ...fields } = Object.fromEntries(
+      new FormData(form)
+    );
+    const body = durationSeconds
+      ? { ...fields, durationSeconds: Number(durationSeconds) }
+      : fields;
     run(`Created ${fields.name}`, async () => {
-      await api('POST', '/api/assets', body);
+      await api("POST", "/api/assets", body);
       // Keep the type and its fields so several assets of one kind are quick to add.
-      const nameInput = form.elements.namedItem('name');
-      if (nameInput instanceof HTMLInputElement) nameInput.value = '';
+      const nameInput = form.elements.namedItem("name");
+      if (nameInput instanceof HTMLInputElement) {
+        nameInput.value = "";
+      }
     });
   }
 
   // Only the fields of the chosen type are rendered, so only they are validated and sent.
   return (
     <form onSubmit={handleSubmit}>
-      <label>Type
-        <select name="type" value={type} onChange={(event) => setType(event.target.value as AssetType)}>
-          {Object.entries(TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      <label>
+        Type
+        <select
+          name="type"
+          value={type}
+          onChange={(event) => setType(event.target.value as AssetType)}
+        >
+          {Object.entries(TYPE_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
       </label>
-      <label>Name <input name="name" required maxLength={100} placeholder="Lobby clock" /></label>
-      {type === 'clock' && <label>Time zone <input name="timezone" required defaultValue="America/Chicago" /></label>}
-      {type !== 'clock' && <label>URL <input name="url" type="url" required placeholder="rtsp://10.0.0.5/stream1" /></label>}
-      {type === 'video' && <label>Duration in seconds (optional) <input name="durationSeconds" type="number" min="1" step="any" /></label>}
+      <label>
+        Name{" "}
+        <input name="name" required maxLength={100} placeholder="Lobby clock" />
+      </label>
+      {type === "clock" && (
+        <label>
+          Time zone{" "}
+          <input name="timezone" required defaultValue="America/Chicago" />
+        </label>
+      )}
+      {type !== "clock" && (
+        <label>
+          URL{" "}
+          <input
+            name="url"
+            type="url"
+            required
+            placeholder="rtsp://10.0.0.5/stream1"
+          />
+        </label>
+      )}
+      {type === "video" && (
+        <label>
+          Duration in seconds (optional){" "}
+          <input name="durationSeconds" type="number" min="1" step="any" />
+        </label>
+      )}
       <button>Create asset</button>
     </form>
   );
@@ -122,57 +202,95 @@ function RoomForm({ run }: { run: Run }) {
     const form = event.currentTarget;
     const body = Object.fromEntries(new FormData(form));
     run(`Created ${body.name}`, async () => {
-      await api('POST', '/api/rooms', body);
+      await api("POST", "/api/rooms", body);
       form.reset();
     });
   }
 
   return (
     <form onSubmit={handleSubmit}>
-      <label>Name <input name="name" required maxLength={100} placeholder="Boardroom" /></label>
+      <label>
+        Name{" "}
+        <input name="name" required maxLength={100} placeholder="Boardroom" />
+      </label>
       <button>Create room</button>
     </form>
   );
 }
 
 /** Sharing one room: make an invite, check whether it was accepted, and revoke it. */
-function RoomInvites({ room, run, onError }: { room: Room; run: Run; onError: OnError }) {
+function RoomInvites({
+  room,
+  run,
+  onError,
+}: {
+  room: Room;
+  run: Run;
+  onError: OnError;
+}) {
   const [invites, setInvites] = useState<Invite[]>([]);
   const path = `/api/rooms/${room.id}/invites`;
 
-  const create = () => run(`Created an invite to ${room.name}`, async () => {
-    const created = await api<Invite>('POST', path);
-    setInvites((current) => [...current, created]);
-  });
+  const create = () =>
+    run(`Created an invite to ${room.name}`, async () => {
+      const created = await api<Invite>("POST", path);
+      setInvites((current) => [...current, created]);
+    });
 
   // Reads the one invite by its id: the owner sees here that it was accepted.
-  const check = (invite: Invite) => run(`Checked an invite to ${room.name}`, async () => {
-    const fresh = await api<Invite>('GET', `${path}/${invite.id}`);
-    setInvites((current) => current.map((item) => (item.id === fresh.id ? fresh : item)));
-  });
+  const check = (invite: Invite) =>
+    run(`Checked an invite to ${room.name}`, async () => {
+      const fresh = await api<Invite>("GET", `${path}/${invite.id}`);
+      setInvites((current) =>
+        current.map((item) => (item.id === fresh.id ? fresh : item))
+      );
+    });
 
-  const revoke = (invite: Invite) => run(`Revoked an invite to ${room.name}`, async () => {
-    await api('DELETE', `${path}/${invite.id}`);
-    setInvites((current) => current.filter((item) => item.id !== invite.id));
-  });
+  const revoke = (invite: Invite) =>
+    run(`Revoked an invite to ${room.name}`, async () => {
+      await api("DELETE", `${path}/${invite.id}`);
+      setInvites((current) => current.filter((item) => item.id !== invite.id));
+    });
 
   // Closed until asked for, and the list is loaded when it opens: the page makes no invite call by itself.
   return (
-    <details className="invites" onToggle={(event) => { if (event.currentTarget.open) api<Invite[]>('GET', path).then(setInvites, onError); }}>
+    <details
+      className="invites"
+      onToggle={(event) => {
+        if (event.currentTarget.open) {
+          api<Invite[]>("GET", path).then(setInvites, onError);
+        }
+      }}
+    >
       <summary>Share this room</summary>
-      <p className="detail">An invite lets one other user read this room. Give them the room id and the invite id.</p>
-      <button type="button" onClick={create}>Create invite</button>
+      <p className="detail">
+        An invite lets one other user read this room. Give them the room id and
+        the invite id.
+      </p>
+      <button type="button" onClick={create}>
+        Create invite
+      </button>
       <ul>
         {invites.length === 0 && <li className="empty">No invites yet.</li>}
         {invites.map((invite) => (
           <li key={invite.id} className="row">
             <span>
-              {invite.acceptedAt ? `Accepted ${invite.acceptedAt}` : 'Not accepted yet'}
+              {invite.acceptedAt
+                ? `Accepted ${invite.acceptedAt}`
+                : "Not accepted yet"}
               <span className="id">{invite.id}</span>
             </span>
             <span>
-              <button type="button" onClick={() => check(invite)}>Check</button>{' '}
-              <button type="button" className="danger" onClick={() => revoke(invite)}>Revoke</button>
+              <button type="button" onClick={() => check(invite)}>
+                Check
+              </button>{" "}
+              <button
+                type="button"
+                className="danger"
+                onClick={() => revoke(invite)}
+              >
+                Revoke
+              </button>
             </span>
           </li>
         ))}
@@ -186,30 +304,57 @@ function RoomInvites({ room, run, onError }: { room: Room; run: Run; onError: On
  * Next.js Server Action, which the browser sends as a POST to the page's own URL.
  */
 function RoomRename({ room, run }: { room: Room; run: Run }) {
-  const rename = (formData: FormData) => run(`Renamed ${room.name}`, async () => {
-    const result = await renameRoom(room.id, formData);
-    if ('error' in result) throw new Error(result.error);
-  });
+  const rename = (formData: FormData) =>
+    run(`Renamed ${room.name}`, async () => {
+      const result = await renameRoom(room.id, formData);
+      if ("error" in result) {
+        throw new Error(result.error);
+      }
+    });
 
   // Closed until asked for, like the share block.
   return (
     <details className="rename">
       <summary>Rename this room</summary>
       <form action={rename}>
-        <label>New name <input name="name" required maxLength={100} defaultValue={room.name} /></label>
+        <label>
+          New name{" "}
+          <input
+            name="name"
+            required
+            maxLength={100}
+            defaultValue={room.name}
+          />
+        </label>
         <button>Rename room</button>
       </form>
     </details>
   );
 }
 
-function RoomCard({ room, assets, run, onError }: { room: Room; assets: Asset[]; run: Run; onError: OnError }) {
-  const [pickedId, setPickedId] = useState('');
-  const inRoom = room.assetIds.flatMap((id) => assets.find((asset) => asset.id === id) ?? []);
+function RoomCard({
+  room,
+  assets,
+  run,
+  onError,
+}: {
+  room: Room;
+  assets: Asset[];
+  run: Run;
+  onError: OnError;
+}) {
+  const [pickedId, setPickedId] = useState("");
+  const inRoom = room.assetIds.flatMap(
+    (id) => assets.find((asset) => asset.id === id) ?? []
+  );
   const available = assets.filter((asset) => !room.assetIds.includes(asset.id));
-  const picked = available.find((asset) => asset.id === pickedId) ?? available[0];
-  const addToRoom = (asset: Asset) => api('POST', `/api/rooms/${room.id}/assets`, { assetId: asset.id });
-  const emptyPickerText = assets.length ? 'Every asset is in this room.' : 'Create an asset to add it here.';
+  const picked =
+    available.find((asset) => asset.id === pickedId) ?? available[0];
+  const addToRoom = (asset: Asset) =>
+    api("POST", `/api/rooms/${room.id}/assets`, { assetId: asset.id });
+  const emptyPickerText = assets.length
+    ? "Every asset is in this room."
+    : "Create an asset to add it here.";
 
   return (
     <li className="card">
@@ -218,15 +363,36 @@ function RoomCard({ room, assets, run, onError }: { room: Room; assets: Asset[];
           <h3>{room.name}</h3>
           <span className="id">{room.id}</span>
         </span>
-        <button type="button" className="danger" onClick={() => run(`Deleted ${room.name}`, () => api('DELETE', `/api/rooms/${room.id}`))}>Delete room</button>
+        <button
+          type="button"
+          className="danger"
+          onClick={() =>
+            run(`Deleted ${room.name}`, () =>
+              api("DELETE", `/api/rooms/${room.id}`)
+            )
+          }
+        >
+          Delete room
+        </button>
       </div>
-      {inRoom.length === 0 && <p className="empty">No assets in this room yet.</p>}
+      {inRoom.length === 0 && (
+        <p className="empty">No assets in this room yet.</p>
+      )}
       {inRoom.length > 0 && (
         <ul>
           {inRoom.map((asset) => (
             <li key={asset.id} className="row">
               <AssetLabel asset={asset} />
-              <button type="button" onClick={() => run(`Removed ${asset.name} from ${room.name}`, () => api('DELETE', `/api/rooms/${room.id}/assets/${asset.id}`))}>Remove</button>
+              <button
+                type="button"
+                onClick={() =>
+                  run(`Removed ${asset.name} from ${room.name}`, () =>
+                    api("DELETE", `/api/rooms/${room.id}/assets/${asset.id}`)
+                  )
+                }
+              >
+                Remove
+              </button>
             </li>
           ))}
         </ul>
@@ -234,15 +400,37 @@ function RoomCard({ room, assets, run, onError }: { room: Room; assets: Asset[];
       {!picked && <p className="empty">{emptyPickerText}</p>}
       {picked && (
         <div className="row">
-          <select aria-label={`Asset to add to ${room.name}`} value={picked.id} onChange={(event) => setPickedId(event.target.value)}>
-            {available.map((asset) => <option key={asset.id} value={asset.id}>{TYPE_LABELS[asset.type]}: {asset.name}</option>)}
+          <select
+            aria-label={`Asset to add to ${room.name}`}
+            value={picked.id}
+            onChange={(event) => setPickedId(event.target.value)}
+          >
+            {available.map((asset) => (
+              <option key={asset.id} value={asset.id}>
+                {TYPE_LABELS[asset.type]}: {asset.name}
+              </option>
+            ))}
           </select>
-          <button type="button" onClick={() => run(`Added to ${room.name}`, () => addToRoom(picked))}>Add</button>
           <button
             type="button"
-            onClick={() => run(`Added ${available.length} assets to ${room.name}`, async () => {
-              for (const asset of available) await addToRoom(asset);
-            })}
+            onClick={() =>
+              run(`Added to ${room.name}`, () => addToRoom(picked))
+            }
+          >
+            Add
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              run(
+                `Added ${available.length} assets to ${room.name}`,
+                async () => {
+                  for (const asset of available) {
+                    await addToRoom(asset);
+                  }
+                }
+              )
+            }
           >
             Add all
           </button>
@@ -257,10 +445,16 @@ function RoomCard({ room, assets, run, onError }: { room: Room; assets: Asset[];
 /** Settings: make a key, see it once, use it for this page's calls, and revoke it. */
 function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
   const [keys, setKeys] = useState<ApiKey[]>([]);
-  const [created, setCreated] = useState<{ id: string; key: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; key: string } | null>(
+    null
+  );
   const [isUsingKey, setIsUsingKey] = useState(false);
 
-  const loadKeys = async () => setKeys((await api<{ apiKeys: ApiKey[] }>('GET', '/api/auth/api-key/list')).apiKeys);
+  const loadKeys = async () =>
+    setKeys(
+      (await api<{ apiKeys: ApiKey[] }>("GET", "/api/auth/api-key/list"))
+        .apiKeys
+    );
 
   // Ticked: every call to the demo's own API sends the key and no cookie. `run` then reloads the lists that way.
   function switchKey(key: string | undefined) {
@@ -274,7 +468,13 @@ function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
     const { name } = Object.fromEntries(new FormData(form));
     run(`Created the key ${name}`, async () => {
       switchKey(undefined);
-      setCreated(await api<{ id: string; key: string }>('POST', '/api/auth/api-key/create', { name }));
+      setCreated(
+        await api<{ id: string; key: string }>(
+          "POST",
+          "/api/auth/api-key/create",
+          { name }
+        )
+      );
       form.reset();
       await loadKeys();
     });
@@ -286,18 +486,36 @@ function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
         switchKey(undefined);
         setCreated(null);
       }
-      await api('POST', '/api/auth/api-key/delete', { keyId: key.id });
+      await api("POST", "/api/auth/api-key/delete", { keyId: key.id });
       await loadKeys();
     });
   }
 
   // Closed until asked for, and the list is loaded when it opens: the page makes no key call by itself.
   return (
-    <details className="keys" onToggle={(event) => { if (event.currentTarget.open) loadKeys().catch(onError); }}>
+    <details
+      className="keys"
+      onToggle={(event) => {
+        if (event.currentTarget.open) {
+          loadKeys().catch(onError);
+        }
+      }}
+    >
       <summary>Settings: API keys</summary>
-      <p className="detail">A key stands in for your sign-in: send it in the X-Api-Key header, with no cookie and no CSRF token.</p>
+      <p className="detail">
+        A key stands in for your sign-in: send it in the X-Api-Key header, with
+        no cookie and no CSRF token.
+      </p>
       <form onSubmit={handleSubmit}>
-        <label>Name <input name="name" required maxLength={32} placeholder="Replay script" /></label>
+        <label>
+          Name{" "}
+          <input
+            name="name"
+            required
+            maxLength={32}
+            placeholder="Replay script"
+          />
+        </label>
         <button>Create key</button>
       </form>
       {created && (
@@ -305,7 +523,19 @@ function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
           <p>Copy this key now. It is not shown again.</p>
           <code className="key">{created.key}</code>
           <label className="check">
-            <input type="checkbox" checked={isUsingKey} onChange={(event) => run(event.target.checked ? 'This page now calls the API with the key' : 'This page calls the API with the session cookie again', async () => switchKey(event.target.checked ? created.key : undefined))} />
+            <input
+              type="checkbox"
+              checked={isUsingKey}
+              onChange={(event) =>
+                run(
+                  event.target.checked
+                    ? "This page now calls the API with the key"
+                    : "This page calls the API with the session cookie again",
+                  async () =>
+                    switchKey(event.target.checked ? created.key : undefined)
+                )
+              }
+            />
             Use this key, not the session cookie, for the calls on this page
           </label>
         </div>
@@ -314,8 +544,16 @@ function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
         {keys.length === 0 && <li className="empty">No API keys yet.</li>}
         {keys.map((key) => (
           <li key={key.id} className="card row">
-            <span>{key.name} <span className="id">{key.start}…</span></span>
-            <button type="button" className="danger" onClick={() => revoke(key)}>Revoke</button>
+            <span>
+              {key.name} <span className="id">{key.start}…</span>
+            </span>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => revoke(key)}
+            >
+              Revoke
+            </button>
           </li>
         ))}
       </ul>
@@ -326,13 +564,17 @@ function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
 export function Dashboard({ email }: { email: string }) {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
-  const [message, setMessage] = useState<Message>({ text: '', isError: false });
+  const [message, setMessage] = useState<Message>({ text: "", isError: false });
 
-  const showError: OnError = (error) => setMessage({ text: errorText(error), isError: true });
+  const showError: OnError = (error) =>
+    setMessage({ text: errorText(error), isError: true });
 
   async function refresh() {
     try {
-      const [nextAssets, nextRooms] = await Promise.all([api<Asset[]>('GET', '/api/assets'), api<Room[]>('GET', '/api/rooms')]);
+      const [nextAssets, nextRooms] = await Promise.all([
+        api<Asset[]>("GET", "/api/assets"),
+        api<Room[]>("GET", "/api/rooms"),
+      ]);
       setAssets(nextAssets);
       setRooms(nextRooms);
     } catch (error) {
@@ -353,8 +595,8 @@ export function Dashboard({ email }: { email: string }) {
 
   async function signOut() {
     try {
-      await api('POST', '/api/auth/sign-out', {});
-      window.location.assign('/sign-in');
+      await api("POST", "/api/auth/sign-out", {});
+      window.location.assign("/sign-in");
     } catch (error) {
       showError(error);
     }
@@ -369,10 +611,24 @@ export function Dashboard({ email }: { email: string }) {
     <main>
       <div className="row">
         <h1>Assets and Rooms</h1>
-        <span>{email} <button type="button" onClick={signOut}>Sign out</button></span>
+        <span>
+          {email}{" "}
+          <button type="button" onClick={signOut}>
+            Sign out
+          </button>
+        </span>
       </div>
-      <p className="lede">Demo target for QADaddy. Every action below is a JSON API call, except renaming a room, which is a Server Action; ids come from the server.</p>
-      <p className={message.isError ? 'message error' : 'message'} role="status" aria-live="polite">{message.text}</p>
+      <p className="lede">
+        Demo target for QADaddy. Every action below is a JSON API call, except
+        renaming a room, which is a Server Action; ids come from the server.
+      </p>
+      <p
+        className={message.isError ? "message error" : "message"}
+        role="status"
+        aria-live="polite"
+      >
+        {message.text}
+      </p>
 
       <div className="columns">
         <section aria-labelledby="assets-heading">
@@ -383,7 +639,17 @@ export function Dashboard({ email }: { email: string }) {
             {assets.map((asset) => (
               <li key={asset.id} className="card row">
                 <AssetLabel asset={asset} />
-                <button type="button" className="danger" onClick={() => run(`Deleted ${asset.name}`, () => api('DELETE', `/api/assets/${asset.id}`))}>Delete</button>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() =>
+                    run(`Deleted ${asset.name}`, () =>
+                      api("DELETE", `/api/assets/${asset.id}`)
+                    )
+                  }
+                >
+                  Delete
+                </button>
               </li>
             ))}
           </ul>
@@ -394,7 +660,15 @@ export function Dashboard({ email }: { email: string }) {
           <RoomForm run={run} />
           <ul>
             {rooms.length === 0 && <li className="empty">No rooms yet.</li>}
-            {rooms.map((room) => <RoomCard key={room.id} room={room} assets={assets} run={run} onError={showError} />)}
+            {rooms.map((room) => (
+              <RoomCard
+                key={room.id}
+                room={room}
+                assets={assets}
+                run={run}
+                onError={showError}
+              />
+            ))}
           </ul>
         </section>
       </div>

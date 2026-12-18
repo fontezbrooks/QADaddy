@@ -2,60 +2,108 @@
 // asks for JSON by name, and a page otherwise. The bash and the TypeScript script are started as a person starts them, against a
 // local server. The Playwright and the refusal test run against stand-ins.
 
-import { after, before, beforeEach, test } from 'node:test';
-import assert from 'node:assert/strict';
-import { execFile, spawnSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { Server } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { promisify } from 'node:util';
-import { isHardCodedHeader } from '../lib/codegen.ts';
-import { GENERATORS, browserTest, chainOf, fromHar, refusalTest } from '../lib/recording.ts';
-import type { Entry, Recording } from '../lib/types.ts';
-import { get, itemAt, messageOf, portOf, text } from './helpers.ts';
-import { API, MAKE, READ, REFUSE, SIGN_IN, UUID, recordingOf, runNotes } from './refusal-recordings.ts';
-import { answer, play } from './stand-in.ts';
+import assert from "node:assert/strict";
+import { execFile, spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, beforeEach, test } from "node:test";
+import { promisify } from "node:util";
 
-const JSON_FIRST = 'application/json, text/plain, */*'; // what axios sends
-const PAGE = '<!doctype html><h1>Notes</h1>';
+import { isHardCodedHeader } from "../lib/codegen.ts";
+import {
+  GENERATORS,
+  browserTest,
+  chainOf,
+  fromHar,
+  refusalTest,
+} from "../lib/recording.ts";
+import type { Entry, Recording } from "../lib/types.ts";
+import { get, itemAt, messageOf, portOf, text } from "./helpers.ts";
+import {
+  API,
+  MAKE,
+  READ,
+  REFUSE,
+  SIGN_IN,
+  UUID,
+  recordingOf,
+  runNotes,
+} from "./refusal-recordings.ts";
+import { answer, play } from "./stand-in.ts";
+
+const JSON_FIRST = "application/json, text/plain, */*"; // what axios sends
+const PAGE = "<!doctype html><h1>Notes</h1>";
 const CHAIN = [SIGN_IN, MAKE, READ];
-const RAN = 'ran-a-command'; // the file that a command in a marker value would make
+const RAN = "ran-a-command"; // the file that a command in a marker value would make
 
 /** The entries, each with this Accept header. Without one when `value` is undefined. */
-const withAccept = (entries: Entry[], value: string | undefined, name = 'Accept'): Entry[] => entries.map((entry) => ({
-  ...entry, request: { ...entry.request, headers: [...(value === undefined ? [] : [{ name, value }]), ...(entry.request.headers ?? [])] },
-}));
+const withAccept = (
+  entries: Entry[],
+  value: string | undefined,
+  name = "Accept"
+): Entry[] =>
+  entries.map((entry) => ({
+    ...entry,
+    request: {
+      ...entry.request,
+      headers: [
+        ...(value === undefined ? [] : [{ name, value }]),
+        ...(entry.request.headers ?? []),
+      ],
+    },
+  }));
 
-const asksForJson = (accept: unknown): boolean => /application\/json/.test(String(accept));
+const asksForJson = (accept: unknown): boolean =>
+  /application\/json/.test(String(accept));
 /** The answer of the site: the notes API as JSON, or a page with the same status. */
-function siteAnswer(method: string, path: string, accept: unknown): { status: number; body: string } {
-  const [status, value]: [number, unknown] = path === '/login' ? [200, { accessToken: 'token-of-this-run-0001' }] : method === 'POST' ? [201, { id: UUID }] : [200, { id: UUID, text: 'hi' }];
+function siteAnswer(
+  method: string,
+  path: string,
+  accept: unknown
+): { status: number; body: string } {
+  const [status, value]: [number, unknown] =
+    path === "/login"
+      ? [200, { accessToken: "token-of-this-run-0001" }]
+      : method === "POST"
+        ? [201, { id: UUID }]
+        : [200, { id: UUID, text: "hi" }];
   return { status, body: asksForJson(accept) ? JSON.stringify(value) : PAGE };
 }
 
 // ---------- each kind of script, run ----------
 
 /** What a script did: whether it passed, what it said, and the Accept header of each call that it sent. */
-interface Ran { isPassed: boolean; said: string; accepts: unknown[] }
+interface Ran {
+  isPassed: boolean;
+  said: string;
+  accepts: unknown[];
+}
 
 let server: Server;
-let base = '';
-let dir = '';
+let base = "";
+let dir = "";
 let accepts: unknown[] = [];
 
 before(async () => {
   server = createServer((request, response) => {
-    const { method = '', url = '', headers } = request;
+    const { method = "", url = "", headers } = request;
     accepts = [...accepts, headers.accept];
     const { status, body } = siteAnswer(method, url, headers.accept);
-    request.resume().on('end', () => response.writeHead(status).end(body));
+    request.resume().on("end", () => response.writeHead(status).end(body));
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${portOf(server)}`;
-  dir = mkdtempSync(join(tmpdir(), 'qadaddy-accept-'));
+  dir = mkdtempSync(join(tmpdir(), "qadaddy-accept-"));
 });
 
 beforeEach(() => {
@@ -69,7 +117,10 @@ after(() => {
   server.closeAllConnections();
 });
 
-const scriptOf = (language: keyof typeof GENERATORS, entries: Entry[]): string => {
+const scriptOf = (
+  language: keyof typeof GENERATORS,
+  entries: Entry[]
+): string => {
   const { steps, activeLinks } = chainOf(recordingOf(entries));
   return GENERATORS[language](steps, activeLinks);
 };
@@ -78,60 +129,93 @@ const scriptOf = (language: keyof typeof GENERATORS, entries: Entry[]): string =
 async function start(program: string, script: string): Promise<Ran> {
   const file = join(dir, `${randomUUID()}.mts`); // bash does not look at the name
   writeFileSync(file, script);
-  const env = { PATH: process.env.PATH, BASE_URL: base, QADADDY_PASSWORD: 'a' };
-  const ended: unknown = await promisify(execFile)(program, [file], { cwd: dir, env }).then((output) => ({ ...output, code: 0 }), (error: unknown) => error);
-  const isPassed = get(ended, 'code') === 0 && text(get(ended, 'stdout'), 'its output').includes('"hi"');
-  return { isPassed, said: text(get(ended, 'stderr'), 'its errors'), accepts };
+  const env = { PATH: process.env.PATH, BASE_URL: base, QADADDY_PASSWORD: "a" };
+  const ended: unknown = await promisify(execFile)(program, [file], {
+    cwd: dir,
+    env,
+  }).then(
+    (output) => ({ ...output, code: 0 }),
+    (error: unknown) => error
+  );
+  const isPassed =
+    get(ended, "code") === 0 &&
+    text(get(ended, "stdout"), "its output").includes('"hi"');
+  return { isPassed, said: text(get(ended, "stderr"), "its errors"), accepts };
 }
 
 async function playTest(script: string): Promise<Ran> {
   const { sent, error } = await play(script, {
-    env: { QADADDY_PASSWORD: 'a' },
+    env: { QADADDY_PASSWORD: "a" },
     reply: ({ method, url, headers }) => {
-      const { status, body } = siteAnswer(method, new URL(url).pathname, headers.Accept);
+      const { status, body } = siteAnswer(
+        method,
+        new URL(url).pathname,
+        headers.Accept
+      );
       return answer(status, body);
     },
   });
-  return { isPassed: error === null, said: error === null ? '' : messageOf(error), accepts: sent.map(({ headers }) => headers.Accept) };
+  return {
+    isPassed: error === null,
+    said: error === null ? "" : messageOf(error),
+    accepts: sent.map(({ headers }) => headers.Accept),
+  };
 }
 
 /** The refusal test, on a site that sends a call without sign-in on to the sign-in page when it does not ask for JSON. */
 async function playRefusals(entries: Entry[]): Promise<Ran> {
   const { sent, problems } = await runNotes(
     entries,
-    (call, kind) => (asksForJson(call.headers.Accept) ? REFUSE(call, kind) : { status: 302, location: '/login' }),
-    { real: ({ headers }) => (asksForJson(headers.Accept) ? undefined : { status: 200, body: PAGE }) },
+    (call, kind) =>
+      asksForJson(call.headers.Accept)
+        ? REFUSE(call, kind)
+        : { status: 302, location: "/login" },
+    {
+      real: ({ headers }) =>
+        asksForJson(headers.Accept) ? undefined : { status: 200, body: PAGE },
+    }
   );
-  return { isPassed: problems.length === 0, said: problems.join('\n'), accepts: sent.map(({ headers }) => headers.Accept) };
+  return {
+    isPassed: problems.length === 0,
+    said: problems.join("\n"),
+    accepts: sent.map(({ headers }) => headers.Accept),
+  };
 }
 
-const missingTools = ['bash', 'curl', 'jq'].filter((tool) => spawnSync(tool, ['--version']).error !== undefined);
+const missingTools = ["bash", "curl", "jq"].filter(
+  (tool) => spawnSync(tool, ["--version"]).error !== undefined
+);
 
 /** `sha256` is the hash of the text for CHAIN without an Accept header, made by the code from before a script sent one, and again for the prefix QADADDY_. */
-interface Kind { textOf: (entries: Entry[]) => string; run: (entries: Entry[]) => Promise<Ran>; sha256: string; skip: string | false }
+interface Kind {
+  textOf: (entries: Entry[]) => string;
+  run: (entries: Entry[]) => Promise<Ran>;
+  sha256: string;
+  skip: string | false;
+}
 const KINDS: Record<string, Kind> = {
   bash: {
-    textOf: (entries) => scriptOf('bash', entries),
-    run: (entries) => start('bash', scriptOf('bash', entries)),
-    sha256: 'ab1a55f47c1e689f0a6a977a4dcd256cc8a250788cbf94276f086ad3b22ca84a',
-    skip: missingTools.length > 0 ? `needs ${missingTools.join(', ')}` : false,
+    textOf: (entries) => scriptOf("bash", entries),
+    run: (entries) => start("bash", scriptOf("bash", entries)),
+    sha256: "ab1a55f47c1e689f0a6a977a4dcd256cc8a250788cbf94276f086ad3b22ca84a",
+    skip: missingTools.length > 0 ? `needs ${missingTools.join(", ")}` : false,
   },
   TypeScript: {
-    textOf: (entries) => scriptOf('typescript', entries),
-    run: (entries) => start(process.execPath, scriptOf('typescript', entries)),
-    sha256: '6b204dab9b35f3591c703724bb02aecc38bfc9c43a2e7ed0f40e3c84d7f12a36',
+    textOf: (entries) => scriptOf("typescript", entries),
+    run: (entries) => start(process.execPath, scriptOf("typescript", entries)),
+    sha256: "6b204dab9b35f3591c703724bb02aecc38bfc9c43a2e7ed0f40e3c84d7f12a36",
     skip: false,
   },
   Playwright: {
-    textOf: (entries) => scriptOf('playwright', entries),
-    run: (entries) => playTest(scriptOf('playwright', entries)),
-    sha256: '65f319aa7c18ee64035502273570e47420974ca1ef9c40d26a4128d3d7481a79',
+    textOf: (entries) => scriptOf("playwright", entries),
+    run: (entries) => playTest(scriptOf("playwright", entries)),
+    sha256: "65f319aa7c18ee64035502273570e47420974ca1ef9c40d26a4128d3d7481a79",
     skip: false,
   },
   refusal: {
     textOf: (entries) => refusalTest(recordingOf(entries)).text,
     run: playRefusals,
-    sha256: 'f9ed131718686fc49ba49ef02c082ebd05b0ad60ddb638b5d186c54ad3b13432',
+    sha256: "f9ed131718686fc49ba49ef02c082ebd05b0ad60ddb638b5d186c54ad3b13432",
     skip: false,
   },
 };
@@ -139,57 +223,88 @@ const KINDS: Record<string, Kind> = {
 // ---------- values that could get out of a string, and values that the scripts cannot send alike ----------
 
 const SENT: Record<string, string> = {
-  'a single quote': `application/json;a=';touch ${RAN};'`,
-  'a double quote': `application/json;a=";touch ${RAN};"`,
-  'a backtick': `application/json;a=\`touch ${RAN}\``,
-  'a command in $()': `application/json;a=$(touch ${RAN})`,
-  'a template expression': 'application/json;a=${process.exit(7)}',
-  'a backslash': `application/json;a=\\';touch ${RAN};\\";\\`,
-  'the end of a comment': `application/json;a=*/touch ${RAN}//`,
+  "a single quote": `application/json;a=';touch ${RAN};'`,
+  "a double quote": `application/json;a=";touch ${RAN};"`,
+  "a backtick": `application/json;a=\`touch ${RAN}\``,
+  "a command in $()": `application/json;a=$(touch ${RAN})`,
+  "a template expression": "application/json;a=${process.exit(7)}",
+  "a backslash": `application/json;a=\\';touch ${RAN};\\";\\`,
+  "the end of a comment": `application/json;a=*/touch ${RAN}//`,
 };
 const LEFT_OUT: Record<string, string> = {
-  'a line end': `application/json\ntouch ${RAN}\n`,
-  'a line end and a header of its own': 'application/json\r\nX-Role: admin',
-  'U+2028': `application/json\u2028touch ${RAN}//\u2028`,
-  'U+2029': `application/json\u2029touch ${RAN}//\u2029`,
-  'a letter that is not ASCII': 'application/json;a=é',
-  'no text': '',
-  'only a space': ' ',
+  "a line end": `application/json\ntouch ${RAN}\n`,
+  "a line end and a header of its own": "application/json\r\nX-Role: admin",
+  "U+2028": `application/json\u2028touch ${RAN}//\u2028`,
+  "U+2029": `application/json\u2029touch ${RAN}//\u2029`,
+  "a letter that is not ASCII": "application/json;a=é",
+  "no text": "",
+  "only a space": " ",
 };
 
 for (const [kind, { textOf, run, sha256, skip }] of Object.entries(KINDS)) {
-  test(`${kind}: each call sends its recorded Accept, so the script passes on a site that answers JSON only when asked for it`, { skip }, async () => {
-    const { isPassed, said, accepts: sent } = await run(withAccept(CHAIN, JSON_FIRST));
+  test(
+    `${kind}: each call sends its recorded Accept, so the script passes on a site that answers JSON only when asked for it`,
+    { skip },
+    async () => {
+      const {
+        isPassed,
+        said,
+        accepts: sent,
+      } = await run(withAccept(CHAIN, JSON_FIRST));
 
-    assert.ok(isPassed, said);
-    assert.ok(sent.length >= CHAIN.length);
-    assert.deepEqual([...new Set(sent)], [JSON_FIRST]);
-  });
+      assert.ok(isPassed, said);
+      assert.ok(sent.length >= CHAIN.length);
+      assert.deepEqual([...new Set(sent)], [JSON_FIRST]);
+    }
+  );
 
-  test(`${kind}: each call sends its own Accept, and not that of another call`, { skip }, async () => {
-    const values = [JSON_FIRST, 'application/json;v=2', 'application/json;v=3'];
-    const entries = CHAIN.flatMap((entry, index) => withAccept([entry], itemAt(values, index)));
+  test(
+    `${kind}: each call sends its own Accept, and not that of another call`,
+    { skip },
+    async () => {
+      const values = [
+        JSON_FIRST,
+        "application/json;v=2",
+        "application/json;v=3",
+      ];
+      const entries = CHAIN.flatMap((entry, index) =>
+        withAccept([entry], itemAt(values, index))
+      );
 
-    const { isPassed, said, accepts: sent } = await run(entries);
+      const { isPassed, said, accepts: sent } = await run(entries);
 
-    assert.ok(isPassed, said);
-    assert.deepEqual([...new Set(sent)].toSorted(), values.toSorted());
-  });
+      assert.ok(isPassed, said);
+      assert.deepEqual([...new Set(sent)].toSorted(), values.toSorted());
+    }
+  );
 
   test(`${kind}: without a recorded Accept, and with "*/*", the text is byte for byte the one from before a script sent the header`, () => {
-    const texts = [undefined, '*/*', ' */* '].map((value) => textOf(withAccept(CHAIN, value)));
+    const texts = [undefined, "*/*", " */* "].map((value) =>
+      textOf(withAccept(CHAIN, value))
+    );
 
-    assert.deepEqual(texts.map((script) => createHash('sha256').update(script).digest('hex')), [sha256, sha256, sha256]);
+    assert.deepEqual(
+      texts.map((script) => createHash("sha256").update(script).digest("hex")),
+      [sha256, sha256, sha256]
+    );
   });
 
   for (const [what, value] of Object.entries(SENT)) {
-    test(`${kind}: an Accept with ${what} is sent as it was recorded, and runs nothing`, { skip }, async () => {
-      const { isPassed, said, accepts: sent } = await run(withAccept(CHAIN, value));
+    test(
+      `${kind}: an Accept with ${what} is sent as it was recorded, and runs nothing`,
+      { skip },
+      async () => {
+        const {
+          isPassed,
+          said,
+          accepts: sent,
+        } = await run(withAccept(CHAIN, value));
 
-      assert.ok(isPassed, said);
-      assert.deepEqual([...new Set(sent)], [value]);
-      assert.equal(existsSync(join(dir, RAN)), false);
-    });
+        assert.ok(isPassed, said);
+        assert.deepEqual([...new Set(sent)], [value]);
+        assert.equal(existsSync(join(dir, RAN)), false);
+      }
+    );
   }
 
   for (const [what, value] of Object.entries(LEFT_OUT)) {
@@ -201,29 +316,59 @@ for (const [kind, { textOf, run, sha256, skip }] of Object.entries(KINDS)) {
 
 // The hashes are from the code before a script sent the header, and made again for the prefix QADADDY_. Those of its refusal and its browser test are in baseline.json.
 test('a file that an older QADaddy saved, with "*/*" or no Accept in each call, gives the scripts that it gave then', () => {
-  const { steps, activeLinks } = chainOf(fromHar(readFileSync(new URL('./saved/share-with-clicks.har.json', import.meta.url), 'utf8')));
+  const { steps, activeLinks } = chainOf(
+    fromHar(
+      readFileSync(
+        new URL("saved/share-with-clicks.har.json", import.meta.url),
+        "utf-8"
+      )
+    )
+  );
 
-  const hashes = Object.fromEntries(Object.entries(GENERATORS).map(([language, generate]) => [language, createHash('sha256').update(generate(steps, activeLinks)).digest('hex')]));
+  const hashes = Object.fromEntries(
+    Object.entries(GENERATORS).map(([language, generate]) => [
+      language,
+      createHash("sha256").update(generate(steps, activeLinks)).digest("hex"),
+    ])
+  );
 
   assert.deepEqual(hashes, {
-    typescript: 'ab3d8e7eff0a9cf30851623e5b65f4c16fb3305a48ea82c2063dc0a119cf182c',
-    bash: '46b7b0ae40360aac58ce5cf12bd2a48ed5d34508eed72ea7e1070447f66062ba',
-    playwright: '5e064b5a18ab798e7b8806c0a9f897078e50bb849fec1f8569e2f44d2ceeb9c5',
+    typescript:
+      "ab3d8e7eff0a9cf30851623e5b65f4c16fb3305a48ea82c2063dc0a119cf182c",
+    bash: "46b7b0ae40360aac58ce5cf12bd2a48ed5d34508eed72ea7e1070447f66062ba",
+    playwright:
+      "5e064b5a18ab798e7b8806c0a9f897078e50bb849fec1f8569e2f44d2ceeb9c5",
   });
 });
 
-test('an Accept that was recorded in small letters, as HTTP/2 has it, is sent too', () => {
-  const script = scriptOf('bash', withAccept([READ], 'application/json', 'accept'));
+test("an Accept that was recorded in small letters, as HTTP/2 has it, is sent too", () => {
+  const script = scriptOf(
+    "bash",
+    withAccept([READ], "application/json", "accept")
+  );
 
   assert.ok(script.includes("-H 'accept: application/json'"), script);
 });
 
-test('the browser test is the same with and without a recorded Accept: there the page sends it', () => {
-  const visit = (entries: Entry[]): Recording => ({ ...recordingOf(entries), actions: [{ kind: 'open', page: `${API}/`, at: '2026-12-14T18:00:00.000Z' }] });
+test("the browser test is the same with and without a recorded Accept: there the page sends it", () => {
+  const visit = (entries: Entry[]): Recording => ({
+    ...recordingOf(entries),
+    actions: [
+      { kind: "open", page: `${API}/`, at: "2026-12-14T18:00:00.000Z" },
+    ],
+  });
 
-  assert.equal(browserTest(visit(withAccept(CHAIN, JSON_FIRST))).text, browserTest(visit(CHAIN)).text);
+  assert.equal(
+    browserTest(visit(withAccept(CHAIN, JSON_FIRST))).text,
+    browserTest(visit(CHAIN)).text
+  );
 });
 
-test('the panel counts Accept among the headers that a script sends as recorded', () => {
-  assert.deepEqual(['Accept', 'accept', 'Accept-Language'].map((name) => isHardCodedHeader({ name, value: 'de' })), [true, true, false]);
+test("the panel counts Accept among the headers that a script sends as recorded", () => {
+  assert.deepEqual(
+    ["Accept", "accept", "Accept-Language"].map((name) =>
+      isHardCodedHeader({ name, value: "de" })
+    ),
+    [true, true, false]
+  );
 });

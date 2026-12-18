@@ -24,17 +24,37 @@ The demo site trusts `http://localhost:3000` only, so leave `BASE_URL` alone or 
 Choose **Playwright test** to get the same chain as one `@playwright/test` test. It sends the requests with Playwright's own request context and opens no browser. Each request is a named step that checks the recorded status and that the answer still has the recorded fields, with the same types. An id or token that a later step needs is checked in the step that returns it:
 
 ```ts
-  const rooms4 = await test.step("4. POST /api/rooms", async () => {
-    const response = await request.post(`${BASE_URL}/api/rooms`, {
-      headers: { "Content-Type": "application/json", Origin: BASE_URL, "X-CSRF-Token": String(csrf2.data.csrfToken) },
+const rooms4 = await test.step("4. POST /api/rooms", async () => {
+  const response = await request
+    .post(`${BASE_URL}/api/rooms`, {
+      headers: {
+        "Content-Type": "application/json",
+        Origin: BASE_URL,
+        "X-CSRF-Token": String(csrf2.data.csrfToken),
+      },
       data: { name: "Boardroom" },
-    }).catch(reasonOnly);
-    expect(response.status(), await refusal(response)).toBe(201);
-    const body = await response.json().catch(() => null);
-    expect(body?.data?.id ?? "", "data.id, which step 5 sends").not.toBe("");
-    expect(fieldChanges([body], {"data":{"id":"string","name":"string","assetIds":[],"createdAt":"string"}}, ""), "fields that changed since the recording").toEqual([]);
-    return body;
-  });
+    })
+    .catch(reasonOnly);
+  expect(response.status(), await refusal(response)).toBe(201);
+  const body = await response.json().catch(() => null);
+  expect(body?.data?.id ?? "", "data.id, which step 5 sends").not.toBe("");
+  expect(
+    fieldChanges(
+      [body],
+      {
+        data: {
+          id: "string",
+          name: "string",
+          assetIds: [],
+          createdAt: "string",
+        },
+      },
+      ""
+    ),
+    "fields that changed since the recording"
+  ).toEqual([]);
+  return body;
+});
 ```
 
 Save it as `chain.spec.ts` in the test folder of a project that has `@playwright/test` 1.50 or newer, and run the command the panel shows. Without such a project, make one first:
@@ -55,14 +75,35 @@ It clicks nothing and tests no page: it sends the API calls only. The [browser t
 Record with **Record clicks** ticked, from the sign-in page, and choose **Browser test**. You get one `@playwright/test` test that opens a real browser, repeats your clicks and typing, and after each click checks the calls it made: the status, the fields, and the ids in the address.
 
 ```ts
-  await test.step("Click \"Create asset\"", async () => {
-    const [response] = await answersTo(calls, [`POST ${BASE_URL}/api/assets`], async () => {
-      await page.getByRole("button", { name: "Create asset", exact: true }).click();
-    });
-    expect(response.status(), await refusal(response)).toBe(201);
-    const body = await bodyOf(response);
-    expect(fieldChanges([body], {"data":{"id":"string","type":"string","name":"string","timezone":"string","createdAt":"string"}}, ""), "fields that changed since the recording").toEqual([]);
-  });
+await test.step('Click "Create asset"', async () => {
+  const [response] = await answersTo(
+    calls,
+    [`POST ${BASE_URL}/api/assets`],
+    async () => {
+      await page
+        .getByRole("button", { name: "Create asset", exact: true })
+        .click();
+    }
+  );
+  expect(response.status(), await refusal(response)).toBe(201);
+  const body = await bodyOf(response);
+  expect(
+    fieldChanges(
+      [body],
+      {
+        data: {
+          id: "string",
+          type: "string",
+          name: "string",
+          timezone: "string",
+          createdAt: "string",
+        },
+      },
+      ""
+    ),
+    "fields that changed since the recording"
+  ).toEqual([]);
+});
 ```
 
 Copy it into the test folder of a Playwright project as `clicks.spec.ts`. It needs a browser:
@@ -88,7 +129,7 @@ How elements are found, which calls are checked and what Playwright stores is in
 Choose **Refusal test** to check that the API refuses what it must refuse. You get one `@playwright/test` test. It sends the recorded calls, and next to them the same calls with one thing missing:
 
 | What is wrong | What it looks for |
-|---|---|
+| --- | --- |
 | No sign-in: no cookie, no token, no key | Anyone can read or change something |
 | No CSRF token on a write, but signed in | Another website can make the browser of a signed-in user send the call |
 | Another user, signed in with a second account, asks for a record that the run has just made | One user can read or change what belongs to another |

@@ -83,6 +83,7 @@ Record, copy, run, on the demo site in `demo/`. The bash script needs `curl` and
    ```
 
    Set `BETTER_AUTH_SECRET` in `.env.local` to a random value (`openssl rand -base64 32` prints one).
+
 2. Start it with `npm run dev` and open http://localhost:3000. You get the sign-in page. Do not sign in yet.
 3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **QADaddy** tab. It may be behind the `»` menu.
 4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
@@ -111,7 +112,7 @@ Each recording is one test. Scripts you already have keep working as they are, w
 ## Features
 
 | Feature | What it does |
-|---|---|
+| --- | --- |
 | **[Scripts](../docs/outputs.md#as-a-script-typescript-or-bash)** | Replay the chain with plain `node`, or with `bash`, `curl` and `jq`. |
 | **[Playwright test](../docs/outputs.md#as-a-playwright-test)** | Sends the same chain without a browser, and checks the status and the fields of each answer. |
 | **[Browser test](../docs/outputs.md#as-a-browser-test)** | Opens a real browser, repeats your clicks and typing, and checks the calls behind them. |

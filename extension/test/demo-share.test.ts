@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { isSignIn, loadShareSteps, responseId } from './helpers.ts';
+import type { Step } from '../lib/types.ts';
+import { get, isSignIn, itemAt, loadShareSteps, parse, responseId } from './helpers.ts';
 
 const UUID = '[0-9a-f-]{36}';
 const CALLS = {
@@ -14,35 +15,45 @@ const CALLS = {
   createInvite: ['POST', new RegExp(`^/api/rooms/${UUID}/invites$`)],
   readInvite: ['GET', new RegExp(`^/api/rooms/${UUID}/invites/${UUID}$`)],
   revokeInvite: ['DELETE', new RegExp(`^/api/rooms/${UUID}/invites/${UUID}$`)],
-};
+} satisfies Record<string, [method: string, path: RegExp]>;
 
 const steps = loadShareSteps();
-const pathOf = (step) => new URL(step.url).pathname;
+const pathOf = (step: Step): string => new URL(step.url).pathname;
 /** The position of each of the six calls of the chain among the recorded steps. */
-const at = Object.fromEntries(Object.entries(CALLS).map(([name, [method, path]]) => {
+function positionOf(name: keyof typeof CALLS): number {
+  const [method, path] = CALLS[name];
   const found = steps.flatMap((step, index) => (step.method === method && path.test(pathOf(step)) ? [index] : []));
   assert.equal(found.length, 1, `the recording makes the ${name} call once`);
-  return [name, found[0]];
-}));
-const [assetId, roomId, inviteId] = [at.createAsset, at.createRoom, at.createInvite].map((index) => responseId(steps[index]));
+  return itemAt(found, 0);
+}
+const at = {
+  createAsset: positionOf('createAsset'),
+  createRoom: positionOf('createRoom'),
+  addAsset: positionOf('addAsset'),
+  createInvite: positionOf('createInvite'),
+  readInvite: positionOf('readInvite'),
+  revokeInvite: positionOf('revokeInvite'),
+};
+const idAt = (index: number): string => responseId(itemAt(steps, index));
+const [assetId, roomId, inviteId] = [idAt(at.createAsset), idAt(at.createRoom), idAt(at.createInvite)];
 
 test('the share recording signs in, then makes its six calls in order, each needing an id from an earlier one', () => {
-  assert.ok(isSignIn(steps[0]), 'the first API step is the sign-in');
+  assert.ok(isSignIn(itemAt(steps, 0)), 'the first API step is the sign-in');
   assert.deepEqual(Object.values(at), Object.values(at).toSorted((a, b) => a - b));
   assert.equal(new Set([assetId, roomId, inviteId]).size, 3);
-  assert.deepEqual(JSON.parse(steps[at.addAsset].body), { assetId });
-  assert.equal(pathOf(steps[at.createInvite]), `/api/rooms/${roomId}/invites`);
-  assert.equal(JSON.parse(steps[at.createInvite].responseBody).data.roomId, roomId);
+  assert.deepEqual(parse(String(itemAt(steps, at.addAsset).body)), { assetId });
+  assert.equal(pathOf(itemAt(steps, at.createInvite)), `/api/rooms/${roomId}/invites`);
+  assert.equal(get(parse(String(itemAt(steps, at.createInvite).responseBody)), 'data', 'roomId'), roomId);
   for (const index of [at.readInvite, at.revokeInvite]) {
-    assert.equal(pathOf(steps[index]), `/api/rooms/${roomId}/invites/${inviteId}`);
-    assert.equal(steps[index].status, 200);
+    assert.equal(pathOf(itemAt(steps, index)), `/api/rooms/${roomId}/invites/${inviteId}`);
+    assert.equal(itemAt(steps, index).status, 200);
   }
 });
 
 test('correlation on the share recording links every id to the call that made it, the invite id included', () => {
   const { links, unlinked } = correlate(steps);
   const idLinks = links.filter(({ where }) => where !== 'header');
-  const sources = { [assetId]: at.createAsset, [roomId]: at.createRoom, [inviteId]: at.createInvite };
+  const sources: Record<string, number> = { [assetId]: at.createAsset, [roomId]: at.createRoom, [inviteId]: at.createInvite };
 
   assert.deepEqual(unlinked, []);
   assert.deepEqual([...new Set(idLinks.map(({ value }) => value))].toSorted(), [assetId, roomId, inviteId].toSorted());

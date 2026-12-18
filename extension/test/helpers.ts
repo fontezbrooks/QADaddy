@@ -30,14 +30,26 @@ export function text(value: unknown, what: string): string {
   return value;
 }
 
+/** A value that the test knows is a list. */
+export function listOf(value: unknown, what: string): unknown[] {
+  if (!Array.isArray(value)) throw new TypeError(`Expected ${what} to be a list.`);
+  return value;
+}
+
+/** A value that the test knows is an object, with its fields still to be looked at. */
+export function recordOf(value: unknown, what: string): Record<string, unknown> {
+  if (!isObject(value)) throw new TypeError(`Expected ${what} to be an object.`);
+  return value;
+}
+
 /** A value that the test knows is there. */
 export function there<T>(value: T | null | undefined, what: string): T {
   if (value === null || value === undefined) throw new TypeError(`Expected ${what}.`);
   return value;
 }
 
-/** The item at `index` of `list`, which the test knows is there. */
-export const at = <T>(list: readonly T[], index: number): T => there(list.at(index), `an item at ${index}`);
+/** The item at `index` of `list`, which the test knows is there. As `list[index]`: -1 is no index. */
+export const itemAt = <T>(list: readonly T[], index: number): T => there(list[index], `an item at ${index}`);
 
 /** True for an entry of a HAR file with the fields that `Entry` names, each of its type where it is there. */
 export function isEntry(value: unknown): value is Entry {

@@ -39,7 +39,7 @@ import type {
 } from "./types.ts";
 
 // Names under which a number of any length is a secret, as under that of a password. Elsewhere a short one is a count: `tokens: 42`.
-const SECRET_CODE_FIELD = /(backup|recovery).?code|^(otp|pin)$/iu;
+const SECRET_CODE_FIELD = /(?:backup|recovery).?code|^(?:otp|pin)$/iu;
 // A token or a password this long is also replaced inside a longer text. A shorter one is too likely to be a part of a word.
 const MIN_LONG = 12;
 const JWTS = /(?<![\w-])eyJ[\w-]{6,}(?:\.[\w-]*){2,4}/gu;
@@ -105,7 +105,7 @@ const decodeQuery = (raw: string): string =>
 const groupOf = (pattern: RegExp, text: string, group: number): string =>
   expected(pattern.exec(text)?.[group], "a match");
 // the name with its "=", and the value
-const PARAMETER = /^([^=]*=?)(.*)$/su;
+const PARAMETER = /^(?<name>[^=]*=?)(?<value>.*)$/su;
 
 // `isField(at)` says whether the engine takes the parameter at that index for a secret.
 const cleanUrl = (
@@ -142,7 +142,7 @@ const cleanUrl = (
 // "a=1; b=2", or the first part of a Set-Cookie line.
 const cleanCookies = (text: string, visit: Visit): string =>
   text.replaceAll(
-    /([^=;]*=)?([^;]*)/gu,
+    /(?<name>[^=;]*=)?(?<value>[^;]*)/gu,
     (pair: string, name = "", value: string) => {
       const space = groupOf(/^\s*/u, value, 0);
       return `${name}${space}${visit.cookie(value.slice(space.length))}`;
@@ -386,7 +386,7 @@ const noting = (
       for (const form of [
         value,
         decodePercent(value),
-        value.replace(/^"(.*)"$/u, "$1"),
+        value.replace(/^"(?<text>.*)"$/u, "$1"),
       ]) {
         note(form);
       }

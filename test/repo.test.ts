@@ -82,7 +82,9 @@ const waysAround = (source: string): string[] => {
     ];
   };
   const inComments = [
-    ...source.matchAll(/\/[/*]+\s*@(ts-(?:ignore|expect-error|nocheck))/gu),
+    ...source.matchAll(
+      /\/[/*]+\s*@(?<name>ts-(?:ignore|expect-error|nocheck))/gu
+    ),
   ].map(({ index, 1: name }) => `${at(index)}: @${name}`);
   return [...inCode(file), ...inComments];
 };

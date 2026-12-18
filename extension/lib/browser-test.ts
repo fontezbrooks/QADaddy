@@ -240,7 +240,7 @@ const idText = (part: RowPart, plan: TestPlan): string => {
   const step = sentAt(plan, plan.placeOfId(part));
   return addressText(step, plan, () => true)
     .slice(`\${${step.base}}/`.length)
-    .replace(/\$\{encodeURIComponent\((.*)\)\}/u, `\${$1}`);
+    .replace(/\$\{encodeURIComponent\((?<value>.*)\)\}/u, `\${$1}`);
 };
 
 // The seconds that passed in the recording between an action and the answer with the record of the row.

@@ -15,9 +15,9 @@ import type { NamedRecord, Step } from "./types.ts";
 export const ROW_S = 20;
 // Words of an address or an answer that do not say what a record is.
 const SAYS_NOTHING =
-  /^(api|rest|graphql|query|search|find|list|lists?ing|index|all|app|data|items?|results?|records?|rows?|nodes?|edges|entries|entities|content|contents|value|values|payload|response|body|page|v\d+)$/iu;
+  /^(?:api|rest|graphql|query|search|find|list|lists?ing|index|all|app|data|items?|results?|records?|rows?|nodes?|edges|entries|entities|content|contents|value|values|payload|response|body|page|v\d+)$/iu;
 // "id", "roomId", "room_id"
-const OWN_ID = /^(.*?)[_-]?(id|uuid|guid)$/iu;
+const OWN_ID = /^(?<owner>.*?)[_-]?(?:id|uuid|guid)$/iu;
 
 const isWord = (text: unknown): text is string =>
   typeof text === "string" &&
@@ -29,9 +29,9 @@ const isWord = (text: unknown): text is string =>
 const singular = (word: string): string =>
   /ies$/iu.test(word)
     ? word.replace(/ies$/iu, "y")
-    : /(ss|us|is)$/iu.test(word)
+    : /(?:ss|us|is)$/iu.test(word)
       ? word
-      : /(ss|x|ch|sh)es$/iu.test(word)
+      : /(?:ss|x|ch|sh)es$/iu.test(word)
         ? word.slice(0, -2)
         : word.replace(/s$/iu, "");
 

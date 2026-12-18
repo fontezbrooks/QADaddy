@@ -247,7 +247,7 @@ test("a run that failed names an address whose certificate Node does not trust, 
       assert.equal(code, 1);
       assert.match(
         stderr,
-        /qadaddy: Node does not trust the certificate of localhost:\d+, so no call got through to it\. .*(NODE_USE_SYSTEM_CA=1|NODE_OPTIONS=--use-system-ca).*NODE_EXTRA_CA_CERTS=<file>.*\.\n$/u
+        /qadaddy: Node does not trust the certificate of localhost:\d+, so no call got through to it\. .*(?:NODE_USE_SYSTEM_CA=1|NODE_OPTIONS=--use-system-ca).*NODE_EXTRA_CA_CERTS=<file>.*\.\n$/u
       );
       assert.doesNotMatch(stderr, /REJECT_UNAUTHORIZED|ignoreHTTPSErrors/u);
     }

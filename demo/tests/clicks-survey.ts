@@ -154,7 +154,8 @@ export const surveyRows = async (
       );
       const idsIn = (text: string) =>
         [
-          ...(text.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu) ?? []),
+          ...(text.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu) ??
+            []),
           ...text.split(/[^\w.~:+=-]+/u),
           ...text.split(/[^A-Za-z0-9]+/u),
         ].filter(
@@ -198,7 +199,7 @@ export const surveyRows = async (
           const ids = {
             text: idsIn(row.textContent),
             link: attributes((name) => name === "href"),
-            attribute: attributes((name) => /^(id|data-.*)$/u.test(name)),
+            attribute: attributes((name) => /^(?:id|data-.*)$/u.test(name)),
           };
           return {
             kind: row.getAttribute("role") ?? row.localName,

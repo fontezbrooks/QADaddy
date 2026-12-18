@@ -48,7 +48,7 @@ const FILE_VERSION = 1;
 const NOT_A_HAR = "This is not a HAR file.";
 const TOO_NEW = "This file was made by a newer QADaddy.";
 // The only response headers the engine reads.
-const SAVED_RESPONSE_HEADER = /^(content-type|set-cookie)$/iu;
+const SAVED_RESPONSE_HEADER = /^(?:content-type|set-cookie)$/iu;
 // What TextDecoder puts where the bytes are not text.
 const NOT_TEXT = "�";
 

@@ -158,7 +158,7 @@ for (const [name, value, why] of NOT_SENT) {
     )) {
       const lines = script.split("\n");
       const [line = "", ...more] = lines.filter((text) =>
-        /^ *(#|\/\/) The header /u.test(text)
+        /^ *(?:#|\/\/) The header /u.test(text)
       );
       assert.deepEqual(more, []);
       assert.ok(

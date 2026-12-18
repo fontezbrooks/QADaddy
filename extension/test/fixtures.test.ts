@@ -35,7 +35,7 @@ const SHA256_HEX = /^[0-9a-f]{64}$/u;
 const pathOf = (step: Step): string => new URL(step.url).pathname;
 // A step in words, with a "*" for each id: "POST /api/rooms/*/assets".
 const callOf = (step: Step): string =>
-  `${step.method} ${pathOf(step).replaceAll(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gu, "*")}`;
+  `${step.method} ${pathOf(step).replaceAll(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gu, "*")}`;
 const answerOf = (step: Step): unknown => parse(String(step.responseBody));
 
 for (const [name, load] of Object.entries({

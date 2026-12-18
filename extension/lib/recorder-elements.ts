@@ -203,7 +203,7 @@ export const elementRules = () => {
     if (isOneOf(el, "input")) {
       return el.type === "hidden"
         ? ""
-        : el.list && /^(text|search|email|tel|url)$/u.test(el.type)
+        : el.list && /^(?:text|search|email|tel|url)$/u.test(el.type)
           ? "combobox"
           : (INPUT_ROLES[el.type] ?? "textbox");
     }
@@ -286,7 +286,7 @@ export const elementRules = () => {
     ) {
       return "";
     }
-    const TEXT = /"((?:[^"\\]|\\.)*)"|attr\(([\w-]+)\)/gu;
+    const TEXT = /"(?<quoted>(?:[^"\\]|\\.)*)"|attr\((?<name>[\w-]+)\)/gu;
     const spoken = content.replace(/^.*\/\s*(?=["a])/u, "");
     if (spoken.replaceAll(TEXT, "").trim() !== "") {
       return "";
@@ -294,7 +294,10 @@ export const elementRules = () => {
     const text = [...spoken.matchAll(TEXT)]
       .map(([, quoted, name]) =>
         name === undefined
-          ? there(quoted, "a quoted text").replaceAll(/\\(.)/gu, "$1")
+          ? there(quoted, "a quoted text").replaceAll(
+              /\\(?<character>.)/gu,
+              "$1"
+            )
           : attribute(el, name)
       )
       .join("");
@@ -369,7 +372,7 @@ export const elementRules = () => {
   // The name HTML gives an element, or null when that is its content.
   const htmlName = (el: AnyElement, seen: Set<Element>): unknown => {
     const { title } = el;
-    if (isOneOf(el, "input") && /^(button|submit|reset)$/u.test(el.type)) {
+    if (isOneOf(el, "input") && /^(?:button|submit|reset)$/u.test(el.type)) {
       return el.value.trim() ? el.value : (BUTTON_NAMES[el.type] ?? title);
     }
     if (isOneOf(el, "input", "button", "select", "textarea")) {
@@ -385,7 +388,9 @@ export const elementRules = () => {
       }
       return (
         title ||
-        (/^(text|password|number|search|tel|email|url|textarea)$/u.test(el.type)
+        (/^(?:text|password|number|search|tel|email|url|textarea)$/u.test(
+          el.type
+        )
           ? attribute(el, "placeholder")
           : "")
       );

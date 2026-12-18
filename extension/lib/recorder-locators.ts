@@ -54,7 +54,7 @@ export const locatorRules = (
   // another run has another one
   const RECORD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/iu;
   // not "radix-12" or "a8f3": those change with each build or load
-  const PLAIN_ID = /^[a-z]+([_-][a-z]+)*$/iu;
+  const PLAIN_ID = /^[a-z]+(?:[_-][a-z]+)*$/iu;
 
   // ---------- which element ----------
 
@@ -101,7 +101,7 @@ export const locatorRules = (
         .map(
           (name) => `${start}[${name}=${JSON.stringify(attribute(el, name))}]`
         );
-    const value = /^(radio|checkbox)$/u.test(toText(el.type))
+    const value = /^(?:radio|checkbox)$/u.test(toText(el.type))
       ? having(["value"]).join("")
       : "";
     const own = [
@@ -158,7 +158,7 @@ export const locatorRules = (
 
   const ROW =
     'li, tr, article, [role="listitem"], [role="row"], [role="treeitem"]';
-  const ROW_ROLE = /^(listitem|row|treeitem)$/u;
+  const ROW_ROLE = /^(?:listitem|row|treeitem)$/u;
   // of one row
   const MAX_IDS = 8;
   // rows in rows
@@ -168,7 +168,7 @@ export const locatorRules = (
       ? `[role="${attribute(row, "role")}"]`
       : row.localName;
   // The words in a text that can be the id of a record, also inside "room-<id>-delete". Which of them are, the answers tell.
-  const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu;
+  const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu;
   const idsIn = (text: string): string[] => [
     ...(text.match(UUID) ?? []),
     ...[
@@ -184,7 +184,7 @@ export const locatorRules = (
   const idAttributes = (node: Element): [string, string][] =>
     node
       .getAttributeNames()
-      .filter((name) => /^(id|href|data-[\w-]+)$/u.test(name))
+      .filter((name) => /^(?:id|href|data-[\w-]+)$/u.test(name))
       .map((name) => [name, attribute(node, name)]);
 
   const search = (
@@ -218,7 +218,7 @@ export const locatorRules = (
           return TYPED;
         }
         if (element?.matches("input")) {
-          return /^(submit|button|reset)$/u.test(toText(element.type))
+          return /^(?:submit|button|reset)$/u.test(toText(element.type))
             ? asText(element.value)
             : "";
         }

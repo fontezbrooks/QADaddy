@@ -168,7 +168,7 @@ const generate = (args: string[]): void => {
 /** "recordings/my room.har.json" -> "my-room.spec.ts", with no sign that has a meaning in a Playwright pattern. */
 const testName = (file: string): string => {
   const name = basename(file)
-    .replace(/(\.har)?\.json$|\.har$/iu, "")
+    .replace(/(?:\.har)?\.json$|\.har$/iu, "")
     .normalize("NFC")
     .replaceAll(/[^\p{L}\p{N}._-]+/gu, "-")
     .replaceAll(/^[.-]+|-+$/gu, "");
@@ -204,7 +204,7 @@ const shownOptions = (options: string[]): string[] => {
   return options.flatMap((option, index) => {
     const before = options[index - 1] ?? "";
     // It shares out the recordings of a run, and the command has only one: each part but the first would be empty.
-    if (/^--shard(=|$)/u.test(option) || before === "--shard") {
+    if (/^--shard(?:=|$)/u.test(option) || before === "--shard") {
       return [];
     }
     if (
@@ -214,7 +214,7 @@ const shownOptions = (options: string[]): string[] => {
       return [HIDDEN];
     }
     const [, dashes = "", name = ""] =
-      /^(-*)([\w-]+)\s*[=:]/u.exec(option) ?? [];
+      /^(?<dashes>-*)(?<name>[\w-]+)\s*[=:]/u.exec(option) ?? [];
     return [
       isSecretName(name) ? `${dashes}${name}=${HIDDEN}` : shellWord(option),
     ];
@@ -225,7 +225,7 @@ const shownOptions = (options: string[]): string[] => {
 // one is among them, because the test does not take the recorded address for it either.
 const givenAddresses = (): string[] =>
   Object.keys(process.env)
-    .filter((name) => /^BASE_URL(_\d+)?$/u.test(name))
+    .filter((name) => /^BASE_URL(?:_\d+)?$/u.test(name))
     .sort()
     .map((name) => `${name}=${HIDDEN}`);
 
@@ -278,12 +278,12 @@ const lacksBrowser = async (isHeaded: boolean): Promise<boolean> => {
 
 const checkBrowser = async (options: string[]): Promise<void> => {
   // another one than Chromium
-  if (options.some((option) => /^--browser(=|$)/u.test(option))) {
+  if (options.some((option) => /^--browser(?:=|$)/u.test(option))) {
     return;
   }
   if (
     await lacksBrowser(
-      options.some((option) => /^--(headed|ui|debug)\b/u.test(option))
+      options.some((option) => /^--(?:headed|ui|debug)\b/u.test(option))
     )
   ) {
     throw new Error(

@@ -40,7 +40,7 @@ const LINKABLE_CHARS = new RegExp(
   `^[A-Za-z0-9_.~:+/-]{${MIN_TOKEN_LENGTH},}={0,2}$`,
   "u"
 );
-const URL_OR_TIME = /^(https?:|\d{4}-\d\d-\d\dT)/iu;
+const URL_OR_TIME = /^(?:https?:|\d{4}-\d\d-\d\dT)/iu;
 const hasLetterAndDigit = (text: string): boolean =>
   /\d/u.test(text) && /[A-Za-z]/u.test(text);
 
@@ -110,9 +110,9 @@ export const safeDecode = (text: string): string => {
   }
 };
 
-const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/iu;
+const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(?:;|$)/iu;
 const MULTIPART_TYPE =
-  /^\s*multipart\/form-data\s*;.*\bboundary=("([^"]+)"|[^;\s]+)/iu;
+  /^\s*multipart\/form-data\s*;.*\bboundary=(?<boundary>"(?<quoted>[^"]+)"|[^;\s]+)/iu;
 
 // "a=1&b=two+words": each field with the place of its value in the text. Names and values are decoded.
 const urlencodedFields = (text: string): FormField[] => {
@@ -159,7 +159,7 @@ const multipartFields = (text: string, boundary: string): FormField[] => {
       return [];
     }
     const head = text.slice(partStart, headEnd);
-    const name = /\bname="([^"]*)"/iu.exec(head);
+    const name = /\bname="(?<name>[^"]*)"/iu.exec(head);
     return name === null || /\bfilename\*?=/iu.test(head)
       ? []
       : [
@@ -207,9 +207,9 @@ export const formFields = (
 
 // Headers that are never linked: the cookie jar or QADADDY_COOKIE replays cookies, Origin follows its base URL, and
 // the client works out the rest. ":authority" and ":path" are how HTTP/2 writes the host and the path.
-const UNLINKED_HEADER = /^(cookie|content-length|host|origin|referer|:.*)$/iu;
+const UNLINKED_HEADER = /^(?:cookie|content-length|host|origin|referer|:.*)$/iu;
 // "Bearer abc123": one scheme word, one space, then the value. The scheme is kept as the link's `prefix`.
-export const SCHEME = /^([A-Za-z][A-Za-z0-9_-]* )(\S+)$/u;
+export const SCHEME = /^(?<scheme>[A-Za-z][A-Za-z0-9_-]* )(?<token>\S+)$/u;
 
 /** A value that a request sends, with its place. */
 type RequestValue = Place & { value: Leaf["value"] };

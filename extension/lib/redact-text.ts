@@ -7,7 +7,7 @@ import type { Json } from "./types.ts";
 
 // Names that hold a secret in an answer. Not in a request: a script sends such a value as it was recorded.
 const SECRET_ANSWER_FIELD =
-  /session|jwt|signature|csrf|xsrf|cookie|(backup|recovery).?code|^(authorization|key|otp|pin|sid|sig)$/iu;
+  /session|jwt|signature|csrf|xsrf|cookie|(?:backup|recovery).?code|^(?:authorization|key|otp|pin|sid|sig)$/iu;
 export const DIGITS = /^\d{6,}$/u;
 const FIRST_STAND_IN_NUMBER = 900_000_000_000;
 
@@ -81,16 +81,17 @@ export const standInFor = (value: string | number, number: number): string => {
 // ---------- secrets inside a text ----------
 
 // `"name": `, `name=`, `\"name\":`: a name and what separates it from its value.
-const NAME = /(?<![\w.$%[\]-])([\w.$%[\]-]+)\\*["']?\s*([:=])\s*/gu;
+const NAME =
+  /(?<![\w.$%[\]-])(?<name>[\w.$%[\]-]+)\\*["']?\s*(?<sign>[:=])\s*/gu;
 // <name>value</name>, and <input name="name" value="value"> or <meta name="name" content="value">.
 const ELEMENT =
-  /(<([\w:.-]+)(?:\s[^<>]*)?>\s*(?:<!\[CDATA\[)?)([^<]+?)(?=(?:\]\]>)?\s*<\/)/gu;
+  /(?<before><(?<name>[\w:.-]+)(?:\s[^<>]*)?>\s*(?:<!\[CDATA\[)?)(?<value>[^<]+?)(?=(?:\]\]>)?\s*<\/)/gu;
 const ATTRIBUTE =
-  /(\bname=["']([^"'<>]+)["'][^<>]{0,200}?\s(?:value|content)=["'])([^"'<>]+)/gu;
+  /(?<before>\bname=["'](?<name>[^"'<>]+)["'][^<>]{0,200}?\s(?:value|content)=["'])(?<value>[^"'<>]+)/gu;
 // "://user:password@", and "Bearer abc123": a value with a digit, so that "basic plan" is not one.
-const USER_INFO = /(:\/\/[^\s/:@"']*:)([^\s/@"']+)(?=@)/gu;
+const USER_INFO = /(?<before>:\/\/[^\s/:@"']*:)(?<value>[^\s/@"']+)(?=@)/gu;
 const AFTER_SCHEME =
-  /\b((?:bearer|basic)\s+)(?=[^\s"']*\d)([\w.~+/-]{6,}=*)/giu;
+  /\b(?<before>(?:bearer|basic)\s+)(?=[^\s"']*\d)(?<value>[\w.~+/-]{6,}=*)/giu;
 // JSON in which every quote is written as %22.
 const ENCODED_JSON = /^[^\s"&=?]*%22[^\s"&=?]*$/u;
 
@@ -118,31 +119,31 @@ const VALUES: {
   isBare?: true;
 }[] = [
   {
-    pattern: /"((?:[^"\\]|\\.)*)"/uy,
+    pattern: /"(?<value>(?:[^"\\]|\\.)*)"/uy,
     quote: () => '"',
     decode: tryTo((text) => JSON.parse(`"${text}"`)),
     encode: inQuotes,
   },
   {
-    pattern: /'((?:[^'\\]|\\.)*)'/uy,
+    pattern: /'(?<value>(?:[^'\\]|\\.)*)'/uy,
     quote: () => "'",
-    decode: (text) => text.replaceAll(/\\(.)/gu, "$1"),
+    decode: (text) => text.replaceAll(/\\(?<character>.)/gu, "$1"),
     encode: same,
   },
   {
-    pattern: /\\+"([^"\\]*)\\+"/uy,
+    pattern: /\\+"(?<value>[^"\\]*)\\+"/uy,
     quote: (match) => match.slice(0, match.indexOf('"') + 1),
     decode: same,
     encode: same,
   },
   {
-    pattern: /(\d{6,})(?![\w.-])/uy,
+    pattern: /(?<value>\d{6,})(?![\w.-])/uy,
     quote: () => "",
     decode: same,
     encode: same,
   },
   {
-    pattern: /(?!=)([^&\s"'<>#;,\\]+)/uy,
+    pattern: /(?!=)(?<value>[^&\s"'<>#;,\\]+)/uy,
     quote: () => "",
     decode: decodePercent,
     encode: encodePercent,
@@ -151,7 +152,7 @@ const VALUES: {
 ];
 
 // What follows a name and is no value: `token: null`, `data: {`, `authorization: Bearer abc`.
-const NO_VALUE = /^(null|true|false|undefined|bearer|basic|[{[(].*)$/iu;
+const NO_VALUE = /^(?:null|true|false|undefined|bearer|basic|[{[(].*)$/iu;
 
 /** A value in a text: where it ends, what it is, and how another one is written in its place. */
 interface FoundValue {

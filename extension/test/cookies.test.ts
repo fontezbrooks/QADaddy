@@ -598,7 +598,7 @@ test("no recorded field can take the name of the jar, a base URL or QADADDY_EMAI
   ];
 
   const { bash } = generateBoth(steps);
-  const assigned = [...bash.matchAll(/^([A-Z][A-Z0-9_]*)=/gmu)].map(
+  const assigned = [...bash.matchAll(/^(?<name>[A-Z][A-Z0-9_]*)=/gmu)].map(
     ([, name]) => there(name, "the name of a variable")
   );
 
@@ -609,7 +609,7 @@ test("no recorded field can take the name of the jar, a base URL or QADADDY_EMAI
   );
   assert.deepEqual(
     assigned.filter((name) =>
-      /^(JAR|JAR_DIR|BASE_URL|QADADDY_EMAIL)$/u.test(name)
+      /^(?:JAR|JAR_DIR|BASE_URL|QADADDY_EMAIL)$/u.test(name)
     ),
     ["BASE_URL", "QADADDY_EMAIL", "JAR_DIR", "JAR"]
   );

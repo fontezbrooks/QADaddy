@@ -118,7 +118,7 @@ const statusOf = (answer: IncomingMessage): number =>
   there(answer.statusCode, "a status");
 const isWrite = ({ method }: Call): boolean =>
   !["GET", "HEAD"].includes(method);
-const ROOM = /^\/api\/rooms\/([^/]+)/u;
+const ROOM = /^\/api\/rooms\/(?<room>[^/]+)/u;
 
 /** Who makes a call: a session by its cookie, or a key. */
 interface Who {

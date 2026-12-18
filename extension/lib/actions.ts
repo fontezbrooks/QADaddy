@@ -178,9 +178,9 @@ const isLocator = (locator: unknown): locator is Locator =>
 const isRowPart = (part: unknown): part is RowPart =>
   isObject(part) &&
   isText(part.kind) &&
-  /^([a-z][a-z0-9-]*|\[role="[a-z]+"\])$/u.test(part.kind) &&
+  /^(?:[a-z][a-z0-9-]*|\[role="[a-z]+"\])$/u.test(part.kind) &&
   isText(part.in) &&
-  /^(text|id|href|data-[\w-]+)$/u.test(part.in) &&
+  /^(?:text|id|href|data-[\w-]+)$/u.test(part.in) &&
   isText(part.id) &&
   /^[\w.~:+/=-]{6,}$/u.test(part.id);
 const isRow = (row: unknown): row is Row =>

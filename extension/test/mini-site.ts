@@ -160,7 +160,7 @@ export const miniSite = (faults: Faults = {}) => {
     ],
     [
       "GET",
-      /^\/api\/(assets|rooms)$/u,
+      /^\/api\/(?<kind>assets|rooms)$/u,
       ({ user }, [, kind]) =>
         json(200, {
           data: [...(kind === "rooms" ? rooms : assets).values()].filter(
@@ -170,7 +170,7 @@ export const miniSite = (faults: Faults = {}) => {
     ],
     [
       "POST",
-      /^\/api\/(assets|rooms)$/u,
+      /^\/api\/(?<kind>assets|rooms)$/u,
       ({ user }, [, kind]) => {
         const record = { id: newId(), owner: user, assetIds: [] };
         (kind === "rooms" ? rooms : assets).set(record.id, record);
@@ -179,7 +179,7 @@ export const miniSite = (faults: Faults = {}) => {
     ],
     [
       "*",
-      /^\/api\/rooms\/([^/]+)(?:\/(assets|invites)(?:\/([^/]+))?)?$/u,
+      /^\/api\/rooms\/(?<room>[^/]+)(?:\/(?<kind>assets|invites)(?:\/(?<id>[^/]+))?)?$/u,
       ({ user, isWrite, body }, [, matched, kind, id]) => {
         const roomId = there(matched, "the id of a room");
         const room = rooms.get(roomId);

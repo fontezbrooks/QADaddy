@@ -38,7 +38,7 @@ import type {
 
 // The methods Playwright's request context has a function for. Any other one goes through request.fetch().
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
-const JSON_TYPE = /^\s*application\/json\s*(;|$)/iu;
+const JSON_TYPE = /^\s*application\/json\s*(?:;|$)/iu;
 
 // Playwright quotes a text body that is sent as application/json and is not JSON. Bytes are sent as they are.
 export const needsBytes = ({ headers, body }: PlannedStep): boolean =>

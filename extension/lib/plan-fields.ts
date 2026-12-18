@@ -29,11 +29,11 @@ export const PREFIX = "QADADDY_";
 // The script's own variables are out too: the cookie jar, the base URLs, the cookie and the address. Since there is PREFIX, only the
 // last two could still meet a field. The others stay, so that each name is the one of before with PREFIX in front.
 const TAKEN_VARIABLE =
-  /^(PWD|OLDPWD|R\d+(_.*)?|JAR(_\d+|_DIR)?|(BASE_URL|COOKIE|EMAIL)(_\d+)?)$/u;
+  /^(?:PWD|OLDPWD|R\d+(?:_.*)?|JAR(?:_\d+|_DIR)?|(?:BASE_URL|COOKIE|EMAIL)(?:_\d+)?)$/u;
 // A step that sends one of these signs in: its address becomes QADADDY_EMAIL and its response is not printed.
-export const PASSWORD_FIELD = /pass(word|wd|phrase|code)|pwd/iu;
+export const PASSWORD_FIELD = /pass(?:word|wd|phrase|code)|pwd/iu;
 export const EMAIL = `${PREFIX}EMAIL`;
-const EMAIL_FIELD = /^e-?mail(_?address)?$/iu;
+const EMAIL_FIELD = /^e-?mail(?:_?address)?$/iu;
 export const PLAIN_SEGMENT = /^[A-Za-z0-9_.~-]*$/u;
 export const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
 
@@ -185,7 +185,7 @@ export const secretName = (header: string): string => {
 // ["user", "apiKey"] -> QADADDY_USER_API_KEY. Always a name both bash and TypeScript accept.
 export const fieldVariable = (keys: string[]): string => {
   const name = plainName(
-    keys.join("_").replaceAll(/([a-z0-9])([A-Z])/gu, "$1_$2")
+    keys.join("_").replaceAll(/(?<end>[a-z0-9])(?<start>[A-Z])/gu, "$1_$2")
   ).replaceAll(/^_+|_+$/gu, "");
   return `${PREFIX}${/^[A-Z]/u.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`}`;
 };

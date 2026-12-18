@@ -230,7 +230,7 @@ for (const [name, pair] of Object.entries(PAIRS)) {
           assert.match(gone.printed, /2 failed/u, gone.printed.slice(0, 2000));
           assert.match(
             gone.printed,
-            /› Click "Show"[^]*no answer to (POST|GET) /u
+            /› Click "Show"[^]*no answer to (?:POST|GET) /u
           );
         }
       } finally {

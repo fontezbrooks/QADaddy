@@ -27,9 +27,11 @@ import { itemAt, there } from "./helpers.ts";
 
 /** What tells each call after `click` from the others of its name, as [{ like, unlike }], with the ids of records as they stand in the code. */
 const toldApart = (script: string) =>
-  [...script.matchAll(/like: (\{.*?\}), unlike: (\[.*?\]) \}/gu)].map(
-    ([, like, unlike]) => [like, unlike]
-  );
+  [
+    ...script.matchAll(
+      /like: (?<like>\{.*?\}), unlike: (?<unlike>\[.*?\]) \}/gu
+    ),
+  ].map(([, like, unlike]) => [like, unlike]);
 const ask = (
   seconds: number,
   variables: unknown,
@@ -189,7 +191,7 @@ test("when nothing tells two calls apart, both are awaited, only what both answe
   assert.equal(
     there(
       doneIn(text, "2. POST /graphql Cards").match(
-        /fieldChanges\(\[body\], (.*), ""\)/u
+        /fieldChanges\(\[body\], (?<shape>.*), ""\)/u
       ),
       "the field check"
     )[1],
@@ -307,7 +309,9 @@ test("a secret that was typed and stands in an opened address too has one variab
 const recordsIn = (script: string) =>
   Object.fromEntries(
     [
-      ...script.matchAll(/^ {2}const (\w+) = recordId\("(\w+)", "(.*)"\);$/gmu),
+      ...script.matchAll(
+        /^ {2}const (?<constant>\w+) = recordId\("(?<variable>\w+)", "(?<recorded>.*)"\);$/gmu
+      ),
     ].map(([, name, read, id]) => {
       assert.equal(name, read);
       return [there(name, "the name of a record"), id];

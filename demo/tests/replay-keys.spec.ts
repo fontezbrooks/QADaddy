@@ -327,7 +327,7 @@ for (const [language, command, file, generate, needs] of languages) {
 const shareChain = loadShareSteps();
 const shareLinks = correlate(shareChain).links;
 const isInvitePath = (step: Step): boolean =>
-  /\/invites(\/|$)/u.test(new URL(step.url).pathname);
+  /\/invites(?:\/|$)/u.test(new URL(step.url).pathname);
 const isInviteCreate = (step: Step): boolean =>
   step.method === "POST" && isInvitePath(step);
 const isRevoke = (step: Step): boolean =>

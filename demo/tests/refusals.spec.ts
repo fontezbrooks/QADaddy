@@ -243,7 +243,7 @@ const FAULTS: Record<
   write: [
     "Step 13, POST /api/rooms/*/assets, was NOT refused as another user",
     /one user can change what belongs to another user/u,
-    /other user: (POST|DELETE) /u,
+    /other user: (?:POST|DELETE) /u,
   ],
 };
 
@@ -269,7 +269,7 @@ for (const fault of ["sign-in", "token", "read", "write"] as const) {
       assert.match(printed, words);
       assert.doesNotMatch(printed, /not clear whether/u);
       const marks = there(
-        printed.match(/^\s+(no sign-in|no CSRF token|other user): .*$/gmu),
+        printed.match(/^\s+(?:no sign-in|no CSRF token|other user): .*$/gmu),
         "the marks"
       );
       assert.equal(marks.length, open.length);
@@ -295,7 +295,7 @@ for (const fault of ["sign-in", "token", "read", "write"] as const) {
           .flatMap((text) =>
             [
               ...text.matchAll(
-                /"(?:csrfToken|token|key)":"([^"]+)"|session_token=([^;]+)/gu
+                /"(?:csrfToken|token|key)":"(?<value>[^"]+)"|session_token=(?<session>[^;]+)/gu
               ),
             ].map(([, token, cookie]) => there(token ?? cookie, "a secret"))
           ),

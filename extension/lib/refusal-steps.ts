@@ -32,18 +32,18 @@ export const ASP_NET_TOKEN = /^requestverificationtoken$/iu;
 const COOKIE = /^cookie$/iu;
 // An address, or the name of a field, with which somebody can be signed in without a password.
 const SIGNS_IN =
-  /(log|sign)[-_]?(in|on)|auth|sso|saml|callback|session|token|verif|activat|magic|invit/iu;
+  /(?:log|sign)[-_]?(?:in|on)|auth|sso|saml|callback|session|token|verif|activat|magic|invit/iu;
 const CODE_FIELD = /code|otp|pin|ticket|nonce|sess|sid$|hash|sig|^t$/iu;
-export const SIGN_OUT = /(log|sign)[-_]?(out|off)\b/iu;
+export const SIGN_OUT = /(?:log|sign)[-_]?(?:out|off)\b/iu;
 // A header that can say who is calling.
 const IDENTITY = /auth|key|token|session|secret|jwt|credential/iu;
 const ACCOUNT_FIELD =
-  /^(e-?mail(_?address)?|user(_?(name|id|email))?|login(_?(id|name|email))?|identifier|account(_?name)?|phone(_?number)?)$/iu;
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+  /^(?:e-?mail(?:_?address)?|user(?:_?(?:name|id|email))?|login(?:_?(?:id|name|email))?|identifier|account(?:_?name)?|phone(?:_?number)?)$/iu;
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 const DIGITS = /^\d+$/u;
 const isIdName = (name: string): boolean =>
-  /(^|[_-])(id|uuid|guid|gid)s?$/iu.test(name) ||
-  /[a-z](Id|ID|Uuid|UUID|Guid)s?$/u.test(name);
+  /(?:^|[_-])(?:id|uuid|guid|gid)s?$/iu.test(name) ||
+  /[a-z](?:Id|ID|Uuid|UUID|Guid)s?$/u.test(name);
 const lastName = (path: JsonPath): string =>
   String(path.findLast((key) => typeof key === "string") ?? "");
 const isSecretName = (name: string): boolean =>
@@ -102,7 +102,7 @@ const callName = (step: Step, linked: Set<Place["at"]>): string => {
 
 // What a browser adds by itself. Cookies are looked at on their own.
 const BROWSER_HEADER =
-  /^(:.*|accept(-.*)?|cache-control|connection|content-(length|type)|cookie|dnt|host|if-(modified-since|none-match)|origin|pragma|priority|referer|sec-.*|te|upgrade-insecure-requests|user-agent)$/iu;
+  /^(?::.*|accept(?:-.*)?|cache-control|connection|content-(?:length|type)|cookie|dnt|host|if-(?:modified-since|none-match)|origin|pragma|priority|referer|sec-.*|te|upgrade-insecure-requests|user-agent)$/iu;
 // The network adds it, and the Cookie with it. Chrome records some requests without both, and then nobody knows whether there was a cookie.
 const FROM_NETWORK = /^accept-encoding$/iu;
 
@@ -111,9 +111,9 @@ const isPlain = (value: Leaf["value"]): boolean =>
   value === null ||
   value === undefined ||
   typeof value === "boolean" ||
-  /^(\d{1,3}|[a-z]{1,20}([-_][a-z]{1,20})?)$/iu.test(String(value));
+  /^(?:\d{1,3}|[a-z]{1,20}(?:[-_][a-z]{1,20})?)$/iu.test(String(value));
 const isPlainPart = (segment: string): boolean =>
-  /^([a-z._-]*|v\d{1,3})$/iu.test(segment);
+  /^(?:[a-z._-]*|v\d{1,3})$/iu.test(segment);
 const isPlainName = (name: string): boolean =>
   !isIdLike(name) &&
   !isSecretName(name) &&
@@ -144,7 +144,7 @@ const isPlainQuery = (text: string): boolean => {
       .replaceAll(/\b\w+\s*:\s*\$\w+/gu, "")
   );
   return (
-    /^\s*(query\b|fragment\b|\{)/u.test(text) &&
+    /^\s*(?:query\b|fragment\b|\{)/u.test(text) &&
     /^[\w\s{},:.@]*$/u.test(outside) &&
     rest.every((list) => /^[\s,]*$/u.test(list)) &&
     inside.every((list) =>
@@ -191,7 +191,7 @@ const isHarmless = (step: Step): boolean => {
 
 // Parts of an answer that name somebody or something else than the record that the call made.
 const OTHERS =
-  /^(owner|user|author|creator|createdby|updatedby|member|account|org|organi[sz]ation|tenant|team|workspace|company|customer|parent|profile|me|viewer)s?$/iu;
+  /^(?:owner|user|author|creator|createdby|updatedby|member|account|org|organi[sz]ation|tenant|team|workspace|company|customer|parent|profile|me|viewer)s?$/iu;
 const bare = (text: string): string =>
   text.toLowerCase().replaceAll(/[^a-z]/gu, "");
 
@@ -202,7 +202,7 @@ const isOwnId = (path: JsonPath, step: Step): boolean => {
   );
   const names = path.filter((key) => typeof key === "string");
   const last = names.at(-1) ?? "id";
-  const [, stem] = /^(.+?)_?(?:id|uuid|guid|gid)$/iu.exec(last) ?? [];
+  const [, stem] = /^(?<stem>.+?)_?(?:id|uuid|guid|gid)$/iu.exec(last) ?? [];
   if (
     stem !== undefined &&
     bare(stem) !== "" &&

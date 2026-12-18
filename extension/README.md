@@ -360,7 +360,7 @@ Needs Node 22.18 or newer, and `npm ci` once. From the project root, this checks
 npm test
 ```
 
-The tests that run a generated script (`*.e2e.test.js`) start small local servers and need `bash`, `curl` and `jq`. `run.e2e.test.js` starts each script with its own run command, the TypeScript one also with Node 22.18.0 when nvm has it or `LOWEST_NODE_BIN` points to it. `real-site.e2e.test.js` is a web app with its page on one address and its API on another: a bearer token from the sign-in, REST and GraphQL.
+The tests that run a generated script (`*.e2e.test.ts`) start small local servers and need `bash`, `curl` and `jq`. `run.e2e.test.ts` starts each script with its own run command, the TypeScript one also with Node 22.18.0 when nvm has it or `LOWEST_NODE_BIN` points to it. `real-site.e2e.test.ts` is a web app with its page on one address and its API on another: a bearer token from the sign-in, REST and GraphQL.
 
 The end-to-end check against the demo site is in `demo/`: it builds the site, generates both scripts and the Playwright test from `test/fixtures/demo-csrf-chain.har.json`, `test/fixtures/demo-api-key-chain.har.json`, `test/fixtures/demo-share-chain.har.json` and `test/fixtures/demo-action-chain.har.json`, runs each twice and checks the server for new ids. It needs an install of its own:
 
@@ -368,27 +368,31 @@ The end-to-end check against the demo site is in `demo/`: it builds the site, ge
 npm ci && cd demo && npm install && npm test
 ```
 
-The same command runs the panel's own tests (`demo/tests/panel.spec.mjs`) and those of the recorded clicks (`demo/tests/clicks.spec.mjs`), presses without a click (`demo/tests/presses.spec.mjs`), the way elements are found (`demo/tests/locators.spec.mjs`) and the browser test (`demo/tests/browser.spec.mjs`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
+The same command runs the panel's own tests (`demo/tests/panel.spec.ts`) and those of the recorded clicks (`demo/tests/clicks.spec.ts`), presses without a click (`demo/tests/presses.spec.ts`), the way elements are found (`demo/tests/locators.spec.ts`) and the browser test (`demo/tests/browser.spec.ts` and `demo/tests/browser-rows.spec.ts`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
 
 ## Files
 
-- `manifest.json`, `devtools.html`, `devtools.js`: register the DevTools panel
-- `panel.html`, `panel.js`: the panel. The only code that calls `chrome.*`
-- `lib/recording.js`: from a recording to its steps, links and scripts, and to and from a HAR file
-- `lib/recorder.js`: the recorder that the panel puts into the page, with the rules for finding an element again. The only code that runs there
-- `lib/actions.js`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
-- `lib/redact.js`: takes the secrets out of a recording that is saved
-- `lib/har.js`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
-- `lib/correlate.js`: finds the links, and the values that only a left-out step returned
-- `lib/codegen.js`: works out what a script needs, and writes the TypeScript and bash scripts
-- `lib/calls.js`: which recorded calls are equal, and how the browser test tells calls with one name apart
-- `lib/records.js`: the variables of the browser test for records that were there before
-- `lib/timers.js`: which recorded calls came from a timer of the page
-- `lib/playwright.js`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
-- `lib/browser-test.js`: writes the browser test from the actions and their calls
-- `lib/refusals.js`: which calls of a chain must be refused when something is missing, what counts as refused, and the choices saved for it
-- `lib/refusal-test.js`: writes the refusal test
-- `lib/fields.js`: the names and types of the fields in each response, and the check both Playwright tests make with them
+Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` file for each `.ts` file, with the other three as they are.
+
+- `manifest.json`, `devtools.html`, `devtools.ts`: register the DevTools panel
+- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`
+- `lib/recording.ts`: from a recording to its steps, links and scripts, and to and from a HAR file
+- `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again. The only code that runs there
+- `lib/actions.ts`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
+- `lib/redact.ts`: takes the secrets out of a recording that is saved
+- `lib/har.ts`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
+- `lib/correlate.ts`: finds the links, and the values that only a left-out step returned
+- `lib/plan.ts`: works out what a script needs, how it is run, and each step in words
+- `lib/codegen.ts`, `lib/bash.ts`: write the TypeScript script and the bash script
+- `lib/calls.ts`: which recorded calls are equal, and how the browser test tells calls with one name apart
+- `lib/records.ts`: the variables of the browser test for records that were there before
+- `lib/timers.ts`: which recorded calls came from a timer of the page
+- `lib/playwright.ts`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
+- `lib/browser-test.ts`: writes the browser test from the actions and their calls, with `lib/browser-plan.ts` (which calls each action waits for, and where the ids come from) and `lib/browser-helpers.ts` (the helpers the test brings with it)
+- `lib/refusals.ts`: which calls of a chain must be refused when something is missing, what counts as refused, and the choices saved for it
+- `lib/refusal-test.ts`: writes the refusal test
+- `lib/fields.ts`: the names and types of the fields in each response, and the check both Playwright tests make with them
+- `lib/types.ts`: the types that more than one module uses
 - `test/`: the tests, the hashes of what the code before the port to TypeScript wrote (`baseline.json`), a file that it saved (`saved/`) and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
-The `lib/` modules are pure (no `chrome.*`), so their tests run in Node. The exceptions are the functions in `recorder.js`, which need a page.
+The `lib/` modules are pure (no `chrome.*`), so their tests run in Node. The exceptions are the functions in `recorder.ts`, which need a page.

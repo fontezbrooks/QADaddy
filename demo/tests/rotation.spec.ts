@@ -5,7 +5,7 @@
 // In demo-csrf-chain that call is step 6 of 15, after the sign-in and two reads, and three writes
 // follow it. A replay has to drop the cookie of the sign-in part-way and send the new one.
 // Run alone for the transcript:
-//   node --test tests/rotation.spec.mjs
+//   node --test tests/rotation.spec.ts
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
@@ -15,8 +15,10 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { correlate } from '../../extension/lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../../extension/lib/codegen.ts';
-import { isDemoWrite, isSignIn, loadCsrfSteps, responseId } from '../../extension/test/helpers.ts';
-import { build, start } from './site.mjs';
+import type { Step } from '../../extension/lib/types.ts';
+import { get as read, isDemoWrite, isSignIn, itemAt, loadCsrfSteps, parse, responseId, text as textOf } from '../../extension/test/helpers.ts';
+import { type Item, itemsOf, ranOf } from './reading.ts';
+import { type Site, build, start } from './site.ts';
 
 const run = promisify(execFile);
 const RUNS = 2;
@@ -24,7 +26,7 @@ const SESSION_COOKIE = 'better-auth.session_token';
 // The seeded user. Local test credentials, printed in the README; not a secret.
 const DEMO_USER = { email: 'demo@example.com', password: 'demo-password' };
 
-const hasTool = (tool) => {
+const hasTool = (tool: string): boolean => {
   try {
     execFileSync(tool, ['--version'], { stdio: 'ignore' });
     return true;
@@ -37,12 +39,12 @@ const skip = missingTools.length > 0 ? `needs ${missingTools.join(', ')}` : fals
 
 const chain = loadCsrfSteps();
 const { links } = correlate(chain);
-const pathOf = (step) => new URL(step.url).pathname;
+const pathOf = (step: Step): string => new URL(step.url).pathname;
 const tokenCallAt = chain.findIndex((step) => pathOf(step) === '/api/csrf');
 const recordedIds = chain.filter(isDemoWrite).slice(0, 2).map(responseId);
 
-let dir;
-let app;
+let dir: string;
+let app: Site;
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-rotation-'));
@@ -55,10 +57,10 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const asCookieHeader = (response) => response.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ');
+const asCookieHeader = (response: Response): string => response.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ');
 
 /** Signs the demo user in and returns the session as a Cookie header value. */
-async function signIn(base = app.base) {
+async function signIn(base = app.base): Promise<string> {
   const response = await fetch(`${base}/api/auth/sign-in/email`, {
     method: 'POST',
     // A browser sends Origin on every POST; Better Auth checks it.
@@ -69,18 +71,18 @@ async function signIn(base = app.base) {
   return asCookieHeader(response);
 }
 
-const get = (path, cookie, base = app.base) => fetch(base + path, { headers: { Cookie: cookie } });
-const getData = async (path, cookie) => (await (await get(path, cookie)).json()).data;
+const get = (path: string, cookie: string, base = app.base): Promise<Response> => fetch(base + path, { headers: { Cookie: cookie } });
+const getData = async (path: string, cookie: string): Promise<unknown> => read(await (await get(path, cookie)).json(), 'data');
 
 /** Asks for the CSRF token: the token, and the cookie the answer set ('' when it set none). */
-async function askForToken(cookie, base = app.base) {
+async function askForToken(cookie: string, base = app.base): Promise<{ csrfToken: string; cookie: string; setCookie: string[] }> {
   const response = await get('/api/csrf', cookie, base);
   const text = await response.text();
   assert.equal(response.status, 200, `no CSRF token: ${text}`);
-  return { csrfToken: JSON.parse(text).data.csrfToken, cookie: asCookieHeader(response), setCookie: response.headers.getSetCookie() };
+  return { csrfToken: textOf(read(parse(text), 'data', 'csrfToken'), 'the CSRF token'), cookie: asCookieHeader(response), setCookie: response.headers.getSetCookie() };
 }
 
-const createClock = (cookie, csrfToken) =>
+const createClock = (cookie: string, csrfToken: string): Promise<Response> =>
   fetch(`${app.base}/api/assets`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: app.base, Cookie: cookie, 'X-CSRF-Token': csrfToken },
@@ -111,12 +113,12 @@ test('with AUTH_ROTATE_SESSION=on, GET /api/csrf sets a session cookie with a ne
   const { cookie: fresh, setCookie } = await askForToken(old);
 
   assert.equal(setCookie.length, 1);
-  assert.match(setCookie[0], new RegExp(`^${SESSION_COOKIE}=[^;]+; .*HttpOnly`, 'i'));
+  assert.match(itemAt(setCookie, 0), new RegExp(`^${SESSION_COOKIE}=[^;]+; .*HttpOnly`, 'i'));
   assert.ok(old.startsWith(`${SESSION_COOKIE}=`) && fresh !== old, 'a new value, not the old one with a new expiry');
   assert.equal((await get('/api/assets', fresh)).status, 200);
   assert.equal((await get('/api/assets', old)).status, 401, 'the session that was replaced is gone');
-  const session = await (await get('/api/auth/get-session', fresh)).json();
-  assert.equal(session?.user.email, DEMO_USER.email, 'Better Auth takes the new cookie as its own');
+  const session: unknown = await (await get('/api/auth/get-session', fresh)).json();
+  assert.equal(read(session, 'user', 'email'), DEMO_USER.email, 'Better Auth takes the new cookie as its own');
 });
 
 test('the CSRF token changes with the session: the new session writes with the token it was given, not with an older one', async () => {
@@ -164,26 +166,26 @@ const { COOKIE: ignoredCookie, EMAIL: ignoredEmail, PASSWORD: ignoredPassword, X
 // Only PASSWORD: no COOKIE, no X_CSRF_TOKEN.
 const chainEnv = () => ({ ...cleanEnv, BASE_URL: app.base, PASSWORD: DEMO_USER.password });
 
-function writeScript(name, text) {
+function writeScript(name: string, text: string): string {
   const script = join(dir, name);
   writeFileSync(script, text);
   return script;
 }
 
-const serverState = async (cookie) => ({ assets: await getData('/api/assets', cookie), rooms: await getData('/api/rooms', cookie) });
+const serverState = async (cookie: string): Promise<{ assets: Item[]; rooms: Item[] }> => ({ assets: itemsOf(await getData('/api/assets', cookie)), rooms: itemsOf(await getData('/api/rooms', cookie)) });
 
 // The same scripts with the cookie jar's updates switched off after the sign-in: they keep the
 // first cookie, as a script with a fixed COOKIE would. A change that matched nothing would prove
 // nothing, so each one checks that it found its place.
 const keepFirstCookie = {
   // curl reads the jar (-b) on every call but writes it (-c) only on the first.
-  bash: (text) => {
-    const [first, ...rest] = text.split(' -c "$JAR"');
+  bash: (text: string): string => {
+    const [first = '', ...rest] = text.split(' -c "$JAR"');
     assert.ok(rest.length > tokenCallAt, 'every call writes the jar');
     return [first, ' -c "$JAR"', ...rest].join('');
   },
   // Cookies are kept only while the jar is empty.
-  TypeScript: (text) => {
+  TypeScript: (text: string): string => {
     const keeps = '  keepCookies(new URL(response.url || url)';
     assert.equal(text.split(keeps).length, 2, 'one place keeps the cookies of a response');
     return text.replace(keeps, `  if (cookie === '') ${keeps.trim()}`);
@@ -193,10 +195,10 @@ const keepFirstCookie = {
 const languages = [
   ['bash', 'bash', 'rotating.sh', generateBash, skip],
   ['TypeScript', process.execPath, 'rotating.mts', generateTypeScript, false],
-];
+] as const;
 
 test('the recorded chain signs in, reads, and only then asks for the token, with three writes after it', () => {
-  assert.ok(isSignIn(chain[0]), 'the chain starts with the sign-in');
+  assert.ok(isSignIn(itemAt(chain, 0)), 'the chain starts with the sign-in');
   assert.ok(chain.slice(1, tokenCallAt).some((step) => !step.leftOut && pathOf(step).startsWith('/api/')), 'the first cookie is used before it is replaced');
   assert.equal(chain.slice(tokenCallAt + 1).filter(isDemoWrite).length, 3, 'and the new one is needed after');
 });
@@ -205,7 +207,7 @@ for (const [language, command, file, generate, needs] of languages) {
   test(`${language}: the chain runs twice against a site that replaces the session cookie part-way, with only PASSWORD set`, { skip: needs }, async () => {
     const text = generate(chain, links);
     const reader = await signIn(); // reads do not replace a session, so this cookie lasts the test
-    const created = [];
+    const created: string[] = [];
 
     assert.doesNotMatch(text, /\bCOOKIE\b|X_CSRF_TOKEN|demo-password|session_token/);
     for (let attempt = 1; attempt <= RUNS; attempt += 1) {
@@ -217,8 +219,9 @@ for (const [language, command, file, generate, needs] of languages) {
       const newRooms = afterRun.rooms.slice(beforeRun.rooms.length);
       assert.equal(newAssets.length, 1, 'each run creates exactly one clock');
       assert.equal(newRooms.length, 1, 'each run creates exactly one room');
-      assert.deepEqual(newRooms[0].assetIds, [newAssets[0].id], 'the new clock is in the new room');
-      created.push(newAssets[0].id, newRooms[0].id);
+      const [asset, room] = [itemAt(newAssets, 0), itemAt(newRooms, 0)];
+      assert.deepEqual(room.assetIds, [asset.id], 'the new clock is in the new room');
+      created.push(asset.id, room.id);
     }
     assert.equal(new Set(created).size, RUNS * 2, 'every run got fresh ids');
     for (const id of created) assert.ok(!recordedIds.includes(id), 'no recorded id was reused');
@@ -229,9 +232,9 @@ for (const [language, command, file, generate, needs] of languages) {
     const beforeRun = await serverState(reader);
     const script = writeScript(`first-cookie-${file}`, keepFirstCookie[language](generate(chain, links)));
 
-    const failure = await run(command, [script], { env: chainEnv() }).then(() => null, (error) => error);
+    const failure = await ranOf(run(command, [script], { env: chainEnv() }));
 
-    assert.ok(failure, 'the script must not get through with the replaced cookie');
+    assert.notEqual(failure.code, 0, 'the script must not get through with the replaced cookie');
     assert.match(failure.stderr, /401|Not signed in/);
     assert.match(failure.stderr, new RegExp(`${tokenCallAt + 2}\\. POST /api/assets|POST \\S+/api/assets failed`), 'it got past the token call');
     assert.deepEqual(await serverState(reader), beforeRun, 'nothing was created');

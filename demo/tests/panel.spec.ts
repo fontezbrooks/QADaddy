@@ -1,19 +1,29 @@
 // The extension's panel in a real Chromium: panel.html is served as it is, with a stand-in for
 // chrome.devtools that hands it recorded entries. Checks what a user sees and what a screen reader
 // is given for a step the script leaves out. It lives here because it needs playwright-core.
-// Skipped when there is no Chromium: see panel-page.mjs. Recording clicks is in clicks.spec.mjs.
+// Skipped when there is no Chromium: see panel-page.ts. Recording clicks is in clicks.spec.ts.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { type Browser, type Page, chromium } from 'playwright-core';
 import { fromHar, refusalTest } from '../../extension/lib/recording.ts';
-import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.mjs';
+import type { Entry, NamedValue } from '../../extension/lib/types.ts';
+import { entriesIn, get, itemAt, parse, there } from '../../extension/test/helpers.ts';
+import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.ts';
+import type { Site } from './site.ts';
+
+declare global {
+  interface Window {
+    /** Gives the panel the answer of the call that the test held back. */
+    __late: () => void;
+  }
+}
 
 const FIXTURE = join(FIXTURES_DIR, 'demo-action-chain.har.json');
 const ORIGIN = 'http://localhost:3000';
 
-// What panel.js uses of chrome.devtools: the listener it adds is kept, so the test can call it.
+// What panel.ts uses of chrome.devtools: the listener it adds is kept, so the test can call it.
 const FAKE_CHROME = `
   window.chrome = { runtime: { getManifest: () => ({ version: '0.1.0' }) }, devtools: {
     network: { onRequestFinished: { addListener: (listener) => { window.__deliver = listener; }, removeListener: () => {} } },
@@ -21,7 +31,8 @@ const FAKE_CHROME = `
   } };
 `;
 
-const entry = (method, path, { headers = [], mimeType = 'application/json', text = '{}' } = {}, second = 0) => ({
+interface Told { headers?: NamedValue[]; mimeType?: string; text?: string }
+const entry = (method: string, path: string, { headers = [], mimeType = 'application/json', text = '{}' }: Told = {}, second = 0) => ({
   _resourceType: 'fetch',
   startedDateTime: `2026-12-14T18:00:${String(second).padStart(2, '0')}.000Z`,
   request: { method, url: `${ORIGIN}${path}`, headers },
@@ -34,8 +45,8 @@ const BLOCKED_CHAIN = [
   entry('GET', '/api/things/thing-4f9a2c7e11', {}, 3),
 ];
 
-let extension;
-let browser;
+let extension: Site;
+let browser: Browser;
 
 before(async () => {
   if (skip) return;
@@ -49,20 +60,20 @@ after(async () => {
 });
 
 /** Opens the panel, records `entries` as the extension would receive them, and stops. */
-async function record(entries) {
+async function record(entries: Entry[]): Promise<Page> {
   const page = await browser.newPage();
   await page.addInitScript(FAKE_CHROME);
   await page.goto(`${extension.base}/panel.html`);
   await page.click('#toggle');
   await page.evaluate((recorded) => {
-    for (const item of recorded) window.__deliver({ ...item, getContent: (done) => done(item.response.content.text, item.response.content.encoding) });
+    for (const item of recorded) window.__deliver({ ...item, getContent: (done) => done(item.response?.content?.text, item.response?.content?.encoding) });
   }, entries);
   await page.click('#toggle');
   return page;
 }
 
 test('the panel strikes a Server Action and the page fetches through and writes the reason next to each', { skip }, async () => {
-  const page = await record(JSON.parse(readFileSync(FIXTURE, 'utf8')).log.entries);
+  const page = await record(entriesIn(readFileSync(FIXTURE, 'utf8'), FIXTURE));
   try {
     // After Stop the panel asks for the last clicks and then draws its list anew: an element that was found before is gone.
     await page.locator('#save:enabled').waitFor();
@@ -85,7 +96,7 @@ test('the panel strikes a Server Action and the page fetches through and writes 
 });
 
 test('a screen reader is given the reason as text in the step, and the step keeps its number and its remove button', { skip }, async () => {
-  const page = await record(JSON.parse(readFileSync(FIXTURE, 'utf8')).log.entries);
+  const page = await record(entriesIn(readFileSync(FIXTURE, 'utf8'), FIXTURE));
   try {
     // The accessibility tree has no trace of the strike-through, so the words have to carry it.
     const tree = await page.locator('#steps').ariaSnapshot();
@@ -109,8 +120,8 @@ test('when a later step needs a value only a left-out step returned, the panel a
     const warning = await page.locator('#unlinked li').allInnerTexts();
 
     assert.equal(warning.length, 1);
-    assert.match(warning[0], /^Cannot be replayed: step 3 URL path = thing-4f9a2c7e11\. Step 3 \(GET \/api\/things\/\{recorded value\}\) sends a value in its URL path that only the response of step 2 returned, and step 2 is left out \(Next\.js Server Action/);
-    assert.match(warning[0], /The script stops before it sends anything\. Remove step 3 in the panel/);
+    assert.match(itemAt(warning, 0), /^Cannot be replayed: step 3 URL path = thing-4f9a2c7e11\. Step 3 \(GET \/api\/things\/\{recorded value\}\) sends a value in its URL path that only the response of step 2 returned, and step 2 is left out \(Next\.js Server Action/);
+    assert.match(itemAt(warning, 0), /The script stops before it sends anything\. Remove step 3 in the panel/);
     for (const language of ['typescript', 'bash', 'playwright']) {
       await page.check(`input[name=language][value=${language}]`);
       assert.match(await page.locator('#output').inputValue(), /This chain cannot be replayed as recorded/);
@@ -133,7 +144,8 @@ test('the command that runs the script is shown between the copy button and the 
 
     assert.equal(await text(), nodeRun);
     assert.ok((await page.locator('#output').inputValue()).replace(':  ', ': ').includes(nodeRun), 'the script has the same line');
-    const [copy, run, output] = await Promise.all(['#copy', '#run', '#output'].map((id) => page.locator(id).boundingBox()));
+    const placeOf = async (id: string) => there(await page.locator(id).boundingBox(), `the place of ${id}`);
+    const [copy, run, output] = await Promise.all([placeOf('#copy'), placeOf('#run'), placeOf('#output')]);
     assert.ok(copy.y < run.y && run.y + run.height <= output.y);
 
     await page.uncheck('#redact');
@@ -148,18 +160,18 @@ test('the command that runs the script is shown between the copy button and the 
 });
 
 test('choosing Playwright shows the test and the command that runs it, and TypeScript is the default', { skip }, async () => {
-  const page = await record(JSON.parse(readFileSync(FIXTURE, 'utf8')).log.entries);
+  const page = await record(entriesIn(readFileSync(FIXTURE, 'utf8'), FIXTURE));
   try {
     const output = () => page.locator('#output').inputValue();
 
-    assert.deepEqual(await page.locator('input[name=language]').evaluateAll((radios) => radios.map(({ value, checked }) => [value, checked])), [['typescript', true], ['bash', false], ['playwright', false], ['browser', false], ['refusals', false]]);
+    assert.deepEqual(await page.locator('input[name=language]').evaluateAll((radios: HTMLInputElement[]) => radios.map(({ value, checked }) => [value, checked])), [['typescript', true], ['bash', false], ['playwright', false], ['browser', false], ['refusals', false]]);
     assert.match(await output(), /export async function runChain\(\)/);
 
     await page.getByLabel('Playwright').check();
 
     const text = await output();
     assert.match(text, /^import \{ test, expect, type APIResponse \} from '@playwright\/test';$/m);
-    assert.equal(text.match(/await test\.step\("/g).length, 15);
+    assert.equal(text.match(/await test\.step\("/g)?.length, 15);
     assert.match(text, /await test\.step\.skip\("13\. Left out: POST \/ \(Next\.js Server Action/);
     assert.equal(await page.locator('#run').innerText(), "Save as chain.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer: PASSWORD='...' npx playwright test chain.spec.ts");
 
@@ -175,7 +187,7 @@ test('choosing Playwright shows the test and the command that runs it, and TypeS
 
 const API = 'https://member-api.example.com';
 const STATS = 'https://stats.example.net';
-const at = (origin, item) => ({ ...item, request: { ...item.request, url: item.request.url.replace(ORIGIN, origin) } });
+const at = (origin: string, item: Entry): Entry => ({ ...item, request: { ...item.request, url: item.request.url.replace(ORIGIN, origin) } });
 // What the panel gets from a real web app: the filter holds the page's address, and no call goes there.
 const ELSEWHERE = [
   at(API, entry('POST', '/posts', { text: '{"id":"post-77aa01bc9"}' }, 1)),
@@ -207,7 +219,7 @@ test('hidden calls are counted while recording too', { skip }, async () => {
   const page = await record([]);
   try {
     await page.click('#toggle');
-    await page.evaluate((item) => window.__deliver({ ...item, getContent: (done) => done('{}') }), ELSEWHERE[0]);
+    await page.evaluate((item) => window.__deliver({ ...item, getContent: (done) => done('{}') }), itemAt(ELSEWHERE, 0));
     await page.locator('#hidden li').waitFor();
 
     assert.equal(await page.locator('#status').innerText(), 'Recording… 0 requests kept, 1 hidden by "Origins to keep".');
@@ -239,8 +251,8 @@ test('steps to several addresses show which one, and GraphQL steps show their op
     await page.getByRole('button', { name: `Keep ${API}` }).click();
 
     const steps = await page.locator('#steps li').allInnerTexts();
-    assert.match(steps[0], new RegExp(`^GET ${ORIGIN}/config → 200`));
-    assert.match(steps[1], new RegExp(`^POST ${API}/graphql CreatePost → 200`));
+    assert.match(itemAt(steps, 0), new RegExp(`^GET ${ORIGIN}/config → 200`));
+    assert.match(itemAt(steps, 1), new RegExp(`^POST ${API}/graphql CreatePost → 200`));
   } finally {
     await page.close();
   }
@@ -272,13 +284,32 @@ test('a step whose response body Chrome did not deliver says so', { skip }, asyn
   }
 });
 
+test('an answer that Chrome hands over in base64 is read: its id is linked to the call that sends it', { skip }, async () => {
+  const page = await record([]);
+  try {
+    await page.click('#toggle');
+    await page.evaluate(([made, read]) => {
+      window.__deliver({ ...made, getContent: (done) => done(btoa('{"id":"post-77aa01bc9"}'), 'base64') });
+      window.__deliver({ ...read, getContent: (done) => done('{}') });
+    }, [entry('POST', '/api/posts', {}, 1), entry('GET', '/api/posts/post-77aa01bc9', {}, 2)] as const);
+    await page.click('#toggle');
+
+    assert.equal(await page.locator('#steps li').count(), 2);
+    assert.equal(await page.locator('#links input').count(), 1);
+  } finally {
+    await page.close();
+  }
+});
+
 test('a burst of calls is drawn once, not once per call, so a busy site does not freeze the panel', { skip }, async () => {
   const page = await record([]);
   try {
     await page.click('#toggle');
     const draws = await page.evaluate(async (items) => {
       let count = 0;
-      new MutationObserver((changes) => { count += changes.length; }).observe(document.getElementById('steps'), { childList: true });
+      const steps = document.getElementById('steps');
+      if (steps === null) throw new TypeError('The panel has no list');
+      new MutationObserver((changes) => { count += changes.length; }).observe(steps, { childList: true });
       for (const item of items) window.__deliver({ ...item, getContent: (done) => done('{}') });
       await new Promise((resolve) => setTimeout(resolve, 500));
       return count;
@@ -293,24 +324,24 @@ test('a burst of calls is drawn once, not once per call, so a busy site does not
 
 // ---------- saving and opening ----------
 
-const CSRF_ENTRIES = JSON.parse(readFileSync(join(FIXTURES_DIR, 'demo-csrf-chain.har.json'), 'utf8')).log.entries;
+const CSRF_ENTRIES = entriesIn(readFileSync(join(FIXTURES_DIR, 'demo-csrf-chain.har.json'), 'utf8'), 'the CSRF recording');
 const PASSWORD = 'demo-password';
 const API_CALLS = 15;
 
 /** Presses Save and returns the file name and the text of the download. */
-async function save(page) {
+async function save(page: Page): Promise<{ name: string; text: string }> {
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save' }).click()]);
   return { name: download.suggestedFilename(), text: readFileSync(await download.path(), 'utf8') };
 }
 
-const open = (page, text, name = 'saved.har.json') =>
+const open = (page: Page, text: string, name = 'saved.har.json'): Promise<void> =>
   page.locator('#file').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
 
-const stepTexts = (page) => page.locator('#steps li code').allInnerTexts();
-const isUnticked = (page) => page.locator('#links input').evaluateAll((boxes) => boxes.map((box) => !box.checked));
+const stepTexts = (page: Page): Promise<string[]> => page.locator('#steps li code').allInnerTexts();
+const isUnticked = (page: Page): Promise<boolean[]> => page.locator('#links input').evaluateAll((boxes: HTMLInputElement[]) => boxes.map((box) => !box.checked));
 
 /** Runs `check` with the panel after a recording, and closes the page. */
-async function withPanel(entries, check) {
+async function withPanel(entries: Entry[], check: (page: Page) => Promise<void>): Promise<void> {
   const page = await record(entries);
   try {
     await check(page);
@@ -326,11 +357,11 @@ test('Save downloads the steps in the list: not the removed one, not the calls t
 
     const { name, text } = await save(page);
 
-    const { log } = JSON.parse(text);
+    const entries = entriesIn(text, 'the saved file');
     assert.equal(name, 'localhost-3000.har.json');
-    assert.equal(log.entries.length, API_CALLS - 1);
-    assert.deepEqual(log.entries.map(({ request }) => `${request.method} ${request.url.replace(ORIGIN, '')}`), await stepTexts(page));
-    assert.deepEqual(log._QADaddy.origins, [ORIGIN]);
+    assert.equal(entries.length, API_CALLS - 1);
+    assert.deepEqual(entries.map(({ request }) => `${request.method} ${request.url.replace(ORIGIN, '')}`), await stepTexts(page));
+    assert.deepEqual(get(parse(text), 'log', '_QADaddy', 'origins'), [ORIGIN]);
     assert.doesNotMatch(text, /demo-password|stats\.example/);
     assert.equal(await page.locator('#saved').innerText(),
       'Saved 14 requests as localhost-3000.har.json. 4 secrets were removed. Names, email addresses and other values are still in it.');
@@ -339,7 +370,7 @@ test('Save downloads the steps in the list: not the removed one, not the calls t
 
 test('Save and Open are off while recording, and Save is off with nothing to save', { skip }, async () => {
   await withPanel([], async (page) => {
-    const [saveButton, openButton] = ['Save', 'Open'].map((name) => page.getByRole('button', { name }));
+    const [saveButton, openButton] = [page.getByRole('button', { name: 'Save' }), page.getByRole('button', { name: 'Open' })];
     assert.equal(await saveButton.isDisabled(), true, 'an empty list');
     assert.equal(await openButton.isDisabled(), false);
 
@@ -390,7 +421,7 @@ test('Save warns in red when a removed secret is in a text that a step sends', {
 test('Open brings back the steps, the origins, the unticked link and the same scripts', { skip }, async () => {
   await withPanel(CSRF_ENTRIES, async (page) => {
     const output = async () => {
-      const texts = [];
+      const texts: string[] = [];
       for (const language of ['typescript', 'bash', 'playwright']) {
         await page.check(`input[name=language][value=${language}]`);
         texts.push(await page.locator('#output').inputValue());
@@ -415,7 +446,7 @@ test('Open brings back the steps, the origins, the unticked link and the same sc
     assert.equal(before.unticked.filter(Boolean).length, 1);
     assert.equal(await page.locator('#origins').inputValue(), `${ORIGIN}, ${API}`);
     assert.equal(await page.locator('#skip-fields').inputValue(), 'data.assetIds, data[].timezone');
-    assert.ok(before.output[2].includes('{"data":{"id":"string","name":"string","createdAt":"string"}}'), 'data.assetIds is left out');
+    assert.ok(itemAt(before.output, 2).includes('{"data":{"id":"string","name":"string","createdAt":"string"}}'), 'data.assetIds is left out');
     assert.equal(await page.locator('#status').innerText(), 'Stopped. 15 requests kept, 2 of them left out of the script.');
     assert.equal(await page.locator('#saved').innerText(), 'Opened rooms.har.json.');
   });
@@ -429,7 +460,7 @@ test('after opening a file without secrets, Redact secrets is ticked and locked 
     await page.locator('#redact:disabled').waitFor();
 
     assert.equal(await page.locator('#redact').isChecked(), true);
-    assert.equal(await page.getByRole('checkbox', { name: 'Redact secrets' }).evaluate((box) => document.getElementById(box.getAttribute('aria-describedby')).innerText),
+    assert.equal(await page.getByRole('checkbox', { name: 'Redact secrets' }).evaluate((box) => document.getElementById(box.getAttribute('aria-describedby') ?? '')?.innerText),
       'The opened file has no secrets to show.');
     assert.match(await page.locator('#output').inputValue(), /missing\("PASSWORD"\)/);
 
@@ -455,8 +486,12 @@ test('a file that cannot be opened says why, and the recording on screen stays',
       ['hello', 'Could not open bad.json: This is not a HAR file.'],
       ['{"log":{"entries":[{}]}}', 'Could not open bad.json: This is not a HAR file.'],
       ['{"log":{"entries":[],"_QADaddy":{"version":2}}}', 'Could not open bad.json: This file was made by a newer QADaddy.'],
-    ]) {
-      await page.evaluate(() => { document.getElementById('saved').textContent = ''; });
+    ] as const) {
+      await page.evaluate(() => {
+        const saved = document.getElementById('saved');
+        if (saved === null) throw new TypeError('The panel has no place for its message');
+        saved.textContent = '';
+      });
       await open(page, text, 'bad.json');
       await page.locator('#saved.error', { hasText: message }).waitFor();
 
@@ -490,7 +525,7 @@ test('a call of the last recording that arrives after Open is not added to the o
     await open(page, text);
     await page.locator('#redact:disabled').waitFor();
 
-    await page.evaluate(() => new Promise((resolve) => { window.__late(); setTimeout(resolve, 300); }));
+    await page.evaluate(() => new Promise<void>((resolve) => { window.__late(); setTimeout(resolve, 300); }));
 
     assert.equal(await page.locator('#steps li').count(), API_CALLS);
   });
@@ -567,7 +602,7 @@ test('Refusal test: the statuses and the open calls change the test at once, and
     assert.match(await page.locator('#statuses-error').innerText(), /^Not the status of a refusal: 200, 429\./);
     assert.match(await page.locator('#refusal-notes').innerText(), /Sends 5 calls without sign-in/);
     const saved = await save(page);
-    assert.deepEqual(JSON.parse(saved.text).log._QADaddy.refusals, { statuses: { otherUser: [404] }, openCalls: ['no sign-in: GET /api/csrf'] });
+    assert.deepEqual(get(parse(saved.text), 'log', '_QADaddy', 'refusals'), { statuses: { otherUser: [404] }, openCalls: ['no sign-in: GET /api/csrf'] });
     await status.fill('');
     await openCalls.fill('');
     assert.match(await text(), /"other user": \[403, 404\]/);

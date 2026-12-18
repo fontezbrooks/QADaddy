@@ -1,12 +1,12 @@
-// The command line tool (cli/qadaddy.js) with the real Playwright, against the built site: recordings saved
+// The command line tool (cli/qadaddy.ts) with the real Playwright, against the built site: recordings saved
 // without their secrets are run as a CI job runs them. What it says about wrong calls is in cli/test/cli.test.ts.
 // Needs no browser. Run alone:
-//   node --test tests/cli.spec.mjs
+//   node --test tests/cli.spec.ts
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { createServer } from 'node:https';
-import { execFileSync, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,8 +14,10 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { fromHar, toHar } from '../../extension/lib/recording.ts';
-import { changedSite, filesUnder, listen } from './proxy.mjs';
-import { build, start } from './site.mjs';
+import type { Entry } from '../../extension/lib/types.ts';
+import { get, portOf, recordOf, there } from '../../extension/test/helpers.ts';
+import { changedSite, filesUnder, listen } from './proxy.ts';
+import { type Site, build, start } from './site.ts';
 
 const CLI = fileURLToPath(new URL('../../dist/cli/qadaddy.js', import.meta.url));
 const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
@@ -28,8 +30,8 @@ const START_MS = 15_000;
 // Nothing of the caller's shell may stand in for a value the test should ask for, or change what Playwright prints.
 const { COOKIE: ignoredCookie, EMAIL: ignoredEmail, PASSWORD: ignoredPassword, BASE_URL: ignoredBase, CI: ignoredCi, ...cleanEnv } = process.env;
 
-let dir;
-let app;
+let dir: string;
+let app: Site;
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-cli-e2e-'));
@@ -42,10 +44,10 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const recorded = (chain) => readFileSync(new URL(`../../extension/test/fixtures/demo-${chain}-chain.har.json`, import.meta.url), 'utf8');
+const recorded = (chain: string): string => readFileSync(new URL(`../../extension/test/fixtures/demo-${chain}-chain.har.json`, import.meta.url), 'utf8');
 
 /** A project with Playwright and the recordings as the panel saves them. */
-function makeProject() {
+function makeProject(): string {
   const folder = join(dir, randomUUID());
   mkdirSync(join(folder, 'recordings'), { recursive: true });
   symlinkSync(NODE_MODULES, join(folder, 'node_modules'));
@@ -54,18 +56,20 @@ function makeProject() {
   return folder;
 }
 
+interface Ended { code: number | null; printed: string }
+
 /** Starts the tool in `folder`. `ended` gives its exit code and what it printed. */
-function startRun(folder, args, env) {
+function startRun(folder: string, args: string[], env: NodeJS.ProcessEnv): { child: ChildProcess; ended: Promise<Ended> } {
   const child = spawn(process.execPath, [CLI, 'run', ...args], { cwd: folder, env: { ...cleanEnv, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let printed = '';
   child.stdout.on('data', (chunk) => { printed += chunk; });
   child.stderr.on('data', (chunk) => { printed += chunk; });
-  return { child, ended: new Promise((resolve) => child.once('close', (code) => resolve({ code, printed }))) };
+  return { child, ended: new Promise<Ended>((resolve) => child.once('close', (code) => resolve({ code, printed }))) };
 }
-const runTool = (folder, args, env) => startRun(folder, args, env).ended;
+const runTool = (folder: string, args: string[], env: NodeJS.ProcessEnv): Promise<Ended> => startRun(folder, args, env).ended;
 
 const ALL = CHAINS.map((chain) => `recordings/${chain}.har.json`);
-const writtenIn = (folder) => filesUnder(join(folder, '.qadaddy')).map((file) => readFileSync(file, 'utf8')).join('\n');
+const writtenIn = (folder: string): string => filesUnder(join(folder, '.qadaddy')).map((file) => readFileSync(file, 'utf8')).join('\n');
 
 test('four cleaned recordings run twice with only PASSWORD and BASE_URL set, and leave no secret on disk', async () => {
   const folder = makeProject();
@@ -83,7 +87,7 @@ test('four cleaned recordings run twice with only PASSWORD and BASE_URL set, and
 
 test('a changed answer ends with code 1, names the recording, the step and the field, and no id or secret is printed or written', async () => {
   const folder = makeProject();
-  const proxy = await changedSite(app, (call, json) => (call.method === 'POST' && call.url === '/api/rooms' ? { data: { ...json.data, assetIds: 'none' } } : json));
+  const proxy = await changedSite(app, (call, json) => (call.method === 'POST' && call.url === '/api/rooms' ? { data: { ...recordOf(get(json, 'data'), 'the new room'), assetIds: 'none' } } : json));
   try {
     const { code, printed } = await runTool(folder, ['recordings/csrf.har.json'], { PASSWORD, BASE_URL: proxy.base });
 
@@ -123,33 +127,33 @@ test('what follows "--" goes to Playwright: a JUnit report names each recording'
 });
 
 /** The running processes as { pid: parent pid }. */
-const processes = () => Object.fromEntries(execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((line) => line.trim().split(/\s+/)));
+const processes = (): Record<string, string | undefined> => Object.fromEntries(execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((line) => line.trim().split(/\s+/)));
 /** The processes that `pid` started, and those that they started. */
-function startedBy(pid, all = processes()) {
+function startedBy(pid: number | string, all = processes()): string[] {
   const children = Object.keys(all).filter((child) => all[child] === String(pid));
   return children.flatMap((child) => [child, ...startedBy(child, all)]);
 }
 
 /** The demo site behind a certificate of its own, as a company puts one before every site. Nobody trusts it unless told to. */
-async function behindOwnCertificate(folder) {
+async function behindOwnCertificate(folder: string): Promise<Site & { cert: string }> {
   const [key, cert] = [join(folder, 'key.pem'), join(folder, 'cert.pem')];
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost', '-keyout', key, '-out', cert], { stdio: 'ignore' });
   const { hostname, port, host } = new URL(app.base);
   const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (request, response) => {
     const headers = { ...request.headers, host, ...(request.headers.origin ? { origin: app.base } : {}) };
-    request.pipe(httpRequest({ hostname, port, path: request.url, method: request.method, headers }, (answer) => {
-      response.writeHead(answer.statusCode, answer.headers);
+    request.pipe(httpRequest({ hostname, port, path: there(request.url, 'an address'), method: there(request.method, 'a method'), headers }, (answer) => {
+      response.writeHead(there(answer.statusCode, 'a status'), answer.headers);
       answer.pipe(response);
     }));
   });
-  await new Promise((resolve) => server.listen(0, 'localhost', resolve));
-  return { base: `https://localhost:${server.address().port}`, cert, stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
+  await new Promise<void>((resolve) => { server.listen(0, 'localhost', resolve); });
+  return { base: `https://localhost:${portOf(server)}`, cert, stop: () => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }) };
 }
 
 test('behind a certificate that Node does not trust every run fails and says why, and passes once Node is told to trust it', async () => {
   const folder = makeProject();
   const site = await behindOwnCertificate(folder);
-  const run = (args, env = {}) => startRun(folder, [...args, 'recordings/csrf.har.json'], { PASSWORD, BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_OPTIONS: '', ...env }).ended;
+  const run = (args: string[], env: NodeJS.ProcessEnv = {}) => startRun(folder, [...args, 'recordings/csrf.har.json'], { PASSWORD, BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_OPTIONS: '', ...env }).ended;
   try {
     for (const args of [[], ['--refusals']]) {
       const { code, printed } = await run(args);
@@ -168,13 +172,13 @@ test('behind a certificate that Node does not trust every run fails and says why
 test('a recording of more than 30 calls gets more time than Playwright gives a test, and a short one does not', async () => {
   const slow = await listen((_call, response) => setTimeout(() => response.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}'), 100));
   const folder = makeProject();
-  const calls = (count) => Array.from({ length: count }, (_, at) => ({
+  const calls = (count: number): Entry[] => Array.from({ length: count }, (_, at) => ({
     startedDateTime: new Date(Date.UTC(2026, 11, 14, 18, 0, at)).toISOString(), time: 5, request: { method: 'GET', url: `http://localhost:3000/api/things?at=${at}`, headers: [] },
     response: { status: 200, headers: [], content: { mimeType: 'application/json', text: '{"ok":true}' } },
   }));
   try {
     // The time limit stands in for the 30 seconds of Playwright: 30 answers alone take longer than it.
-    for (const [count, wanted] of [[30, 1], [31, 0]]) {
+    for (const [count, wanted] of [[30, 1], [31, 0]] as const) {
       writeFileSync(join(folder, 'long.har.json'), JSON.stringify({ log: { entries: calls(count) } }));
       const { code, printed } = await startRun(folder, ['long.har.json', '--', '--timeout=2000'], { BASE_URL: slow.base }).ended;
       assert.equal(code, wanted, printed);
@@ -192,7 +196,7 @@ test('a stop in the middle of a run ends Playwright and its worker too', { skip:
     for (const deadline = Date.now() + START_MS; silent.received.length === 0 && Date.now() < deadline;) await sleep(POLL_MS);
     assert.equal(silent.received.length, 1);
 
-    const started = startedBy(child.pid);
+    const started = startedBy(there(child.pid, 'the number of the process'));
     assert.ok(started.length >= 2, 'Playwright and its worker run');
     child.kill('SIGINT');
     const { code, printed } = await ended;

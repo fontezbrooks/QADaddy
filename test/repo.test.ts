@@ -11,35 +11,16 @@ import ts from 'typescript';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const MAX_LINES = 800;
 
-const inFolder = (folder: string, extension: string, names: string): string[] => names.trim().split(/\s+/).map((name) => `${folder}/${name}${extension}`);
-
-// The JavaScript that the port has not reached yet. This list only gets shorter: a file leaves it when it becomes TypeScript.
-const NOT_PORTED_YET = [
-  ...inFolder('demo/tests', '.mjs', 'clicks-page panel-page proxy record-fixture site'),
-  ...inFolder('demo/tests', '.spec.mjs', 'actions api browser cli-browser cli clicks locators panel playwright presses refusals replay rotation'),
-];
-
-// A file that is split when demo/ is ported (step 9 of the port).
-const TOO_LONG_YET = ['demo/tests/browser.spec.mjs'];
-
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
   .split('\n').filter((file) => file !== '' && existsSync(join(ROOT, file)));
 const read = (file: string): string => readFileSync(join(ROOT, file), 'utf8');
 
 // ---------- TypeScript only ----------
 
-test('no JavaScript file is in the repository but the ones that are not ported yet', () => {
+test('no JavaScript file is in the repository: new code is TypeScript', () => {
   const javaScript = files.filter((file) => /\.[cm]?jsx?$/.test(file));
 
-  const added = javaScript.filter((file) => !NOT_PORTED_YET.includes(file));
-
-  assert.deepEqual(added, [], 'new code is TypeScript');
-});
-
-test('each file on the list of JavaScript that is not ported yet exists', () => {
-  const gone = NOT_PORTED_YET.filter((file) => !files.includes(file));
-
-  assert.deepEqual(gone, [], 'take it off the list');
+  assert.deepEqual(javaScript, [], `new code is TypeScript, and these files are not: ${javaScript.join(', ')}`);
 });
 
 // ---------- short files ----------
@@ -49,7 +30,7 @@ const linesOf = (file: string): number => read(file).split('\n').length - 1;
 test(`no source or test file has more than ${MAX_LINES} lines`, () => {
   const tooLong = files.filter((file) => /\.[cm]?[jt]sx?$/.test(file) && linesOf(file) > MAX_LINES);
 
-  assert.deepEqual(tooLong.toSorted(), TOO_LONG_YET.toSorted());
+  assert.deepEqual(tooLong, [], `split these files: ${tooLong.join(', ')}`);
 });
 
 // ---------- no way around the type check ----------

@@ -398,7 +398,7 @@ The end-to-end check against the demo site is in `demo/`: it builds the site, ge
 npm ci && cd demo && npm install && npm test
 ```
 
-The same command runs the panel's own tests (`demo/tests/panel*.spec.ts`) and those of the recorded clicks (`demo/tests/clicks*.spec.ts`), presses without a click (`demo/tests/presses.spec.ts`), the way elements are found (`demo/tests/locators.spec.ts`) and the browser test (`demo/tests/browser*.spec.ts`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
+The same command runs the panel's own tests (`demo/tests/panel*.spec.ts`) and those of the recorded clicks (`demo/tests/clicks*.spec.ts`), presses without a click (`demo/tests/presses.spec.ts`), the way elements are found (`demo/tests/locators.spec.ts`) and the browser test (`demo/tests/browser*.spec.ts` and `demo/tests/timing.spec.ts`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
 
 ## Files
 

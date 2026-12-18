@@ -433,7 +433,7 @@ Needs Node 22.18 or newer, and `npm ci` once for TypeScript. From the repo root,
 npm test
 ```
 
-It fails when a test fails, and also when the tests cover less than 99% of the lines, 97% of the branches or 99% of the functions. To run one file, build first, because the tests of the tool start `dist/cli/qadaddy.js`:
+It fails when a test fails, and also when the tests cover less than 99% of the lines, 98% of the branches or 99% of the functions. To run one file, build first, because the tests of the tool start `dist/cli/qadaddy.js`:
 
 ```sh
 npm run build && node --test cli/test/cli.test.ts

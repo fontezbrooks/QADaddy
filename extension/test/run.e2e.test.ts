@@ -1,6 +1,6 @@
 // End-to-end: a generated script is started the way its own run line says, with the lowest Node version it
 // names, against a local server that asks for a bearer token. Covers a token that expired since the recording.
-import { test, before, after } from 'node:test';
+import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -66,6 +66,8 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-run-e2e-'));
 });
 
+beforeEach(() => { received = []; });
+
 after(() => {
   rmSync(dir, { recursive: true, force: true });
   server.close();
@@ -84,7 +86,6 @@ async function start({ language, generate, node, token, packageJson = null }: St
   const { file, command } = there(howToRun(language, steps, links), 'how to run the script');
   const script = generate(steps, links);
   writeFileSync(join(folder, file), script);
-  received = [];
   const typed = command.replace("AUTHORIZATION='...'", `AUTHORIZATION='${token}'`);
   assert.notEqual(typed, command, 'the command has a place for the token');
   const env = { ...process.env, BASE_URL: base, PATH: `${dirname(node)}${delimiter}${process.env.PATH}` };

@@ -301,11 +301,17 @@ for (const [what, first] of Object.entries(HARMLESS)) {
   });
 }
 
-test('no sign-in in the recording: a call that the page also sent before it had a cookie or a token says so when it is named as open', () => {
-  const { text } = made([helloOf('/flags'), ...LATER, asked('/flags', OUTSIDE, 6)]);
+const SENT_BEFORE: [had: string, entries: Entry[]][] = [
+  ['no cookie and no token', [helloOf('/flags'), ...LATER, asked('/flags', OUTSIDE, 6)]],
+  ['only a cookie that everybody gets', [HELLO, asked('/flags', VISIT, 2), ...LATER, asked('/flags', OUTSIDE, 6)]],
+];
+for (const [had, entries] of SENT_BEFORE) {
+  test(`no sign-in in the recording: a call that the page also sent with ${had} says so when it is named as open`, () => {
+    const { text } = made(entries);
 
-  assert.deepEqual(text.match(/\{ step: \d+, call: "[^"]*"[^}]*isAlsoBefore: true \}/g), ['{ step: 4, call: "GET /flags", isWrite: false, isAlsoBefore: true }']);
-});
+    assert.deepEqual(text.match(/\{ step: \d+, call: "[^"]*"[^}]*isAlsoBefore: true \}/g), [`{ step: ${entries.length}, call: "GET /flags", isWrite: false, isAlsoBefore: true }`]);
+  });
+}
 
 test('a recording with its sign-in is not changed by that rule', () => {
   const entries = [HELLO, { ...SIGN_IN, startedDateTime: there(EARLY.startedDateTime, 'its time') }, asked('/settings', VISIT, 3), ...LATER];
@@ -386,6 +392,12 @@ test('which steps get a test: a record whose answer was nothing but its id is as
   const make = { ...MAKE, response: { ...MAKE.response, content: { mimeType: 'application/json', text: JSON.stringify(UUID) } } };
 
   assert.ok(callsOf([SIGN_IN, make, READ]).includes('other user: GET /notes/*'));
+});
+
+test('which steps get a test: a form with a field without a name before the user name is a sign-in too', () => {
+  const signIn = { ...SIGN_IN, request: { ...SIGN_IN.request, headers: [{ name: 'Content-Type', value: 'application/x-www-form-urlencoded' }], postData: { mimeType: 'application/x-www-form-urlencoded', text: '=1&username=sam&password=secret-1' } } };
+
+  assert.ok(callsOf([signIn, MAKE, READ]).includes('other user: GET /notes/*'));
 });
 
 test('which steps get a test: a record is new also when the answer to a call before it was lost', () => {

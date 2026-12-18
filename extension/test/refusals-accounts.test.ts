@@ -37,7 +37,7 @@ import {
 } from "./refusal-recordings.ts";
 
 /** The share chain, and after its room was made a `GET` of that room. */
-function withRoomRead() {
+const withRoomRead = () => {
   const recording = fixture("share");
   const at = recording.entries.findIndex(({ request }) =>
     /\/api\/rooms\/[^/]+\/assets$/.test(request.url)
@@ -58,7 +58,7 @@ function withRoomRead() {
     ...recording,
     entries: recording.entries.toSpliced(at + 1, 0, read),
   };
-}
+};
 
 // ---------- N6: a write that slips through ----------
 
@@ -377,7 +377,7 @@ test("the second account is signed in with a user name too, in JSON and in a for
 });
 
 /** A site with a sign-in page that gives a new token each time, and the bodies of the sign-ins that it got. */
-function pageWithToken(nameOnPage: string) {
+const pageWithToken = (nameOnPage: string) => {
   let given = 0;
   const signIns: unknown[] = [];
   const answerTo = (call: SiteCall): SiteAnswer => {
@@ -402,7 +402,7 @@ function pageWithToken(nameOnPage: string) {
     };
   };
   return { site: { answerTo }, signIns };
-}
+};
 
 test("the second user signs in with the token of its own sign-in page, and with its own name also when an answer had that of the first", async () => {
   const name = "sam-4f9a2c7e11";

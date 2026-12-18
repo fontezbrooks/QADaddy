@@ -55,7 +55,7 @@ const located = { locator: { by: "role", role: "button", name: "Add" } };
 const typedIn = { locator: { by: "label", name: "Name" } };
 
 /** What becomes of the events of a page: the list as the panel shows it, the saved actions and the browser test. */
-function madeOf(events: unknown[], entries: Entry[] = [ANSWERED, SIGN_IN]) {
+const madeOf = (events: unknown[], entries: Entry[] = [ANSWERED, SIGN_IN]) => {
   const actions = addEvents([], events);
   const recording = recordingOf(entries, { actions });
   const { text, run } = browserTest(recording);
@@ -68,7 +68,7 @@ function madeOf(events: unknown[], entries: Entry[] = [ANSWERED, SIGN_IN]) {
     text,
     run,
   };
-}
+};
 
 const SECRETS = [
   "QADADDY_PASSWORD",
@@ -208,7 +208,7 @@ test("an opened page has no element, so one that is no element is not saved", ()
 });
 
 /** The names that stand in a script as code, not in a string or a comment. Fails when it is no TypeScript. */
-function codeOf(script: string): string {
+const codeOf = (script: string): string => {
   const { diagnostics } = ts.transpileModule(script, {
     reportDiagnostics: true,
     compilerOptions: { target: ts.ScriptTarget.Latest },
@@ -225,7 +225,7 @@ function codeOf(script: string): string {
   return names(
     ts.createSourceFile("clicks.spec.ts", script, ts.ScriptTarget.Latest, true)
   ).join(" ");
-}
+};
 
 const WITH_TEXT: Record<string, unknown[]> = {
   "the address of a page": [

@@ -34,12 +34,12 @@ const {
 } = process.env;
 
 /** Starts the test with its own run command, with `values` typed in place of each '...'. */
-export async function play(
+export const play = async (
   { folder, command }: Pick<Project, "folder" | "command">,
   values: Values,
   base: NodeJS.ProcessEnv,
   args = ""
-): Promise<{ code: unknown; printed: string }> {
+): Promise<{ code: unknown; printed: string }> => {
   const typed = Object.entries(values).reduce((line, [name, value]) => {
     assert.ok(
       line.includes(`${name}='...'`),
@@ -52,4 +52,4 @@ export async function play(
     run("sh", ["-c", `${typed} ${args}`], { cwd: folder, env })
   );
   return { code: result.code, printed: `${result.stdout}${result.stderr}` };
-}
+};

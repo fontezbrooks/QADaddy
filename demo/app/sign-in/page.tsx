@@ -26,7 +26,7 @@ export default function SignInPage() {
   const [isSending, setIsSending] = useState(false);
   const labels = LABELS[mode];
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const { name, email, password } = Object.fromEntries(
       new FormData(event.currentTarget)
@@ -55,7 +55,7 @@ export default function SignInPage() {
       setError("Could not reach the server.");
     }
     setIsSending(false);
-  }
+  };
 
   return (
     <main className="narrow">

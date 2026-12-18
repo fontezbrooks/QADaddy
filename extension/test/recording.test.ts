@@ -58,7 +58,7 @@ const reopen = (
 ): Recording => fromHar(save(recording, options).text);
 
 /** All that the panel shows for a recording, but not the recorded values, which a removed secret changes. */
-function shown(recording: Recording) {
+const shown = (recording: Recording) => {
   const { steps, links, activeLinks, unlinked } = chainOf(recording);
   const places = <T extends { value: unknown }>(targets: T[]) =>
     targets.map(({ value, ...target }) => target);
@@ -74,7 +74,7 @@ function shown(recording: Recording) {
     blockers: places(blockers(steps, activeLinks)),
     cookieNote: cookieNote(steps),
   };
-}
+};
 
 // ---------- A2: the same scripts ----------
 

@@ -45,17 +45,20 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function createAsset(body: object = CLOCK, client = api): Promise<Item> {
+const createAsset = async (
+  body: object = CLOCK,
+  client = api
+): Promise<Item> => {
   const { status, json } = await client("POST", "/api/assets", body);
   assert.equal(status, 201);
   return itemOf(get(json, "data"));
-}
+};
 
-async function createRoom(name = "Boardroom", client = api): Promise<Item> {
+const createRoom = async (name = "Boardroom", client = api): Promise<Item> => {
   const { status, json } = await client("POST", "/api/rooms", { name });
   assert.equal(status, 201);
   return itemOf(get(json, "data"));
-}
+};
 
 // ---------- API keys ----------
 
@@ -68,10 +71,10 @@ const UNKNOWN_KEY = "f".repeat(64);
 // more than the plugin's default limit of 10 requests a day for one key
 const KEY_CALLS_IN_A_ROW = 12;
 
-async function createKey(
+const createKey = async (
   sessionCookie = cookie,
   name = "Test key"
-): Promise<Item & { key: string }> {
+): Promise<Item & { key: string }> => {
   const result = await auth(
     app.base,
     "/api-key/create",
@@ -87,7 +90,7 @@ async function createKey(
     ...itemOf(result.json),
     key: textOf(get(result.json, "key"), "the key"),
   };
-}
+};
 
 const revokeKey = (keyId: string, sessionCookie = cookie) =>
   auth(app.base, "/api-key/delete", { keyId }, { Cookie: sessionCookie });

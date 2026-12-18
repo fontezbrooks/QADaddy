@@ -49,7 +49,7 @@ test(`no source or test file has more than ${MAX_LINES} lines`, () => {
 // ---------- no way around the type check ----------
 
 /** The ways around the type check in a TypeScript source, as "line: what". Text in a string is no code, so a generated script may say `any`. */
-function waysAround(source: string): string[] {
+const waysAround = (source: string): string[] => {
   const file = ts.createSourceFile(
     "source.ts",
     source,
@@ -85,7 +85,7 @@ function waysAround(source: string): string[] {
     ...source.matchAll(/\/[/*]+\s*@(ts-(?:ignore|expect-error|nocheck))/g),
   ].map(({ index, 1: name }) => `${at(index)}: @${name}`);
   return [...inCode(file), ...inComments];
-}
+};
 
 const EXAMPLES: [source: string, found: string[]][] = [
   ["const a: any = 1;", ["1: any"]],

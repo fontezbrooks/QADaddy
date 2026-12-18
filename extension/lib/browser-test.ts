@@ -146,7 +146,7 @@ const optionsCode = ({
     ? optionCode(value)
     : `[${values.map(optionCode).join(", ")}]`;
 
-function doneCode(action: Action, element: string): string {
+const doneCode = (action: Action, element: string): string => {
   switch (action.kind) {
     case "fill": {
       return isSecret(action)
@@ -166,7 +166,7 @@ function doneCode(action: Action, element: string): string {
       return `${element}.click()`;
     }
   }
-}
+};
 
 // ---------- the steps of the test ----------
 
@@ -199,7 +199,7 @@ const addressText = (
     plan.records
   );
 
-function openLines({ actions, plan }: Context, index: number): string[] {
+const openLines = ({ actions, plan }: Context, index: number): string[] => {
   const action = itemAt(actions, index);
   const { page } = action;
   const address = `\`${addressText(sentAt(plan, plan.placeOf(action)), plan, () => true)}${withRecords(escapeTemplate(new URL(page).hash), plan.records)}\``;
@@ -221,7 +221,7 @@ function openLines({ actions, plan }: Context, index: number): string[] {
     "// The click that led here may be missing. If the page does not come here by itself, the test opens it.",
     `await page.waitForURL((url) => url.origin === new URL(${base}).origin, { timeout: 5_000 }).catch(() => page.goto(${address}));`,
   ];
-}
+};
 
 // The record of a row that was there before the recording, or undefined for one of this run.
 const recordOf = (part: RowPart, plan: TestPlan): NamedRecord | undefined =>
@@ -232,7 +232,7 @@ const recordOf = (part: RowPart, plan: TestPlan): NamedRecord | undefined =>
     : undefined;
 
 // The id of a record for a template literal: one of this run, or the variable of one that was there before.
-function idText(part: RowPart, plan: TestPlan): string {
+const idText = (part: RowPart, plan: TestPlan): string => {
   const record = recordOf(part, plan);
   if (record !== undefined) {
     return `\${${record.name}}`;
@@ -241,14 +241,14 @@ function idText(part: RowPart, plan: TestPlan): string {
   return addressText(step, plan, () => true)
     .slice(`\${${step.base}}/`.length)
     .replace(/\$\{encodeURIComponent\((.*)\)\}/, `\${$1}`);
-}
+};
 
 // The seconds that passed in the recording between an action and the answer with the record of the row.
-function rowTook(
+const rowTook = (
   { actions, kept, plan }: Pick<Context, "actions" | "kept" | "plan">,
   index: number,
   { rows }: Row
-): number {
+): number => {
   const isSource = (call: number): boolean =>
     plan.caused.has(call) &&
     endOf(itemAt(kept, call)) <= timeOf(itemAt(actions, index)) &&
@@ -269,7 +269,7 @@ function rowTook(
       )
     )
   );
-}
+};
 const rowSeconds = (took: number): number => Math.max(ROW_S, 10 + 2 * took);
 
 /** The row of an element as Playwright code: page.locator("li").filter({ hasText: `${rooms4.data.id}` }) */
@@ -282,7 +282,10 @@ const rowCode = ({ rows }: Row, plan: TestPlan): string =>
     return `${around}.locator(${quote(part.kind)}).filter({ ${part.in === "text" ? `hasText: \`${id}\`` : `has: page.locator(\`[${part.in}*="${id}"]\`)`} })${shownCode(part)}`;
   }, "page");
 
-function doneLines({ actions, kept, plan }: Context, index: number): string[] {
+const doneLines = (
+  { actions, kept, plan }: Context,
+  index: number
+): string[] => {
   const action = itemAt(actions, index);
   const { row, leftAt } = action;
   const locator = expected(action.locator, "a locator for each action");
@@ -329,13 +332,13 @@ function doneLines({ actions, kept, plan }: Context, index: number): string[] {
     `await ${doneCode(action, element)};`,
     ...(isLeft ? [`await ${element}.blur();`] : []),
   ];
-}
+};
 
 /** `lines` of an action that led to a question of the browser, with the answers the person gave. */
-function withAnswers(
+const withAnswers = (
   { dialogs = [] }: Pick<Action, "dialogs">,
   lines: string[]
-): string[] {
+): string[] => {
   if (dialogs.length === 0) {
     return lines;
   }
@@ -352,7 +355,7 @@ function withAnswers(
     ...lines,
     "done();",
   ];
-}
+};
 
 // A redirect or a 304 depends on what the browser has kept, so any of them will do. `all` are the answers it can have got.
 const statusLine = (step: SentStep, plan: TestPlan, all: number[]): string =>
@@ -363,11 +366,11 @@ const statusLine = (step: SentStep, plan: TestPlan, all: number[]): string =>
       : statusCheck(step, plan);
 
 /** What is checked of the answer to one call, and the `name` of its body when a later address needs it. */
-function checkOf(
+const checkOf = (
   { index, like }: CheckedCall,
   { steps, plan, shapes, mixed }: Context,
   isSameAction: (step: number) => boolean
-): { name: string | null; lines: string[] } {
+): { name: string | null; lines: string[] } => {
   const step = sentAt(plan, index);
   const shape = itemAt(shapes, index);
   const needed = neededValues(index, plan);
@@ -405,7 +408,7 @@ function checkOf(
     ...(isGiven ? ["return body;"] : []),
   ];
   return { name: isGiven ? step.name : null, lines };
-}
+};
 
 const stepLines = (names: string, title: string, lines: string[]): string[] => [
   `${names === "" ? "" : `const ${names} = `}await test.step(${quote(title)}, async () => {`,
@@ -430,11 +433,11 @@ const skippedLines = ({ steps, plan }: Context, index: number): string[] => [
 ];
 
 /** What a step waits for: `POST ${BASE_URL}/api/rooms`, with what else has to hold when the call alone does not say it. */
-function wantedCode(
+const wantedCode = (
   { index, like, unlike, ...more }: CheckedCall,
   { steps, plan }: Context,
   isSameAction: (step: number) => boolean
-): string {
+): string => {
   const recorded = itemAt(steps, index);
   const call = `\`${escapeTemplate(recorded.method)} ${addressText(sentAt(plan, index), plan, (step) => !isSameAction(step))}${operationOf(recorded)}\``;
   // The id of a record that was there before is the value of its variable here too.
@@ -452,10 +455,10 @@ function wantedCode(
   return extras.length === 0
     ? call
     : `{ ${[`call: ${call}`, ...extras].join(", ")} }`;
-}
+};
 
 /** One action as a step of the test. An action that made several calls has a step for each of them in it. */
-function actionStep(context: Context, index: number): string[] {
+const actionStep = (context: Context, index: number): string[] => {
   const { actions, steps, plan } = context;
   const action = itemAt(actions, index);
   const title = actionText(action);
@@ -517,7 +520,7 @@ function actionStep(context: Context, index: number): string[] {
     ...inner,
     ...(names === "" ? [] : [`return { ${names} };`]),
   ]);
-}
+};
 
 // ---------- the test ----------
 
@@ -543,11 +546,11 @@ const noTest = (text: string): BrowserTest => ({
 });
 
 // The session is older than the recording: a cookie or a token was sent that no answer had given, and no password was typed.
-function isSignedInBefore(
+const isSignedInBefore = (
   steps: Step[],
   links: Link[],
   actions: Action[]
-): boolean {
+): boolean => {
   if (actions.some(isSecret)) {
     return false;
   }
@@ -567,10 +570,10 @@ function isSignedInBefore(
         )
     )
   );
-}
+};
 
 // "3 reads after a write, 1 write that began late"
-function countedReasons(reasons: Reason[]): string {
+const countedReasons = (reasons: Reason[]): string => {
   const kinds = [...new Set(reasons.map(([one]) => one))];
   return kinds
     .map((kind) => reasons.filter(([one]) => one === kind))
@@ -579,15 +582,15 @@ function countedReasons(reasons: Reason[]): string {
         `${alike.length} ${itemAt(alike, 0)[alike.length === 1 ? 0 : 1]}`
     )
     .join(", ");
-}
+};
 
-function introLines(
+const introLines = (
   done: number,
   checked: number,
   run: HowToRun,
   note: string,
   notChecked: Reason[]
-): string[] {
+): string[] => {
   const calls =
     checked === 0
       ? ""
@@ -603,7 +606,7 @@ function introLines(
         ]),
     ...(note === "" ? [] : [note]),
   ].map((line) => `// ${line}`);
-}
+};
 
 /**
  * One @playwright/test test that repeats `actions` (as saved, with their secrets named) in a real browser, as `text`. `kept`
@@ -611,7 +614,7 @@ function introLines(
  * say about it, `checked` the number of calls it checks, `calls` their places in `steps`, and `needed` the variables it cannot run without. No typed secret is in the test: each is read from the environment. `typedSecrets` are those that the calls can still hold.
  * `again` is the command line that made the test, when one did.
  */
-export function generateBrowserTest({
+export const generateBrowserTest = ({
   actions: recorded,
   kept,
   steps,
@@ -622,7 +625,7 @@ export function generateBrowserTest({
 }: TestInput & {
   skipFields?: string[];
   again?: string | undefined;
-}): BrowserTest {
+}): BrowserTest => {
   const done = recorded.filter((action) => !isOpen(action) && !isFrame(action));
   if (done.length === 0) {
     return noTest(NO_CLICKS);
@@ -764,4 +767,4 @@ export function generateBrowserTest({
     calls: checked,
     needed: requiredNames(plan, true),
   };
-}
+};

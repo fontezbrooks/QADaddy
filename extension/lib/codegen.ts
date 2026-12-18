@@ -78,7 +78,7 @@ export {
 const jsKey = (key: string): string =>
   JS_IDENTIFIER.test(key) ? key : JSON.stringify(key);
 
-function tsRef(ref: Ref, plan: Plan): string {
+const tsRef = (ref: Ref, plan: Plan): string => {
   const expression = `${answerName(plan, ref.step)}${jsAccess(ref.path)}`;
   if (ref.cast === "number") {
     return `Number(${expression})`;
@@ -87,17 +87,17 @@ function tsRef(ref: Ref, plan: Plan): string {
     return `String(${expression})`;
   }
   return expression;
-}
+};
 
 const partValue = (part: Ref | SecretPart, plan: Plan): string =>
   part.secret === undefined ? tsRef(part, plan) : part.secret;
 
-function tsValue(
+const tsValue = (
   value: Json,
   path: JsonPath,
   body: JsonBody,
   plan: Plan
-): string {
+): string => {
   const ref = body.refs.get(pathKey(path));
   if (ref) {
     return tsRef(ref, plan);
@@ -117,13 +117,13 @@ function tsValue(
     return fields.length > 0 ? `{ ${fields.join(", ")} }` : "{}";
   }
   return JSON.stringify(value);
-}
+};
 
 export const escapeTemplate = (text: string): string =>
   text.replaceAll(/[\\`]|\$\{/g, "\\$&");
 
 // A form or multipart body as a template literal. Line ends are written as \r\n: a real one in a template literal becomes \n.
-function tsParts(body: PartsBody, plan: Plan): string {
+const tsParts = (body: PartsBody, plan: Plan): string => {
   const text = body.parts.map((part) => {
     if (typeof part === "string") {
       return JSON.stringify(part)
@@ -134,10 +134,10 @@ function tsParts(body: PartsBody, plan: Plan): string {
     return `\${${body.encoded ? `encodeURIComponent(${value})` : value}}`;
   });
   return `\`${text.join("")}\``;
-}
+};
 
 /** The URL of a step as a template literal. A secret, and a linked value that needs it, is percent-encoded. */
-export function tsUrl(step: SentStep, plan: Plan): string {
+export const tsUrl = (step: SentStep, plan: Plan): string => {
   const parts = step.url.map((part) => {
     if (typeof part === "string") {
       return escapeTemplate(part);
@@ -146,14 +146,14 @@ export function tsUrl(step: SentStep, plan: Plan): string {
     return `\${${part.secret || part.encoded ? `encodeURIComponent(${value})` : value}}`;
   });
   return `\`\${${step.base}}${parts.join("")}\``;
-}
+};
 
 /** The headers of a step as an object literal. `asText` wraps a linked value that is a whole header, for a client that takes text only. */
-export function tsHeaders(
+export const tsHeaders = (
   step: Pick<SentStep, "headers">,
   plan: Plan,
   asText = (expression: string): string => expression
-): string {
+): string => {
   const linked = ({ ref, prefix }: LinkedHeader): string =>
     prefix === ""
       ? asText(tsRef(ref, plan))
@@ -163,7 +163,7 @@ export function tsHeaders(
       `${jsKey(header.name)}: ${header.ref ? linked(header) : (header.newValue?.name ?? header.secret ?? header.base ?? JSON.stringify(header.value))}`
   );
   return headers.length > 0 ? `{ ${headers.join(", ")} }` : "{}";
-}
+};
 
 /** The code that makes a new value. */
 export const tsNewValue = ({ isQuoted }: NewValue): string =>
@@ -187,7 +187,7 @@ export const tsBody = (body: PlannedBody, plan: Plan): string =>
       : tsValue(body.json, [], body, plan)
     : JSON.stringify(body.raw);
 
-function tsStep(step: PlannedStep, index: number, plan: Plan): string[] {
+const tsStep = (step: PlannedStep, index: number, plan: Plan): string[] => {
   if (step.leftOut !== undefined) {
     return [
       `  // ${inComment(step.leftOut)}`,
@@ -206,7 +206,7 @@ function tsStep(step: PlannedStep, index: number, plan: Plan): string[] {
     ...step.notSent.map((line) => `  // ${inComment(line)}`),
     `  const ${step.name} = await call(${args.join(", ")});`,
   ];
-}
+};
 
 /** A `const` for each base URL and each secret, read from the environment. `missing` comes from tsMissing. */
 export const tsVariables = (plan: Plan, redact: boolean): string[] => [
@@ -293,11 +293,11 @@ const tsExpiry = (plan: Plan, redact: boolean): string[] => [
 ];
 
 /** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
-export function generateTypeScript(
+export const generateTypeScript = (
   steps: Step[],
   links: Link[],
   { redact = true }: { redact?: boolean } = {}
-): string {
+): string => {
   if (steps.length === 0) {
     return `// ${EMPTY}\n`;
   }
@@ -367,4 +367,4 @@ export function generateTypeScript(
     ");",
     "",
   ].join("\n");
-}
+};

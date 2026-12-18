@@ -60,7 +60,7 @@ after(async () => {
 });
 
 /** A project with Playwright and these recordings, as the panel saves them. */
-function makeProject(recordings: Record<string, Recording>): string {
+const makeProject = (recordings: Record<string, Recording>): string => {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   symlinkSync(NODE_MODULES, join(folder, "node_modules"));
@@ -69,7 +69,7 @@ function makeProject(recordings: Record<string, Recording>): string {
     writeFileSync(join(folder, `${name}.har.json`), save(recording));
   }
   return folder;
-}
+};
 
 // ---------- a recording without its sign-in ----------
 

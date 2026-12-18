@@ -16,10 +16,10 @@ export type RenameResult = { name: string } | { error: string };
  * Renames a room of the signed-in user. Anyone else, a guest of the room included, is told the
  * room was not found. Returns `{ error }` for what the user can fix; anything else is thrown.
  */
-export async function renameRoom(
+export const renameRoom = async (
   roomId: unknown,
   formData: unknown
-): Promise<RenameResult> {
+): Promise<RenameResult> => {
   try {
     const session = await getAuth().api.getSession({
       headers: await headers(),
@@ -40,4 +40,4 @@ export async function renameRoom(
     }
     throw error;
   }
-}
+};

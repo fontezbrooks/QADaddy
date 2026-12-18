@@ -37,10 +37,10 @@ const callWith = (headers: Record<string, string>): Recording =>
   ]);
 
 /** Each script of a recording that sends its calls. */
-function scriptsOf(
+const scriptsOf = (
   recording: Recording,
   redact = true
-): Record<string, string> {
+): Record<string, string> => {
   const { steps, activeLinks } = chainOf(recording);
   return {
     ...Object.fromEntries(
@@ -51,12 +51,12 @@ function scriptsOf(
     ),
     refusal: refusalTest(recording, { redact }).text,
   };
-}
+};
 /** The variables that a script of the recording needs. */
-function variablesOf(recording: Recording): string[] {
+const variablesOf = (recording: Recording): string[] => {
   const { steps, activeLinks } = chainOf(recording);
   return buildPlan(steps, activeLinks, true).secrets.map(({ name }) => name);
-}
+};
 const save = (recording: Recording): { text: string; isSameScript: boolean } =>
   toHar(recording, { version: "0.2.0" });
 
@@ -227,11 +227,11 @@ const SECRET_VALUES: Record<string, string> = {
 };
 
 /** Nothing in the scripts and the saved file says the value, and a variable has its place. */
-function checkSecret(
+const checkSecret = (
   headers: Record<string, string>,
   secret: string,
   variable: string
-): void {
+): void => {
   const recording = callWith(headers);
   const saved = save(recording);
 
@@ -252,7 +252,7 @@ function checkSecret(
   if (!secret.includes("redacted")) {
     assert.ok(!saved.text.includes(secret), "the value is in the saved file");
   }
-}
+};
 for (const name of SECRET_NAMES) {
   test(`${name} is a secret by its name: a variable in each script, and hidden in the saved file`, () => {
     checkSecret(

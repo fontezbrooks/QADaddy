@@ -27,9 +27,9 @@ export interface LocatorRules {
  * when none does, and `of` is how many there were. `isShown` says that a hidden copy looks like it too, which does not count. `describe(element)` adds its `ways`, see waysOf(). Sent to the page as text too. With `hasTestIds` false it answers as if the page had no test ids.
  * `rules` is what `elementRules` makes.
  */
-export function locatorRules(
+export const locatorRules = (
   rules: ReturnType<typeof elementRules>
-): LocatorRules {
+): LocatorRules => {
   const {
     TYPED,
     FOUND_BY_ROLE,
@@ -520,4 +520,4 @@ export function locatorRules(
       return { locator: locatorOf(), ways: waysOf() };
     },
   };
-}
+};

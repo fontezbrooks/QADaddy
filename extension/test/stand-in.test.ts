@@ -14,7 +14,7 @@ test('fails', async () => { throw new Error([process.env.QADADDY_COOKIE, process
 const reply = () => answer(200, "");
 
 /** Sets QADADDY_COOKIE in this process for the time of the test `t`. */
-function setCookie(t: TestContext): void {
+const setCookie = (t: TestContext): void => {
   const own = process.env.QADADDY_COOKIE;
   t.after(() => {
     if (own === undefined) {
@@ -24,7 +24,7 @@ function setCookie(t: TestContext): void {
     }
   });
   process.env.QADADDY_COOKIE = "of this process";
-}
+};
 
 /** What a script could have changed for the others. */
 const around = () => ({

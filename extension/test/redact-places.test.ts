@@ -33,13 +33,13 @@ const TEXT = { mimeType: "text/plain" };
 const MAX_SEARCH_MS = 2000;
 
 /** The same, for a secret the script itself holds: saving must say that the script differs. */
-function checkReported(entries: Entry[], secrets: string[]): void {
+const checkReported = (entries: Entry[], secrets: string[]): void => {
   assert.equal(
     checkGone(entries, secrets).isSameScript,
     false,
     "saving says that the script differs"
   );
-}
+};
 
 // ---------- less obvious places ----------
 

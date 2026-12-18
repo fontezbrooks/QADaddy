@@ -166,13 +166,13 @@ const UNAUTHENTICATED = JSON.stringify({
 });
 
 /** Runs the GraphQL chain on a site that answers with the text `alone` without sign-in, and `foreign` to the second user who asks for the first one's note. */
-function runGraphql({
+const runGraphql = ({
   alone = UNAUTHENTICATED,
   foreign = '{"data":{"note":null}}',
 }: {
   alone?: string;
   foreign?: string;
-}) {
+}) => {
   let id = 0;
   const answerTo = (call: SiteCall): SiteAnswer => {
     const ok = (value: unknown): SiteAnswer => ({
@@ -213,7 +213,7 @@ function runGraphql({
       },
     }
   );
-}
+};
 
 test("GraphQL: errors and an empty answer are told from data", async () => {
   assert.deepEqual(callsOf(GRAPHQL), [

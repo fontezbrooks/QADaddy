@@ -23,11 +23,11 @@ interface Period {
  * action gives the period: its distance to the equal one before it. A caused call that has an equal one just as far away, before or
  * after it, is from that timer. One that a click made on another page has some other distance. Two calls alone say nothing.
  */
-export function timerCalls(
+export const timerCalls = (
   kept: Entry[],
   caused: Set<number>,
   keyOf: (index: number) => string
-): Set<number> {
+): Set<number> => {
   const equal = new Map<string, number[]>();
   const callAt = (index: number): Entry =>
     expected(kept[index], "a call at this place");
@@ -75,4 +75,4 @@ export function timerCalls(
       );
     })
   );
-}
+};

@@ -47,7 +47,7 @@ const formsOf = (value: string): string[] => {
 };
 
 /** Fails when a secret is anywhere in the saved file, and returns what saving said. */
-export function checkGone(entries: Entry[], secrets: string[]) {
+export const checkGone = (entries: Entry[], secrets: string[]) => {
   const saved = save(entries);
   for (const secret of secrets) {
     for (const form of formsOf(secret)) {
@@ -55,13 +55,13 @@ export function checkGone(entries: Entry[], secrets: string[]) {
     }
   }
   return saved;
-}
+};
 
 /** The same, and the file still gives the script the recording gives. */
-export function checkClean(entries: Entry[], secrets: string[]): void {
+export const checkClean = (entries: Entry[], secrets: string[]): void => {
   assert.equal(
     checkGone(entries, secrets).isSameScript,
     true,
     "the file gives the same script"
   );
-}
+};

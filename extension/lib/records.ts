@@ -42,10 +42,10 @@ interface FoundId {
 }
 
 /** The ids in the text of an address, each with the word before it, as { id, word }: "/rooms/<id>" -> { id, word: "rooms" }. */
-function idsInAddress(
+const idsInAddress = (
   text: string,
   isOld: (value: string) => boolean
-): FoundId[] {
+): FoundId[] => {
   const [path, ...more] = text.split(/(?=[?#])/);
   const inPath = expected(path, "the path of an address")
     .split("/")
@@ -70,10 +70,10 @@ function idsInAddress(
     ...pick(inPath, (part) => isIdLike(part) || isOld(part)),
     ...pick(inRest, isOld),
   ];
-}
+};
 
 /** What the first answer with `id` calls it: the name of its field, of the list around it, or the address. */
-function wordInAnswers(id: string, steps: Step[]): string | undefined {
+const wordInAnswers = (id: string, steps: Step[]): string | undefined => {
   for (const { url, responseBody } of steps) {
     const path = leaves(parseJson(responseBody)).find(
       ({ value }) => String(value) === id
@@ -91,20 +91,20 @@ function wordInAnswers(id: string, steps: Step[]): string | undefined {
     ].find(isWord);
   }
   return undefined;
-}
+};
 
 /**
  * The records among `places`, the ids and addresses of a test in their order: { id } or { address }. Returns [{ id, name }] with
  * a name for each, such as QADADDY_ROOM_ID. None of `taken` is used. `isOld` tells of a value whether an answer returned it.
  */
-export function namedRecords(
+export const namedRecords = (
   places: ({ id: string } | { address: string })[],
   {
     steps,
     isOld,
     taken,
   }: { steps: Step[]; isOld: (value: string) => boolean; taken: string[] }
-): NamedRecord[] {
+): NamedRecord[] => {
   const found = places.flatMap((place): FoundId[] =>
     "id" in place ? [place] : idsInAddress(place.address, isOld)
   );
@@ -129,7 +129,7 @@ export function namedRecords(
     },
     []
   );
-}
+};
 
 const escapePattern = (text: string): string =>
   text.replaceAll(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -138,11 +138,11 @@ const escapePattern = (text: string): string =>
  * `text`, an address, with the ids of `records` replaced by what `write` makes of their name and of the function that writes the
  * id as it was recorded there. A site can send "a=" as it is, or as "a%3D".
  */
-export function withRecords(
+export const withRecords = (
   text: string,
   records: NamedRecord[],
   write = (name: string, encode: string): string => `\${${encode}(${name})}`
-): string {
+): string => {
   const forms = records
     .flatMap(({ id, name }): [form: string, code: string][] => [
       [encodeURIComponent(id), write(name, "encodeURIComponent")],
@@ -166,13 +166,13 @@ export function withRecords(
         "the id that was found"
       )[1]
   );
-}
+};
 
 /** `text` as code, with each of `ids` ([{ id, code }]) in it replaced by its code: `a[href="/rooms/${QADADDY_ROOM_ID}"]`. */
-export function textWithIds(
+export const textWithIds = (
   text: string,
   ids: { id: string; code: string }[]
-): string {
+): string => {
   // an id can begin with another one
   const known = ids
     .filter(({ id }) => text.includes(id))
@@ -184,7 +184,7 @@ export function textWithIds(
     new RegExp(`(${known.map(({ id }) => escapePattern(id)).join("|")})`)
   );
   return `\`${parts.map((part) => known.find(({ id }) => id === part)?.code ?? escapeTemplate(part)).join("")}\``;
-}
+};
 
 /** The variables of `records`, for the top of the test. */
 export const recordVariables = (records: NamedRecord[]): string[] =>

@@ -330,7 +330,9 @@ test("each origin has its own jar or its own QADADDY_COOKIE variable: a cookie n
     )
   );
   assert.ok(bash.includes(`R5=$(call -X GET "\${BASE_URL_3}/c")`));
-  assert.ok(bash.includes(`QADADDY_COOKIE_2=\${QADADDY_COOKIE_2:-'files=one'}`));
+  assert.ok(
+    bash.includes(`QADADDY_COOKIE_2=\${QADADDY_COOKIE_2:-'files=one'}`)
+  );
   assert.ok(
     ts.includes(
       'const QADADDY_COOKIE_2 = process.env.QADADDY_COOKIE_2 ?? "files=one";'

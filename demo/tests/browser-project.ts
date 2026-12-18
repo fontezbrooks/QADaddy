@@ -30,7 +30,7 @@ export const SPEEDS: Record<string, NodeJS.ProcessEnv> = {
 const STEPS_REPORTER = `module.exports = class { printsToStdio() { return true; } onStepBegin(test, result, step) { console.log(step.title); } onTestEnd(test, { errors }) { console.log(errors.map(({ message }) => message).join()); } };`;
 
 /** A new Playwright project in `dir` that holds `text` as its test. */
-export function projectIn(dir: string, text: string): string {
+export const projectIn = (dir: string, text: string): string => {
   const folder = join(dir, randomUUID());
   mkdirSync(join(folder, "tests"), { recursive: true });
   symlinkSync(NODE_MODULES, join(folder, "node_modules"));
@@ -42,13 +42,13 @@ export function projectIn(dir: string, text: string): string {
   writeFileSync(join(folder, "steps.cjs"), STEPS_REPORTER);
   writeFileSync(join(folder, "tests/clicks.spec.ts"), text);
   return folder;
-}
+};
 
-export async function play(
+export const play = async (
   folder: string,
   env: NodeJS.ProcessEnv,
   args: string[] = []
-): Promise<{ code: unknown; printed: string }> {
+): Promise<{ code: unknown; printed: string }> => {
   const cli = join(NODE_MODULES, "@playwright/test/cli.js");
   const result = await ranOf(
     run(process.execPath, [cli, "test", "clicks.spec.ts", ...args], {
@@ -57,7 +57,7 @@ export async function play(
     })
   );
   return { code: result.code, printed: `${result.stdout}${result.stderr}` };
-}
+};
 
 /** An id that tells its number. */
 export const uuid = (n: number): string =>

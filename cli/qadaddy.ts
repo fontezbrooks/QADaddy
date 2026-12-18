@@ -82,22 +82,22 @@ const messageOf = (error: unknown): string =>
   String(errorFields(error).message);
 
 // The addresses that a script sends to, as { name, origin }: the variable that can change one, and the recorded one.
-function addressesOf(recording: Recording): Address[] {
+const addressesOf = (recording: Recording): Address[] => {
   const { steps, activeLinks } = chainOf(recording);
   const { bases, sent } = buildPlan(steps, activeLinks, true);
   return bases
     .filter(({ name }) => sent.some(({ base }) => base === name))
     .map(({ name, origin }) => ({ name, origin }));
-}
+};
 
 // { text, needed }: the script, and the variables it cannot do without. Secrets are read from the environment, also when the
 // file still holds them. A refusal test has more: its `calls`, its `notes` and what it needs a second account for, `second`.
 // `again` is the command line of a run, which the test then names in place of a file to save.
-function scriptOf(
+const scriptOf = (
   recording: Recording,
   format: Format,
   again?: string
-): Script {
+): Script => {
   if (format === "browser" || format === "refusals") {
     const script = (format === "browser" ? browserTest : refusalTest)(
       recording,
@@ -120,14 +120,14 @@ function scriptOf(
     }),
     needed: [],
   };
-}
+};
 
 /** The script of the recording in a file. Throws an Error that names the file. */
-function readScript(
+const readScript = (
   file: string,
   format: Format,
   again?: string
-): Script & { addresses: Address[] } {
+): Script & { addresses: Address[] } => {
   try {
     // TextDecoder drops a byte order mark, as the panel does.
     const recording = fromHar(new TextDecoder().decode(readFileSync(file)));
@@ -141,11 +141,11 @@ function readScript(
       { cause: error }
     );
   }
-}
+};
 
 // ---------- generate ----------
 
-function generate(args: string[]): void {
+const generate = (args: string[]): void => {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -161,22 +161,22 @@ function generate(args: string[]): void {
     );
   }
   process.stdout.write(readScript(file, values.format).text);
-}
+};
 
 // ---------- run ----------
 
 /** "recordings/my room.har.json" -> "my-room.spec.ts", with no sign that has a meaning in a Playwright pattern. */
-function testName(file: string): string {
+const testName = (file: string): string => {
   const name = basename(file)
     .replace(/(\.har)?\.json$|\.har$/i, "")
     .normalize("NFC")
     .replaceAll(/[^\p{L}\p{N}._-]+/gu, "-")
     .replaceAll(/^[.-]+|-+$/g, "");
   return `${name || "recording"}.spec.ts`;
-}
+};
 
 /** [{ file, name }] for the files of a run. Throws when two would become one test. A Mac does not tell "A" from "a" in a file name. */
-function nameTests(files: string[]): NamedFile[] {
+const nameTests = (files: string[]): NamedFile[] => {
   return files.map((file, index) => {
     const name = testName(file);
     const other = files
@@ -191,7 +191,7 @@ function nameTests(files: string[]): NamedFile[] {
     }
     return { file, name };
   });
-}
+};
 
 const shellWord = (text: string): string =>
   /^[\w./-][\w./:=@%+,-]*$/.test(text) ? text : shellQuote(text);
@@ -200,7 +200,7 @@ const isSecretName = (name: string): boolean =>
 const HIDDEN = "'...'";
 
 /** The options for Playwright as the command in a test shows them, without the value of one whose name says that it is a secret. */
-function shownOptions(options: string[]): string[] {
+const shownOptions = (options: string[]): string[] => {
   return options.flatMap((option, index) => {
     const before = options[index - 1] ?? "";
     // It shares out the recordings of a run, and the command has only one: each part but the first would be empty.
@@ -216,7 +216,7 @@ function shownOptions(options: string[]): string[] {
       isSecretName(name) ? `${dashes}${name}=${HIDDEN}` : shellWord(option),
     ];
   });
-}
+};
 
 // The addresses that this run was given, BASE_URL, BASE_URL_2 and so on, without their values: one can name an internal system. An empty
 // one is among them, because the test does not take the recorded address for it either.
@@ -227,7 +227,7 @@ const givenAddresses = (): string[] =>
     .map((name) => `${name}=${HIDDEN}`);
 
 /** The command that makes and starts the test of one recording again, as a person types it. */
-function commandOf(file: string, format: Format, options: string[]): string {
+const commandOf = (file: string, format: Format, options: string[]): string => {
   const shown = shownOptions(options);
   return [
     ...givenAddresses(),
@@ -236,11 +236,11 @@ function commandOf(file: string, format: Format, options: string[]): string {
     shellWord(file),
     ...(shown.length === 0 ? [] : ["--", ...shown]),
   ].join(" ");
-}
+};
 
 const projectRequire = createRequire(join(process.cwd(), "package.json"));
 
-function findPlaywright(): string {
+const findPlaywright = (): string => {
   try {
     return projectRequire.resolve("@playwright/test/cli");
   } catch {
@@ -248,7 +248,7 @@ function findPlaywright(): string {
       "@playwright/test is not installed here. Run: npm install -D @playwright/test"
     );
   }
-}
+};
 
 /** What is used of Playwright itself. It is the one of the project, so its own types are not here. */
 interface Playwright {
@@ -259,7 +259,7 @@ interface Playwright {
 }
 
 /** Whether Playwright has no browser to start. Only a start tells for sure. What else is wrong with it, Playwright says itself. */
-async function lacksBrowser(isHeaded: boolean): Promise<boolean> {
+const lacksBrowser = async (isHeaded: boolean): Promise<boolean> => {
   const { chromium }: Playwright = projectRequire("@playwright/test");
   // another program than the one without a window
   if (isHeaded) {
@@ -271,9 +271,9 @@ async function lacksBrowser(isHeaded: boolean): Promise<boolean> {
   } catch (error) {
     return messageOf(error).includes("Executable doesn't exist");
   }
-}
+};
 
-async function checkBrowser(options: string[]): Promise<void> {
+const checkBrowser = async (options: string[]): Promise<void> => {
   // another one than Chromium
   if (options.some((option) => /^--browser(=|$)/.test(option))) {
     return;
@@ -287,9 +287,9 @@ async function checkBrowser(options: string[]): Promise<void> {
       "The browser of Playwright is not installed. Run: npx playwright install chromium"
     );
   }
-}
+};
 
-function checkVariables(tests: Test[]): void {
+const checkVariables = (tests: Test[]): void => {
   // GitHub Actions gives '' for a secret that is not set
   const missing = [...new Set(tests.flatMap(({ needed }) => needed))].filter(
     (name) => !process.env[name]
@@ -299,12 +299,12 @@ function checkVariables(tests: Test[]): void {
       `Not set in the environment: ${missing.join(", ")}. A recorded secret is never in a test.`
     );
   }
-}
+};
 
 /**
  * What a refusal test tests in this run, and what it cannot, as lines. Throws when both accounts are the same one, and when nothing is left to test.
  */
-function untested({
+const untested = ({
   file,
   name,
   calls,
@@ -312,7 +312,7 @@ function untested({
   noSignIn,
   summary,
   second,
-}: NamedFile & RefusalTest): string[] {
+}: NamedFile & RefusalTest): string[] => {
   const { QADADDY_EMAIL_2 = "" } = process.env;
   const missing = ["QADADDY_EMAIL_2", "QADADDY_PASSWORD_2"].filter(
     (variable) => !process.env[variable]
@@ -345,13 +345,13 @@ function untested({
     ...(second.reason === "" ? [] : [`${start} ${second.reason}`]),
     ...(account2 === "" ? [] : [account2]),
   ];
-}
+};
 
 const isMadeByRun = (path: string): boolean =>
   readFileSync(path, "utf-8").startsWith(MADE);
 
 /** Writes the tests and their config into FOLDER, and gives the path of the config. Files that `run` did not make are left alone. */
-function writeTests(tests: Test[]): string {
+const writeTests = (tests: Test[]): string => {
   const inFolder = (name: string): string => join(FOLDER, name);
   const foreign = [CONFIG, ...tests.map(({ name }) => name)]
     .map(inFolder)
@@ -393,7 +393,7 @@ function writeTests(tests: Test[]): string {
     `${MADE}, and made again on each run.\nexport default ${JSON.stringify(config, null, 2)};\n`
   );
   return inFolder(CONFIG);
-}
+};
 
 // ---------- a certificate that Node does not trust ----------
 
@@ -409,7 +409,7 @@ const NOT_TRUSTED = new Set([
 const ANSWER_MS = 5000;
 
 /** Whether Node refuses the certificate of an address. Only says hello to it, with the check that every call of the test makes. */
-function isNotTrusted(origin: string): boolean | Promise<boolean> {
+const isNotTrusted = (origin: string): boolean | Promise<boolean> => {
   if (!URL.canParse(origin) || new URL(origin).protocol !== "https:") {
     return false;
   }
@@ -429,10 +429,10 @@ function isNotTrusted(origin: string): boolean | Promise<boolean> {
     socket.on("secureConnect", () => end(false));
     socket.on("error", (error) => end(NOT_TRUSTED.has(codeOf(error))));
   });
-}
+};
 
 /** How this Node can be told to trust what the computer trusts. The variable is there since 22.19 and 24.6, the option since 22.15 and 23.8. */
-function howToTrust(): string {
+const howToTrust = (): string => {
   const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
   const ownFile =
     "NODE_EXTRA_CA_CERTS=<file>, the certificate of your company or of the site as a .pem file";
@@ -450,10 +450,10 @@ function howToTrust(): string {
   return process.allowedNodeEnvironmentFlags.has("--use-system-ca")
     ? `Set NODE_OPTIONS=--use-system-ca and run it again: then Node trusts what the computer trusts. (Node 22.19, 24.6 and newer also know NODE_USE_SYSTEM_CA=1.) If that does not help, set ${ownFile}`
     : `Set ${ownFile}, and run it again. Or use Node 22.19, 24.6 or newer with NODE_USE_SYSTEM_CA=1: then Node trusts what the computer trusts`;
-}
+};
 
 /** Says after a run that failed when an address has a certificate that Node does not trust: then no call got through to it. */
-async function explainCertificate(tests: Test[]): Promise<void> {
+const explainCertificate = async (tests: Test[]): Promise<void> => {
   const origins = [
     ...new Set(
       tests.flatMap(({ addresses }) =>
@@ -467,17 +467,17 @@ async function explainCertificate(tests: Test[]): Promise<void> {
       `qadaddy: Node does not trust the certificate of ${new URL(origin).host}, so no call got through to it. A browser can trust it all the same, for example on a work computer whose company looks into web traffic. ${howToTrust()}.`
     );
   }
-}
+};
 
 // ---------- starting Playwright ----------
 
 /** Starts Playwright and ends as it ends. A signal is passed on, so that no process stays behind. */
-function play(
+const play = (
   playwright: string,
   config: string,
   options: string[],
   onFailure: () => void
-): void {
+): void => {
   const child = spawn(
     process.execPath,
     [playwright, "test", "--config", config, ...options],
@@ -498,9 +498,9 @@ function play(
       onFailure();
     }
   });
-}
+};
 
-async function run(args: string[]): Promise<void> {
+const run = async (args: string[]): Promise<void> => {
   const end = args.indexOf("--");
   const [own, options]: [own: string[], options: string[]] =
     end === -1 ? [args, []] : [args.slice(0, end), args.slice(end + 1)];
@@ -541,18 +541,18 @@ async function run(args: string[]): Promise<void> {
   play(playwright, config, options, () =>
     values.browser ? undefined : explainCertificate(tests)
   );
-}
+};
 
 // ---------- start ----------
 
 /** Says in one line what is wrong. */
-function stop(error: unknown): void {
+const stop = (error: unknown): void => {
   const message = messageOf(error);
   console.error(
     message === USAGE ? USAGE : `qadaddy: ${message.split("\n")[0]}`
   );
   process.exitCode = WRONG_CALL;
-}
+};
 
 const [command = "", ...args] = process.argv.slice(2);
 try {

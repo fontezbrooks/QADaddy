@@ -43,7 +43,7 @@ export const pathKey = (path: JsonPath | number): string =>
   JSON.stringify(path);
 
 // A ref is "the value at `path` in the response of step `step`".
-export function toRef(link: Link): Ref {
+export const toRef = (link: Link): Ref => {
   const inBody = link.where === "body";
   return {
     step: link.fromStep,
@@ -51,16 +51,16 @@ export function toRef(link: Link): Ref {
     cast: inBody && link.toType !== link.fromType ? link.toType : null,
     asNumber: inBody && link.toType === "number",
   };
-}
+};
 
-function mergeStrings(parts: PlanPart[]): PlanPart[] {
+const mergeStrings = (parts: PlanPart[]): PlanPart[] => {
   return parts.reduce<PlanPart[]>((merged, part) => {
     const last = merged.at(-1);
     return typeof part === "string" && typeof last === "string"
       ? [...merged.slice(0, -1), last + part]
       : [...merged, part];
   }, []);
-}
+};
 
 const joinParts = (groups: PlanPart[][], separator: string): PlanPart[] =>
   groups.flatMap((group, index) =>
@@ -74,11 +74,11 @@ export type SecretAt = (
 ) => string | undefined;
 
 // The URL after the origin as a list of literal strings, refs and secrets ({ secret: variable name }).
-export function urlParts(
+export const urlParts = (
   step: Step,
   stepLinks: Link[],
   secretAt: SecretAt
-): PlanPart[] {
+): PlanPart[] => {
   const url = new URL(step.url);
   const refAt = (where: "path" | "query", at: number): Ref | null => {
     const link = stepLinks.find(
@@ -114,13 +114,13 @@ export function urlParts(
     ...joinParts(segments, "/"),
     ...(params.length > 0 ? ["?", ...joinParts(params, "&")] : []),
   ]);
-}
+};
 
-export function planBody(
+export const planBody = (
   step: Step,
   stepLinks: Link[],
   secretAt: SecretAt
-): PlannedBody | null {
+): PlannedBody | null => {
   if (step.body === null || step.body === "") {
     return null;
   }
@@ -140,15 +140,15 @@ export function planBody(
     })
   );
   return { json, refs, secrets };
-}
+};
 
 // A form or multipart body as literal text, refs and secrets. Text that is not replaced stays as recorded.
-function planForm(
+const planForm = (
   step: Step,
   body: string,
   stepLinks: Link[],
   secretAt: SecretAt
-): PlannedBody {
+): PlannedBody => {
   const form = formFields(step);
   const replaced = (form?.fields ?? []).flatMap(({ start, end }, at) => {
     const link = stepLinks.find(
@@ -171,24 +171,24 @@ function planForm(
     parts: mergeStrings([...parts, body.slice(endOf(-1))]),
     encoded: form.encoded,
   };
-}
+};
 
 const plainName = (text: string): string =>
   text.toUpperCase().replaceAll(/[^A-Z0-9]+/g, "_");
 
 // A header must not take the variable of the cookie or of the address either.
-export function secretName(header: string): string {
+export const secretName = (header: string): string => {
   const name = plainName(header);
   return `${PREFIX}${TAKEN_VARIABLE.test(name) ? "SECRET_" : ""}${name}`;
-}
+};
 
 // ["user", "apiKey"] -> QADADDY_USER_API_KEY. Always a name both bash and TypeScript accept.
-export function fieldVariable(keys: string[]): string {
+export const fieldVariable = (keys: string[]): string => {
   const name = plainName(
     keys.join("_").replaceAll(/([a-z0-9])([A-Z])/g, "$1_$2")
   ).replaceAll(/^_+|_+$/g, "");
   return `${PREFIX}${/^[A-Z]/.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`}`;
-}
+};
 
 export const fieldKey = (
   stepIndex: number,
@@ -230,7 +230,7 @@ export const requestFields = (step: Step): RequestField[] => [
  * In the body of a step that sends a password, the address (email) is listed too, as `optional`:
  * it is not hidden, it is a variable whose default is the recorded address.
  */
-export function secretFields(steps: Step[], links: Link[]): SecretField[] {
+export const secretFields = (steps: Step[], links: Link[]): SecretField[] => {
   return steps.flatMap((step, index) => {
     const isLinked = ({ where, at }: RequestField): boolean =>
       links.some(
@@ -272,14 +272,14 @@ export function secretFields(steps: Step[], links: Link[]): SecretField[] {
         : [];
     });
   });
-}
+};
 
 // One variable per (name, value): the same secret sent twice shares a variable, and a different
 // value under a taken name gets NAME_2, NAME_3... so a replay never sends the wrong one.
-export function nameSecrets(
+export const nameSecrets = (
   headerSecrets: NamedValue[],
   fields: SecretField[]
-): { secrets: PlannedSecret[]; variables: Map<string, string> } {
+): { secrets: PlannedSecret[]; variables: Map<string, string> } => {
   const values = new Map(
     headerSecrets.map(({ name, value }) => [name, { value, optional: false }])
   );
@@ -302,7 +302,7 @@ export function nameSecrets(
     })),
     variables,
   };
-}
+};
 
 /** The name of the variable that holds the answer of the step at `index`. */
 export const answerName = (plan: Plan, index: number): string =>
@@ -319,11 +319,11 @@ export const jsAccess = (path: JsonPath): string =>
     )
     .join("");
 
-export function label(step: SentStep, plan: Plan): string {
+export const label = (step: SentStep, plan: Plan): string => {
   const path = step.url.map((part) =>
     typeof part === "string"
       ? part
       : `{${part.secret ?? `${answerName(plan, part.step)}${jsAccess(part.path)}`}}`
   );
   return `${step.method} ${path.join("")}`;
-}
+};

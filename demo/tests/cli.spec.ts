@@ -77,7 +77,7 @@ const recorded = (chain: string): string =>
   );
 
 /** A project with Playwright and the recordings as the panel saves them. */
-function makeProject(): string {
+const makeProject = (): string => {
   const folder = join(dir, randomUUID());
   mkdirSync(join(folder, "recordings"), { recursive: true });
   symlinkSync(NODE_MODULES, join(folder, "node_modules"));
@@ -89,7 +89,7 @@ function makeProject(): string {
     );
   }
   return folder;
-}
+};
 
 interface Ended {
   code: number | null;
@@ -97,11 +97,11 @@ interface Ended {
 }
 
 /** Starts the tool in `folder`. `ended` gives its exit code and what it printed. */
-function startRun(
+const startRun = (
   folder: string,
   args: string[],
   env: NodeJS.ProcessEnv
-): { child: ChildProcess; ended: Promise<Ended> } {
+): { child: ChildProcess; ended: Promise<Ended> } => {
   const child = spawn(process.execPath, [CLI, "run", ...args], {
     cwd: folder,
     env: { ...cleanEnv, ...env },
@@ -120,7 +120,7 @@ function startRun(
       child.once("close", (code) => resolve({ code, printed }))
     ),
   };
-}
+};
 const runTool = (
   folder: string,
   args: string[],
@@ -229,17 +229,17 @@ const processes = (): Record<string, string | undefined> =>
       .map((line) => line.trim().split(/\s+/))
   );
 /** The processes that `pid` started, and those that they started. */
-function startedBy(pid: number | string, all = processes()): string[] {
+const startedBy = (pid: number | string, all = processes()): string[] => {
   const children = Object.keys(all).filter(
     (child) => all[child] === String(pid)
   );
   return children.flatMap((child) => [child, ...startedBy(child, all)]);
-}
+};
 
 /** The demo site behind a certificate of its own, as a company puts one before every site. Nobody trusts it unless told to. */
-async function behindOwnCertificate(
+const behindOwnCertificate = async (
   folder: string
-): Promise<Site & { cert: string }> {
+): Promise<Site & { cert: string }> => {
   const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
   execFileSync(
     "openssl",
@@ -303,7 +303,7 @@ async function behindOwnCertificate(
         server.closeAllConnections();
       }),
   };
-}
+};
 
 test("behind a certificate that Node does not trust every run fails and says why, and passes once Node is told to trust it", async () => {
   const folder = makeProject();

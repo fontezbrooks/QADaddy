@@ -296,7 +296,9 @@ test("a secret that was typed and stands in an opened address too has one variab
 
   assert.equal(text.match(/const QADADDY_PASSWORD\w* = /g)?.length, 1);
   assert.ok(
-    text.includes(`/welcome?password=\${encodeURIComponent(QADADDY_PASSWORD)}\``),
+    text.includes(
+      `/welcome?password=\${encodeURIComponent(QADADDY_PASSWORD)}\``
+    ),
     text
   );
 });

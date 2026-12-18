@@ -55,14 +55,14 @@ const REASONS: [name: RegExp, why: string][] = [
   [/^if-(none-match|modified-since)$/i, UNCHANGED],
 ];
 /** Why a header cannot be sent again as it was recorded, or undefined. "*" in a condition names no version. */
-function whyNotAgain({ name, value }: NamedValue): string | undefined {
+const whyNotAgain = ({ name, value }: NamedValue): string | undefined => {
   if (!HEADER_NAME.test(name) || !isSendable(value)) {
     return "its name or its value is empty, or has a sign that curl, fetch and Playwright do not all send";
   }
   return value.trim() === "*"
     ? undefined
     : REASONS.find(([pattern]) => pattern.test(name))?.[1];
-}
+};
 
 // ---------- a secret by its value ----------
 
@@ -90,7 +90,7 @@ const TIME = /^\d{8}T\d{6}Z?$/;
 const WORD = /[A-Z]?[a-z]{2,}|[A-Z]{2,}(?![a-z])/g;
 
 /** True when letters and digits are mixed, or capital and small letters as in no word. */
-function isMixed(part: string): boolean {
+const isMixed = (part: string): boolean => {
   if (part.length < MIN_MIXED || /^\d+$/.test(part) || TIME.test(part)) {
     return false;
   }
@@ -99,7 +99,7 @@ function isMixed(part: string): boolean {
     part.replaceAll(WORD, "").length * 3 >= part.length ||
     (part.length > MAX_WORD && !/[a-z][A-Z]/.test(part))
   );
-}
+};
 /** True for a long random text, such as "sk-live-abc123def456". A date, a version, words and a UUID are none. */
 const isRandom = (value: string): boolean =>
   (value.replaceAll(UUID, " ").match(PIECE) ?? []).some(
@@ -110,7 +110,7 @@ const isRandom = (value: string): boolean =>
         .join("").length >= MIN_RANDOM
   );
 
-function holdsSecret({ name, value }: NamedValue): boolean {
+const holdsSecret = ({ name, value }: NamedValue): boolean => {
   const text = safeDecode(value);
   return (
     TOKENS.some((pattern) => pattern.test(text)) ||
@@ -119,7 +119,7 @@ function holdsSecret({ name, value }: NamedValue): boolean {
     ) ||
     (!KNOWN_RANDOM_HEADER.test(name) && isRandom(text))
   );
-}
+};
 
 // ---------- what a script does with a header ----------
 
@@ -134,7 +134,7 @@ export type HeaderRule =
   | "browser"
   | { notSent: string };
 
-export function ruleOf(header: NamedValue): HeaderRule {
+export const ruleOf = (header: NamedValue): HeaderRule => {
   const { name } = header;
   if (SECRET_HEADER.test(name)) {
     return "secret";
@@ -156,13 +156,13 @@ export function ruleOf(header: NamedValue): HeaderRule {
   return isSecretHeaderName(name) || holdsSecret(header)
     ? "secret"
     : "recorded";
-}
+};
 
 /**
  * `headers` with a name that is there twice as one header with both values, which means the same in HTTP. A script in TypeScript can hold a name only once.
  * ponytail: not for the headers that were sent before there was this rule, such as X-Note, so that their scripts stay as they are.
  */
-export function joinRepeated(headers: NamedValue[]): NamedValue[] {
+export const joinRepeated = (headers: NamedValue[]): NamedValue[] => {
   const isOther = ({ name }: NamedValue): boolean =>
     !KEPT_HEADER.test(name) &&
     !SECRET_HEADER.test(name) &&
@@ -189,4 +189,4 @@ export function joinRepeated(headers: NamedValue[]): NamedValue[] {
       },
     ];
   });
-}
+};

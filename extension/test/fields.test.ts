@@ -20,11 +20,11 @@ const generate = (steps: Step[], options?: { skipFields?: string[] }): string =>
   generatePlaywright(steps, correlate(steps).links, options);
 
 /** The differences the test reports when `recorded` was recorded and the server now answers `now`. Empty when it passes. */
-async function changes(
+const changes = async (
   recorded: unknown,
   now: unknown,
   options?: { skipFields?: string[] }
-): Promise<string[]> {
+): Promise<string[]> => {
   const { error } = await play(
     generate([makeStep({ url: `${API}/x`, response: recorded })], options),
     { reply: () => answer(200, now) }
@@ -35,7 +35,7 @@ async function changes(
   const [title, ...lines] = messageOf(error).split("\n");
   assert.equal(title, CHANGED);
   return lines;
-}
+};
 
 // ---------- the rules, one by one: [rule, recorded, now, what the test says] ----------
 

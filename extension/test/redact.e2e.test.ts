@@ -107,13 +107,16 @@ const env = () => ({
   QADADDY_PASSWORD: BODY_SECRET,
 });
 
-function writeScript(name: string, text: string): string {
+const writeScript = (name: string, text: string): string => {
   const script = join(dir, name);
   writeFileSync(script, text);
   return script;
-}
+};
 
-async function checkDelivery(command: string, script: string): Promise<void> {
+const checkDelivery = async (
+  command: string,
+  script: string
+): Promise<void> => {
   await run(command, [script], { env: env() });
 
   assert.deepEqual(received, [
@@ -123,7 +126,7 @@ async function checkDelivery(command: string, script: string): Promise<void> {
       body: JSON.stringify({ user: "sam", login: { password: BODY_SECRET } }),
     },
   ]);
-}
+};
 
 test(
   "bash sends query and body secrets from the environment exactly as given",

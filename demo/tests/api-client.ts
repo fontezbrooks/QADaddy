@@ -27,22 +27,22 @@ export type Client = (
 export const errorOf = ({ json }: Answer): string =>
   textOf(get(json, "error"), "the error");
 
-function parseJson(text: string): unknown {
+const parseJson = (text: string): unknown => {
   try {
     return parse(text);
   } catch {
     // Next.js answers 405 and unknown routes without a JSON body
     return null;
   }
-}
+};
 
-export async function request(
+export const request = async (
   base: string,
   method: string,
   path: string,
   body: unknown,
   headers: Record<string, string>
-): Promise<Answer> {
+): Promise<Answer> => {
   const hasBody = body !== undefined;
   const response = await fetch(base + path, {
     method,
@@ -61,7 +61,7 @@ export async function request(
     json: parseJson(await response.text()),
     setCookie: response.headers.getSetCookie(),
   };
-}
+};
 
 /** Sends the session cookie, and the CSRF token when one is given. Without the token only reads work. */
 export const makeClient = (
@@ -77,14 +77,14 @@ export const makeClient = (
     request(base, method, path, body, headers);
 };
 
-export async function fetchCsrfToken(
+export const fetchCsrfToken = async (
   base: string,
   cookie: string
-): Promise<string> {
+): Promise<string> => {
   const { status, json } = await makeClient(base, cookie)("GET", "/api/csrf");
   assert.equal(status, 200, `no CSRF token: ${JSON.stringify(json)}`);
   return textOf(get(json, "data", "csrfToken"), "the CSRF token");
-}
+};
 
 /** A client that can write: it sends the session's own CSRF token. */
 export const clientFor = async (
@@ -94,20 +94,20 @@ export const clientFor = async (
   makeClient(base, cookie, await fetchCsrfToken(base, cookie));
 
 /** Calls a Better Auth endpoint and returns the cookies it set as a Cookie header value. */
-export async function auth(
+export const auth = async (
   base: string,
   path: string,
   body: unknown,
   headers: Record<string, string> = {}
-): Promise<Answer & { cookie: string }> {
+): Promise<Answer & { cookie: string }> => {
   const result = await request(base, "POST", `/api/auth${path}`, body, headers);
   return {
     ...result,
     cookie: result.setCookie.map((line) => line.split(";")[0]).join("; "),
   };
-}
+};
 
-export async function signUp(base: string, email: string): Promise<string> {
+export const signUp = async (base: string, email: string): Promise<string> => {
   const result = await auth(base, "/sign-up/email", {
     name: email.split("@")[0],
     email,
@@ -119,7 +119,7 @@ export async function signUp(base: string, email: string): Promise<string> {
     `sign-up failed: ${JSON.stringify(result.json)}`
   );
   return result.cookie;
-}
+};
 
 export const CLOCK = {
   type: "clock",

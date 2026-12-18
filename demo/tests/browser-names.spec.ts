@@ -68,11 +68,11 @@ const makeProject = (text: string): string => projectIn(dir, text);
 // ---------- rows ----------
 
 /** Records `use(page)` on a small site, writes the test and gives its text and the calls the recording made. `api` is the address of its API, if that is another one. */
-async function recordOnSite(
+const recordOnSite = async (
   site: Listening,
   use: (page: Page) => Promise<unknown>,
   api = ""
-): Promise<{ text: string; made: string[] }> {
+): Promise<{ text: string; made: string[] }> => {
   let text = "";
   await withPage(`${site.base}/`, async ({ page, panel, begin, toggle }) => {
     if (api) {
@@ -98,7 +98,7 @@ async function recordOnSite(
       .filter(({ method }) => method !== "GET")
       .map(({ method, url }) => `${method} ${url}`),
   };
-}
+};
 
 // ---------- calls with one name ----------
 
@@ -142,7 +142,7 @@ interface PairSite extends Listening {
  * A page whose button sends `pair` at once. Every page has another order of sending, and of answering. `answers` can change
  * what the site says, and `send` what the page sends.
  */
-async function pairSite(pair: string[]): Promise<PairSite> {
+const pairSite = async (pair: string[]): Promise<PairSite> => {
   const site: Omit<PairSite, keyof Listening> = {
     answers: {},
     send: pair,
@@ -171,7 +171,7 @@ async function pairSite(pair: string[]): Promise<PairSite> {
     received: server.received,
     stop: server.stop,
   });
-}
+};
 
 const recordPair = (site: Listening, api?: string) =>
   recordOnSite(

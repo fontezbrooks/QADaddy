@@ -64,7 +64,7 @@ const inWords = (numbers: number[]): string =>
     : `steps ${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)} send`;
 
 /** The values of a response that later steps send, as [{ path, senders: [step number] }]. */
-export function neededValues(index: number, plan: Plan): NeededValue[] {
+export const neededValues = (index: number, plan: Plan): NeededValue[] => {
   const uses = plan.steps.flatMap((step, at) =>
     stepRefs(step)
       .filter((ref) => ref.step === index)
@@ -81,7 +81,7 @@ export function neededValues(index: number, plan: Plan): NeededValue[] {
       ),
     ],
   }));
-}
+};
 
 // A response may lack the value, so the path to it is read with "?.".
 export const optionalAccess = (path: JsonPath): string =>
@@ -105,7 +105,7 @@ export const fieldCheck = (shape: Shape): string =>
 
 // The recorded status, an error too. But a redirect is followed, a 304 answered the browser's cache, and 0 is
 // a call that got no answer: there any success will do.
-export function statusCheck(step: SentStep, plan: Plan): string {
+export const statusCheck = (step: SentStep, plan: Plan): string => {
   const tokens = plan.expiring.filter(({ name }) =>
     step.headers.some(({ secret }) => secret === name)
   );
@@ -120,14 +120,14 @@ export function statusCheck(step: SentStep, plan: Plan): string {
   return canDiffer
     ? `expect(response.ok(), ${message}).toBe(true);`
     : `expect(response.status(), ${message}).toBe(${step.status});`;
-}
+};
 
 // Every path of a GraphQL API is the same, so the operation is named.
-export function title(step: SentStep, index: number, plan: Plan): string {
+export const title = (step: SentStep, index: number, plan: Plan): string => {
   const json = step.body?.json;
   const operation = isObject(json) ? json.operationName : undefined;
   return `${index + 1}. ${label(step, plan)}${typeof operation === "string" ? ` ${operation}` : ""}`;
-}
+};
 
 interface CallOptions {
   client?: string | undefined;
@@ -139,11 +139,11 @@ interface CallOptions {
  * The call that sends a step, as lines: `request.post(url, { ... })`. `client` sends it, `more` are options of its own. The
  * headers take their linked values from `headerPlan`, which can be another user's.
  */
-export function requestCall(
+export const requestCall = (
   step: SentStep,
   plan: Plan,
   { client = "request", more = [], headerPlan = plan }: CallOptions = {}
-): string[] {
+): string[] => {
   const hasFunction = METHODS.has(step.method);
   const body =
     step.body === null
@@ -167,7 +167,7 @@ export function requestCall(
   return options.length === 0
     ? [`${call})`]
     : [`${call}, {`, ...options.map((option) => `  ${option},`), "})"];
-}
+};
 
 /** `lines` with `before` in front of the first one and `after` behind the last one. */
 export const around = (
@@ -198,12 +198,12 @@ export const notSentLines = ({ notSent }: SentStep): string[] =>
 
 // An answer that is not JSON reads as null: the error of json() quotes the answer, which can be a token.
 // `shape` is the one of the recorded answer, or null when its fields are not checked.
-function testStep(
+const testStep = (
   step: PlannedStep,
   index: number,
   plan: Plan,
   shape: Shape | null
-): string[] {
+): string[] => {
   if (step.leftOut !== undefined) {
     return [
       `  await test.step.skip(${JSON.stringify(step.leftOut)}, async () => {});`,
@@ -228,7 +228,7 @@ function testStep(
     "  });",
     "",
   ];
-}
+};
 
 export const expiryHelper = (
   language: Output,
@@ -274,7 +274,7 @@ export const REASON_ONLY = [
 ];
 
 /** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. `again` is the command line that made the test, when one did. */
-export function generatePlaywright(
+export const generatePlaywright = (
   steps: Step[],
   links: Link[],
   {
@@ -286,7 +286,7 @@ export function generatePlaywright(
     skipFields?: string[];
     again?: string | undefined;
   } = {}
-): string {
+): string => {
   if (steps.length === 0) {
     return `// ${EMPTY}\n`;
   }
@@ -342,4 +342,4 @@ export function generatePlaywright(
       : []),
     ...REASON_ONLY,
   ].join("\n");
-}
+};

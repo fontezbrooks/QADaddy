@@ -50,7 +50,7 @@ const cleanEnv = Object.fromEntries(
 // ---------- npm run build ----------
 
 /** A copy of what the build reads. */
-function copyOfSources(): string {
+const copyOfSources = (): string => {
   const folder = newFolder();
   for (const name of [
     "package.json",
@@ -63,7 +63,7 @@ function copyOfSources(): string {
   }
   symlinkSync(join(ROOT, "node_modules"), join(folder, "node_modules"));
   return folder;
-}
+};
 
 const build = (folder: string) =>
   spawnSync("npm", ["run", "build"], {
@@ -159,7 +159,7 @@ const git = (cwd: string, ...args: string[]): string =>
   });
 
 /** Pulls a commit that changes `changed` into a clone with the hook on. Returns what npm was asked and what the pull printed. */
-function pull({
+const pull = ({
   changed,
   isInstalled = true,
   fail = "nothing",
@@ -167,7 +167,7 @@ function pull({
   changed: string;
   isInstalled?: boolean;
   fail?: string;
-}): { asked: string[]; printed: string; status: number | null } {
+}): { asked: string[]; printed: string; status: number | null } => {
   const folder = newFolder();
   const [origin, clone, bin, log] = [
     join(folder, "origin"),
@@ -219,7 +219,7 @@ function pull({
     printed: stdout + stderr,
     status,
   };
-}
+};
 
 const FAILED =
   /^QADaddy: the panel was not built, dist\/ is as it was before\. [^\n]*npm ci && npm run build[^\n]*\n$/m;

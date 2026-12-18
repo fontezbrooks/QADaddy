@@ -88,7 +88,7 @@ const asCookieHeader = (response: Response): string =>
     .join("; ");
 
 /** Signs the demo user in and returns the session as a Cookie header value. */
-async function signIn(base = app.base): Promise<string> {
+const signIn = async (base = app.base): Promise<string> => {
   const response = await fetch(`${base}/api/auth/sign-in/email`, {
     method: "POST",
     // A browser sends Origin on every POST; Better Auth checks it.
@@ -101,7 +101,7 @@ async function signIn(base = app.base): Promise<string> {
     `sign-in failed: ${await response.text()}`
   );
   return asCookieHeader(response);
-}
+};
 
 const get = (
   path: string,
@@ -112,10 +112,10 @@ const getData = async (path: string, cookie: string): Promise<unknown> =>
   read(await (await get(path, cookie)).json(), "data");
 
 /** Asks for the CSRF token: the token, and the cookie the answer set ('' when it set none). */
-async function askForToken(
+const askForToken = async (
   cookie: string,
   base = app.base
-): Promise<{ csrfToken: string; cookie: string; setCookie: string[] }> {
+): Promise<{ csrfToken: string; cookie: string; setCookie: string[] }> => {
   const response = await get("/api/csrf", cookie, base);
   const text = await response.text();
   assert.equal(response.status, 200, `no CSRF token: ${text}`);
@@ -124,7 +124,7 @@ async function askForToken(
     cookie: asCookieHeader(response),
     setCookie: response.headers.getSetCookie(),
   };
-}
+};
 
 const createClock = (cookie: string, csrfToken: string): Promise<Response> =>
   fetch(`${app.base}/api/assets`, {
@@ -274,11 +274,11 @@ const chainEnv = () => ({
   QADADDY_PASSWORD: DEMO_USER.password,
 });
 
-function writeScript(name: string, text: string): string {
+const writeScript = (name: string, text: string): string => {
   const script = join(dir, name);
   writeFileSync(script, text);
   return script;
-}
+};
 
 const serverState = async (
   cookie: string

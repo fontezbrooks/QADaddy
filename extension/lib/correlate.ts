@@ -16,12 +16,12 @@ import type {
 } from "./types.ts";
 
 /** `value`, which is always there by construction. Throws when it is not, so that a wrong assumption is seen at once. */
-export function expected<T>(value: T | undefined, what: string): T {
+export const expected = <T>(value: T | undefined, what: string): T => {
   if (value === undefined) {
     throw new Error(`Expected ${what}.`);
   }
   return value;
-}
+};
 
 /** True for an object with fields: no list and not null. */
 export const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -44,7 +44,7 @@ const hasLetterAndDigit = (text: string): boolean =>
  * True for values worth linking: UUIDs, long numbers and opaque tokens.
  * Booleans, small numbers and ordinary words are not id-like, so they never link by chance.
  */
-export function isIdLike(value: unknown): boolean {
+export const isIdLike = (value: unknown): boolean => {
   if (typeof value === "number") {
     return Number.isInteger(value) && LONG_NUMBER.test(String(value));
   }
@@ -58,7 +58,7 @@ export function isIdLike(value: unknown): boolean {
   // "quarterly-report-2026" passes too; it only links if an earlier response returned exactly
   // that value, and the panel lets the user untick a wrong link. Use entropy scoring if this bites.
   return TOKEN_CHARS.test(value) && hasLetterAndDigit(value);
-}
+};
 
 // Wider than isIdLike: such a value is linked when an earlier response returned exactly it. It is never
 // reported as hard-coded, because a path or a media type ("application/vnd.api2+json") looks like this too.
@@ -70,7 +70,7 @@ export const isLinkable = (value: unknown): boolean =>
     !URL_OR_TIME.test(value));
 
 /** The JSON value in `text`, or undefined when there is none. */
-export function parseJson(text: unknown): Json | undefined {
+export const parseJson = (text: unknown): Json | undefined => {
   if (typeof text !== "string" || text === "") {
     return undefined;
   }
@@ -79,10 +79,13 @@ export function parseJson(text: unknown): Json | undefined {
   } catch {
     return undefined;
   }
-}
+};
 
 /** Every leaf of a JSON value with its path, e.g. [{ value: 'x', path: ['data', 0, 'id'] }]. */
-export function leaves(value: Json | undefined, path: JsonPath = []): Leaf[] {
+export const leaves = (
+  value: Json | undefined,
+  path: JsonPath = []
+): Leaf[] => {
   if (Array.isArray(value)) {
     return value.flatMap((item, index) => leaves(item, [...path, index]));
   }
@@ -92,23 +95,23 @@ export function leaves(value: Json | undefined, path: JsonPath = []): Leaf[] {
     );
   }
   return [{ value, path }];
-}
+};
 
 /** `text` without its percent-encoding, or as it is when that is broken. */
-export function safeDecode(text: string): string {
+export const safeDecode = (text: string): string => {
   try {
     return decodeURIComponent(text);
   } catch {
     return text;
   }
-}
+};
 
 const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/i;
 const MULTIPART_TYPE =
   /^\s*multipart\/form-data\s*;.*\bboundary=("([^"]+)"|[^;\s]+)/i;
 
 // "a=1&b=two+words": each field with the place of its value in the text. Names and values are decoded.
-function urlencodedFields(text: string): FormField[] {
+const urlencodedFields = (text: string): FormField[] => {
   // Decoded as a form parser does it: "+" is a space and a malformed "%" is kept as it is.
   const decode = (raw: string): string =>
     expected(
@@ -130,10 +133,10 @@ function urlencodedFields(text: string): FormField[] {
     },
     { fields: [], offset: 0 }
   ).fields;
-}
+};
 
 // The text fields of a multipart body, each with the place of its value. Uploaded files are skipped.
-function multipartFields(text: string, boundary: string): FormField[] {
+const multipartFields = (text: string, boundary: string): FormField[] => {
   const delimiter = `--${boundary}`;
   const partStarts = [
     ...text.matchAll(
@@ -164,16 +167,16 @@ function multipartFields(text: string, boundary: string): FormField[] {
           },
         ];
   });
-}
+};
 
 /**
  * The fields of a form-encoded or multipart body, chosen by the request's Content-Type:
  * `{ encoded, fields: [{ name, value, start, end }] }`, where the value sits at body.slice(start, end)
  * and `encoded` says it is percent-encoded there. Null for any other body.
  */
-export function formFields(
+export const formFields = (
   step: Pick<Step, "headers" | "body">
-): FormBody | null {
+): FormBody | null => {
   if (typeof step.body !== "string" || step.body === "") {
     return null;
   }
@@ -196,7 +199,7 @@ export function formFields(
           )
         ),
       };
-}
+};
 
 // Headers that are never linked: the cookie jar or QADADDY_COOKIE replays cookies, Origin follows its base URL, and
 // the client works out the rest. ":authority" and ":path" are how HTTP/2 writes the host and the path.
@@ -208,7 +211,7 @@ export const SCHEME = /^([A-Za-z][A-Za-z0-9_-]* )(\S+)$/;
 type RequestValue = Place & { value: Leaf["value"] };
 
 // Each header with the part of its value that can come from a response: all of it, or what follows a scheme word.
-function headerValues(step: Step): RequestValue[] {
+const headerValues = (step: Step): RequestValue[] => {
   return step.headers.flatMap(({ name, value }, index): RequestValue[] => {
     if (UNLINKED_HEADER.test(name)) {
       return [];
@@ -216,7 +219,7 @@ function headerValues(step: Step): RequestValue[] {
     const [, prefix = "", token = value] = SCHEME.exec(value) ?? [];
     return [{ where: "header", at: index, value: token, prefix }];
   });
-}
+};
 
 // The hash that stands for a GraphQL query is part of the page's code, not a record.
 export const isQueryHash = ({ path }: { path: JsonPath }): boolean =>
@@ -225,7 +228,7 @@ export const isQueryHash = ({ path }: { path: JsonPath }): boolean =>
 // The places in a request where a value from an earlier response can show up.
 // `at` is the path-segment index, the query-parameter index, the JSON path in the body, the form-field index,
 // or the index of the header in `step.headers`.
-function requestValues(step: Step): RequestValue[] {
+const requestValues = (step: Step): RequestValue[] => {
   const url = new URL(step.url);
   const fromPath = url.pathname
     .split("/")
@@ -258,7 +261,7 @@ function requestValues(step: Step): RequestValue[] {
     ...fromForm,
     ...headerValues(step),
   ].filter(({ value }) => isLinkable(value));
-}
+};
 
 // Everything a request sends, as one text: a value found here was known to the client when it sent the request.
 const requestText = (step: Step): string =>
@@ -279,11 +282,13 @@ const requestText = (step: Step): string =>
  * ponytail: "held" is a plain text search of the response, which is not JSON. A short number could
  * match by chance; id-like values are long enough that this has not been seen.
  */
-export function correlate(steps: Step[]): {
+export const correlate = (
+  steps: Step[]
+): {
   links: Link[];
   unlinked: Target[];
   blocked: Blocked[];
-} {
+} => {
   // by the value as a string
   const firstSeen = new Map<string, Source>();
   const links: Link[] = [];
@@ -339,4 +344,4 @@ export function correlate(steps: Step[]): {
     }
   });
   return { links, unlinked, blocked };
-}
+};

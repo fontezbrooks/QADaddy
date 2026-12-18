@@ -46,22 +46,24 @@ const canRefuse = (status: unknown): status is number =>
   !PROVES_NOTHING.has(status);
 
 /** "401, 404" as { statuses, invalid }. `invalid` are the words that are no status of a refusal. */
-export function parseStatuses(text: string): {
+export const parseStatuses = (
+  text: string
+): {
   statuses: number[];
   invalid: string[];
-} {
+} => {
   const words = text.split(/[\s,]+/).filter(Boolean);
   return {
     statuses: [...new Set(words.map(Number).filter(canRefuse))],
     invalid: words.filter((word) => !canRefuse(Number(word))),
   };
-}
+};
 
 /** No choice made: `statuses` holds only the kinds whose statuses differ from the default. */
 export const NO_CHOICES: Choices = { statuses: {}, openCalls: [] };
 
 /** The choices in a saved file. What is no choice is left out. */
-export function readChoices(field: unknown): Choices {
+export const readChoices = (field: unknown): Choices => {
   const { openCalls: marks, statuses: lists }: Record<string, unknown> =
     isObject(field) ? field : {};
   const openCalls = Array.isArray(marks)
@@ -75,7 +77,7 @@ export function readChoices(field: unknown): Choices {
     }
   );
   return { statuses: Object.fromEntries(statuses), openCalls };
-}
+};
 
 export const hasChoices = ({ statuses, openCalls }: Choices): boolean =>
   openCalls.length > 0 || Object.keys(statuses).length > 0;
@@ -85,11 +87,11 @@ const plain = (call: string): string => call.replaceAll(/\s+/g, " ").trim();
 // ---------- another user ----------
 
 // The steps that made the records under which the record of a step was made: the room of an invite.
-function stepsAbove(
+const stepsAbove = (
   index: number,
   recordLinks: Link[][],
   seen = new Set<number>()
-): Set<number> {
+): Set<number> => {
   for (const { fromStep } of itemAt(recordLinks, index)) {
     if (seen.has(fromStep)) {
       continue;
@@ -98,13 +100,13 @@ function stepsAbove(
     stepsAbove(fromStep, recordLinks, seen);
   }
   return seen;
-}
+};
 
 /** True when a write can change a record that the run did not make. The room in the address of an invite that the run made is not changed. */
-function changesOldRecord(
+const changesOldRecord = (
   index: number,
   { recordLinks, hasOldId, isMade, makesRecord }: Facts
-): boolean {
+): boolean => {
   const own = itemAt(recordLinks, index);
   if (hasOldId[index]) {
     return true;
@@ -118,17 +120,17 @@ function changesOldRecord(
     !makesRecord(index) &&
     own.some((link) => !isMade(link) && !isBelowOld(link))
   );
-}
+};
 
 /**
  * The records of the first user to ask for at a step, as lists of the steps that made them. In each list one record is the
  * wrong one, with those it hangs under: an invite with its room. All others are the second user's own. A room
  * without its own invite is not asked for, because such a pair is never found.
  */
-function foreignSets(
+const foreignSets = (
   index: number,
   { recordLinks, isMade }: Facts
-): number[][] {
+): number[][] => {
   const above = (at: number): Set<number> => stepsAbove(at, recordLinks);
   const own = itemAt(recordLinks, index);
   const here = [...new Set(own.map(({ fromStep }) => fromStep))];
@@ -151,10 +153,10 @@ function foreignSets(
       sets.map((set): [steps: string, set: number[]] => [set.join(","), set])
     ).values(),
   ];
-}
+};
 
 /** Why the second user cannot send a step itself, or ''. */
-function secondCannot(index: number, facts: Facts, steps: Step[]): string {
+const secondCannot = (index: number, facts: Facts, steps: Step[]): string => {
   const { start, hasOldId, headersOf, secretsIn } = facts;
   const unknown = headersOf(index, "token", "identity").find(
     ({ name, ref }) =>
@@ -181,14 +183,14 @@ function secondCannot(index: number, facts: Facts, steps: Step[]): string {
     return "sends a password or a token that no recorded answer gave";
   }
   return "";
-}
+};
 
 // Every step that has to come first, so that `index` can be sent: those whose answers it takes values from.
-function neededBy(
+const neededBy = (
   index: number,
   linksOf: Link[][],
   seen = new Set<number>()
-): Set<number> {
+): Set<number> => {
   if (seen.has(index)) {
     return seen;
   }
@@ -197,7 +199,7 @@ function neededBy(
     neededBy(fromStep, linksOf, seen);
   }
   return seen;
-}
+};
 
 const NO_SECOND_SIGN_IN =
   "the recording has no sign-in call with an address and a password. Record again from the sign-in page.";
@@ -205,7 +207,7 @@ const NO_RECORDS =
   "no call sends the id of a record that an earlier call of the recording made.";
 
 // Why no step can be sent by a second user, or ''.
-function whyNoSecond(facts: Facts, plan: Plan, steps: Step[]): string {
+const whyNoSecond = (facts: Facts, plan: Plan, steps: Step[]): string => {
   if (facts.signIn === null) {
     return NO_SECOND_SIGN_IN;
   }
@@ -219,7 +221,7 @@ function whyNoSecond(facts: Facts, plan: Plan, steps: Step[]): string {
   return taken
     ? `the recording itself signs in with two accounts and needs ${taken.name}.`
     : "";
-}
+};
 
 // ---------- all of it ----------
 
@@ -233,20 +235,20 @@ const ASP_NET =
   "ASP.NET answers 400 when the token is missing, and a site answers the same to a call that is wrong in another way";
 
 // Why a call cannot be sent without sign-in, or ''.
-function whyNotAlone(index: number, { secretsIn, names }: Facts): string {
+const whyNotAlone = (index: number, { secretsIn, names }: Facts): string => {
   if (secretsIn(index, false).length > 0) {
     return "it has a password or a token in its body";
   }
   return SIGN_OUT.test(itemAt(names, index))
     ? "it ends the session, and most sites answer the same without one"
     : "";
-}
+};
 
 const BEFORE_SIGN_IN =
   "the page itself sent it before it had a token, with no more than a cookie that everybody gets, so it looks open on purpose";
 
 // Why no refusal of a call could be told from its real answer, or ''.
-function whyUnusable(step: Step): string {
+const whyUnusable = (step: Step): string => {
   if (!hasWorked(step)) {
     return `it was recorded with the status ${step.status}, so nothing shows that the call is right`;
   }
@@ -256,7 +258,7 @@ function whyUnusable(step: Step): string {
   return isGraphql(step) && !hasGraphqlAnswer(step)
     ? "its recorded answer held no data, an empty list for example, so a refusal would look the same. A hole here stays unseen. Record it again when there is something in it, and it is tested"
     : "";
-}
+};
 
 /** A kind of refusal that fits a step. `reason` is why it cannot be tested, or ''. `sets` has an item for each call to send, see foreignSets(). */
 interface FittingKind {
@@ -266,12 +268,12 @@ interface FittingKind {
 }
 
 /** The kinds of refusal that fit the step at `index`. */
-function kindsAt(
+const kindsAt = (
   index: number,
   steps: Step[],
   facts: Facts,
   noSecond: string
-): FittingKind[] {
+): FittingKind[] => {
   const { headersOf, fieldsOf, hasOldId, recordLinks, linksOf } = facts;
   const isWrite = !isRead(itemAt(steps, index));
   const old = isWrite && changesOldRecord(index, facts) ? OLD_RECORD : "";
@@ -324,10 +326,14 @@ function kindsAt(
     ...noToken,
     ...(hasId && noSecond === "" ? [{ kind: OTHER_USER, reason, sets }] : []),
   ];
-}
+};
 
 // The steps that the second user sends itself, so that it can send those at `indexes`.
-function ownSteps(indexes: number[], steps: Step[], facts: Facts): Set<number> {
+const ownSteps = (
+  indexes: number[],
+  steps: Step[],
+  facts: Facts
+): Set<number> => {
   const last = indexes.at(-1);
   if (last === undefined) {
     return new Set();
@@ -350,14 +356,16 @@ function ownSteps(indexes: number[], steps: Step[], facts: Facts): Set<number> {
       ...neededBy(index, linksOf),
     ])
   );
-}
+};
 
 // The calls that a person marked as open. `isOpen` notes which marks were used.
-function readMarks(openCalls: string[]): {
+const readMarks = (
+  openCalls: string[]
+): {
   marks: string[];
   used: Set<string>;
   isOpen: (kind: Kind, call: string) => boolean;
-} {
+} => {
   const marks = openCalls.map(plain).filter(Boolean);
   const used = new Set<string>();
   const isOpen = (kind: Kind, call: string): boolean => {
@@ -368,7 +376,7 @@ function readMarks(openCalls: string[]): {
     return fitting.length > 0;
   };
   return { marks, used, isOpen };
-}
+};
 
 // What can become of a recorded step. Each step is one of these, so the numbers add up.
 type State =
@@ -415,7 +423,7 @@ export interface Refusals extends Pick<
 }
 
 /** Each note once, with the steps that it is about when they are several. */
-function countedNotes(found: FoundStep[]): string[] {
+const countedNotes = (found: FoundStep[]): string[] => {
   const numbers = new Map<string, number[]>();
   found.forEach(({ notes }, index) =>
     notes.forEach((note) =>
@@ -427,7 +435,7 @@ function countedNotes(found: FoundStep[]): string[] {
       ? note
       : `${note} (${at.length} calls: steps ${at.slice(0, -1).join(", ")} and ${at.at(-1)})`
   );
-}
+};
 
 /**
  * What the refusal test of a recording sends. `calls` are the calls that must be refused: { index, kind, call, foreign },
@@ -435,12 +443,12 @@ function countedNotes(found: FoundStep[]): string[] {
  * sends itself. `second` is { calls, reason }: how many calls need the second account, and why none can be made.
  * `notes` are the calls that are not tested, with the reason. `counts` says how many steps became what, see State.
  */
-export function planRefusals(
+export const planRefusals = (
   steps: Step[],
   links: Link[],
   plan: Plan,
   { openCalls }: Choices = NO_CHOICES
-): Refusals {
+): Refusals => {
   const facts = readSteps(steps, links, plan);
   const { signIn, start, names, headersOf, sendsSession, secretsIn } = facts;
   const { marks, used, isOpen } = readMarks(openCalls);
@@ -550,4 +558,4 @@ export function planRefusals(
       secretsIn(index, true).map(({ keys }) => itemAt(keys, 0)),
     fieldKey: (index, { where, at }) => fieldKey(index, where, at),
   };
-}
+};

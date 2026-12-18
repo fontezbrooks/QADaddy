@@ -50,7 +50,7 @@ const short = (text: string): string =>
     : `#${[...text].reduce((sum, char) => (sum * 31 + expected(char.codePointAt(0), "the number of a character")) % 4_294_967_291, 7)}`;
 
 /** What a call asks for, as a Map: "?type" for the query of the address, "variables.type" for a JSON body, "type" for a form. */
-function asked(step: Step): Map<string, string> {
+const asked = (step: Step): Map<string, string> => {
   const found = new Map<string, string>();
   const add = (path: string, value: JsonScalar | undefined): void => {
     if (value !== null && value !== undefined) {
@@ -77,7 +77,7 @@ function asked(step: Step): Map<string, string> {
     add("", step.body);
   }
   return found;
-}
+};
 
 /** How the test tells a call from others, see comparedCalls(). */
 export interface ToldApart {
@@ -100,14 +100,14 @@ export interface ComparedCalls {
  * { path: text }, and `unlike` the same for each other call. Only what stays the same in another run is used, and no secret. `mixed` are
  * those of `others` that look the same then.
  */
-export function comparedCalls(
+export const comparedCalls = (
   steps: Step[],
   links: Link[],
   {
     ownIds = new Set(),
     typed = [],
   }: { ownIds?: Set<string>; typed?: string[] } = {}
-): ComparedCalls {
+): ComparedCalls => {
   const firstSeen = new Map<string, number>();
   steps.forEach((step, index) =>
     leaves(parseJson(step.responseBody)).forEach(({ value }) => {
@@ -189,7 +189,7 @@ export function comparedCalls(
     );
 
   // The fewest paths that tell a call from each of `others`.
-  function likeOf(index: number, others: number[]): Record<string, string> {
+  const likeOf = (index: number, others: number[]): Record<string, string> => {
     const open = others
       .map((other) => differing(index, other))
       .filter((paths) => paths.length > 0);
@@ -210,7 +210,7 @@ export function comparedCalls(
     return Object.fromEntries(
       picked.map((path) => [path, short(askedBy(index).get(path) ?? "")])
     );
-  }
+  };
 
   return {
     keyOf,
@@ -236,7 +236,7 @@ export function comparedCalls(
       };
     },
   };
-}
+};
 
 // ---------- the helpers of the test ----------
 

@@ -101,7 +101,7 @@ const refuse = (status: number, error: string): SiteAnswer =>
  * checked), `openRooms` ('read' or 'write': a room is open to everybody), `openAssets`, `openInvites` (the room of an invite is
  * not looked at), `once` (a token is good for one write), `before(call, who)` (an answer of its own, or undefined).
  */
-export function miniSite(faults: Faults = {}) {
+export const miniSite = (faults: Faults = {}) => {
   const [sessions, keys, rooms, assets, invites] = [
     new Map<string, string>(),
     new Map<string, string>(),
@@ -117,7 +117,7 @@ export function miniSite(faults: Faults = {}) {
     `csrf-token-of-${session}`;
 
   // { user, session } of a call, or null.
-  function callerOf({ headers, cookies }: SiteRequest): Caller | null {
+  const callerOf = ({ headers, cookies }: SiteRequest): Caller | null => {
     const key = headers["X-Api-Key"];
     if (key !== undefined) {
       return keys.has(key)
@@ -130,7 +130,7 @@ export function miniSite(faults: Faults = {}) {
       return { user, session };
     }
     return faults.noSignIn ? { user: FIRST.email, key: "nobody" } : null;
-  }
+  };
 
   const routes: [method: string, pattern: RegExp, handle: Handle][] = [
     [
@@ -229,7 +229,7 @@ export function miniSite(faults: Faults = {}) {
     ],
   ];
 
-  function answerTo(call: SiteRequest): SiteAnswer {
+  const answerTo = (call: SiteRequest): SiteAnswer => {
     const path = new URL(call.url).pathname;
     const isWrite = !["GET", "HEAD"].includes(call.method);
     if (path === "/api/auth/sign-in/email") {
@@ -281,15 +281,15 @@ export function miniSite(faults: Faults = {}) {
       }
     }
     return refuse(404, "No such route");
-  }
+  };
 
   return { answerTo, rooms, assets, invites };
-}
+};
 
 const METHODS = ["get", "post", "put", "patch", "delete", "head"];
 
 /** Playwright's `request.newContext` against `site`. Each call is noted in `sent`, with the number of its context as `by`. */
-function contexts(site: Site, sent: SentCall[]) {
+const contexts = (site: Site, sent: SentCall[]) => {
   let made = 0;
   return async ({
     storageState,
@@ -359,17 +359,17 @@ function contexts(site: Site, sent: SentCall[]) {
       }),
     };
   };
-}
+};
 
 /**
  * Runs the refusal test in `text` against `site`. Returns what it sent, the problems it named (`soft`, and `error` when it
  * stopped) as one list `problems`, and the titles of its tests.
  */
-export async function runRefusals(
+export const runRefusals = async (
   script: string,
   site: Site,
   { env = {} }: { env?: Record<string, string> } = {}
-) {
+) => {
   const sent: SentCall[] = [];
   return withLoaded(script, env, async (noted) => {
     let error: unknown = null;
@@ -395,4 +395,4 @@ export async function runRefusals(
       skippedTests: noted.skippedTests,
     };
   });
-}
+};

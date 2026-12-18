@@ -101,7 +101,7 @@ interface Packed {
 }
 
 // `npm test` has just built the tool. Without --ignore-scripts npm would build it again, under the tests that use it at the same time.
-async function installPacked(): Promise<Packed> {
+const installPacked = async (): Promise<Packed> => {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   const info = itemAt(
@@ -129,21 +129,21 @@ async function installPacked(): Promise<Packed> {
     installed: join(folder, "node_modules/qadaddy"),
     paths: files.map((file) => text(get(file, "path"), "a packed path")).sort(),
   };
-}
+};
 
 let packed: Promise<Packed> | undefined;
 /**
  * What each test below needs: the packed tool, installed in an empty folder. It is installed once, for all of them. When that
  * fails, each test that needs it fails with the same words, so one cause is not read as several faults.
  */
-async function theInstalledTool(): Promise<Packed> {
+const theInstalledTool = async (): Promise<Packed> => {
   packed ??= installPacked();
   return packed.catch((error: unknown) => {
     throw new Error(
       `This test needs the packed tool installed in an empty folder, and that failed: ${messageOf(error)}`
     );
   });
-}
+};
 
 test("the packed tool installs in an empty folder without a network or an account, and prints a script there", async () => {
   const { folder } = await theInstalledTool();

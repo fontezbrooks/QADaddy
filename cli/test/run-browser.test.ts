@@ -183,7 +183,7 @@ test("run --browser names a value that is not set before it starts a browser, al
 // ---------- a certificate that Node does not trust ----------
 
 /** A server with a certificate of its own, made for this run by openssl. Nobody trusts it unless told to. */
-async function ownCertificate(folder: string) {
+const ownCertificate = async (folder: string) => {
   const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
   execFileSync(
     "openssl",
@@ -220,7 +220,7 @@ async function ownCertificate(folder: string) {
         server.closeAllConnections();
       }),
   };
-}
+};
 
 test("a run that failed names an address whose certificate Node does not trust, and the setting that helps", async () => {
   const folder = makeProject();

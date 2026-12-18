@@ -82,7 +82,7 @@ export interface NotesOptions {
 }
 
 /** Runs the notes chain against answers of its own: `refused(call, kind)` gives the answer to the calls that should be refused. */
-export function runNotes(
+export const runNotes = (
   entries: Entry[],
   refused: (call: SiteCall, kind: string) => SiteAnswer,
   {
@@ -94,7 +94,7 @@ export function runNotes(
     refusals,
     real = () => {},
   }: NotesOptions = {}
-) {
+) => {
   let count = 0;
   const owners = new Map<string, string>();
   const answerTo = (call: SiteCall): SiteAnswer => {
@@ -131,7 +131,7 @@ export function runNotes(
     return ok({ id, text: "hi" });
   };
   return runRefusals(made(entries, refusals).text, { answerTo }, { env });
-}
+};
 export const REFUSE = (_call: SiteCall, kind: string): SiteAnswer => ({
   status: kind === "no sign-in" ? 401 : 404,
 });

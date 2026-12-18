@@ -27,7 +27,7 @@ const isIdName = (name: string): boolean =>
   (isIdLike(name) && (STAND_IN.test(name) || name.split(/\d+/).length !== 2));
 
 /** True for an object that is used as a lookup: { [id]: record }. Another run has other names in it. */
-function isLookup(object: Record<string, unknown>): boolean {
+const isLookup = (object: Record<string, unknown>): boolean => {
   const entries = Object.entries(object);
   const isUnderOwnName = ([name, value]: [string, unknown]): boolean =>
     isObject(value) && NAMING_FIELDS.some((field) => value[field] === name);
@@ -35,13 +35,13 @@ function isLookup(object: Record<string, unknown>): boolean {
     entries.some(([name]) => isIdName(name)) ||
     (entries.length > 0 && entries.every(isUnderOwnName))
   );
-}
+};
 
 const below = (path: string, name: string): string =>
   path === "" ? name : `${path}.${name}`;
 
 // The shape of the values recorded at one place: the items of a list, or the answers to one call.
-function shapeOf(values: Json[], path: string, skipped: Set<string>): Shape {
+const shapeOf = (values: Json[], path: string, skipped: Set<string>): Shape => {
   const kinds = new Set(values.map(kindOf));
   const kind = expected([...kinds][0], "a recorded value");
   if (kinds.size > 1 || kind === "null") {
@@ -77,7 +77,7 @@ function shapeOf(values: Json[], path: string, skipped: Set<string>): Shape {
       ),
     ])
   );
-}
+};
 
 /** "data.image, data.list[].url" as a list of paths. */
 export const parseFields = (text: string): string[] => [
@@ -98,10 +98,10 @@ const isRedirect = ({ status }: Step): boolean =>
   status >= 300 && status < 400 && status !== 304;
 
 /** The shape of the answer of each step, without the fields at the paths `skipFields`. Null for a step whose answer is not checked. */
-export function responseShapes(
+export const responseShapes = (
   steps: Step[],
   skipFields: string[] = []
-): (Shape | null)[] {
+): (Shape | null)[] => {
   const skipped = new Set(skipFields);
   if (skipped.has(WHOLE)) {
     return steps.map(() => null);
@@ -128,7 +128,7 @@ export function responseShapes(
       key === null ? "any" : expected(shapes.get(key), "a shape for each call");
     return shape === "any" ? null : shape;
   });
-}
+};
 
 /** The shape that the answers of `members`, places in `steps`, have in common, when a test cannot tell which of them it gets. */
 export const sharedShape = (

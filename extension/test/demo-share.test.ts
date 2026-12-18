@@ -23,14 +23,14 @@ const CALLS = {
 const steps = loadShareSteps();
 const pathOf = (step: Step): string => new URL(step.url).pathname;
 /** The position of each of the six calls of the chain among the recorded steps. */
-function positionOf(name: keyof typeof CALLS): number {
+const positionOf = (name: keyof typeof CALLS): number => {
   const [method, path] = CALLS[name];
   const found = steps.flatMap((step, index) =>
     step.method === method && path.test(pathOf(step)) ? [index] : []
   );
   assert.equal(found.length, 1, `the recording makes the ${name} call once`);
   return itemAt(found, 0);
-}
+};
 const at = {
   createAsset: positionOf("createAsset"),
   createRoom: positionOf("createRoom"),

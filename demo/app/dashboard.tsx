@@ -54,7 +54,7 @@ const FORBIDDEN = 403;
 // The session's CSRF token, asked for before the first write and kept while the page is open.
 let csrfToken: Promise<string> | undefined;
 
-function getCsrfToken(): Promise<string> {
+const getCsrfToken = (): Promise<string> => {
   csrfToken ??= api<{ csrfToken: string }>("GET", "/api/csrf").then(
     (data) => data.csrfToken
   );
@@ -63,7 +63,7 @@ function getCsrfToken(): Promise<string> {
     csrfToken = undefined;
   });
   return csrfToken;
-}
+};
 
 // Set while "Use this key" is ticked: the calls to the demo's own API then send it in place of the cookie.
 let apiKey: string | undefined;
@@ -71,11 +71,11 @@ let apiKey: string | undefined;
 // Same-origin fetch: the browser sends the HttpOnly session cookie by itself. Every write to the
 // demo's own API also sends the CSRF token; Better Auth's routes check the Origin header instead.
 // With an API key the cookie is left out, and so is the token: a key needs none.
-async function api<T>(
+const api = async <T,>(
   method: string,
   path: string,
   body?: unknown
-): Promise<T> {
+): Promise<T> => {
   const isAuthRoute = path.startsWith("/api/auth/");
   const key = isAuthRoute ? undefined : apiKey;
   const needsToken = method !== "GET" && !isAuthRoute && key === undefined;
@@ -101,21 +101,21 @@ async function api<T>(
   }
   // Better Auth answers with the value itself; the demo's own API wraps it in { data }.
   return isAuthRoute ? json : json?.data;
-}
+};
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : "Something went wrong";
 
-function assetDetail(asset: Asset): string {
+const assetDetail = (asset: Asset): string => {
   if (asset.type === "clock") {
     return asset.timezone ?? "";
   }
   return asset.durationSeconds
     ? `${asset.url} (${asset.durationSeconds}s)`
     : (asset.url ?? "");
-}
+};
 
-function AssetLabel({ asset }: { asset: Asset }) {
+const AssetLabel = ({ asset }: { asset: Asset }) => {
   return (
     <span>
       <span className="tag">{TYPE_LABELS[asset.type]}</span> {asset.name}
@@ -123,12 +123,12 @@ function AssetLabel({ asset }: { asset: Asset }) {
       <span className="id">{asset.id}</span>
     </span>
   );
-}
+};
 
-function AssetForm({ run }: { run: Run }) {
+const AssetForm = ({ run }: { run: Run }) => {
   const [type, setType] = useState<AssetType>("clock");
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const { durationSeconds, ...fields } = Object.fromEntries(
@@ -145,7 +145,7 @@ function AssetForm({ run }: { run: Run }) {
         nameInput.value = "";
       }
     });
-  }
+  };
 
   // Only the fields of the chosen type are rendered, so only they are validated and sent.
   return (
@@ -194,10 +194,10 @@ function AssetForm({ run }: { run: Run }) {
       <button>Create asset</button>
     </form>
   );
-}
+};
 
-function RoomForm({ run }: { run: Run }) {
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+const RoomForm = ({ run }: { run: Run }) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const body = Object.fromEntries(new FormData(form));
@@ -205,7 +205,7 @@ function RoomForm({ run }: { run: Run }) {
       await api("POST", "/api/rooms", body);
       form.reset();
     });
-  }
+  };
 
   return (
     <form onSubmit={handleSubmit}>
@@ -216,10 +216,10 @@ function RoomForm({ run }: { run: Run }) {
       <button>Create room</button>
     </form>
   );
-}
+};
 
 /** Sharing one room: make an invite, check whether it was accepted, and revoke it. */
-function RoomInvites({
+const RoomInvites = ({
   room,
   run,
   onError,
@@ -227,7 +227,7 @@ function RoomInvites({
   room: Room;
   run: Run;
   onError: OnError;
-}) {
+}) => {
   const [invites, setInvites] = useState<Invite[]>([]);
   const path = `/api/rooms/${room.id}/invites`;
 
@@ -297,13 +297,13 @@ function RoomInvites({
       </ul>
     </details>
   );
-}
+};
 
 /**
  * Renaming one room. The only thing on the page that is not a JSON API call: the form calls a
  * Next.js Server Action, which the browser sends as a POST to the page's own URL.
  */
-function RoomRename({ room, run }: { room: Room; run: Run }) {
+const RoomRename = ({ room, run }: { room: Room; run: Run }) => {
   const rename = (formData: FormData) =>
     run(`Renamed ${room.name}`, async () => {
       const result = await renameRoom(room.id, formData);
@@ -330,9 +330,9 @@ function RoomRename({ room, run }: { room: Room; run: Run }) {
       </form>
     </details>
   );
-}
+};
 
-function RoomCard({
+const RoomCard = ({
   room,
   assets,
   run,
@@ -342,7 +342,7 @@ function RoomCard({
   assets: Asset[];
   run: Run;
   onError: OnError;
-}) {
+}) => {
   const [pickedId, setPickedId] = useState("");
   const inRoom = room.assetIds.flatMap(
     (id) => assets.find((asset) => asset.id === id) ?? []
@@ -440,10 +440,10 @@ function RoomCard({
       <RoomInvites room={room} run={run} onError={onError} />
     </li>
   );
-}
+};
 
 /** Settings: make a key, see it once, use it for this page's calls, and revoke it. */
-function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
+const ApiKeys = ({ run, onError }: { run: Run; onError: OnError }) => {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [created, setCreated] = useState<{ id: string; key: string } | null>(
     null
@@ -457,12 +457,12 @@ function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
     );
 
   // Ticked: every call to the demo's own API sends the key and no cookie. `run` then reloads the lists that way.
-  function switchKey(key: string | undefined) {
+  const switchKey = (key: string | undefined) => {
     apiKey = key;
     setIsUsingKey(key !== undefined);
-  }
+  };
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const { name } = Object.fromEntries(new FormData(form));
@@ -478,9 +478,9 @@ function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
       form.reset();
       await loadKeys();
     });
-  }
+  };
 
-  function revoke(key: ApiKey) {
+  const revoke = (key: ApiKey) => {
     run(`Revoked the key ${key.name ?? key.id}`, async () => {
       if (key.id === created?.id) {
         switchKey(undefined);
@@ -489,7 +489,7 @@ function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
       await api("POST", "/api/auth/api-key/delete", { keyId: key.id });
       await loadKeys();
     });
-  }
+  };
 
   // Closed until asked for, and the list is loaded when it opens: the page makes no key call by itself.
   return (
@@ -559,9 +559,9 @@ function ApiKeys({ run, onError }: { run: Run; onError: OnError }) {
       </ul>
     </details>
   );
-}
+};
 
-export function Dashboard({ email }: { email: string }) {
+export const Dashboard = ({ email }: { email: string }) => {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [message, setMessage] = useState<Message>({ text: "", isError: false });
@@ -569,7 +569,7 @@ export function Dashboard({ email }: { email: string }) {
   const showError: OnError = (error) =>
     setMessage({ text: errorText(error), isError: true });
 
-  async function refresh() {
+  const refresh = async () => {
     try {
       const [nextAssets, nextRooms] = await Promise.all([
         api<Asset[]>("GET", "/api/assets"),
@@ -580,7 +580,7 @@ export function Dashboard({ email }: { email: string }) {
     } catch (error) {
       showError(error);
     }
-  }
+  };
 
   // Errors from the API are shown, never swallowed.
   const run: Run = async (successText, action) => {
@@ -593,14 +593,14 @@ export function Dashboard({ email }: { email: string }) {
     await refresh();
   };
 
-  async function signOut() {
+  const signOut = async () => {
     try {
       await api("POST", "/api/auth/sign-out", {});
       window.location.assign("/sign-in");
     } catch (error) {
       showError(error);
     }
-  }
+  };
 
   // Load the lists once when the page opens.
   useEffect(() => {
@@ -676,4 +676,4 @@ export function Dashboard({ email }: { email: string }) {
       <ApiKeys run={run} onError={showError} />
     </main>
   );
-}
+};

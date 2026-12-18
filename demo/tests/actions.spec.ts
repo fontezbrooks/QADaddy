@@ -34,12 +34,12 @@ let actionId: string;
 let owner: string;
 
 /** Sends JSON as the page does: the session cookie, and the CSRF token on a write. */
-async function api(
+const api = async (
   cookie: string,
   method: string,
   path: string,
   body?: unknown
-): Promise<{ status: number; json: unknown }> {
+): Promise<{ status: number; json: unknown }> => {
   const headers: Record<string, string> = {
     Origin: app.base,
     Cookie: cookie,
@@ -66,9 +66,9 @@ async function api(
     status: response.status,
     json: await response.json().catch(() => null),
   };
-}
+};
 
-async function signUp(email: string): Promise<string> {
+const signUp = async (email: string): Promise<string> => {
   const response = await fetch(`${app.base}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { Origin: app.base, "Content-Type": "application/json" },
@@ -87,13 +87,13 @@ async function signUp(email: string): Promise<string> {
     .getSetCookie()
     .map((line) => line.split(";")[0])
     .join("; ");
-}
+};
 
 /**
  * Calls renameRoom(roomId, formData) as React does: argument 0 is the list of arguments, and the
  * form that is argument 1 has its fields under "_1_". Returns the status and what the action returned.
  */
-async function renameRoom(
+const renameRoom = async (
   roomId: unknown,
   name: string | undefined,
   {
@@ -101,7 +101,7 @@ async function renameRoom(
     origin = app.base,
     id = actionId,
   }: { cookie?: string | undefined; origin?: string; id?: string | null }
-): Promise<{ status: number; type: string; result: unknown; text: string }> {
+): Promise<{ status: number; type: string; result: unknown; text: string }> => {
   const action: Record<string, string> =
     id === null ? {} : { "Next-Action": id };
   const body = new FormData();
@@ -141,13 +141,16 @@ async function renameRoom(
     result,
     text,
   };
-}
+};
 
-async function createRoom(cookie: string, name = "Boardroom"): Promise<Item> {
+const createRoom = async (
+  cookie: string,
+  name = "Boardroom"
+): Promise<Item> => {
   const { status, json } = await api(cookie, "POST", "/api/rooms", { name });
   assert.equal(status, 201);
   return itemOf(get(json, "data"));
-}
+};
 
 const nameOf = async (cookie: string, roomId: string): Promise<unknown> =>
   get((await api(cookie, "GET", `/api/rooms/${roomId}`)).json, "data", "name");

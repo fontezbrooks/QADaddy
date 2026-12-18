@@ -25,7 +25,7 @@ export interface Room {
 
 const INSERT_ORDER = sql`rowid`;
 
-function toAsset(row: AssetRow) {
+const toAsset = (row: AssetRow) => {
   const { id, type, name, timezone, url, durationSeconds, createdAt } = row;
   if (type === "clock") {
     return { id, type, name, timezone, createdAt };
@@ -34,11 +34,11 @@ function toAsset(row: AssetRow) {
     return { id, type, name, url, createdAt };
   }
   return { id, type, name, url, durationSeconds, createdAt };
-}
+};
 
 export type Asset = ReturnType<typeof toAsset>;
 
-function toRoom(row: RoomRow): Room {
+const toRoom = (row: RoomRow): Room => {
   const members = getDb()
     .select({ assetId: roomAssets.assetId })
     .from(roomAssets)
@@ -51,9 +51,9 @@ function toRoom(row: RoomRow): Room {
     assetIds: members.map((member) => member.assetId),
     createdAt: row.createdAt,
   };
-}
+};
 
-function findAssetRow(userId: string, id: string): AssetRow {
+const findAssetRow = (userId: string, id: string): AssetRow => {
   const row = getDb()
     .select()
     .from(assets)
@@ -63,9 +63,9 @@ function findAssetRow(userId: string, id: string): AssetRow {
     throw new HttpError(404, `Asset not found: ${id}`);
   }
   return row;
-}
+};
 
-function findRoomRow(userId: string, id: string): RoomRow {
+const findRoomRow = (userId: string, id: string): RoomRow => {
   const row = getDb()
     .select()
     .from(rooms)
@@ -75,10 +75,10 @@ function findRoomRow(userId: string, id: string): RoomRow {
     throw new HttpError(404, `Room not found: ${id}`);
   }
   return row;
-}
+};
 
 /** The room for a read: the owner's, or that of a user who accepted an invite to it that is still there. */
-function findReadableRoomRow(userId: string, id: string): RoomRow {
+const findReadableRoomRow = (userId: string, id: string): RoomRow => {
   const row = getDb().select().from(rooms).where(eq(rooms.id, id)).get();
   const isGuest = () =>
     getDb()
@@ -90,10 +90,10 @@ function findReadableRoomRow(userId: string, id: string): RoomRow {
     throw new HttpError(404, `Room not found: ${id}`);
   }
   return row;
-}
+};
 
 /** An invite is found under its own room only. */
-function findInviteRow(roomId: string, id: string): InviteRow {
+const findInviteRow = (roomId: string, id: string): InviteRow => {
   const row = getDb()
     .select()
     .from(invites)
@@ -103,11 +103,11 @@ function findInviteRow(roomId: string, id: string): InviteRow {
     throw new HttpError(404, `Invite not found: ${id}`);
   }
   return row;
-}
+};
 
 // ---------- assets ----------
 
-export function listAssets(userId: string, type?: AssetType): Asset[] {
+export const listAssets = (userId: string, type?: AssetType): Asset[] => {
   const owned = eq(assets.userId, userId);
   const where = type ? and(owned, eq(assets.type, type)) : owned;
   return getDb()
@@ -117,9 +117,9 @@ export function listAssets(userId: string, type?: AssetType): Asset[] {
     .orderBy(INSERT_ORDER)
     .all()
     .map(toAsset);
-}
+};
 
-export function createAsset(userId: string, input: AssetInput): Asset {
+export const createAsset = (userId: string, input: AssetInput): Asset => {
   const row = {
     id: randomUUID(),
     userId,
@@ -128,21 +128,21 @@ export function createAsset(userId: string, input: AssetInput): Asset {
   };
   getDb().insert(assets).values(row).run();
   return toAsset(row);
-}
+};
 
 export const getAsset = (userId: string, id: string): Asset =>
   toAsset(findAssetRow(userId, id));
 
 /** Also removes the asset from every room (foreign key cascade). */
-export function deleteAsset(userId: string, id: string): { id: string } {
+export const deleteAsset = (userId: string, id: string): { id: string } => {
   const row = findAssetRow(userId, id);
   getDb().delete(assets).where(eq(assets.id, row.id)).run();
   return { id: row.id };
-}
+};
 
 // ---------- rooms ----------
 
-export function listRooms(userId: string): Room[] {
+export const listRooms = (userId: string): Room[] => {
   // ponytail: one extra query per room for its asset ids; join and group if a user ever has many rooms.
   return getDb()
     .select()
@@ -151,9 +151,9 @@ export function listRooms(userId: string): Room[] {
     .orderBy(INSERT_ORDER)
     .all()
     .map(toRoom);
-}
+};
 
-export function createRoom(userId: string, name: string): Room {
+export const createRoom = (userId: string, name: string): Room => {
   const row = {
     id: randomUUID(),
     userId,
@@ -162,7 +162,7 @@ export function createRoom(userId: string, name: string): Room {
   };
   getDb().insert(rooms).values(row).run();
   return { id: row.id, name, assetIds: [], createdAt: row.createdAt };
-}
+};
 
 /** The owner's own room. Every write starts here. */
 export const getRoom = (userId: string, id: string): Room =>
@@ -173,21 +173,21 @@ export const readRoom = (userId: string, id: string): Room =>
   toRoom(findReadableRoomRow(userId, id));
 
 /** For the owner only: a guest who accepted an invite reads the room and changes nothing. */
-export function renameRoom(userId: string, id: string, name: string): Room {
+export const renameRoom = (userId: string, id: string, name: string): Room => {
   const row = findRoomRow(userId, id);
   getDb().update(rooms).set({ name }).where(eq(rooms.id, row.id)).run();
   return toRoom({ ...row, name });
-}
+};
 
 /** The assets themselves are kept. */
-export function deleteRoom(userId: string, id: string): { id: string } {
+export const deleteRoom = (userId: string, id: string): { id: string } => {
   const row = findRoomRow(userId, id);
   getDb().delete(rooms).where(eq(rooms.id, row.id)).run();
   return { id: row.id };
-}
+};
 
 /** For the owner or a guest. */
-export function listRoomAssets(userId: string, roomId: string): Asset[] {
+export const listRoomAssets = (userId: string, roomId: string): Asset[] => {
   const room = findReadableRoomRow(userId, roomId);
   return getDb()
     .select({ asset: assets })
@@ -197,13 +197,13 @@ export function listRoomAssets(userId: string, roomId: string): Asset[] {
     .orderBy(roomAssets.id)
     .all()
     .map((row) => toAsset(row.asset));
-}
+};
 
-export function addAssetToRoom(
+export const addAssetToRoom = (
   userId: string,
   roomId: string,
   assetId: string
-): Room {
+): Room => {
   const room = getRoom(userId, roomId);
   const asset = findAssetRow(userId, assetId);
   if (room.assetIds.includes(asset.id)) {
@@ -214,13 +214,13 @@ export function addAssetToRoom(
     .values({ roomId: room.id, assetId: asset.id })
     .run();
   return { ...room, assetIds: [...room.assetIds, asset.id] };
-}
+};
 
-export function removeAssetFromRoom(
+export const removeAssetFromRoom = (
   userId: string,
   roomId: string,
   assetId: string
-): Room {
+): Room => {
   const room = getRoom(userId, roomId);
   if (!room.assetIds.includes(assetId)) {
     throw new HttpError(404, `Asset ${assetId} is not in room ${room.id}`);
@@ -230,7 +230,7 @@ export function removeAssetFromRoom(
     .where(and(eq(roomAssets.roomId, room.id), eq(roomAssets.assetId, assetId)))
     .run();
   return { ...room, assetIds: room.assetIds.filter((id) => id !== assetId) };
-}
+};
 
 // ---------- invites: sharing a room ----------
 
@@ -244,7 +244,7 @@ const toInvite = ({ id, roomId, acceptedAt, createdAt }: InviteRow) => ({
 
 export type Invite = ReturnType<typeof toInvite>;
 
-export function listInvites(userId: string, roomId: string): Invite[] {
+export const listInvites = (userId: string, roomId: string): Invite[] => {
   const room = findRoomRow(userId, roomId);
   return getDb()
     .select()
@@ -253,9 +253,9 @@ export function listInvites(userId: string, roomId: string): Invite[] {
     .orderBy(INSERT_ORDER)
     .all()
     .map(toInvite);
-}
+};
 
-export function createInvite(userId: string, roomId: string): Invite {
+export const createInvite = (userId: string, roomId: string): Invite => {
   const room = findRoomRow(userId, roomId);
   const row = {
     id: randomUUID(),
@@ -266,28 +266,28 @@ export function createInvite(userId: string, roomId: string): Invite {
   };
   getDb().insert(invites).values(row).run();
   return toInvite(row);
-}
+};
 
 export const getInvite = (userId: string, roomId: string, id: string): Invite =>
   toInvite(findInviteRow(findRoomRow(userId, roomId).id, id));
 
 /** Also ends the access of the user who accepted it. */
-export function revokeInvite(
+export const revokeInvite = (
   userId: string,
   roomId: string,
   id: string
-): { id: string } {
+): { id: string } => {
   const row = findInviteRow(findRoomRow(userId, roomId).id, id);
   getDb().delete(invites).where(eq(invites.id, row.id)).run();
   return { id: row.id };
-}
+};
 
 /** For a user who is not the owner and has the invite's id. An invite is accepted once. */
-export function acceptInvite(
+export const acceptInvite = (
   userId: string,
   roomId: string,
   id: string
-): Invite {
+): Invite => {
   const row = findInviteRow(roomId, id);
   const room = getDb()
     .select()
@@ -311,4 +311,4 @@ export function acceptInvite(
     throw new HttpError(409, `Invite ${row.id} was already accepted`);
   }
   return toInvite({ ...row, acceptedAt });
-}
+};

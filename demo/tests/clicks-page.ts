@@ -125,10 +125,10 @@ export const smallSite = (
       .end(page ? `<!doctype html><title>x</title>${page(url)}` : "");
   });
 
-export async function until(
+export const until = async (
   check: () => boolean | Promise<boolean>,
   what: string
-): Promise<void> {
+): Promise<void> => {
   const deadline = Date.now() + WAIT_MS;
   while (!(await check())) {
     if (Date.now() > deadline) {
@@ -136,7 +136,7 @@ export async function until(
     }
     await sleep(POLL_MS);
   }
-}
+};
 
 const asList = (headers: Record<string, string>): NamedValue[] =>
   Object.entries(headers).map(([name, value]) => ({ name, value }));
@@ -145,9 +145,9 @@ const asList = (headers: Record<string, string>): NamedValue[] =>
  * Gives a function that says when the page asked for a finished call. The `startTime` of Playwright is when the call was sent, and
  * that can be later: the browser may first ask another address for leave. But `responseEnd` counts from when the page asked.
  */
-async function watchAsked(
+const watchAsked = async (
   devtools: CDPSession
-): Promise<(request: Request) => number> {
+): Promise<(request: Request) => number> => {
   const requests = new Map<string, { timestamp: number; wallTime: number }>();
   const answered: { url: string; sentAt: number; askedAt: number }[] = [];
   devtools.on(
@@ -177,13 +177,13 @@ async function watchAsked(
         url === request.url() &&
         Math.abs(sentAt - request.timing().startTime) < 1
     )?.askedAt ?? request.timing().startTime;
-}
+};
 
 /** What Chrome's DevTools hands an extension for a finished call. `askedAt` comes from watchAsked(). */
-async function entryOf(
+const entryOf = async (
   request: Request,
   askedAt: (request: Request) => number
-): Promise<Entry> {
+): Promise<Entry> => {
   const response = there(await request.response(), "an answer");
   const type = (await response.allHeaders())["content-type"] ?? "";
   const text = await response.text().catch(() => null);
@@ -210,7 +210,7 @@ async function entryOf(
       },
     },
   };
-}
+};
 
 /**
  * Opens `address` and the panel beside it, and runs `use` with (`written` only while `isStorageWatched`):
@@ -218,7 +218,7 @@ async function entryOf(
  * hold(isHeld) (an `eval` fails while held, as in DevTools while a page loads), recorded() (waits until the recorder is in
  * the page: a click in the first tenth of a second is missed), and helpers to read the panel.
  */
-export async function withPage(
+export const withPage = async (
   {
     browser,
     extension,
@@ -230,7 +230,7 @@ export async function withPage(
   },
   address: string,
   use: (beside: Beside) => Promise<void>
-): Promise<void> {
+): Promise<void> => {
   const [pageContext, panelContext] = await Promise.all([
     browser.newContext(),
     browser.newContext(),
@@ -393,7 +393,7 @@ export async function withPage(
     await pageContext.close();
     await panelContext.close();
   }
-}
+};
 
 export const isLocator = (value: unknown): value is Locator =>
   typeof value === "object" &&
@@ -402,7 +402,7 @@ export const isLocator = (value: unknown): value is Locator =>
   "filter" in value;
 
 /** The Playwright locator in `around` (a page, or a row of it) that the browser test has for a locator of the recorder: its own code is run. */
-export function finderOf(around: Page | Locator, locator: Written): Locator {
+export const finderOf = (around: Page | Locator, locator: Written): Locator => {
   const made: unknown = new Function("page", `return ${locatorCode(locator)}`)(
     around
   );
@@ -410,7 +410,7 @@ export function finderOf(around: Page | Locator, locator: Written): Locator {
     throw new TypeError(`No locator of Playwright: ${locatorCode(locator)}`);
   }
   return made;
-}
+};
 
 const isNamed = (value: unknown, ...fields: string[]): boolean =>
   typeof value === "object" &&
@@ -431,20 +431,20 @@ const isEvent = (value: unknown): value is RecordedEvent =>
     listOf(get(value, "ways"), "the ways").every(isRow));
 
 /** The events that the recorder gave. */
-export function eventsIn(value: unknown): RecordedEvent[] {
+export const eventsIn = (value: unknown): RecordedEvent[] => {
   if (!Array.isArray(value) || !value.every(isEvent)) {
     throw new TypeError(
       `Expected the events of the recorder, got ${JSON.stringify(value)}.`
     );
   }
   return value;
-}
+};
 
 /**
  * Records `use(page)` on a page with `html`, without the panel, and gives `check` the events, `find` (what Playwright finds
  * for a locator) and the page.
  */
-export async function recordOn(
+export const recordOn = async (
   browser: Browser | BrowserContext,
   html: string,
   use: (page: Page) => unknown,
@@ -453,7 +453,7 @@ export async function recordOn(
     find: (locator: Written | undefined) => Locator,
     page: Page
   ) => unknown
-): Promise<void> {
+): Promise<void> => {
   const page = await browser.newPage();
   try {
     await page.setContent(`<!doctype html><title>x</title>${html}`);
@@ -469,7 +469,7 @@ export async function recordOn(
   } finally {
     await page.close();
   }
-}
+};
 
 export type Result = "right" | "none" | "several" | "wrong" | "missing";
 
@@ -483,11 +483,11 @@ export const isUsed = (found: Element, used: Element): boolean =>
  * What Playwright finds for a locator of the recorder: 'right' is `element` and nothing else, 'none', 'several', 'wrong' is
  * another element, and 'missing' is no locator at all. `element` is a handle.
  */
-export async function checkFound(
+export const checkFound = async (
   page: Page,
   locator: Written | undefined,
   element: JSHandle<Element>
-): Promise<Result> {
+): Promise<Result> => {
   if (locator === undefined) {
     return "missing";
   }
@@ -498,13 +498,13 @@ export async function checkFound(
   }
   const isRight = await written.evaluate(isUsed, element);
   return isRight ? "right" : "wrong";
-}
+};
 
 /**
  * Checks the locator the recorder has for `target`, before the target is used: the page is then as it will be when the
  * browser test looks for it. Returns { locator, tag, role, result }, see checkFound().
  */
-export async function checkLocator(
+export const checkLocator = async (
   page: Page,
   target: Locator
 ): Promise<{
@@ -512,7 +512,7 @@ export async function checkLocator(
   tag: string;
   role: string;
   result: Result;
-}> {
+}> => {
   const handle = there(await target.elementHandle(), "the element");
   const looked = await handle.evaluateHandle((el) => {
     const { lookUp }: RecorderInPage = Reflect.get(
@@ -538,21 +538,21 @@ export async function checkLocator(
       await looked.getProperty("element")
     ),
   };
-}
+};
 
 /** Signs in with the keyboard: types the password and presses Enter. */
-export async function signIn(page: Page): Promise<void> {
+export const signIn = async (page: Page): Promise<void> => {
   await page.getByLabel("Password").click();
   await page.keyboard.type(PASSWORD);
   await page.keyboard.press("Enter");
   await page.getByRole("heading", { name: "Assets and Rooms" }).waitFor();
-}
+};
 
-export async function create(
+export const create = async (
   page: Page,
   name: string,
   button: string
-): Promise<void> {
+): Promise<void> => {
   await page
     .locator("form", { has: page.getByRole("button", { name: button }) })
     .getByLabel("Name")
@@ -560,4 +560,4 @@ export async function create(
   await page.keyboard.type(name);
   await page.getByRole("button", { name: button }).click();
   await page.getByText(`Created ${name}`).waitFor();
-}
+};

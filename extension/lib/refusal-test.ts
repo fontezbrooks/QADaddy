@@ -98,7 +98,7 @@ const signInOf = ({ signIn }: Refusals): SignIn =>
 // ---------- one step, sent by somebody else ----------
 
 // The URL parts of a step without the query parameters in `names`.
-function withoutParameters(parts: PlanPart[], names: string[]): PlanPart[] {
+const withoutParameters = (parts: PlanPart[], names: string[]): PlanPart[] => {
   if (names.length === 0) {
     return parts;
   }
@@ -121,7 +121,7 @@ function withoutParameters(parts: PlanPart[], names: string[]): PlanPart[] {
           ? []
           : [piece]
     );
-}
+};
 
 /** The plan as the second user sees it: the answers it got itself are in `own`. Those of the steps in `foreign` are the first user's. */
 const secondPlan = (plan: Plan, foreign: number[] = []): Plan => ({
@@ -132,7 +132,7 @@ const secondPlan = (plan: Plan, foreign: number[] = []): Plan => ({
 });
 
 // The sign-in with the second account.
-function secondSignIn({ plan, steps, links, refusals }: Context): SentStep {
+const secondSignIn = ({ plan, steps, links, refusals }: Context): SentStep => {
   const { fieldKey } = refusals;
   const signIn = signInOf(refusals);
   const names = new Map([
@@ -155,7 +155,7 @@ function secondSignIn({ plan, steps, links, refusals }: Context): SentStep {
       secretAt
     ),
   };
-}
+};
 
 const refCode = ({ step, path }: Ref, { steps }: Plan): string =>
   `${itemAt(steps, step).name}${optionalAccess(path)}`;
@@ -177,13 +177,13 @@ const ownValues = (
   ].filter((code) => code.startsWith("own."));
 
 // What a refused call is, for the report: { step: 13, call: "POST /api/rooms/*/assets", isWrite: true }
-function callCode(index: number, context: Context): string {
+const callCode = (index: number, context: Context): string => {
   const step = itemAt(context.steps, index);
   const { call } = context.refusals.calls.find(
     (one) => one.index === index
   ) ?? { call: itemAt(context.names, index) };
   return `{ step: ${index + 1}, call: ${quote(call)}, isWrite: ${!isRead(step)}${isGraphql(step) ? ", isGraphql: true" : ""}${context.refusals.isAlsoBefore(index) ? ", isAlsoBefore: true" : ""} }`;
-}
+};
 
 const ONCE = ["...ONCE"];
 
@@ -204,10 +204,10 @@ const isRedirect = ({ status }: SentStep): boolean =>
 const answeredItself = (step: SentStep): string[] =>
   isRedirect(step) ? [] : ["maxRedirects: 0"];
 
-function firstUsersAttempt(
+const firstUsersAttempt = (
   { index, kind }: RefusedCall,
   context: Context
-): string[] {
+): string[] => {
   const { plan, refusals } = context;
   const step = sentAt(plan, index);
   const isWithoutSignIn = kind === KINDS[0].mark;
@@ -229,13 +229,13 @@ function firstUsersAttempt(
     requestCall(sent, plan, { client, more: ONCE }),
     ");"
   );
-}
+};
 
 // { before, after }: what the second user sends before the real call, for records of the first user, and after it, for its own.
-function secondUsersCalls(
+const secondUsersCalls = (
   index: number,
   context: Context
-): { before: string[]; after: string[] } {
+): { before: string[]; after: string[] } => {
   const { plan, refusals } = context;
   const attempts = refusals.calls.flatMap((call) =>
     call.index === index && call.foreign !== undefined ? [call.foreign] : []
@@ -306,15 +306,15 @@ function secondUsersCalls(
       attempts.length === 0 ? ");" : ", isAsked);"
     ),
   };
-}
+};
 
 // ---------- one step ----------
 
-function stepLines(
+const stepLines = (
   step: PlannedStep,
   index: number,
   context: Context
-): string[] {
+): string[] => {
   const { plan, refusals, steps } = context;
   if (step.leftOut !== undefined) {
     return [
@@ -376,7 +376,7 @@ function stepLines(
     "});",
     "",
   ];
-}
+};
 
 // ---------- the helpers of the test ----------
 
@@ -426,7 +426,7 @@ const ABOUT_KIND: Record<Mark, string> = {
 };
 
 // How many of the recorded calls are tested, and what became of the others.
-function summaryOf({
+const summaryOf = ({
   steps,
   tested,
   repeated,
@@ -435,7 +435,7 @@ function summaryOf({
   early,
   notSignedIn,
   notReplayed,
-}: Counts): string {
+}: Counts): string => {
   const are = (number: number, word = ""): string =>
     `${number}${word} ${number === 1 ? "is" : "are"}`;
   const were = (number: number): string =>
@@ -461,16 +461,16 @@ function summaryOf({
       : []),
     ...(notReplayed > 0 ? [`${notReplayed} cannot be replayed.`] : []),
   ].join(" ");
-}
+};
 
 // Who the first user is: a variable, or the user name as it was recorded.
-function firstAddress({ plan, refusals }: Context): FirstAddress {
+const firstAddress = ({ plan, refusals }: Context): FirstAddress => {
   const signIn = signInOf(refusals);
   const name = plan.variables.get(
     refusals.fieldKey(signIn.index, signIn.account)
   );
   return { name: name ?? null, value: String(signIn.account.value) };
-}
+};
 
 /**
  * The refusal test of a chain: { text, run, calls, notes, noSignIn, counts, summary, second, needed }. `calls` are those it sends that must be refused, as
@@ -478,7 +478,7 @@ function firstAddress({ plan, refusals }: Context): FirstAddress {
  * the recording holds no sign-in, or is ''. `counts` are the recorded calls by what became of them, and `summary` is that in words. `second` is { calls, reason, firstAddress }: how many calls need a second
  * account, why there can be none, and the address it must differ from. `again` is the command line that made the test, when one did. `run` is null when there is nothing to test, and `text` then says why.
  */
-export function generateRefusalTest(
+export const generateRefusalTest = (
   steps: Step[],
   links: Link[],
   {
@@ -486,7 +486,7 @@ export function generateRefusalTest(
     choices = NO_CHOICES,
     again,
   }: { redact?: boolean; choices?: Choices; again?: string | undefined } = {}
-): RefusalTest {
+): RefusalTest => {
   if (steps.length === 0) {
     return { ...noTest(""), text: `// ${EMPTY}\n` };
   }
@@ -626,7 +626,7 @@ export function generateRefusalTest(
     second: { ...second, firstAddress: address },
     needed: requiredNames(plan, true),
   };
-}
+};
 
 export const SAME_ACCOUNT =
   "QADADDY_EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.";

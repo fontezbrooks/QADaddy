@@ -49,10 +49,10 @@ before(() => {
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A new Playwright project that holds the test made from `steps`. */
-function makeProject(
+const makeProject = (
   steps: Step[],
   options: { redact?: boolean } = {}
-): Project {
+): Project => {
   const folder = join(dir, randomUUID());
   const { links } = correlate(steps);
   const { file, command } = there(
@@ -66,7 +66,7 @@ function makeProject(
   writeFileSync(join(folder, "playwright.config.ts"), CONFIG);
   writeFileSync(join(folder, "tests", file), text);
   return { folder, command, text };
-}
+};
 
 // ---------- a local server: failing runs, and the bytes that are sent ----------
 

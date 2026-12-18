@@ -43,11 +43,14 @@ test("the Server Action and the two ?_rsc= page fetches are steps marked as left
   assert.ok(isSignIn(itemAt(steps, 0)), "the first step is the sign-in");
   assert.equal(pageFetches.length, 2);
   assert.equal(leftOut.length, 3);
-  assert.match(text(action.leftOut, "its reason"), /^Next\.js Server Action: /);
+  assert.match(
+    text(action.leftOut, "its reason"),
+    /^Next\.js Server Action: /u
+  );
   for (const step of pageFetches) {
     assert.match(
       text(step.leftOut, "its reason"),
-      /^Next\.js page fetch \(\?_rsc=\): /
+      /^Next\.js page fetch \(\?_rsc=\): /u
     );
   }
   // The action sits between the JSON calls: the room is created before it and the clock is added after it.
@@ -105,7 +108,7 @@ test("scripts from the action recording leave the three steps out with a comment
     // Nothing of the action is sent or kept: not its id, its body or its answer.
     assert.doesNotMatch(
       script,
-      /next-action|WebKitFormBoundary|\$K1|Main boardroom|multipart/i
+      /next-action|WebKitFormBoundary|\$K1|Main boardroom|multipart/iu
     );
     assert.ok(
       !script.includes(text(header(action, "next-action"), "the action id"))
@@ -119,15 +122,15 @@ test("scripts from the action recording leave the three steps out with a comment
     );
     assert.doesNotMatch(
       script,
-      /QADADDY_X_CSRF_TOKEN|\bQADADDY_COOKIE\b|demo-password|session_token/
+      /QADADDY_X_CSRF_TOKEN|\bQADADDY_COOKIE\b|demo-password|session_token/u
     );
   }
   assert.deepEqual(
-    generateBash(steps, links).match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm),
+    generateBash(steps, links).match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gmu),
     ["QADADDY_PASSWORD"]
   );
   assert.deepEqual(
-    generateTypeScript(steps, links).match(/missing\("[^"]+"\)/g),
+    generateTypeScript(steps, links).match(/missing\("[^"]+"\)/gu),
     ['missing("QADADDY_PASSWORD")']
   );
 });

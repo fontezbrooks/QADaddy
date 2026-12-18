@@ -154,13 +154,13 @@ export const surveyRows = async (
       );
       const idsIn = (text: string) =>
         [
-          ...(text.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi) ?? []),
-          ...text.split(/[^\w.~:+=-]+/),
-          ...text.split(/[^A-Za-z0-9]+/),
+          ...(text.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu) ?? []),
+          ...text.split(/[^\w.~:+=-]+/u),
+          ...text.split(/[^A-Za-z0-9]+/u),
         ].filter(
           (word) =>
-            /^\d{6,}$/.test(word) ||
-            (word.length >= 12 && /\d/.test(word) && /[a-z]/i.test(word))
+            /^\d{6,}$/u.test(word) ||
+            (word.length >= 12 && /\d/u.test(word) && /[a-z]/iu.test(word))
         );
       const { copy = [], real = [] } = Object.groupBy(
         document.querySelectorAll(
@@ -198,7 +198,7 @@ export const surveyRows = async (
           const ids = {
             text: idsIn(row.textContent),
             link: attributes((name) => name === "href"),
-            attribute: attributes((name) => /^(id|data-.*)$/.test(name)),
+            attribute: attributes((name) => /^(id|data-.*)$/u.test(name)),
           };
           return {
             kind: row.getAttribute("role") ?? row.localName,

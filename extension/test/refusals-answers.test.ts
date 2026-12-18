@@ -42,23 +42,23 @@ test("what counts as refused: the statuses of each kind, and never 400, 408, 422
     assert.deepEqual((await run({ status })).problems, [], String(status));
   }
   for (const [status, reason] of [
-    [400, /wrong in another way/],
-    [401, /not signed in/],
-    [422, /wrong in another way/],
-    [429, /too many calls/],
-    [500, /the site itself failed/],
-    [503, /the site itself failed/],
-    [302, /sent on to/],
-    [409, /409/],
+    [400, /wrong in another way/u],
+    [401, /not signed in/u],
+    [422, /wrong in another way/u],
+    [429, /too many calls/u],
+    [500, /the site itself failed/u],
+    [503, /the site itself failed/u],
+    [302, /sent on to/u],
+    [409, /409/u],
   ] satisfies [number, RegExp][]) {
     const { problems } = await run({ status, location: "/elsewhere?code=abc" });
     assert.equal(problems.length, 1, String(status));
     assert.match(
       itemAt(problems, 0),
-      /^Step 3, GET \/notes\/\*: it is not clear whether this is refused/
+      /^Step 3, GET \/notes\/\*: it is not clear whether this is refused/u
     );
     assert.match(itemAt(problems, 0), reason);
-    assert.doesNotMatch(itemAt(problems, 0), /code=abc|was NOT refused/);
+    assert.doesNotMatch(itemAt(problems, 0), /code=abc|was NOT refused/u);
   }
   const { problems } = await run({
     error:
@@ -66,9 +66,9 @@ test("what counts as refused: the statuses of each kind, and never 400, 408, 422
   });
   assert.match(
     itemAt(problems, 0),
-    /not clear .*no answer.*connect ECONNRESET/s
+    /not clear .*no answer.*connect ECONNRESET/su
   );
-  assert.doesNotMatch(itemAt(problems, 0), /token-for/);
+  assert.doesNotMatch(itemAt(problems, 0), /token-for/u);
 });
 
 test("what counts as refused: without sign-in a redirect to a sign-in page, which is not followed, and no other redirect", async () => {
@@ -89,7 +89,7 @@ test("what counts as refused: without sign-in a redirect to a sign-in page, whic
   for (const location of ["/notes/", "/authors", "/", undefined]) {
     assert.match(
       (await run(location)).problems[0] ?? "",
-      /not clear/,
+      /not clear/u,
       String(location)
     );
   }
@@ -232,11 +232,11 @@ test("GraphQL: errors and an empty answer are told from data", async () => {
   }
   assert.match(
     itemAt((await run({ data: { note: { text: "secret" } } })).problems, 0),
-    /NOT refused/
+    /NOT refused/u
   );
   assert.doesNotMatch(
     itemAt((await run({ data: { note: { text: "secret" } } })).problems, 0),
-    /The answer was empty/
+    /The answer was empty/u
   );
   for (const body of [
     { errors: [{ message: "Cannot access 'x' before initialization" }] },
@@ -244,7 +244,7 @@ test("GraphQL: errors and an empty answer are told from data", async () => {
   ]) {
     assert.match(
       itemAt((await run(body)).problems, 0),
-      /not clear/,
+      /not clear/u,
       JSON.stringify(body)
     );
   }
@@ -283,7 +283,7 @@ for (const [name, body] of Object.entries(NO_GRAPHQL_ANSWER)) {
       starts
     );
     for (const problem of problems) {
-      assert.match(problem, /It is no GraphQL answer, perhaps an error page/);
+      assert.match(problem, /It is no GraphQL answer, perhaps an error page/u);
     }
   });
 }
@@ -300,7 +300,7 @@ test("GraphQL: null for all that was asked is a refusal of a query, and not clea
     assert.equal(problems.length, 1, body);
     assert.match(
       itemAt(problems, 0),
-      /^Step 2, POST \/graphql AddNote: it is not clear whether this is refused without sign-in\..*It holds no data and no error\./s
+      /^Step 2, POST \/graphql AddNote: it is not clear whether this is refused without sign-in\..*It holds no data and no error\./su
     );
   }
 });
@@ -323,7 +323,7 @@ test('GraphQL: errors that say "not allowed" are a refusal of a query and of a m
   ]) {
     const { problems } = await runGraphql({ alone: body, foreign: body });
     assert.equal(
-      problems.filter((problem) => /was NOT refused/.test(problem)).length,
+      problems.filter((problem) => /was NOT refused/u.test(problem)).length,
       3,
       body
     );
@@ -391,29 +391,29 @@ test("GraphQL: an error without data is not clear, and says that nothing was giv
 
   assert.equal(problems.length, 3);
   for (const problem of problems) {
-    assert.match(problem, /not clear whether/);
+    assert.match(problem, /not clear whether/u);
   }
   const [write, ...reads] = problems;
   assert.doesNotMatch(
     there(write, "the problem of the write"),
-    /nothing was given away/
+    /nothing was given away/u
   );
   assert.match(
     there(write, "the problem of the write"),
-    /GraphQL errors that do not say that the call is refused/
+    /GraphQL errors that do not say that the call is refused/u
   );
   for (const read of reads) {
     assert.match(
       read,
-      /It holds an error of GraphQL that does not say that the call is refused, and no data\. So nothing was given away/
+      /It holds an error of GraphQL that does not say that the call is refused, and no data\. So nothing was given away/u
     );
   }
   const next = await runGraphql({
     foreign:
       '{"errors":[{"message":"Internal server error"}],"data":{"note":{"text":"x"}}}',
   });
-  assert.match(itemAt(next.problems, 0), /not clear/);
-  assert.doesNotMatch(itemAt(next.problems, 0), /nothing was given away/);
+  assert.match(itemAt(next.problems, 0), /not clear/u);
+  assert.doesNotMatch(itemAt(next.problems, 0), /nothing was given away/u);
 });
 
 // ---------- N5: calls that may be open ----------
@@ -447,15 +447,15 @@ test("an open call is named with both explanations and the words that mark it, a
   const problem = itemAt(problems, 0);
   assert.match(
     problem,
-    /^Step 16, GET \/api\/auth\/get-session, was NOT refused without sign-in\./
+    /^Step 16, GET \/api\/auth\/get-session, was NOT refused without sign-in\./u
   );
-  assert.match(problem, /without sign-in/);
-  assert.match(problem, /answered 200/);
-  assert.match(problem, /security bug/);
-  assert.match(problem, /The answer was empty/);
-  assert.match(problem, /meant to be open/);
+  assert.match(problem, /without sign-in/u);
+  assert.match(problem, /answered 200/u);
+  assert.match(problem, /security bug/u);
+  assert.match(problem, /The answer was empty/u);
+  assert.match(problem, /meant to be open/u);
   const [mark] = there(
-    problem.match(/no sign-in: GET \/api\/auth\/get-session/),
+    problem.match(/no sign-in: GET \/api\/auth\/get-session/u),
     "the mark"
   );
 
@@ -522,6 +522,6 @@ test("a mark without a kind is for all kinds, one with a kind for that one, and 
   ]);
   assert.match(
     notesOf([SIGN_IN, MAKE, READ], { ...NO_CHOICES, openCalls: ["GET /note"] }),
-    /"GET \/note" in "Calls not to check" fits no call/
+    /"GET \/note" in "Calls not to check" fits no call/u
   );
 });

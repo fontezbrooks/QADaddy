@@ -79,7 +79,7 @@ export type LastingLink = Link & {
 // The words of a GraphQL text outside all brackets: "query A" or "fragment F on T mutation B".
 const outerWords = (text: string): string => {
   const bare = text.replaceAll(
-    /"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|#[^\n]*/g,
+    /"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|#[^\n]*/gu,
     " "
   );
   return [...bare].reduce(
@@ -103,7 +103,7 @@ const isQuery = (operation: Json): boolean => {
   }
   const found = [
     ...outerWords(operation.query).matchAll(
-      /\b(query|mutation|subscription)\b\s*(\w*)/g
+      /\b(query|mutation|subscription)\b\s*(\w*)/gu
     ),
   ].map(([, type, name]) => ({ type, name }));
   const named = found.find(
@@ -113,7 +113,7 @@ const isQuery = (operation: Json): boolean => {
     return named.type === "query";
   }
   return found.length === 0
-    ? /^\s*\{/.test(operation.query.replaceAll(/#[^\n]*/g, ""))
+    ? /^\s*\{/u.test(operation.query.replaceAll(/#[^\n]*/gu, ""))
     : found.every(({ type }) => type === "query");
 };
 
@@ -205,7 +205,7 @@ const promptCalls = (
 
 // Where a page is, without what changes in it. Some pages keep their place after a "#".
 const placeOfPage = ({ page }: Pick<Action, "page">): string =>
-  `${withoutQuery(page)}${/^#!?\//.test(new URL(page).hash) ? new URL(page).hash : ""}`;
+  `${withoutQuery(page)}${/^#!?\//u.test(new URL(page).hash) ? new URL(page).hash : ""}`;
 
 /** For each action the one that opened its page: an opening, or an earlier action after which the address was another one. */
 const pageOpeners = (

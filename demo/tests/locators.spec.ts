@@ -419,7 +419,7 @@ test(
         const locators = events.map(({ locator }) => locator);
         assert.ok(events.filter(({ value }) => value === typed).length >= 2);
         assert.ok(locators.every((locator) => locator !== undefined));
-        assert.doesNotMatch(JSON.stringify(locators), new RegExp(typed));
+        assert.doesNotMatch(JSON.stringify(locators), new RegExp(typed, "u"));
         for (const locator of locators) {
           assert.equal(await find(locator).count(), 1, JSON.stringify(locator));
         }
@@ -449,7 +449,7 @@ test(
       async (events, find) => {
         assert.doesNotMatch(
           JSON.stringify(events.map(({ locator }) => locator)),
-          /typed-in-here/
+          /typed-in-here/u
         );
         for (const { locator } of events) {
           assert.equal(await find(locator).count(), 1, JSON.stringify(locator));

@@ -157,7 +157,7 @@ const keyOnly = loadKeyOnlySteps();
 const keyOnlyLinks = correlate(keyOnly).links;
 const keyChainIds = keyChain.filter(isDemoWrite).slice(0, 2).map(responseId);
 const recordedKey = keyInRecording();
-const ANY_KEY = /[0-9a-f]{64}/;
+const ANY_KEY = /[0-9a-f]{64}/u;
 
 const listKeys = async (cookie: string): Promise<Item[]> =>
   itemsOf(
@@ -215,7 +215,7 @@ for (const [language, command, file, generate, needs] of languages) {
 
       assert.doesNotMatch(
         text,
-        /\bQADADDY_COOKIE\b|QADADDY_X_API_KEY|QADADDY_X_CSRF_TOKEN|demo-password|session_token/
+        /\bQADADDY_COOKIE\b|QADADDY_X_API_KEY|QADADDY_X_CSRF_TOKEN|demo-password|session_token/u
       );
       assert.ok(
         !text.includes(recordedKey),
@@ -237,9 +237,9 @@ for (const [language, command, file, generate, needs] of languages) {
         env: chainEnv(),
       });
 
-      assert.doesNotMatch(stdout + stderr, /"token"|session_token|"key"/);
+      assert.doesNotMatch(stdout + stderr, /"token"|session_token|"key"/u);
       assert.doesNotMatch(stdout + stderr, ANY_KEY);
-      assert.match(stdout, /Lobby clock|Boardroom/, "the other responses are");
+      assert.match(stdout, /Lobby clock|Boardroom/u, "the other responses are");
     }
   );
 
@@ -251,7 +251,7 @@ for (const [language, command, file, generate, needs] of languages) {
 
       assert.doesNotMatch(
         text,
-        /\bQADADDY_COOKIE\b|\bJAR|[Cc]ookie|QADADDY_PASSWORD|QADADDY_X_CSRF_TOKEN/
+        /\bQADADDY_COOKIE\b|\bJAR|[Cc]ookie|QADADDY_PASSWORD|QADADDY_X_CSRF_TOKEN/u
       );
       assert.ok(
         !text.includes(recordedKey),
@@ -277,7 +277,7 @@ for (const [language, command, file, generate, needs] of languages) {
       });
 
       assert.ok(!(stdout + stderr).includes(key));
-      assert.match(stdout, /Lobby clock|Boardroom/);
+      assert.match(stdout, /Lobby clock|Boardroom/u);
     }
   );
 
@@ -302,12 +302,12 @@ for (const [language, command, file, generate, needs] of languages) {
 
       await assert.rejects(
         run(command, [keyOnlyScript()], { env: keyEnv() }),
-        /QADADDY_X_API_KEY/
+        /QADADDY_X_API_KEY/u
       );
       for (const key of [revoked.key, "f".repeat(64), recordedKey]) {
         await assert.rejects(
           run(command, [keyOnlyScript()], { env: keyEnv(key) }),
-          /401|unknown or revoked/
+          /401|unknown or revoked/u
         );
       }
       assert.deepEqual(
@@ -327,7 +327,7 @@ for (const [language, command, file, generate, needs] of languages) {
 const shareChain = loadShareSteps();
 const shareLinks = correlate(shareChain).links;
 const isInvitePath = (step: Step): boolean =>
-  /\/invites(\/|$)/.test(new URL(step.url).pathname);
+  /\/invites(\/|$)/u.test(new URL(step.url).pathname);
 const isInviteCreate = (step: Step): boolean =>
   step.method === "POST" && isInvitePath(step);
 const isRevoke = (step: Step): boolean =>
@@ -372,7 +372,7 @@ for (const [language, command, file, generate, needs] of languages) {
       );
       assert.doesNotMatch(
         text,
-        /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/
+        /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/u
       );
       assert.ok(
         !text.includes(recordedInviteId),
@@ -433,7 +433,7 @@ for (const [language, command, file, generate, needs] of languages) {
           ],
           { env: chainEnv() }
         ),
-        /404|Invite not found/
+        /404|Invite not found/u
       );
     }
   );
@@ -455,7 +455,8 @@ const actionIds = actionChain
   .slice(0, 2)
   .map(responseId);
 const LEFT_OUT = new RegExp(
-  `${actionAt + 1}\\. Left out: POST / \\(Next\\.js Server Action`
+  `${actionAt + 1}\\. Left out: POST / \\(Next\\.js Server Action`,
+  "u"
 );
 
 for (const [language, command, file, generate, needs] of languages) {
@@ -489,7 +490,7 @@ for (const [language, command, file, generate, needs] of languages) {
       assert.match(text, LEFT_OUT);
       assert.doesNotMatch(
         text,
-        /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token|[Nn]ext-[Aa]ction|Main boardroom/
+        /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token|[Nn]ext-[Aa]ction|Main boardroom/u
       );
       await checkTwoRuns(
         command,
@@ -511,14 +512,14 @@ for (const [language, command, file, generate, needs] of languages) {
 
       assert.match(stderr, LEFT_OUT);
       assert.equal(
-        stderr.match(/Left out: GET \/\?_rsc=/g)?.length,
+        stderr.match(/Left out: GET \/\?_rsc=/gu)?.length,
         2,
         "the two page fetches after the sign-in are named too"
       );
-      assert.match(stdout, /Boardroom/);
+      assert.match(stdout, /Boardroom/u);
       assert.doesNotMatch(
         stdout + stderr,
-        /Main boardroom|"token"|session_token/
+        /Main boardroom|"token"|session_token/u
       );
     }
   );

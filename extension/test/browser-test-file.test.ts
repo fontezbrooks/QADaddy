@@ -100,7 +100,7 @@ test("when several actions have no locator, the comment says how many", () => {
 
   assert.match(
     text,
-    /^\/\/ No browser test: 2 of the 2 recorded actions have no locator, /
+    /^\/\/ No browser test: 2 of the 2 recorded actions have no locator, /u
   );
 });
 
@@ -187,16 +187,16 @@ test("no password, token or cookie is in the test, and with Redact secrets on in
   }
   assert.match(
     text,
-    /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);/
+    /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);/u
   );
   assert.match(
     text,
-    /const QADADDY_EMAIL = process\.env\.QADADDY_EMAIL \?\? "ann@example\.com";/
+    /const QADADDY_EMAIL = process\.env\.QADADDY_EMAIL \?\? "ann@example\.com";/u
   );
   // With the secrets kept, what was typed into a password field is asked for all the same.
   assert.match(
     browserTest(CHAIN, { redact: false }).text,
-    /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);/
+    /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);/u
   );
 });
 
@@ -260,7 +260,7 @@ test("the choices of a list that takes several are saved one by one, without the
   ]);
   assert.doesNotMatch(
     text(get(saved([`Key ${SECRET_TEXT}`]), "values", 0), "the value"),
-    /99aa88/
+    /99aa88/u
   );
   for (const values of ["Mon", [5], {}]) {
     assert.equal(
@@ -288,8 +288,8 @@ test("hostile names stay inside their quotes", () => {
     text.includes(`page.getByText(${JSON.stringify(hostile)}, { exact: true })`)
   );
   assert.doesNotMatch(
-    text.replaceAll(/"(?:[^"\\\n]|\\.)*"/g, '""').replaceAll("\\$", ""),
-    /\$\{process/
+    text.replaceAll(/"(?:[^"\\\n]|\\.)*"/gu, '""').replaceAll("\\$", ""),
+    /\$\{process/u
   );
 });
 
@@ -308,6 +308,6 @@ test("a recording without actions gives a browser test that says why there is no
   assert.ok(chainOf(recording).steps.length > 5);
   assert.match(
     browserTest(recording).text,
-    /^\/\/ No browser test: no clicks were recorded/
+    /^\/\/ No browser test: no clicks were recorded/u
   );
 });

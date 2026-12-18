@@ -66,7 +66,7 @@ const createRoom = async (name = "Boardroom", client = api): Promise<Item> => {
 // Better Auth's API key plugin serves create, list and delete under /api/auth/api-key. They take the
 // session cookie. The API of this site then takes the key in X-Api-Key in place of the cookie.
 
-const KEY_PATTERN = /^[0-9a-f]{64}$/;
+const KEY_PATTERN = /^[0-9a-f]{64}$/u;
 const UNKNOWN_KEY = "f".repeat(64);
 // more than the plugin's default limit of 10 requests a day for one key
 const KEY_CALLS_IN_A_ROW = 12;
@@ -184,7 +184,7 @@ test("an unknown key, an empty key and a revoked key are 401", async () => {
   ]) {
     const refused = await keyClient(wrong)("GET", "/api/assets");
     assert.equal(refused.status, 401, `key "${wrong}"`);
-    assert.match(errorOf(refused), /API key/);
+    assert.match(errorOf(refused), /API key/u);
   }
   assert.equal(
     (
@@ -383,5 +383,5 @@ test("there is no CSRF token for a key", async () => {
   const answer = await keyClient((await createKey()).key)("GET", "/api/csrf");
 
   assert.equal(answer.status, 400);
-  assert.match(errorOf(answer), /API key/);
+  assert.match(errorOf(answer), /API key/u);
 });

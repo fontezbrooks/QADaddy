@@ -10,7 +10,7 @@ import { get, listOf, parse, recordOf } from "../../extension/test/helpers.ts";
 import { FIXTURES, makeProject, cli, write, saved, clicked } from "./tool.ts";
 
 const USAGE =
-  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\] <file\.\.\.> \[-- <Playwright options>\]\n$/;
+  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\] <file\.\.\.> \[-- <Playwright options>\]\n$/u;
 /** A recording of step 1, when the clicks had no locators yet. */
 const withoutLocators = (): string => {
   const log = recordOf(get(parse(clicked()), "log"), "the log");
@@ -39,7 +39,7 @@ test("the help says what each command sends, and that refusal tests belong on a 
     assert.match(`${stdout.split("\n")[0]}\n`, USAGE);
     assert.match(
       stdout,
-      /--refusals .*must refuse.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2.*test system only, with accounts made for testing/s
+      /--refusals .*must refuse.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2.*test system only, with accounts made for testing/su
     );
   }
 });
@@ -60,32 +60,32 @@ const WRONG: Wrong[] = [
   [
     "an unknown format",
     ["generate", "a.har.json", "--format", "python"],
-    /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash, browser or refusals\.\n$/,
+    /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash, browser or refusals\.\n$/u,
   ],
   [
     "a format without a value",
     ["generate", "a.har.json", "--format"],
-    /^qadaddy: .*--format.*\n$/,
+    /^qadaddy: .*--format.*\n$/u,
   ],
   [
     "a name every object has",
     ["generate", "a.har.json", "--format", "constructor"],
-    /^qadaddy: Unknown format "constructor"/,
+    /^qadaddy: Unknown format "constructor"/u,
   ],
   [
     "an unknown option",
     ["generate", "a.har.json", "--fast"],
-    /^qadaddy: .*--fast.*\n$/,
+    /^qadaddy: .*--fast.*\n$/u,
   ],
   [
     'a Playwright option without "--"',
     ["run", "a.har.json", "--headed"],
-    /^qadaddy: .*--headed.*\n$/,
+    /^qadaddy: .*--headed.*\n$/u,
   ],
   [
     'an option for Playwright before "--", with --browser',
     ["run", "--browser", "clicks.har.json", "--headed"],
-    /^qadaddy: .*--headed.*\n$/,
+    /^qadaddy: .*--headed.*\n$/u,
   ],
   ...[
     ["generate", "--format", "browser"],
@@ -94,17 +94,17 @@ const WRONG: Wrong[] = [
     [
       `${command.join(" ")}: a file without clicks`,
       [...command, "a.har.json"],
-      /^qadaddy: a\.har\.json: No browser test: no clicks were recorded\. Tick "Record clicks" and record again\.\n$/,
+      /^qadaddy: a\.har\.json: No browser test: no clicks were recorded\. Tick "Record clicks" and record again\.\n$/u,
     ],
     [
       `${command.join(" ")}: clicks from before there were locators`,
       [...command, "old.har.json"],
-      /^qadaddy: old\.har\.json: No browser test: 2 of the 2 recorded actions have no locator, .* Record it again\.\n$/,
+      /^qadaddy: old\.har\.json: No browser test: 2 of the 2 recorded actions have no locator, .* Record it again\.\n$/u,
     ],
     [
       `${command.join(" ")}: a file that is not a HAR`,
       [...command, "not.har.json"],
-      /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/,
+      /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/u,
     ],
   ]),
   ...[
@@ -114,85 +114,85 @@ const WRONG: Wrong[] = [
     [
       `${command.join(" ")}: a file in which nobody is signed in`,
       [...command, "open.har.json"],
-      /^qadaddy: open\.har\.json: No refusal test: no call was sent with a session, a token or a key after a sign-in\.\n$/,
+      /^qadaddy: open\.har\.json: No refusal test: no call was sent with a session, a token or a key after a sign-in\.\n$/u,
     ],
     [
       `${command.join(" ")}: a file with no requests`,
       [...command, "none.har.json"],
-      /^qadaddy: none\.har\.json: No requests to replay: [^\n]*\n$/,
+      /^qadaddy: none\.har\.json: No requests to replay: [^\n]*\n$/u,
     ],
     [
       `${command.join(" ")}: a file that is not a HAR`,
       [...command, "not.har.json"],
-      /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/,
+      /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/u,
     ],
   ]),
   [
     "run --refusals: a file without a refusal test after a good one",
     ["run", "--refusals", "a.har.json", "open.har.json"],
-    /^qadaddy: open\.har\.json: No refusal test/,
+    /^qadaddy: open\.har\.json: No refusal test/u,
   ],
   [
     "run with --browser and --refusals",
     ["run", "--browser", "--refusals", "clicks.har.json"],
-    /^qadaddy: Use --browser or --refusals, not both\.\n$/,
+    /^qadaddy: Use --browser or --refusals, not both\.\n$/u,
   ],
   [
     "run --browser: a file without clicks after a good one",
     ["run", "--browser", "clicks.har.json", "a.har.json"],
-    /^qadaddy: a\.har\.json: No browser test: no clicks/,
+    /^qadaddy: a\.har\.json: No browser test: no clicks/u,
   ],
   [
     "run --browser: two files of one name",
     ["run", "--browser", "clicks.har.json", "folder/clicks.har.json"],
-    /would both become clicks\.spec\.ts/,
+    /would both become clicks\.spec\.ts/u,
   ],
   ...["generate", "run"].flatMap((command): Wrong[] => [
     [
       `${command}: a file that is missing`,
       [command, "recordings/*.har.json"],
-      /^qadaddy: recordings\/\*\.har\.json: There is no such file\.\n$/,
+      /^qadaddy: recordings\/\*\.har\.json: There is no such file\.\n$/u,
     ],
     [
       `${command}: a folder`,
       [command, "folder"],
-      /^qadaddy: folder: This is a folder, not a file\.\n$/,
+      /^qadaddy: folder: This is a folder, not a file\.\n$/u,
     ],
     [
       `${command}: a file that is not a HAR`,
       [command, "not.har.json"],
-      /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/,
+      /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/u,
     ],
     [
       `${command}: a file of a newer QADaddy`,
       [command, "newer.har.json"],
-      /^qadaddy: newer\.har\.json: This file was made by a newer QADaddy\.\n$/,
+      /^qadaddy: newer\.har\.json: This file was made by a newer QADaddy\.\n$/u,
     ],
     [
       `${command}: a file with no requests`,
       [command, "none.har.json"],
-      /^qadaddy: none\.har\.json: There are no requests to replay in this file\.\n$/,
+      /^qadaddy: none\.har\.json: There are no requests to replay in this file\.\n$/u,
     ],
     [
       `${command}: a file with left-out requests only`,
       [command, "left-out.har.json"],
-      /^qadaddy: left-out\.har\.json: There are no requests to replay in this file\.\n$/,
+      /^qadaddy: left-out\.har\.json: There are no requests to replay in this file\.\n$/u,
     ],
   ]),
   [
     "run: a wrong file after a good one",
     ["run", "a.har.json", "not.har.json"],
-    /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/,
+    /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/u,
   ],
   [
     "run: two files of one name",
     ["run", "a.har.json", "folder/a.har.json"],
-    /^qadaddy: a\.har\.json and folder\/a\.har\.json would both become a\.spec\.ts\. Rename one\.\n$/,
+    /^qadaddy: a\.har\.json and folder\/a\.har\.json would both become a\.spec\.ts\. Rename one\.\n$/u,
   ],
   [
     "run: names that differ only in case or in signs",
     ["run", "my room.har.json", "folder/My-Room.har"],
-    /^qadaddy: my room\.har\.json and folder\/My-Room\.har would both become My-Room\.spec\.ts\. Rename one\.\n$/,
+    /^qadaddy: my room\.har\.json and folder\/My-Room\.har would both become My-Room\.spec\.ts\. Rename one\.\n$/u,
   ],
 ];
 

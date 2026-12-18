@@ -115,9 +115,9 @@ for (const [speed, env] of Object.entries(SPEEDS)) {
   );
 
   const BROKEN: Record<string, [name: string, message: RegExp]> = {
-    "no write": ["Save", /no answer to POST .*\/api\/save/],
-    "other status": ["Menu", /Expected: 200\s+Received: 500/],
-    "no field": ["Menu", /"hits is missing"/],
+    "no write": ["Save", /no answer to POST .*\/api\/save/u],
+    "other status": ["Menu", /Expected: 200\s+Received: 500/u],
+    "no field": ["Menu", /"hits is missing"/u],
   };
   for (const [broken, [name, message]] of Object.entries(BROKEN)) {
     test(
@@ -132,7 +132,7 @@ for (const [speed, env] of Object.entries(SPEEDS)) {
           });
 
           assert.equal(code, 1);
-          assert.match(printed, new RegExp(`› Click "${name}"`));
+          assert.match(printed, new RegExp(`› Click "${name}"`, "u"));
           assert.match(printed, message);
         } finally {
           await site.stop();
@@ -248,12 +248,12 @@ for (const [speed, env] of Object.entries(SPEEDS)) {
           ...env,
         });
         assert.equal(code, 0, printed);
-        assert.doesNotMatch(HOME, /api\/unread/);
+        assert.doesNotMatch(HOME, /api\/unread/u);
 
         const failed = await play(folder, { BASE_URL: broken.base, ...env });
         assert.equal(failed.code, 1);
-        assert.match(failed.printed, /› Click "Note"/);
-        assert.match(failed.printed, /no answer to POST .*\/api\/note/);
+        assert.match(failed.printed, /› Click "Note"/u);
+        assert.match(failed.printed, /no answer to POST .*\/api\/note/u);
       } finally {
         await Promise.all([site.stop(), broken.stop()]);
       }

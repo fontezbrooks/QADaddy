@@ -25,7 +25,7 @@ const read = (file: string): string => readFileSync(join(ROOT, file), "utf-8");
 // ---------- TypeScript only ----------
 
 test("no JavaScript file is in the repository: new code is TypeScript", () => {
-  const javaScript = files.filter((file) => /\.[cm]?jsx?$/.test(file));
+  const javaScript = files.filter((file) => /\.[cm]?jsx?$/u.test(file));
 
   assert.deepEqual(
     javaScript,
@@ -40,7 +40,7 @@ const linesOf = (file: string): number => read(file).split("\n").length - 1;
 
 test(`no source or test file has more than ${MAX_LINES} lines`, () => {
   const tooLong = files.filter(
-    (file) => /\.[cm]?[jt]sx?$/.test(file) && linesOf(file) > MAX_LINES
+    (file) => /\.[cm]?[jt]sx?$/u.test(file) && linesOf(file) > MAX_LINES
   );
 
   assert.deepEqual(tooLong, [], `split these files: ${tooLong.join(", ")}`);
@@ -82,7 +82,7 @@ const waysAround = (source: string): string[] => {
     ];
   };
   const inComments = [
-    ...source.matchAll(/\/[/*]+\s*@(ts-(?:ignore|expect-error|nocheck))/g),
+    ...source.matchAll(/\/[/*]+\s*@(ts-(?:ignore|expect-error|nocheck))/gu),
   ].map(({ index, 1: name }) => `${at(index)}: @${name}`);
   return [...inCode(file), ...inComments];
 };
@@ -109,7 +109,7 @@ for (const [source, found] of EXAMPLES) {
 
 test('no TypeScript source has any, a cast, a "!" for "not null" or a comment that turns the type check off', () => {
   const isOurs = (file: string): boolean =>
-    /\.[cm]?tsx?$/.test(file) &&
+    /\.[cm]?tsx?$/u.test(file) &&
     (!file.startsWith("demo/") || file.startsWith("demo/tests/"));
 
   const found = files

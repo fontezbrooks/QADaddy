@@ -11,7 +11,7 @@ import type { Json, Shape, Step } from "./types.ts";
 
 // The place of a whole answer in a failure and in "Fields not to check". A field has a path: data.list[].id.
 const WHOLE = "the response";
-const FIELD_NAME = /^[@$_A-Za-z][\w$-]*$/;
+const FIELD_NAME = /^[@$_A-Za-z][\w$-]*$/u;
 // The fields that name a record.
 const NAMING_FIELDS = ["id", "key", "name", "slug", "username"];
 
@@ -19,12 +19,12 @@ const kindOf = (value: Json): string =>
   value === null ? "null" : Array.isArray(value) ? "list" : typeof value;
 
 // What redact.ts puts in the place of a token. Its digits are in one place, but the token it replaced was an id.
-const STAND_IN = /qadaddy-redacted-\d/;
+const STAND_IN = /qadaddy-redacted-\d/u;
 
 // "addressLine1" is id-like too, but its digits are in one place. In an id they are not.
 const isIdName = (name: string): boolean =>
   !FIELD_NAME.test(name) ||
-  (isIdLike(name) && (STAND_IN.test(name) || name.split(/\d+/).length !== 2));
+  (isIdLike(name) && (STAND_IN.test(name) || name.split(/\d+/u).length !== 2));
 
 /** True for an object that is used as a lookup: { [id]: record }. Another run has other names in it. */
 const isLookup = (object: Record<string, unknown>): boolean => {

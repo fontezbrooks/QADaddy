@@ -186,9 +186,9 @@ test("a chain that starts with a sign-in uses a cookie jar and never asks for QA
     const { ts, bash } = generateBoth(steps, { redact });
 
     for (const script of [ts, bash]) {
-      assert.doesNotMatch(script, /\bQADADDY_COOKIE\b/);
-      assert.doesNotMatch(script, /session_token/);
-      assert.doesNotMatch(script, /Cookie: \$|Cookie: QADADDY_COOKIE/);
+      assert.doesNotMatch(script, /\bQADADDY_COOKIE\b/u);
+      assert.doesNotMatch(script, /session_token/u);
+      assert.doesNotMatch(script, /Cookie: \$|Cookie: QADADDY_COOKIE/u);
     }
     assert.ok(
       bash.includes(
@@ -220,7 +220,7 @@ test("a chain with no cookie in it gets no jar: the old fixture is generated as 
   for (const script of [ts, bash]) {
     assert.doesNotMatch(
       script,
-      /JAR|jars|mktemp|trap|Origin|Cookie|QADADDY_EMAIL/
+      /JAR|jars|mktemp|trap|Origin|Cookie|QADADDY_EMAIL/u
     );
   }
 });
@@ -248,7 +248,7 @@ test("with no sign-in recorded, QADADDY_COOKIE is sent on every step to that ori
     )
   );
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /JAR|jars/);
+    assert.doesNotMatch(script, /JAR|jars/u);
   }
 });
 
@@ -265,9 +265,9 @@ test("a session that existed before recording needs QADADDY_COOKIE even when res
 
   assert.equal(count(bash, '-H "Cookie: $QADADDY_COOKIE"'), 2);
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /JAR|jars|old-session/);
+    assert.doesNotMatch(script, /JAR|jars|old-session/u);
   }
-  assert.match(cookieNote(steps), /QADADDY_COOKIE/);
+  assert.match(cookieNote(steps), /QADADDY_COOKIE/u);
 });
 
 test("a cookie the page already had, which no response sets, does not stop the jar", () => {
@@ -284,7 +284,7 @@ test("a cookie the page already had, which no response sets, does not stop the j
 
   assert.equal(count(bash, '-b "$JAR" -c "$JAR"'), 2);
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /QADADDY_COOKIE|_ga|GA1/);
+    assert.doesNotMatch(script, /QADADDY_COOKIE|_ga|GA1/u);
   }
   assert.equal(cookieNote(steps), "");
 });
@@ -295,7 +295,7 @@ test("a chain that only signs out keeps QADADDY_COOKIE: deleting a cookie is not
     step("/logout", { method: "POST", headers: [cookie("sid=abc")], sets: [] }),
   ];
 
-  assert.match(generateBoth(steps).bash, /-H "Cookie: \$QADADDY_COOKIE"/);
+  assert.match(generateBoth(steps).bash, /-H "Cookie: \$QADADDY_COOKIE"/u);
 });
 
 test("each origin has its own jar or its own QADADDY_COOKIE variable: a cookie never goes to another origin", () => {
@@ -345,7 +345,7 @@ test("each origin has its own jar or its own QADADDY_COOKIE variable: a cookie n
     )
   );
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /sid=abc|\bQADADDY_COOKIE\b(?!_2)/);
+    assert.doesNotMatch(script, /sid=abc|\bQADADDY_COOKIE\b(?!_2)/u);
   }
 });
 
@@ -399,7 +399,7 @@ test("the panel note appears only when the script will need QADADDY_COOKIE", () 
   assert.equal(cookieNote([]), "");
   assert.match(
     cookieNote(loadDemoSteps().filter((candidate) => !isSignIn(candidate))),
-    /No sign-in call was recorded.*QADADDY_COOKIE.*navigated before Chrome delivered/
+    /No sign-in call was recorded.*QADADDY_COOKIE.*navigated before Chrome delivered/u
   );
 });
 
@@ -435,7 +435,7 @@ test("Origin is sent on a step recorded with one, as the base URL it was recorde
   );
   assert.match(
     ts,
-    /^const BASE_URL_3 = process\.env\.BASE_URL_3 \?\? "https:\/\/app\.test";$/m,
+    /^const BASE_URL_3 = process\.env\.BASE_URL_3 \?\? "https:\/\/app\.test";$/mu,
     "a page that was sent no call gets a variable too"
   );
   assert.ok(
@@ -573,7 +573,7 @@ test("the response of a step that set a cookie is never printed", () => {
     bash.endsWith(`printf '%s\\n' "$R14"\n`),
     "the last step set no cookie, so it is printed"
   );
-  assert.doesNotMatch(alone.bash, /printf '%s\\n' "\$R1"/);
+  assert.doesNotMatch(alone.bash, /printf '%s\\n' "\$R1"/u);
   assert.ok(
     alone.bash.endsWith(
       `echo 'The response of step 1 is not printed: it can hold a session token.' >&2\n`
@@ -598,8 +598,8 @@ test("no recorded field can take the name of the jar, a base URL or QADADDY_EMAI
   ];
 
   const { bash } = generateBoth(steps);
-  const assigned = [...bash.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map(([, name]) =>
-    there(name, "the name of a variable")
+  const assigned = [...bash.matchAll(/^([A-Z][A-Z0-9_]*)=/gmu)].map(
+    ([, name]) => there(name, "the name of a variable")
   );
 
   assert.equal(
@@ -609,7 +609,7 @@ test("no recorded field can take the name of the jar, a base URL or QADADDY_EMAI
   );
   assert.deepEqual(
     assigned.filter((name) =>
-      /^(JAR|JAR_DIR|BASE_URL|QADADDY_EMAIL)$/.test(name)
+      /^(JAR|JAR_DIR|BASE_URL|QADADDY_EMAIL)$/u.test(name)
     ),
     ["BASE_URL", "QADADDY_EMAIL", "JAR_DIR", "JAR"]
   );

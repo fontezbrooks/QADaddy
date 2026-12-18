@@ -189,7 +189,7 @@ test(
   async () => {
     const text = generateBash(steps, links);
 
-    assert.doesNotMatch(text, /QADADDY_X_CSRF_TOKEN/);
+    assert.doesNotMatch(text, /QADADDY_X_CSRF_TOKEN/u);
     await checkTwoRuns("bash", writeScript("chain.sh", text));
   }
 );
@@ -197,7 +197,7 @@ test(
 test("TypeScript: the chain recorded after the sign-in runs twice with only QADADDY_COOKIE set, with fresh ids", async () => {
   const text = generateTypeScript(steps, links);
 
-  assert.doesNotMatch(text, /QADADDY_X_CSRF_TOKEN/);
+  assert.doesNotMatch(text, /QADADDY_X_CSRF_TOKEN/u);
   // .mts, so Node reads it as an ES module whatever package.json is nearby.
   await checkTwoRuns(process.execPath, writeScript("chain.mts", text));
 });
@@ -209,7 +209,7 @@ test(
     const script = writeScript("redacted.sh", generateBash(steps, links));
     const { QADADDY_COOKIE, ...env } = scriptEnv("");
 
-    await assert.rejects(run("bash", [script], { env }), /Set QADADDY_COOKIE/);
+    await assert.rejects(run("bash", [script], { env }), /Set QADADDY_COOKIE/u);
   }
 );
 
@@ -226,7 +226,7 @@ test(
       run("bash", [writeScript("signed-out.sh", generateBash(steps, links))], {
         env: scriptEnv(cookie),
       }),
-      /Not signed in/
+      /Not signed in/u
     );
     await assert.rejects(
       run(
@@ -234,7 +234,7 @@ test(
         [writeScript("signed-out.mts", generateTypeScript(steps, links))],
         { env: scriptEnv(cookie) }
       ),
-      /failed with 401/
+      /failed with 401/u
     );
     assert.deepEqual(await serverState(live), beforeRun, "nothing was created");
   }
@@ -265,7 +265,7 @@ for (const [language, command, file, generate, needs] of languages) {
       );
       assert.doesNotMatch(
         text,
-        /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/
+        /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/u
       );
       await checkTwoRuns(command, script(), () => chainEnv());
     }
@@ -281,9 +281,9 @@ for (const [language, command, file, generate, needs] of languages) {
 
       assert.doesNotMatch(
         stdout + stderr,
-        /"token"|session_token|csrfToken|[0-9a-f]{64}/
+        /"token"|session_token|csrfToken|[0-9a-f]{64}/u
       );
-      assert.match(stdout, /Lobby clock/, "the other responses are");
+      assert.match(stdout, /Lobby clock/u, "the other responses are");
     }
   );
 
@@ -298,7 +298,7 @@ for (const [language, command, file, generate, needs] of languages) {
         run(command, [script()], {
           env: chainEnv({ QADADDY_PASSWORD: "wrong-password" }),
         }),
-        /Invalid email or password/
+        /Invalid email or password/u
       );
       await assert.rejects(
         run(command, [script()], {
@@ -307,11 +307,11 @@ for (const [language, command, file, generate, needs] of languages) {
             QADADDY_EMAIL: "nobody@example.com",
           }),
         }),
-        /Invalid email or password/
+        /Invalid email or password/u
       );
       await assert.rejects(
         run(command, [script()], { env: chainEnv({}) }),
-        /QADADDY_PASSWORD/
+        /QADADDY_PASSWORD/u
       );
       assert.deepEqual(
         await serverState(live),
@@ -342,7 +342,7 @@ for (const [language, command, file, generate, needs] of languages) {
         }
 
         assert.equal(runs[0], "", "the first sign-in works");
-        assert.match(runs.join("\n"), /429|Too many requests/i);
+        assert.match(runs.join("\n"), /429|Too many requests/iu);
       } finally {
         await limited.stop();
       }
@@ -423,14 +423,14 @@ for (const [language, command, file, generate, needs] of languages) {
 
       await assert.rejects(
         run(command, [writesScript()], { env: scriptEnv(cookie) }),
-        /QADADDY_X_CSRF_TOKEN/
+        /QADADDY_X_CSRF_TOKEN/u
       );
       for (const stale of [otherSession, recordedToken]) {
         await assert.rejects(
           run(command, [writesScript()], {
             env: { ...scriptEnv(cookie), QADADDY_X_CSRF_TOKEN: stale },
           }),
-          /403/
+          /403/u
         );
       }
       assert.deepEqual(

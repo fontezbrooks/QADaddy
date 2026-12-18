@@ -98,8 +98,8 @@ export const waits = (text: string) =>
       .slice(1)
       .map((part) => [
         String(parse(part.slice(0, part.indexOf(", async")))),
-        [...part.matchAll(/`([A-Z]+ \$\{BASE_URL[^`]*)`/g)].map(([, wanted]) =>
-          there(wanted, "the call").replace(/\$\{BASE_URL(_\d)?\}/, "")
+        [...part.matchAll(/`([A-Z]+ \$\{BASE_URL[^`]*)`/gu)].map(([, wanted]) =>
+          there(wanted, "the call").replace(/\$\{BASE_URL(_\d)?\}/u, "")
         ),
       ])
   );

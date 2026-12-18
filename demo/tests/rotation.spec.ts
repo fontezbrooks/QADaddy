@@ -168,7 +168,7 @@ test("with AUTH_ROTATE_SESSION=on, GET /api/csrf sets a session cookie with a ne
   assert.equal(setCookie.length, 1);
   assert.match(
     itemAt(setCookie, 0),
-    new RegExp(`^${SESSION_COOKIE}=[^;]+; .*HttpOnly`, "i")
+    new RegExp(`^${SESSION_COOKIE}=[^;]+; .*HttpOnly`, "iu")
   );
   assert.ok(
     old.startsWith(`${SESSION_COOKIE}=`) && fresh !== old,
@@ -341,7 +341,7 @@ for (const [language, command, file, generate, needs] of languages) {
 
       assert.doesNotMatch(
         text,
-        /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/
+        /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/u
       );
       for (let attempt = 1; attempt <= RUNS; attempt += 1) {
         const beforeRun = await serverState(reader);
@@ -385,11 +385,12 @@ for (const [language, command, file, generate, needs] of languages) {
         0,
         "the script must not get through with the replaced cookie"
       );
-      assert.match(failure.stderr, /401|Not signed in/);
+      assert.match(failure.stderr, /401|Not signed in/u);
       assert.match(
         failure.stderr,
         new RegExp(
-          `${tokenCallAt + 2}\\. POST /api/assets|POST \\S+/api/assets failed`
+          `${tokenCallAt + 2}\\. POST /api/assets|POST \\S+/api/assets failed`,
+          "u"
         ),
         "it got past the token call"
       );

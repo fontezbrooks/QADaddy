@@ -15,25 +15,25 @@ import type { NamedRecord, Step } from "./types.ts";
 export const ROW_S = 20;
 // Words of an address or an answer that do not say what a record is.
 const SAYS_NOTHING =
-  /^(api|rest|graphql|query|search|find|list|lists?ing|index|all|app|data|items?|results?|records?|rows?|nodes?|edges|entries|entities|content|contents|value|values|payload|response|body|page|v\d+)$/i;
+  /^(api|rest|graphql|query|search|find|list|lists?ing|index|all|app|data|items?|results?|records?|rows?|nodes?|edges|entries|entities|content|contents|value|values|payload|response|body|page|v\d+)$/iu;
 // "id", "roomId", "room_id"
-const OWN_ID = /^(.*?)[_-]?(id|uuid|guid)$/i;
+const OWN_ID = /^(.*?)[_-]?(id|uuid|guid)$/iu;
 
 const isWord = (text: unknown): text is string =>
   typeof text === "string" &&
-  /[a-z]{2}/i.test(text) &&
+  /[a-z]{2}/iu.test(text) &&
   !isIdLike(text) &&
   !SAYS_NOTHING.test(text);
 
 // "categories" -> "category". Only the usual endings: a name that is a little odd still works.
 const singular = (word: string): string =>
-  /ies$/i.test(word)
-    ? word.replace(/ies$/i, "y")
-    : /(ss|us|is)$/i.test(word)
+  /ies$/iu.test(word)
+    ? word.replace(/ies$/iu, "y")
+    : /(ss|us|is)$/iu.test(word)
       ? word
-      : /(ss|x|ch|sh)es$/i.test(word)
+      : /(ss|x|ch|sh)es$/iu.test(word)
         ? word.slice(0, -2)
-        : word.replace(/s$/i, "");
+        : word.replace(/s$/iu, "");
 
 /** An id, with the word before it when that says something. */
 interface FoundId {
@@ -46,13 +46,13 @@ const idsInAddress = (
   text: string,
   isOld: (value: string) => boolean
 ): FoundId[] => {
-  const [path, ...more] = text.split(/(?=[?#])/);
+  const [path, ...more] = text.split(/(?=[?#])/u);
   const inPath = expected(path, "the path of an address")
     .split("/")
     .map(safeDecode);
   const inRest = more
     .join("")
-    .split(/[/?&=#]/)
+    .split(/[/?&=#]/u)
     .map(safeDecode);
   const pick = (
     parts: string[],
@@ -114,7 +114,7 @@ export const namedRecords = (
         found.find((one) => one.id === id && one.word !== undefined)?.word ??
         wordInAnswers(id, steps) ??
         "record";
-      const name = `${fieldVariable([singular(word)]).replace(/(?<=^QADADDY_)SECRET_.*/, "RECORD")}_ID`;
+      const name = `${fieldVariable([singular(word)]).replace(/(?<=^QADADDY_)SECRET_.*/u, "RECORD")}_ID`;
       const isFree = (candidate: string): boolean =>
         !taken.includes(candidate) &&
         records.every((other) => other.name !== candidate);
@@ -132,7 +132,7 @@ export const namedRecords = (
 };
 
 const escapePattern = (text: string): string =>
-  text.replaceAll(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  text.replaceAll(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
 
 /**
  * `text`, an address, with the ids of `records` replaced by what `write` makes of their name and of the function that writes the
@@ -158,7 +158,7 @@ export const withRecords = (
   return text.replaceAll(
     new RegExp(
       `(?<=[/=&])(${forms.map(([form]) => escapePattern(form)).join("|")})(?=$|[/?&#])`,
-      "g"
+      "gu"
     ),
     (form) =>
       expected(
@@ -181,7 +181,7 @@ export const textWithIds = (
     return JSON.stringify(text);
   }
   const parts = text.split(
-    new RegExp(`(${known.map(({ id }) => escapePattern(id)).join("|")})`)
+    new RegExp(`(${known.map(({ id }) => escapePattern(id)).join("|")})`, "u")
   );
   return `\`${parts.map((part) => known.find(({ id }) => id === part)?.code ?? escapeTemplate(part)).join("")}\``;
 };

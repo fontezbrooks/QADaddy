@@ -65,12 +65,12 @@ const LATER = [asked("/me", OUTSIDE, 4), asked("/notes", OUTSIDE, 5)];
 test("no sign-in in the recording: it is said, with what it means and what to do", () => {
   const { noSignIn, text } = made([HELLO, EARLY, ...LATER]);
 
-  assert.match(noSignIn, /^The recording holds no sign-in/);
+  assert.match(noSignIn, /^The recording holds no sign-in/u);
   assert.match(
     noSignIn,
-    /cannot tell for sure which calls were sent signed in/
+    /cannot tell for sure which calls were sent signed in/u
   );
-  assert.match(noSignIn, /another address.*"Origins to keep"/);
+  assert.match(noSignIn, /another address.*"Origins to keep"/u);
   assert.ok(
     text
       .split("\n")
@@ -88,7 +88,7 @@ test("no sign-in in the recording: a call that the page sent without a session, 
   ]);
   assert.match(
     notesOf([HELLO, EARLY, ...LATER]),
-    /no sign-in: GET \/settings: the page itself sent it before it had a token, with no more than a cookie that everybody gets/
+    /no sign-in: GET \/settings: the page itself sent it before it had a token, with no more than a cookie that everybody gets/u
   );
 });
 
@@ -407,7 +407,7 @@ for (const [had, entries] of SENT_BEFORE) {
     const { text } = made(entries);
 
     assert.deepEqual(
-      text.match(/\{ step: \d+, call: "[^"]*"[^}]*isAlsoBefore: true \}/g),
+      text.match(/\{ step: \d+, call: "[^"]*"[^}]*isAlsoBefore: true \}/gu),
       [
         `{ step: ${entries.length}, call: "GET /flags", isWrite: false, isAlsoBefore: true }`,
       ]
@@ -424,5 +424,5 @@ test("a recording with its sign-in is not changed by that rule", () => {
   ];
 
   assert.ok(callsOf(entries).includes("no sign-in: GET /me"));
-  assert.doesNotMatch(notesOf(entries), /the page itself sent it/);
+  assert.doesNotMatch(notesOf(entries), /the page itself sent it/u);
 });

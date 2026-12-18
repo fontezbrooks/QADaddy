@@ -108,14 +108,14 @@ test(
       assert.equal(await leftOut.count(), 3);
       assert.match(
         await shownText(action),
-        /^POST \/ → 200 Left out of the script: Next\.js Server Action: its id changes with every build/
+        /^POST \/ → 200 Left out of the script: Next\.js Server Action: its id changes with every build/u
       );
       assert.equal(await shownText(action.locator("s")), "POST / → 200");
       assert.match(
         await action
           .locator("s")
           .evaluate((node) => getComputedStyle(node).textDecorationLine),
-        /line-through/
+        /line-through/u
       );
       assert.equal(
         await page.locator("#steps li:not(.left-out) s").count(),
@@ -133,7 +133,7 @@ test(
       );
       assert.match(
         await page.locator("#output").inputValue(),
-        /\/\/ 13\. Left out: POST \/ \(Next\.js Server Action/
+        /\/\/ 13\. Left out: POST \/ \(Next\.js Server Action/u
       );
     } finally {
       await page.close();
@@ -154,9 +154,9 @@ test(
 
       assert.match(
         tree,
-        /- listitem:\n\s+- code: POST \/\n\s+- text: "→ 200 Left out of the script: Next\.js Server Action: [^"]+\."\n\s+- button "Remove step 13"/
+        /- listitem:\n\s+- code: POST \/\n\s+- text: "→ 200 Left out of the script: Next\.js Server Action: [^"]+\."\n\s+- button "Remove step 13"/u
       );
-      assert.doesNotMatch(tree, /deletion|strikethrough/i);
+      assert.doesNotMatch(tree, /deletion|strikethrough/iu);
       assert.equal(
         await page
           .locator("#steps li.left-out")
@@ -171,7 +171,7 @@ test(
       assert.equal(await page.locator("#steps li.left-out").count(), 2);
       assert.doesNotMatch(
         await page.locator("#output").inputValue(),
-        /Server Action/
+        /Server Action/u
       );
     } finally {
       await page.close();
@@ -190,17 +190,17 @@ test(
       assert.equal(warning.length, 1);
       assert.match(
         itemAt(warning, 0),
-        /^Cannot be replayed: step 3 URL path = thing-4f9a2c7e11\. Step 3 \(GET \/api\/things\/\{recorded value\}\) sends a value in its URL path that only the response of step 2 returned, and step 2 is left out \(Next\.js Server Action/
+        /^Cannot be replayed: step 3 URL path = thing-4f9a2c7e11\. Step 3 \(GET \/api\/things\/\{recorded value\}\) sends a value in its URL path that only the response of step 2 returned, and step 2 is left out \(Next\.js Server Action/u
       );
       assert.match(
         itemAt(warning, 0),
-        /The script stops before it sends anything\. Remove step 3 in the panel/
+        /The script stops before it sends anything\. Remove step 3 in the panel/u
       );
       for (const language of ["typescript", "bash", "playwright"]) {
         await page.check(`input[name=language][value=${language}]`);
         assert.match(
           await page.locator("#output").inputValue(),
-          /This chain cannot be replayed as recorded/
+          /This chain cannot be replayed as recorded/u
         );
       }
 
@@ -209,7 +209,7 @@ test(
       assert.equal(await page.locator("#unlinked li").count(), 0);
       assert.doesNotMatch(
         await page.locator("#output").inputValue(),
-        /cannot be replayed/
+        /cannot be replayed/u
       );
     } finally {
       await page.close();
@@ -248,9 +248,9 @@ test(
       assert.ok(copy.y < run.y && run.y + run.height <= output.y);
 
       await page.uncheck("#redact");
-      assert.match(await text(), /: node chain\.mts$/);
+      assert.match(await text(), /: node chain\.mts$/u);
       await page.check("input[name=language][value=bash]");
-      assert.match(await text(), /: bash chain\.sh$/);
+      assert.match(await text(), /: bash chain\.sh$/u);
       await page.click("#clear");
       assert.equal(await text(), "", "no script, no command");
     } finally {
@@ -283,19 +283,19 @@ test(
           ["refusals", false],
         ]
       );
-      assert.match(await output(), /export async function runChain\(\)/);
+      assert.match(await output(), /export async function runChain\(\)/u);
 
       await page.getByLabel("Playwright").check();
 
       const text = await output();
       assert.match(
         text,
-        /^import \{ test, expect, type APIResponse \} from '@playwright\/test';$/m
+        /^import \{ test, expect, type APIResponse \} from '@playwright\/test';$/mu
       );
-      assert.equal(text.match(/await test\.step\("/g)?.length, 15);
+      assert.equal(text.match(/await test\.step\("/gu)?.length, 15);
       assert.match(
         text,
-        /await test\.step\.skip\("13\. Left out: POST \/ \(Next\.js Server Action/
+        /await test\.step\.skip\("13\. Left out: POST \/ \(Next\.js Server Action/u
       );
       assert.equal(
         await shownText(page.locator("#run")),
@@ -305,11 +305,11 @@ test(
       await page.uncheck("#redact");
       assert.match(
         await shownText(page.locator("#run")),
-        /: npx playwright test chain\.spec\.ts$/
+        /: npx playwright test chain\.spec\.ts$/u
       );
       assert.match(
         await output(),
-        /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? "/
+        /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? "/u
       );
     } finally {
       await page.close();
@@ -340,7 +340,7 @@ test(
       ]);
       assert.match(
         await page.locator("#output").inputValue(),
-        /^\/\/ No requests to replay: none was recorded, or "Origins to keep" hides them all\.\n$/
+        /^\/\/ No requests to replay: none was recorded, or "Origins to keep" hides them all\.\n$/u
       );
 
       await page.getByRole("button", { name: `Keep ${API}` }).click();
@@ -363,7 +363,7 @@ test(
       );
       assert.match(
         await page.locator("#output").inputValue(),
-        /const BASE_URL = process\.env\.BASE_URL \?\? "https:\/\/member-api\.example\.com";/
+        /const BASE_URL = process\.env\.BASE_URL \?\? "https:\/\/member-api\.example\.com";/u
       );
     } finally {
       await page.close();
@@ -435,17 +435,20 @@ test(
     try {
       assert.match(
         await shownText(page.locator("#steps li").first()),
-        /^GET \/config → 200/,
+        /^GET \/config → 200/u,
         "one address needs no name"
       );
 
       await page.getByRole("button", { name: `Keep ${API}` }).click();
 
       const steps = await page.locator("#steps li").allInnerTexts();
-      assert.match(itemAt(steps, 0), new RegExp(`^GET ${ORIGIN}/config → 200`));
+      assert.match(
+        itemAt(steps, 0),
+        new RegExp(`^GET ${ORIGIN}/config → 200`, "u")
+      );
       assert.match(
         itemAt(steps, 1),
-        new RegExp(`^POST ${API}/graphql CreatePost → 200`)
+        new RegExp(`^POST ${API}/graphql CreatePost → 200`, "u")
       );
     } finally {
       await page.close();
@@ -503,7 +506,7 @@ test(
     try {
       assert.match(
         await shownText(page.locator("#steps li")),
-        /^POST \/api\/login → 200 Chrome did not deliver its response body, so no later step can take a value from it\./
+        /^POST \/api\/login → 200 Chrome did not deliver its response body, so no later step can take a value from it\./u
       );
     } finally {
       await page.close();

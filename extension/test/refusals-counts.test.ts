@@ -50,13 +50,13 @@ test("a call that the page sent before the sign-in too, with other values, is te
   assert.equal(problems.length, 2);
   assert.match(
     itemAt(problems, 0),
-    /^Step 3, GET \/flags, was NOT refused without sign-in/
+    /^Step 3, GET \/flags, was NOT refused without sign-in/u
   );
   assert.match(
     itemAt(problems, 0),
-    /The page sends this call before the sign-in too, so it may be open on purpose\. Look whether it answers more for these values than anybody may see\./
+    /The page sends this call before the sign-in too, so it may be open on purpose\. Look whether it answers more for these values than anybody may see\./u
   );
-  assert.doesNotMatch(itemAt(problems, 1), /before the sign-in too/);
+  assert.doesNotMatch(itemAt(problems, 1), /before the sign-in too/u);
 });
 
 test("the same call before the sign-in is known by the operation of GraphQL, not by the address alone", () => {
@@ -199,7 +199,7 @@ test("a GraphQL read whose recorded answer held no data is left out, and the rea
   ]);
   assert.match(
     notesOf([SIGN_IN, MAKE, empty]),
-    /POST \/graphql Notes: its recorded answer held no data, an empty list for example, so a refusal would look the same\. A hole here stays unseen\. Record it again when there is something in it, and it is tested$/
+    /POST \/graphql Notes: its recorded answer held no data, an empty list for example, so a refusal would look the same\. A hole here stays unseen\. Record it again when there is something in it, and it is tested$/u
   );
 });
 
@@ -225,7 +225,7 @@ for (const [what, response] of Object.entries({
     ]);
     assert.match(
       notesOf([SIGN_IN, MAKE, read]),
-      /POST \/graphql Notes: its recorded answer held no data/
+      /POST \/graphql Notes: its recorded answer held no data/u
     );
   });
 }
@@ -295,7 +295,7 @@ test("which steps get a test: a write that has its CSRF token in its body too is
   ]);
   assert.match(
     notesOf([SIGN_IN, token, make]),
-    /no CSRF token: POST \/notes: it has the token in its address or its body too/
+    /no CSRF token: POST \/notes: it has the token in its address or its body too/u
   );
 });
 
@@ -403,6 +403,6 @@ test("a call with a password or a token in its body is not sent without sign-in,
   ]);
   assert.match(
     notesOf([SIGN_IN, MAKE, renew]),
-    /no sign-in: POST \/renew: .*password or a token in its body/
+    /no sign-in: POST \/renew: .*password or a token in its body/u
   );
 });

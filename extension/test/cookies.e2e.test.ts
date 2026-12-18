@@ -231,7 +231,7 @@ for (const [language, command, file, generate, needs] of scripts) {
       );
       assert.match(
         itemAt(received, 2).header,
-        /dup=scoped.*dup=root/,
+        /dup=scoped.*dup=root/u,
         "of two cookies with one name, the one with the longer path comes first"
       );
       assert.equal(
@@ -264,7 +264,7 @@ for (const [language, command, file, generate, needs] of scripts) {
       );
 
       assert.ok(error, "the script stops on the HTTP error");
-      assert.match(text(get(error, "stderr"), "its errors"), /500/);
+      assert.match(text(get(error, "stderr"), "its errors"), /500/u);
       assert.ok(
         !`${get(error, "stdout")}${get(error, "stderr")}`.includes(
           SESSION_TOKEN
@@ -325,7 +325,7 @@ for (const [language, command, file, generate, needs] of scripts) {
 test("the bash jar is a folder only its owner can open", { skip }, async () => {
   const { tmp, env } = environment("mode");
   const script = generateBash([login], []).replace(
-    /\nprintf|\necho 'The response/,
+    /\nprintf|\necho 'The response/u,
     `\nstat -f '%Lp' "$JAR_DIR" 2>/dev/null || stat -c '%a' "$JAR_DIR"$&`
   );
 
@@ -333,6 +333,6 @@ test("the bash jar is a folder only its owner can open", { skip }, async () => {
     env,
   });
 
-  assert.match(stdout, /^700$/m);
+  assert.match(stdout, /^700$/mu);
   assert.deepEqual(readdirSync(tmp), []);
 });

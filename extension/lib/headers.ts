@@ -5,17 +5,17 @@ import { safeDecode } from "./correlate.ts";
 import type { NamedValue } from "./types.ts";
 
 export const SECRET_HEADER =
-  /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/i;
+  /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/iu;
 // ponytail: a query parameter, JSON body field or form field is a secret by its name alone. "tokenType" is
 // caught too, and a secret under a plain name ("key", "pin") is not. Score the value if this bites.
 export const SECRET_FIELD =
-  /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/i;
+  /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/iu;
 // Sent as recorded unless the name is one of SECRET_HEADER, whatever the value. Other headers have the rules below.
-const KEPT_HEADER = /^(accept|content-type|x-.+)$/i;
+const KEPT_HEADER = /^(accept|content-type|x-.+)$/iu;
 // More names count for a header without "X-". Such a one can be nearly anything, and its name is all that a reader sees of it.
 // ":authority" is the host in HTTP/2.
 const SECRET_OTHER_HEADER =
-  /^(?!:).*(auth|key|session|signature|credential|csrf|xsrf|jwt)|^(otp|pin|sid|sig)$/i;
+  /^(?!:).*(auth|key|session|signature|credential|csrf|xsrf|jwt)|^(otp|pin|sid|sig)$/iu;
 /** True for a name that says that the header holds a secret. A script can still send a header with "X-" as it was recorded. */
 export const isSecretHeaderName = (name: string): boolean =>
   SECRET_HEADER.test(name) ||
@@ -24,21 +24,21 @@ export const isSecretHeaderName = (name: string): boolean =>
 
 // What a page cannot set: https://fetch.spec.whatwg.org/#forbidden-request-header. Cookie and Origin are there too: plan.ts sends them in its own way.
 const FORBIDDEN_HEADER =
-  /^(accept-(charset|encoding)|access-control-request-(headers|method)|connection|content-length|cookie2?|date|dnt|expect|host|keep-alive|origin|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|(proxy|sec)-.*)$/i;
+  /^(accept-(charset|encoding)|access-control-request-(headers|method)|connection|content-length|cookie2?|date|dnt|expect|host|keep-alive|origin|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|(proxy|sec)-.*)$/iu;
 // What a browser adds to a fetch too, though a page could set it: the language and the name of the browser, the priority of HTTP/2, hints about
 // the device and the network, compression dictionaries, and what it reports for adverts. Names with ":" are those of HTTP/2.
 const BROWSER_HEADER =
-  /^(:.*|accept-language|user-agent|priority|pragma|upgrade-insecure-requests|save-data|device-memory|dpr|viewport-width|downlink|ect|rtt|available-dictionary|dictionary-id|attribution-reporting-.+|alt-used)$/i;
+  /^(:.*|accept-language|user-agent|priority|pragma|upgrade-insecure-requests|save-data|device-memory|dpr|viewport-width|downlink|ect|rtt|available-dictionary|dictionary-id|attribution-reporting-.+|alt-used)$/iu;
 // What a browser writes into Cache-Control for fetch() with a cache mode. Any other value is the page's.
-const BROWSER_CACHE = /^(no-cache|max-age=0)$/i;
+const BROWSER_CACHE = /^(no-cache|max-age=0)$/iu;
 const isBrowsers = ({ name, value }: NamedValue): boolean =>
   FORBIDDEN_HEADER.test(name) ||
   BROWSER_HEADER.test(name) ||
-  (/^cache-control$/i.test(name) && BROWSER_CACHE.test(value.trim()));
+  (/^cache-control$/iu.test(name) && BROWSER_CACHE.test(value.trim()));
 
-const HEADER_NAME = /^[\w!#$%&'*+.^`|~-]+$/;
+const HEADER_NAME = /^[\w!#$%&'*+.^`|~-]+$/u;
 // A line end would end the header, and a sign that is not ASCII each of curl, fetch and Playwright sends in its own way, or not at all.
-const HEADER_TEXT = /^[\u0020-\u007E]+$/;
+const HEADER_TEXT = /^[\u0020-\u007E]+$/u;
 export const isSendable = (value: string): boolean =>
   HEADER_TEXT.test(value) && value.trim() !== "";
 
@@ -48,11 +48,11 @@ const UNCHANGED =
   "it asks only for what has changed since the recording, and the answer would be empty";
 const REASONS: [name: RegExp, why: string][] = [
   [
-    /^dpop$/i,
+    /^dpop$/iu,
     "it is a proof that the page signed for this one call at that moment, and the site refuses it a second time",
   ],
-  [/^if-(match|unmodified-since|range)$/i, OLD_VERSION],
-  [/^if-(none-match|modified-since)$/i, UNCHANGED],
+  [/^if-(match|unmodified-since|range)$/iu, OLD_VERSION],
+  [/^if-(none-match|modified-since)$/iu, UNCHANGED],
 ];
 /** Why a header cannot be sent again as it was recorded, or undefined. "*" in a condition names no version. */
 const whyNotAgain = ({ name, value }: NamedValue): string | undefined => {
@@ -66,38 +66,38 @@ const whyNotAgain = ({ name, value }: NamedValue): string | undefined => {
 
 // ---------- a secret by its value ----------
 
-const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu;
 const TOKENS: RegExp[] = [
   // a JWT
-  /(?<![\w-])eyJ[\w-]{6,}(\.[\w-]*){2,4}/,
-  /\bbearer\s+\S|\bbasic\s+(?=\S*\d)\S{6}/i,
+  /(?<![\w-])eyJ[\w-]{6,}(\.[\w-]*){2,4}/u,
+  /\bbearer\s+\S|\bbasic\s+(?=\S*\d)\S{6}/iu,
   // an address with a password
-  /:\/\/[^\s/:@]*:[^\s/@]+@/,
+  /:\/\/[^\s/:@]*:[^\s/@]+@/u,
   // what redact.ts writes for a secret
-  /qadaddy[-~:]redacted-\d|\(redacted \d+\)/,
+  /qadaddy[-~:]redacted-\d|\(redacted \d+\)/u,
 ];
 // `name=value`, `"name":"value"`, and `\"name\":\"value\"` as JSON in a JSON text has it.
-const NAMED_VALUE = /([\w.$[\]-]+)\\*["']?\s*[=:]\s*\\*["']?[^\s"'&;,\\]/g;
+const NAMED_VALUE = /([\w.$[\]-]+)\\*["']?\s*[=:]\s*\\*["']?[^\s"'&;,\\]/gu;
 // These hold random numbers that are no secret: what tells one request from another for a tracing tool, and the id of a Server Action of Next.js.
 const KNOWN_RANDOM_HEADER =
-  /^(traceparent|tracestate|sentry-trace|baggage|b3|uber-trace-id|request-id|newrelic|next-action)$/i;
+  /^(traceparent|tracestate|sentry-trace|baggage|b3|uber-trace-id|request-id|newrelic|next-action)$/iu;
 // A text of letters, digits and the signs of base64 without a space: as long as that a key or a token is written in one piece.
-const PIECE = /[\w+/=.~-]+/g;
+const PIECE = /[\w+/=.~-]+/gu;
 const MIN_RANDOM = 12;
 const MIN_MIXED = 5;
 const MAX_WORD = 23;
-const TIME = /^\d{8}T\d{6}Z?$/;
-const WORD = /[A-Z]?[a-z]{2,}|[A-Z]{2,}(?![a-z])/g;
+const TIME = /^\d{8}T\d{6}Z?$/u;
+const WORD = /[A-Z]?[a-z]{2,}|[A-Z]{2,}(?![a-z])/gu;
 
 /** True when letters and digits are mixed, or capital and small letters as in no word. */
 const isMixed = (part: string): boolean => {
-  if (part.length < MIN_MIXED || /^\d+$/.test(part) || TIME.test(part)) {
+  if (part.length < MIN_MIXED || /^\d+$/u.test(part) || TIME.test(part)) {
     return false;
   }
   return (
-    /\d/.test(part) ||
+    /\d/u.test(part) ||
     part.replaceAll(WORD, "").length * 3 >= part.length ||
-    (part.length > MAX_WORD && !/[a-z][A-Z]/.test(part))
+    (part.length > MAX_WORD && !/[a-z][A-Z]/u.test(part))
   );
 };
 /** True for a long random text, such as "sk-live-abc123def456". A date, a version, words and a UUID are none. */
@@ -105,7 +105,7 @@ const isRandom = (value: string): boolean =>
   (value.replaceAll(UUID, " ").match(PIECE) ?? []).some(
     (piece) =>
       piece
-        .split(/[^A-Za-z0-9]+/)
+        .split(/[^A-Za-z0-9]+/u)
         .filter(isMixed)
         .join("").length >= MIN_RANDOM
   );
@@ -150,7 +150,7 @@ export const ruleOf = (header: NamedValue): HeaderRule => {
     return { notSent: why };
   }
   // With the recorded key a site gives the answer of the recording again, or refuses the call.
-  if (/^idempotency-key$/i.test(name)) {
+  if (/^idempotency-key$/iu.test(name)) {
     return "new";
   }
   return isSecretHeaderName(name) || holdsSecret(header)

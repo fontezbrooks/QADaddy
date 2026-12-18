@@ -190,7 +190,7 @@ test("the owner renames a room with the Server Action, and the JSON API then ret
   });
 
   assert.equal(answer.status, 200);
-  assert.match(answer.type, /^text\/x-component/);
+  assert.match(answer.type, /^text\/x-component/u);
   assert.deepEqual(answer.result, { name: "Main boardroom" });
   assert.deepEqual(
     get((await api(owner, "GET", `/api/rooms/${room.id}`)).json, "data"),
@@ -204,7 +204,7 @@ test("without a session the action renames nothing and says to sign in", async (
   for (const cookie of [undefined, "better-auth.session_token=not-a-session"]) {
     const answer = await renameRoom(room.id, "Taken over", { cookie });
 
-    assert.match(errorIn(answer.result), /Not signed in/, answer.text);
+    assert.match(errorIn(answer.result), /Not signed in/u, answer.text);
   }
   assert.equal(await nameOf(owner, room.id), "Boardroom");
 });
@@ -249,7 +249,7 @@ test("the action validates the name as the JSON API does, and the room id", asyn
   for (const name of [undefined, "", "   ", "x".repeat(MAX_NAME_LENGTH + 1)]) {
     const answer = await renameRoom(room.id, name, { cookie: owner });
 
-    assert.match(errorIn(answer.result), /"name"/, answer.text);
+    assert.match(errorIn(answer.result), /"name"/u, answer.text);
   }
   assert.deepEqual(
     (
@@ -264,7 +264,7 @@ test("the action validates the name as the JSON API does, and the room id", asyn
       (await renameRoom(["not", "a", "string"], "Nowhere", { cookie: owner }))
         .result
     ),
-    /Room not found/
+    /Room not found/u
   );
   assert.equal(await nameOf(owner, room.id), "Boardroom");
 });
@@ -278,7 +278,7 @@ test("a POST from another origin, with an action id of another build, or without
   });
   const staleId = await renameRoom(room.id, "Taken over", {
     cookie: owner,
-    id: actionId.replace(/.$/, (last) => (last === "0" ? "1" : "0")),
+    id: actionId.replace(/.$/u, (last) => (last === "0" ? "1" : "0")),
   });
   const noId = await renameRoom(room.id, "Taken over", {
     cookie: owner,

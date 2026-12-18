@@ -40,16 +40,16 @@ import {
 const withRoomRead = () => {
   const recording = fixture("share");
   const at = recording.entries.findIndex(({ request }) =>
-    /\/api\/rooms\/[^/]+\/assets$/.test(request.url)
+    /\/api\/rooms\/[^/]+\/assets$/u.test(request.url)
   );
   const { request, response, ...rest } = itemAt(recording.entries, at);
   const read = {
     ...rest,
     request: {
       method: "GET",
-      url: request.url.replace(/\/assets$/, ""),
+      url: request.url.replace(/\/assets$/u, ""),
       headers: there(request.headers, "its headers").filter(({ name }) =>
-        /^cookie$/i.test(name)
+        /^cookie$/iu.test(name)
       ),
     },
     response: { ...response, status: 200 },
@@ -78,21 +78,21 @@ test("a write that slips through is reported first, its step is not blamed, and 
     true,
     "the chain runs to its end"
   );
-  const open = problems.filter((problem) => /was NOT refused/.test(problem));
+  const open = problems.filter((problem) => /was NOT refused/u.test(problem));
   assert.equal(
     open.length,
     calls.filter(({ kind }) => kind === "no CSRF token").length
   );
   assert.match(
     itemAt(problems, 0),
-    /^Step 7, POST \/api\/assets, was NOT refused/
+    /^Step 7, POST \/api\/assets, was NOT refused/u
   );
   const [later, ...more] = problems.filter(
-    (problem) => !/was NOT refused/.test(problem)
+    (problem) => !/was NOT refused/u.test(problem)
   );
   assert.match(
     there(later, "the problem after it"),
-    /^Step 13 itself then answered 409 instead of 201\. .*went through before it: step 13 without the CSRF token/s
+    /^Step 13 itself then answered 409 instead of 201\. .*went through before it: step 13 without the CSRF token/su
   );
   assert.equal(more.length, 1, "the delete");
   assert.ok(
@@ -117,12 +117,12 @@ test("a write that slips through and takes away what a later step needs stops th
         : undefined,
   });
 
-  assert.match(itemAt(problems, 0), /^Step 2, POST \/notes, was NOT refused/);
+  assert.match(itemAt(problems, 0), /^Step 2, POST \/notes, was NOT refused/u);
   assert.match(
     itemAt(problems, 1),
-    /^Step 2 itself then answered 409 instead of 201/
+    /^Step 2 itself then answered 409 instead of 201/u
   );
-  assert.match(messageOf(error), /stops here/);
+  assert.match(messageOf(error), /stops here/u);
 });
 
 const FAULTS: Record<
@@ -135,28 +135,28 @@ const FAULTS: Record<
 > = {
   "sign-in is not checked": [
     { noSignIn: true },
-    /^Step 4, GET \/api\/assets, was NOT refused/,
-    /anyone/i,
+    /^Step 4, GET \/api\/assets, was NOT refused/u,
+    /anyone/iu,
   ],
   "the CSRF token is not checked": [
     { noToken: true },
-    /^Step 7, POST \/api\/assets, was NOT refused/,
-    /another website/i,
+    /^Step 7, POST \/api\/assets, was NOT refused/u,
+    /another website/iu,
   ],
   "a room can be read by another user": [
     { openRooms: "read" },
-    /^Step 14, GET \/api\/rooms\/\*, was NOT refused/,
-    /one user can read/i,
+    /^Step 14, GET \/api\/rooms\/\*, was NOT refused/u,
+    /one user can read/iu,
   ],
   "a room can be changed by another user": [
     { openRooms: "write" },
-    /^Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused/,
-    /one user can change/i,
+    /^Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused/u,
+    /one user can change/iu,
   ],
   "the asset of another user can be put into the own room": [
     { openAssets: true },
-    /^Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused/,
-    /step 7/,
+    /^Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused/u,
+    /step 7/u,
   ],
 };
 for (const [fault, [faults, first, words]] of Object.entries(FAULTS)) {
@@ -171,7 +171,7 @@ for (const [fault, [faults, first, words]] of Object.entries(FAULTS)) {
     assert.match(itemAt(problems, 0), words);
     assert.doesNotMatch(
       problems.join("\n"),
-      /csrf-token-of|session0|password"|second-password|0000-4000/,
+      /csrf-token-of|session0|password"|second-password|0000-4000/u,
       "no token, session, password or id"
     );
   });
@@ -197,9 +197,9 @@ test("without a second account the other kinds run, and a skipped test names wha
     assert.equal(skippedTests.length, 1);
     assert.match(
       itemAt(skippedTests, 0),
-      new RegExp(`^NOT tested as another user: 3 calls\\. Set ${names} `)
+      new RegExp(`^NOT tested as another user: 3 calls\\. Set ${names} `, "u")
     );
-    assert.doesNotMatch(itemAt(tests, 0), /another user/);
+    assert.doesNotMatch(itemAt(tests, 0), /another user/u);
     assert.ok(
       sent.some(({ status }) => status === 401) &&
         sent.some(({ status }) => status === 403)
@@ -208,7 +208,7 @@ test("without a second account the other kinds run, and a skipped test names wha
   assert.deepEqual([second.calls, second.reason], [3, ""]);
   assert.match(
     itemAt((await runRefusals(text, miniSite(), { env: BOTH })).tests, 0),
-    /another user/
+    /another user/u
   );
 });
 
@@ -223,7 +223,7 @@ test("the same account twice is refused before anything is sent", async () => {
     assert.equal(sent.length, 0);
     assert.match(
       messageOf(error),
-      /^QADADDY_EMAIL_2 is the account of the first user\. Set it to another account/
+      /^QADADDY_EMAIL_2 is the account of the first user\. Set it to another account/u
     );
   }
 });
@@ -241,7 +241,7 @@ test("a recording without a sign-in says so in one line, and the rest is tested"
     calls.some(({ kind }) => kind === "no sign-in") &&
       calls.every(({ kind }) => kind !== "other user")
   );
-  assert.match(second.reason, /^the recording has no sign-in/);
+  assert.match(second.reason, /^the recording has no sign-in/u);
   const site = miniSite();
   const { cookies } = site.answerTo({
     method: "POST",
@@ -259,7 +259,7 @@ test("a recording without a sign-in says so in one line, and the rest is tested"
   assert.deepEqual(problems, []);
   assert.match(
     itemAt(skippedTests, 0),
-    /^NOT tested as another user: the recording has no sign-in/
+    /^NOT tested as another user: the recording has no sign-in/u
   );
 });
 
@@ -282,11 +282,11 @@ test("a second account that cannot sign in or cannot do the same itself is said,
   }
   assert.match(
     itemAt(wrong.problems, 0),
-    /^NOT tested as another user: .*could not do step 1 .*401.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2/s
+    /^NOT tested as another user: .*could not do step 1 .*401.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2/su
   );
   assert.match(
     itemAt(readOnly.problems, 0),
-    /^NOT tested as another user: .*step 13.*could not do step 7 .*403/s
+    /^NOT tested as another user: .*step 13.*could not do step 7 .*403/su
   );
 });
 
@@ -307,9 +307,9 @@ test("a hole is named also when the second account cannot do the same itself", a
 
   assert.match(
     problems.join("\n"),
-    /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused/
+    /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused/u
   );
-  assert.match(problems.join("\n"), /NOT tested as another user/);
+  assert.match(problems.join("\n"), /NOT tested as another user/u);
 });
 
 test("a record that both accounts were given is not the first user's alone, and is no hole", async () => {
@@ -323,7 +323,7 @@ test("a record that both accounts were given is not the first user's alone, and 
   assert.equal(problems.length, 1);
   assert.match(
     itemAt(problems, 0),
-    /Both accounts were given the same record by step 2/
+    /Both accounts were given the same record by step 2/u
   );
 });
 
@@ -496,7 +496,7 @@ test("the second user is sent on to another page only where the recording was", 
         (url.endsWith("/login") ? get(data, "email") : cookies.sid) === "b@x"
     )
     .map(({ method, url, options }) => [
-      callOf({ method, url }).replace(/33333333\S+/, "*"),
+      callOf({ method, url }).replace(/33333333\S+/u, "*"),
       options.maxRedirects,
     ]);
   assert.deepEqual(own, [
@@ -524,19 +524,22 @@ test("a token of the first user that no answer gave is never sent by the second,
   ];
 
   assert.ok(!callsOf(entries).some((call) => call.startsWith("other user")));
-  assert.match(notesOf(entries), /other user: GET \/notes\/\*: .*X-Tenant-Key/);
+  assert.match(
+    notesOf(entries),
+    /other user: GET \/notes\/\*: .*X-Tenant-Key/u
+  );
 });
 
 // ---------- N8, N9: a file without refusal tests, and saved files ----------
 
 test("a recording for which no refusal test can be written says why", () => {
   const reasons: [entries: Entry[], reason: RegExp][] = [
-    [[], /No requests to replay/],
+    [[], /No requests to replay/u],
     [
       [harEntry({ url: `${API}/open` })],
-      /No refusal test: no call was sent with a session, a token or a key/,
+      /No refusal test: no call was sent with a session, a token or a key/u,
     ],
-    [[SIGN_IN], /No refusal test: no call was sent/],
+    [[SIGN_IN], /No refusal test: no call was sent/u],
   ];
   for (const [entries, reason] of reasons) {
     const { text, run, calls } = made(entries);
@@ -547,7 +550,7 @@ test("a recording for which no refusal test can be written says why", () => {
     ...NO_CHOICES,
     openCalls: ["POST /notes"],
   });
-  assert.match(marked.text, /No refusal test: .*"Calls not to check"/);
+  assert.match(marked.text, /No refusal test: .*"Calls not to check"/u);
   const blocked = [
     harEntry({
       method: "POST",
@@ -560,7 +563,7 @@ test("a recording for which no refusal test can be written says why", () => {
   ];
   assert.match(
     made(blocked).text,
-    /No refusal test: This chain cannot be replayed as recorded/
+    /No refusal test: This chain cannot be replayed as recorded/u
   );
 });
 
@@ -572,11 +575,11 @@ test("the run command has a place for both accounts, and the file says what it d
     there(run, "how to run it").command,
     "QADADDY_PASSWORD='...' QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts"
   );
-  assert.match(text, /test system/);
-  assert.deepEqual(text.match(/from '.*'/g), ["from '@playwright/test'"]);
+  assert.match(text, /test system/u);
+  assert.deepEqual(text.match(/from '.*'/gu), ["from '@playwright/test'"]);
   assert.doesNotMatch(
     text,
-    /demo-password|session_token|[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-/
+    /demo-password|session_token|[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-/u
   );
 });
 

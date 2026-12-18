@@ -398,10 +398,10 @@ test("cookies that another tool lists without a Set-Cookie header are saved as o
     "",
     "no QADADDY_COOKIE is asked for"
   );
-  assert.doesNotMatch(save(recording).text, /abc123def456/);
+  assert.doesNotMatch(save(recording).text, /abc123def456/u);
   assert.match(
     save(recording, { redact: false }).text,
-    /sid=abc123def456; Path=\/; Expires=Fri, 01 Jan 2027 00:00:00 GMT/
+    /sid=abc123def456; Path=\/; Expires=Fri, 01 Jan 2027 00:00:00 GMT/u
   );
 });
 
@@ -430,7 +430,7 @@ test("saving says when a step sends a removed secret as it was recorded", () => 
   ]);
 
   assert.equal(save(recording).isSameScript, false);
-  assert.doesNotMatch(save(recording).text, /abc123def456/);
+  assert.doesNotMatch(save(recording).text, /abc123def456/u);
   assert.equal(save(recording, { redact: false }).isSameScript, true);
 });
 
@@ -475,7 +475,7 @@ test("the fields not to check come back, and the Playwright test is the same wit
   );
   assert.doesNotMatch(
     text(get(shown(opened), "playwright"), "the Playwright test"),
-    /"user"/
+    /"user"/u
   );
   assert.equal(save(recording).isSameScript, true);
 });
@@ -570,7 +570,7 @@ for (const [what, answer] of Object.entries(SILENT_ANSWERS)) {
 
     assert.match(
       cookieNote(chainOf(opened).steps),
-      /^Step 3, which set a cookie, is left out of the script, so the script will need QADADDY_COOKIE\./
+      /^Step 3, which set a cookie, is left out of the script, so the script will need QADADDY_COOKIE\./u
     );
     assert.deepEqual(
       shown(opened),

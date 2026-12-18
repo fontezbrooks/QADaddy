@@ -120,7 +120,7 @@ const tsValue = (
 };
 
 export const escapeTemplate = (text: string): string =>
-  text.replaceAll(/[\\`]|\$\{/g, "\\$&");
+  text.replaceAll(/[\\`]|\$\{/gu, "\\$&");
 
 // A form or multipart body as a template literal. Line ends are written as \r\n: a real one in a template literal becomes \n.
 const tsParts = (body: PartsBody, plan: Plan): string => {
@@ -128,7 +128,7 @@ const tsParts = (body: PartsBody, plan: Plan): string => {
     if (typeof part === "string") {
       return JSON.stringify(part)
         .slice(1, -1)
-        .replaceAll(/`|\$\{/g, "\\$&");
+        .replaceAll(/`|\$\{/gu, "\\$&");
     }
     const value = partValue(part, plan);
     return `\${${body.encoded ? `encodeURIComponent(${value})` : value}}`;

@@ -38,7 +38,7 @@ import type {
 
 // The methods Playwright's request context has a function for. Any other one goes through request.fetch().
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
-const JSON_TYPE = /^\s*application\/json\s*(;|$)/i;
+const JSON_TYPE = /^\s*application\/json\s*(;|$)/iu;
 
 // Playwright quotes a text body that is sent as application/json and is not JSON. Bytes are sent as they are.
 export const needsBytes = ({ headers, body }: PlannedStep): boolean =>
@@ -46,7 +46,7 @@ export const needsBytes = ({ headers, body }: PlannedStep): boolean =>
   parseJson(body.raw) === undefined &&
   headers.some(
     ({ name, value }) =>
-      /^content-type$/i.test(name) && JSON_TYPE.test(value ?? "")
+      /^content-type$/iu.test(name) && JSON_TYPE.test(value ?? "")
   );
 
 // Playwright gives a whole test 30 seconds. That is a second for each of 30 calls; with more of them a slow but healthy API can need longer.
@@ -98,7 +98,7 @@ export const valueCheck = (
   { path, senders }: NeededValue,
   use = inWords(senders)
 ): string =>
-  `expect(body${optionalAccess(path)} ?? "", ${JSON.stringify(`${jsAccess(path).replace(/^\./, "") || "the response"}, which ${use}`)}).not.toBe("");`;
+  `expect(body${optionalAccess(path)} ?? "", ${JSON.stringify(`${jsAccess(path).replace(/^\./u, "") || "the response"}, which ${use}`)}).not.toBe("");`;
 
 export const fieldCheck = (shape: Shape): string =>
   `expect(fieldChanges([body], ${JSON.stringify(shape)}, ""), "fields that changed since the recording").toEqual([]);`;

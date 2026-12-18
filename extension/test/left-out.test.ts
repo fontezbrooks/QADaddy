@@ -92,7 +92,7 @@ test("a request with a Next-Action header is a Server Action, whatever the case 
         ),
         "the reason"
       ),
-      /^Next\.js Server Action: /
+      /^Next\.js Server Action: /u
     );
   }
   assert.match(
@@ -105,7 +105,7 @@ test("a request with a Next-Action header is a Server Action, whatever the case 
       ),
       "the reason"
     ),
-    /^Next\.js Server Action: /
+    /^Next\.js Server Action: /u
   );
 });
 
@@ -126,11 +126,11 @@ test("a ?_rsc= fetch is a page fetch, and any other text/x-component answer is l
 
   assert.match(
     text(leftOutReason(page), "the reason"),
-    /^Next\.js page fetch \(\?_rsc=\): /
+    /^Next\.js page fetch \(\?_rsc=\): /u
   );
   assert.match(
     text(leftOutReason(failedPage), "the reason"),
-    /^Next\.js page fetch \(\?_rsc=\): /
+    /^Next\.js page fetch \(\?_rsc=\): /u
   );
   assert.match(
     text(
@@ -143,7 +143,7 @@ test("a ?_rsc= fetch is a page fetch, and any other text/x-component answer is l
       ),
       "the reason"
     ),
-    /text\/x-component/
+    /text\/x-component/u
   );
 });
 
@@ -200,7 +200,7 @@ test("a left-out step adds no cookie, no secret variable and no base URL to the 
   for (const script of generateBoth(steps)) {
     assert.doesNotMatch(
       script,
-      /QADADDY_COOKIE|JAR|QADADDY_API_KEY|QADADDY_AUTHORIZATION|QADADDY_PASSWORD|BASE_URL_2|other\.test\/act\?|hunter2|k-12345/
+      /QADADDY_COOKIE|JAR|QADADDY_API_KEY|QADADDY_AUTHORIZATION|QADADDY_PASSWORD|BASE_URL_2|other\.test\/act\?|hunter2|k-12345/u
     );
     assert.ok(
       script.includes(
@@ -227,11 +227,11 @@ test("the response printed at the end of the bash script is that of the last ste
 
 test("a chain of left-out steps only has nothing to replay and says why", () => {
   for (const script of generateBoth([actionReturning("x")])) {
-    assert.match(script, /No requests to replay/);
+    assert.match(script, /No requests to replay/u);
     assert.ok(
       script.includes("1. Left out: POST / (Next.js Server Action: test)")
     );
-    assert.doesNotMatch(script, /curl|fetch\(/);
+    assert.doesNotMatch(script, /curl|fetch\(/u);
   }
 });
 
@@ -310,10 +310,11 @@ for (const [place, step] of Object.entries({
     assert.match(
       messages.join(","),
       new RegExp(
-        `^Step 2 \\((GET /search\\?thing=…|POST /search)\\) sends a value in its ${place} that only the response of step 1 returned`
+        `^Step 2 \\((GET /search\\?thing=…|POST /search)\\) sends a value in its ${place} that only the response of step 1 returned`,
+        "u"
       )
     );
-    assert.doesNotMatch(messages.join(","), new RegExp(THING_ID));
+    assert.doesNotMatch(messages.join(","), new RegExp(THING_ID, "u"));
   });
 }
 
@@ -367,7 +368,7 @@ test("a blocked value the script reads from an environment variable does not sto
     "a secret is supplied by the user, and a dropped header is not sent"
   );
   for (const script of generateBoth(steps)) {
-    assert.doesNotMatch(script, /cannot be replayed/i);
+    assert.doesNotMatch(script, /cannot be replayed/iu);
   }
 });
 
@@ -382,7 +383,7 @@ test("a script with a blocked step says so at the top, names both steps, and tel
       script
     );
     assert.ok(script.includes(message), script);
-    assert.match(script, /Remove step 3 in the panel/);
+    assert.match(script, /Remove step 3 in the panel/u);
     assert.ok(
       script.indexOf(message) < script.indexOf("BASE_URL"),
       "before anything else"
@@ -414,12 +415,12 @@ test(
         assert.ok(failure, "the script fails");
         assert.match(
           text(get(failure, "stderr"), "its errors"),
-          /Step 3 \(GET \/things\/\{recorded value\}\) sends a value in its URL path that only the response of step 2 returned/
+          /Step 3 \(GET \/things\/\{recorded value\}\) sends a value in its URL path that only the response of step 2 returned/u
         );
         assert.doesNotMatch(
           text(get(failure, "stderr"), "its errors") +
             text(get(failure, "stdout"), "its output"),
-          /1\. POST|curl|ECONNREFUSED|fetch failed|Request failed/
+          /1\. POST|curl|ECONNREFUSED|fetch failed|Request failed/u
         );
       }
     } finally {
@@ -432,8 +433,8 @@ test("with the blocked step removed the script runs the rest", () => {
   const steps = blockedChain().slice(0, 2);
 
   for (const script of generateBoth(steps)) {
-    assert.doesNotMatch(script, /cannot be replayed/i);
-    assert.match(script, /1\. POST \/projects/);
+    assert.doesNotMatch(script, /cannot be replayed/iu);
+    assert.match(script, /1\. POST \/projects/u);
   }
 });
 
@@ -459,15 +460,15 @@ test("when a left-out step set the session cookie, the script asks for QADADDY_C
 
   assert.match(
     cookieNote(steps),
-    /^Step 1, which set a cookie, is left out of the script, so the script will need QADADDY_COOKIE\./
+    /^Step 1, which set a cookie, is left out of the script, so the script will need QADADDY_COOKIE\./u
   );
   for (const script of generateBoth(steps)) {
-    assert.match(script, /\bQADADDY_COOKIE\b/);
-    assert.doesNotMatch(script, /JAR|jars|QADADDY_PASSWORD|hunter2/);
+    assert.match(script, /\bQADADDY_COOKIE\b/u);
+    assert.doesNotMatch(script, /JAR|jars|QADADDY_PASSWORD|hunter2/u);
   }
   assert.match(
     cookieNote(steps.slice(1)),
-    /^No sign-in call was recorded/,
+    /^No sign-in call was recorded/u,
     "with the step removed it is the usual note"
   );
 });
@@ -509,7 +510,7 @@ test("the line naming a left-out step cannot break out of its comment: a query n
       script.includes("2. Left out: POST /act?a%0Aprocess.exit(7)%2F%2F=…&b"),
       script
     );
-    assert.doesNotMatch(script, /^process\.exit/m);
+    assert.doesNotMatch(script, /^process\.exit/mu);
   }
 });
 
@@ -549,14 +550,14 @@ test("a cookie that only a left-out step set is not in the jar: the script asks 
 
   assert.match(
     cookieNote(steps),
-    /^Step 2, which set a cookie, is left out of the script, so the script will need QADADDY_COOKIE\./
+    /^Step 2, which set a cookie, is left out of the script, so the script will need QADADDY_COOKIE\./u
   );
   for (const script of generateBoth(steps)) {
-    assert.match(script, /\bQADADDY_COOKIE\b/);
-    assert.doesNotMatch(script, /JAR|jars/);
+    assert.match(script, /\bQADADDY_COOKIE\b/u);
+    assert.doesNotMatch(script, /JAR|jars/u);
   }
   assert.equal(cookieNote(renewed), "");
   for (const script of generateBoth(renewed)) {
-    assert.doesNotMatch(script, /\bQADADDY_COOKIE\b/);
+    assert.doesNotMatch(script, /\bQADADDY_COOKIE\b/u);
   }
 });

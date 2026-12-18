@@ -122,7 +122,7 @@ test(
       );
 
       assert.equal(code, 0, printed);
-      assert.match(printed, /20 passed/);
+      assert.match(printed, /20 passed/u);
     } finally {
       await site.stop();
     }
@@ -320,7 +320,7 @@ for (const broken of ["", "status", "field"]) {
 
         assert.equal(code, broken === "" ? 0 : 1, printed);
         if (broken) {
-          assert.match(printed, /› Click "Open" › \d+\. GET \/api\/me/);
+          assert.match(printed, /› Click "Open" › \d+\. GET \/api\/me/u);
         }
       } finally {
         await site.stop();
@@ -372,7 +372,7 @@ test(
 
       assert.equal(code, 0, printed);
       assert.equal(writesOf(site).at(-1), `PUT /api/records/${uuid(2)}`);
-      assert.match(text, /nothing says that the write made it/);
+      assert.match(text, /nothing says that the write made it/u);
     } finally {
       await site.stop();
     }
@@ -406,8 +406,8 @@ test(
         `PUT /api/records/${uuid(2)}`,
         "PUT /api/records/none",
       ]);
-      assert.match(text, /const row = /);
-      assert.match(text, /, 3\);/, "the copy is not counted");
+      assert.match(text, /const row = /u);
+      assert.match(text, /, 3\);/u, "the copy is not counted");
     } finally {
       await site.stop();
     }
@@ -438,7 +438,7 @@ test(
     });
     try {
       const { text } = await recordPair(site);
-      assert.match(text, /checks the 3 calls behind/);
+      assert.match(text, /checks the 3 calls behind/u);
       const folder = makeProject(text);
       for (const [speed, env] of Object.entries(SPEEDS)) {
         const { code, printed } = await play(folder, env, ["--repeat-each=3"]);
@@ -447,7 +447,7 @@ test(
       isBroken = true;
       assert.match(
         (await play(folder, {})).printed,
-        /› Click "Open" › \d\. GET \/api\/team/
+        /› Click "Open" › \d\. GET \/api\/team/u
       );
     } finally {
       await site.stop();
@@ -482,7 +482,7 @@ test(
     );
     try {
       const { text } = await recordPair(site, api.base);
-      assert.match(text, /checks the 4 calls behind/);
+      assert.match(text, /checks the 4 calls behind/u);
       const { code, printed } = await play(makeProject(text), {});
       assert.equal(code, 0, printed);
     } finally {
@@ -569,10 +569,10 @@ test(
 
       const other = await play(folder, {});
       assert.equal(other.code, 1);
-      assert.match(other.printed, /› Click "Open"/);
+      assert.match(other.printed, /› Click "Open"/u);
       assert.match(
         other.printed,
-        /no row with the id of this record in QADADDY_RECORD_ID\. Is this another database\? Then set QADADDY_RECORD_ID to the id of a record there/
+        /no row with the id of this record in QADADDY_RECORD_ID\. Is this another database\? Then set QADADDY_RECORD_ID to the id of a record there/u
       );
 
       for (const id of [
@@ -587,7 +587,7 @@ test(
         assert.equal(refused.code, 1, id);
         assert.match(
           refused.printed,
-          /Error: QADADDY_RECORD_ID cannot be used as an id\. It must have 6 characters or more/,
+          /Error: QADADDY_RECORD_ID cannot be used as an id\. It must have 6 characters or more/u,
           id
         );
       }
@@ -622,7 +622,7 @@ test(
       assert.equal(more.code, 0);
       assert.match(
         warnings(more).join(","),
-        /^warning: 5 elements look like this one, 4 in the recording\./
+        /^warning: 5 elements look like this one, 4 in the recording\./u
       );
     } finally {
       await site.stop();
@@ -663,8 +663,8 @@ test(
           );
         }
       });
-      assert.doesNotMatch(text, /Ann|Sure/);
-      assert.match(text, /Click \\"Yes\\", then press OK/);
+      assert.doesNotMatch(text, /Ann|Sure/u);
+      assert.match(text, /Click \\"Yes\\", then press OK/u);
       const { code, printed } = await play(makeProject(text), {});
       assert.equal(code, 0, printed);
       assert.deepEqual(writesOf(site), made);
@@ -672,7 +672,7 @@ test(
       isAsking = true;
       const asked = await play(makeProject(text), {});
       assert.equal(asked.code, 1);
-      assert.match(asked.printed, /› Click "Plain"/);
+      assert.match(asked.printed, /› Click "Plain"/u);
       assert.deepEqual(writesOf(site), made.slice(0, 3));
     } finally {
       await site.stop();

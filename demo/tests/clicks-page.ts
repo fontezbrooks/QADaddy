@@ -111,7 +111,7 @@ export const smallSite = (
     }
     const page = pages[url.pathname];
     const csp =
-      url.searchParams.has("csp") || /csp/.test(request.headers.referer ?? "")
+      url.searchParams.has("csp") || /csp/u.test(request.headers.referer ?? "")
         ? {
             "Content-Security-Policy":
               "default-src 'none'; require-trusted-types-for 'script'",

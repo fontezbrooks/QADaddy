@@ -71,7 +71,7 @@ test("generate follows the choices in the file: the origins, the unticked links 
 test("a file that holds its secrets gives scripts without them", async () => {
   const folder = makeProject();
   const file = write(folder, "kept.har.json", saved({}, { redact: false }));
-  assert.match(readFileSync(join(folder, file), "utf-8"), /demo-password/);
+  assert.match(readFileSync(join(folder, file), "utf-8"), /demo-password/u);
 
   for (const format of Object.keys(GENERATORS)) {
     const { code, stdout } = await cli(["generate", file, "--format", format], {
@@ -79,7 +79,7 @@ test("a file that holds its secrets gives scripts without them", async () => {
     });
 
     assert.equal(code, 0);
-    assert.doesNotMatch(stdout, /demo-password|session_token=/);
+    assert.doesNotMatch(stdout, /demo-password|session_token=/u);
   }
 });
 
@@ -106,8 +106,8 @@ test("generate --format browser prints the browser test that the panel shows wit
 
     assert.deepEqual([code, stderr], [0, ""], name);
     assert.equal(stdout, browserTextOf(text), name);
-    assert.match(stdout, /test\('repeats the recorded clicks'/);
-    assert.doesNotMatch(stdout, /demo-password|session_token=/, name);
+    assert.match(stdout, /test\('repeats the recorded clicks'/u);
+    assert.doesNotMatch(stdout, /demo-password|session_token=/u, name);
   }
 });
 
@@ -161,7 +161,7 @@ test("run writes one test per file and starts the Playwright of the project with
   );
   assert.match(
     readFileSync(join(folder, ".qadaddy/.gitignore"), "utf-8"),
-    /^\*$/m
+    /^\*$/mu
   );
   const config = get(
     await import(join(folder, ".qadaddy/playwright.config.mjs")),
@@ -271,7 +271,7 @@ test("a test made from a file that holds its secrets has none on disk", async ()
   for (const name of readdirSync(join(folder, ".qadaddy"))) {
     assert.doesNotMatch(
       readFileSync(join(folder, ".qadaddy", name), "utf-8"),
-      /demo-password|session_token=/,
+      /demo-password|session_token=/u,
       name
     );
   }

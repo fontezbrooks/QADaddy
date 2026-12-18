@@ -58,7 +58,7 @@ test("the address of the page in Referer, and the HTTP/2 path, hold the query st
   checkClean(entries, ["token=abc", "hunter2"]);
   assert.match(
     there(referer, "Referer").value,
-    /^https:\/\/app\.test\/reset\?token=[^&]+&lang=en$/
+    /^https:\/\/app\.test\/reset\?token=[^&]+&lang=en$/u
   );
   assert.equal(there(authority, ":authority").value, "api.test");
 });
@@ -90,7 +90,7 @@ test("a signed link in an answer", () => {
       get(opened(entries).entries, 0, "response", "content", "text"),
       "the answer"
     ),
-    /files\.test\/a\.png[^"]*w=5/
+    /files\.test\/a\.png[^"]*w=5/u
   );
 });
 
@@ -115,7 +115,7 @@ test("of an answer in XML only the elements with a secret name lose their text",
     ["qq11ww22"]
   );
 
-  assert.match(saved.text, /<name>Ann<\/name>/);
+  assert.match(saved.text, /<name>Ann<\/name>/u);
 });
 
 test("an answer that is nearly JSON: a guard before it, one object per line, server-sent events, JavaScript, XML, a form", () => {

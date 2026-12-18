@@ -146,7 +146,7 @@ test(
         assert.equal(callsOf('Click "Create room"')[0], "POST /api/rooms");
         assert.match(
           itemAt(callsOf('Click "Add"'), 0),
-          /^POST \/api\/rooms\/[\w-]+\/assets$/
+          /^POST \/api\/rooms\/[\w-]+\/assets$/u
         );
         assert.deepEqual(callsOf('Click "Settings: API keys"'), [
           "GET /api/auth/api-key/list",

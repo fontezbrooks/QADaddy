@@ -52,9 +52,9 @@ export const locatorRules = (
   } = rules;
   const MAX_NAME = 100;
   // another run has another one
-  const RECORD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i;
+  const RECORD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/iu;
   // not "radix-12" or "a8f3": those change with each build or load
-  const PLAIN_ID = /^[a-z]+([_-][a-z]+)*$/i;
+  const PLAIN_ID = /^[a-z]+([_-][a-z]+)*$/iu;
 
   // ---------- which element ----------
 
@@ -101,7 +101,7 @@ export const locatorRules = (
         .map(
           (name) => `${start}[${name}=${JSON.stringify(attribute(el, name))}]`
         );
-    const value = /^(radio|checkbox)$/.test(toText(el.type))
+    const value = /^(radio|checkbox)$/u.test(toText(el.type))
       ? having(["value"]).join("")
       : "";
     const own = [
@@ -158,7 +158,7 @@ export const locatorRules = (
 
   const ROW =
     'li, tr, article, [role="listitem"], [role="row"], [role="treeitem"]';
-  const ROW_ROLE = /^(listitem|row|treeitem)$/;
+  const ROW_ROLE = /^(listitem|row|treeitem)$/u;
   // of one row
   const MAX_IDS = 8;
   // rows in rows
@@ -168,23 +168,23 @@ export const locatorRules = (
       ? `[role="${attribute(row, "role")}"]`
       : row.localName;
   // The words in a text that can be the id of a record, also inside "room-<id>-delete". Which of them are, the answers tell.
-  const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+  const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu;
   const idsIn = (text: string): string[] => [
     ...(text.match(UUID) ?? []),
     ...[
-      ...text.replaceAll(UUID, " ").split(/[^\w.~:+=-]+/),
-      ...text.replaceAll(UUID, " ").split(/[^A-Za-z0-9]+/),
+      ...text.replaceAll(UUID, " ").split(/[^\w.~:+=-]+/u),
+      ...text.replaceAll(UUID, " ").split(/[^A-Za-z0-9]+/u),
     ].filter(
       (word) =>
-        /^\d{6,}$/.test(word) ||
-        (word.length >= 12 && /\d/.test(word) && /[a-z]/i.test(word))
+        /^\d{6,}$/u.test(word) ||
+        (word.length >= 12 && /\d/u.test(word) && /[a-z]/iu.test(word))
     ),
   ];
   // The attributes that can hold an id. Not `value`: that can be typed.
   const idAttributes = (node: Element): [string, string][] =>
     node
       .getAttributeNames()
-      .filter((name) => /^(id|href|data-[\w-]+)$/.test(name))
+      .filter((name) => /^(id|href|data-[\w-]+)$/u.test(name))
       .map((name) => [name, attribute(node, name)]);
 
   const search = (
@@ -218,7 +218,7 @@ export const locatorRules = (
           return TYPED;
         }
         if (element?.matches("input")) {
-          return /^(submit|button|reset)$/.test(toText(element.type))
+          return /^(submit|button|reset)$/u.test(toText(element.type))
             ? asText(element.value)
             : "";
         }
@@ -303,7 +303,7 @@ export const locatorRules = (
     const candidates = all
       .filter(
         ({ by, name }) =>
-          hasTestIds || (by !== "testid" && !/\[data-/.test(name))
+          hasTestIds || (by !== "testid" && !/\[data-/u.test(name))
       )
       .filter(
         ({ name }) =>

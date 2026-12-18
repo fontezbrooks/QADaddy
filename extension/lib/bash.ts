@@ -26,22 +26,22 @@ import type {
   Step,
 } from "./types.ts";
 
-const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 
 export const shellQuote = (text: string): string =>
   `'${text.replaceAll("'", "'\\''")}'`;
 // A plain word, such as GET, stays as it is.
 const shellWord = (text: string): string =>
-  /^[\w-]+$/.test(text) ? text : shellQuote(text);
+  /^[\w-]+$/u.test(text) ? text : shellQuote(text);
 const escapeDoubleQuoted = (text: string): string =>
-  text.replaceAll(/[\\"$`]/g, "\\$&");
+  text.replaceAll(/[\\"$`]/gu, "\\$&");
 
 // ponytail: names come from the JSON path, so "a-b" and "a_b" under one parent would collide.
 const bashVar = (ref: Ref): string =>
   `R${ref.step + 1}_${ref.path
     .join("_")
     .toUpperCase()
-    .replaceAll(/[^A-Z0-9]+/g, "_")}`;
+    .replaceAll(/[^A-Z0-9]+/gu, "_")}`;
 
 const jqPath = (path: JsonPath): string => {
   const text = path

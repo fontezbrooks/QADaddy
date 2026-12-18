@@ -115,14 +115,14 @@ const FAILURES: Record<
 > = {
   "is refused": [
     (response) => reply(response, 401, { error: "Not signed in" }),
-    /The server answered 401: \{"error":"Not signed in"\}/,
+    /The server answered 401: \{"error":"Not signed in"\}/u,
   ],
   "answers with another success": [
     (response) => reply(response, 202, { token: "live-token-2" }),
-    /Expected: 200\s+Received: 202/,
+    /Expected: 200\s+Received: 202/u,
   ],
-  "gets no answer": [(response) => response.destroy(), /socket hang up/],
-  "times out": [() => {}, /Test timeout of 5000ms exceeded/],
+  "gets no answer": [(response) => response.destroy(), /socket hang up/u],
+  "times out": [() => {}, /Test timeout of 5000ms exceeded/u],
 };
 
 for (const [name, [answer, message]] of Object.entries(FAILURES)) {
@@ -150,7 +150,7 @@ for (const [name, [answer, message]] of Object.entries(FAILURES)) {
       assert.match(printed, message);
       assert.match(
         printed,
-        /› 2\. POST \/me\?api_key=\{QADADDY_API_KEY\}/,
+        /› 2\. POST \/me\?api_key=\{QADADDY_API_KEY\}/u,
         "the failing step is named"
       );
       assert.equal(server.received.length, 2);
@@ -176,7 +176,7 @@ for (const [name, [answer, message]] of Object.entries(FAILURES)) {
         .join("\n");
       assert.doesNotMatch(
         printed + written + project.text,
-        /live-(password|api-key|token|session|csrf)|recorded-(password|api-key|token|csrf)/
+        /live-(password|api-key|token|session|csrf)|recorded-(password|api-key|token|csrf)/u
       );
     } finally {
       await server.stop();
@@ -219,8 +219,8 @@ test("a step that no longer returns a value fails itself, and the step that send
 
     assert.equal(code, 1);
     assert.equal(server.received.length, 2);
-    assert.match(printed, /› 2\. POST \/api\/rooms/);
-    assert.match(printed, /data\.id, which step 3 sends/);
+    assert.match(printed, /› 2\. POST \/api\/rooms/u);
+    assert.match(printed, /data\.id, which step 3 sends/u);
   } finally {
     await server.stop();
   }
@@ -247,7 +247,7 @@ test("an expired token is named with the command that passes a new one", async (
 
     assert.match(
       printed,
-      /The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z\..* QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test chain\.spec\.ts/
+      /The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z\..* QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test chain\.spec\.ts/u
     );
     assert.ok(!printed.includes(itemAt(expired.split("."), 1)));
   } finally {
@@ -366,7 +366,7 @@ test("a chain that cannot be replayed sends nothing and says why", async () => {
     );
 
     assert.equal(code, 1);
-    assert.match(printed, /This chain cannot be replayed as recorded\./);
+    assert.match(printed, /This chain cannot be replayed as recorded\./u);
     assert.equal(server.received.length, 0);
   } finally {
     await server.stop();
@@ -388,8 +388,8 @@ test("a site that is down is reported without the headers of the request", async
   );
 
   assert.equal(code, 1);
-  assert.match(printed, /ECONNREFUSED/);
-  assert.doesNotMatch(printed, /live-token/);
+  assert.match(printed, /ECONNREFUSED/u);
+  assert.doesNotMatch(printed, /live-token/u);
 });
 
 // ---------- types ----------

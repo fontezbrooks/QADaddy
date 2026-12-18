@@ -180,12 +180,12 @@ test(
 
     assert.match(
       shown,
-      /^Save as clicks\.spec\.ts in the test folder of your project .*QADADDY_PASSWORD='\.\.\.' npx playwright test clicks\.spec\.ts$/
+      /^Save as clicks\.spec\.ts in the test folder of your project .*QADADDY_PASSWORD='\.\.\.' npx playwright test clicks\.spec\.ts$/u
     );
     assert.equal(note, "");
     assert.match(
       hint,
-      /is found by the id of its record\. The file keeps that id and nothing else of the row\./
+      /is found by the id of its record\. The file keeps that id and nothing else of the row\./u
     );
     assert.equal(hasSkipFields, true);
     for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -203,9 +203,9 @@ test(
         ['Click "Create room"']
       );
     }
-    assert.match(text, /`POST \$\{BASE_URL\}\/api\/rooms`/);
-    assert.match(text, /`POST \$\{BASE_URL\}\/api\/auth\/sign-in\/email`/);
-    assert.match(text, /`POST \$\{BASE_URL\}\/api\/auth\/api-key\/create`/);
+    assert.match(text, /`POST \$\{BASE_URL\}\/api\/rooms`/u);
+    assert.match(text, /`POST \$\{BASE_URL\}\/api\/auth\/sign-in\/email`/u);
+    assert.match(text, /`POST \$\{BASE_URL\}\/api\/auth\/api-key\/create`/u);
   }
 );
 
@@ -284,13 +284,13 @@ test(
       });
 
       assert.equal(code, 1);
-      assert.match(printed, /› Click "Create room"/);
-      assert.match(printed, /fields that changed since the recording/);
-      assert.match(printed, /"data\.assetIds is missing"/);
+      assert.match(printed, /› Click "Create room"/u);
+      assert.match(printed, /fields that changed since the recording/u);
+      assert.match(printed, /"data\.assetIds is missing"/u);
       const given = new Set(
         proxy.answers
           .join("\n")
-          .match(/[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/g)
+          .match(/[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/gu)
       );
       assert.ok(given.size >= 4);
       for (const value of [...given, PASSWORD]) {
@@ -314,20 +314,20 @@ test(
     });
 
     assert.equal(code, 1);
-    assert.match(printed, /› Click "Sign in"/);
+    assert.match(printed, /› Click "Sign in"/u);
     assert.match(
       printed,
-      /The server answered 401: .*Invalid email or password/
+      /The server answered 401: .*Invalid email or password/u
     );
     const written = filesUnder(join(folder, "test-results"))
       .map((file) => readFileSync(file, "utf-8"))
       .join("\n");
     assert.match(
       written,
-      /textbox "Password"/,
+      /textbox "Password"/u,
       "the picture of the page that Playwright writes"
     );
-    assert.doesNotMatch(printed + written, /wrong-password/);
+    assert.doesNotMatch(printed + written, /wrong-password/u);
   }
 );
 
@@ -346,7 +346,7 @@ test(
     assert.equal(code, 0, printed);
     assert.match(
       printed,
-      /Fill "Lobby clock"/,
+      /Fill "Lobby clock"/u,
       "the report has what else was typed"
     );
     assert.equal(printed.includes(PASSWORD), false);
@@ -405,7 +405,7 @@ test(
         await panel.check("input[name=language][value=playwright]");
         assert.match(
           await shownText(panel.locator("#note")),
-          /the script will need QADADDY_COOKIE/,
+          /the script will need QADADDY_COOKIE/u,
           "the API test has a variable for that"
         );
         assert.equal(await shownText(panel.locator("#browser-note")), "");

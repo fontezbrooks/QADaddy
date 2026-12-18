@@ -187,7 +187,7 @@ test("a linked header takes the value from the earlier response in both language
   for (const script of [ts, bash]) {
     assert.doesNotMatch(
       script,
-      /QADADDY_X_CSRF_TOKEN|missing\(|recorded value was redacted/
+      /QADADDY_X_CSRF_TOKEN|missing\(|recorded value was redacted/u
     );
     assert.ok(
       !script.includes(TOKEN),
@@ -206,7 +206,7 @@ test("a linked bearer token keeps its scheme in both languages", () => {
   );
   assert.ok(bash.includes(`-H "Authorization: Bearer \${R1_ACCESSTOKEN}"`));
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /QADADDY_AUTHORIZATION/);
+    assert.doesNotMatch(script, /QADADDY_AUTHORIZATION/u);
     assert.ok(!script.includes(JWT));
   }
 });
@@ -217,11 +217,11 @@ test("with the link unticked, a secret header is an environment variable again, 
 
   assert.match(
     redacted.ts,
-    /^const QADADDY_X_CSRF_TOKEN = process\.env\.QADADDY_X_CSRF_TOKEN \?\? missing\("QADADDY_X_CSRF_TOKEN"\);$/m
+    /^const QADADDY_X_CSRF_TOKEN = process\.env\.QADADDY_X_CSRF_TOKEN \?\? missing\("QADADDY_X_CSRF_TOKEN"\);$/mu
   );
   assert.match(
     redacted.bash,
-    /^QADADDY_X_CSRF_TOKEN=\$\{QADADDY_X_CSRF_TOKEN:\?Set QADADDY_X_CSRF_TOKEN \(its recorded value was redacted\)\}$/m
+    /^QADADDY_X_CSRF_TOKEN=\$\{QADADDY_X_CSRF_TOKEN:\?Set QADADDY_X_CSRF_TOKEN \(its recorded value was redacted\)\}$/mu
   );
   assert.ok(redacted.bash.includes('-H "X-CSRF-Token: $QADADDY_X_CSRF_TOKEN"'));
   assert.ok(
@@ -239,7 +239,7 @@ test("a header linked in one step and not in another: the variable is kept for t
 
   assert.match(
     ts,
-    /^const QADADDY_X_CSRF_TOKEN = process\.env\.QADADDY_X_CSRF_TOKEN \?\? missing/m
+    /^const QADADDY_X_CSRF_TOKEN = process\.env\.QADADDY_X_CSRF_TOKEN \?\? missing/mu
   );
   assert.ok(ts.includes('"X-CSRF-Token": QADADDY_X_CSRF_TOKEN }'));
   assert.ok(ts.includes('"X-CSRF-Token": csrf2.data.csrfToken }'));
@@ -278,7 +278,7 @@ test("a linked header that is not a secret, or that would otherwise be dropped, 
   );
   for (const script of [ts, bash]) {
     assert.deepEqual(
-      script.match(/If-None-Match.{0,12}/g),
+      script.match(/If-None-Match.{0,12}/gu),
       ["If-None-Match is not sent"],
       "a line says that it is left out"
     );

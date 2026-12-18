@@ -150,7 +150,7 @@ test(
   "a failing request does not print the query-string secret",
   { skip },
   async () => {
-    const leaked = /k 1|k%201|x=y/;
+    const leaked = /k 1|k%201|x=y/u;
     for (const [command, script] of [
       ["bash", writeScript("fail.sh", generateBash([stepTo("/fail")], []))],
       [
@@ -164,7 +164,7 @@ test(
       );
 
       assert.ok(error, "the script stops on the HTTP error");
-      assert.match(text(get(error, "stderr"), "its errors"), /500/);
+      assert.match(text(get(error, "stderr"), "its errors"), /500/u);
       assert.doesNotMatch(
         text(get(error, "stderr"), "its errors") +
           text(get(error, "stdout"), "its output"),

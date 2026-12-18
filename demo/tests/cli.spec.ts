@@ -38,7 +38,7 @@ const NODE_MODULES = fileURLToPath(new URL("../node_modules", import.meta.url));
 const CHAINS = ["csrf", "api-key", "share", "action"];
 // The seeded user's password. Local test credentials, printed in the README; not a secret.
 const PASSWORD = "demo-password";
-const ID_OR_TOKEN = /[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/g;
+const ID_OR_TOKEN = /[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/gu;
 const POLL_MS = 100;
 const START_MS = 15_000;
 // Nothing of the caller's shell may stand in for a value the test should ask for, or change what Playwright prints.
@@ -142,12 +142,12 @@ test("four cleaned recordings run twice with only QADADDY_PASSWORD and BASE_URL 
     });
 
     assert.equal(code, 0, printed);
-    assert.match(printed, /4 passed/);
+    assert.match(printed, /4 passed/u);
   }
 
   const written = writtenIn(folder);
   assert.ok(!written.includes(PASSWORD));
-  assert.doesNotMatch(written, /[0-9a-f]{64}|session_token/);
+  assert.doesNotMatch(written, /[0-9a-f]{64}|session_token/u);
 });
 
 test("a changed answer ends with code 1, names the recording, the step and the field, and no id or secret is printed or written", async () => {
@@ -170,8 +170,8 @@ test("a changed answer ends with code 1, names the recording, the step and the f
     );
 
     assert.equal(code, 1, printed);
-    assert.match(printed, /csrf\.spec\.ts.*› 10\. POST \/api\/rooms/);
-    assert.match(printed, /"data\.assetIds is string, recorded as list"/);
+    assert.match(printed, /csrf\.spec\.ts.*› 10\. POST \/api\/rooms/u);
+    assert.match(printed, /"data\.assetIds is string, recorded as list"/u);
     const given = new Set(proxy.answers.join("\n").match(ID_OR_TOKEN));
     assert.ok(given.size >= 4);
     const all = printed + writtenIn(folder);
@@ -195,12 +195,12 @@ test("a wrong password ends with code 1 and is neither printed nor written; a mi
   });
 
   assert.equal(wrong.code, 1);
-  assert.match(wrong.printed, /The server answered 401/);
-  assert.doesNotMatch(wrong.printed + writtenIn(folder), /wrong-password/);
+  assert.match(wrong.printed, /The server answered 401/u);
+  assert.doesNotMatch(wrong.printed + writtenIn(folder), /wrong-password/u);
   assert.equal(missing.code, 1);
   assert.match(
     missing.printed,
-    /Set the QADADDY_PASSWORD environment variable/
+    /Set the QADADDY_PASSWORD environment variable/u
   );
 });
 
@@ -214,9 +214,12 @@ test('what follows "--" goes to Playwright: a JUnit report names each recording'
   );
 
   assert.equal(code, 0, printed);
-  assert.match(printed, /^<testsuites [^>]*tests="2" failures="0"/m);
+  assert.match(printed, /^<testsuites [^>]*tests="2" failures="0"/mu);
   for (const name of ["csrf", "api-key"]) {
-    assert.match(printed, new RegExp(`<testsuite name="${name}\\.spec\\.ts"`));
+    assert.match(
+      printed,
+      new RegExp(`<testsuite name="${name}\\.spec\\.ts"`, "u")
+    );
   }
 });
 
@@ -226,7 +229,7 @@ const processes = (): Record<string, string | undefined> =>
     execFileSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf-8" })
       .trim()
       .split("\n")
-      .map((line) => line.trim().split(/\s+/))
+      .map((line) => line.trim().split(/\s+/u))
   );
 /** The processes that `pid` started, and those that they started. */
 const startedBy = (pid: number | string, all = processes()): string[] => {
@@ -320,14 +323,14 @@ test("behind a certificate that Node does not trust every run fails and says why
     for (const args of [[], ["--refusals"]]) {
       const { code, printed } = await run(args);
       assert.equal(code, 1, printed);
-      assert.match(printed, /self[- ]signed certificate/);
+      assert.match(printed, /self[- ]signed certificate/u);
       assert.match(
         printed,
-        /\nqadaddy: Node does not trust the certificate of localhost:\d+, so no call got through to it\. .*NODE_EXTRA_CA_CERTS=<file>.*\n$/
+        /\nqadaddy: Node does not trust the certificate of localhost:\d+, so no call got through to it\. .*NODE_EXTRA_CA_CERTS=<file>.*\n$/u
       );
       const trusted = await run(args, { NODE_EXTRA_CA_CERTS: site.cert });
       assert.equal(trusted.code, 0, trusted.printed);
-      assert.doesNotMatch(trusted.printed, /certificate/);
+      assert.doesNotMatch(trusted.printed, /certificate/u);
     }
   } finally {
     await site.stop();
@@ -410,7 +413,7 @@ test(
       const { code, printed } = await ended;
 
       assert.equal(code, 130, printed);
-      assert.match(printed, /1 interrupted/);
+      assert.match(printed, /1 interrupted/u);
       const left = processes();
       assert.deepEqual(
         started.filter((pid) => left[pid] !== undefined),

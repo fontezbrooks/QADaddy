@@ -27,18 +27,22 @@ export const expected = <T>(value: T | undefined, what: string): T => {
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const MIN_NUMBER_DIGITS = 6;
 const MIN_TOKEN_LENGTH = 12;
-const LONG_NUMBER = new RegExp(`^\\d{${MIN_NUMBER_DIGITS},}$`);
-const TOKEN_CHARS = new RegExp(`^[A-Za-z0-9_.-]{${MIN_TOKEN_LENGTH},}={0,2}$`);
+const LONG_NUMBER = new RegExp(`^\\d{${MIN_NUMBER_DIGITS},}$`, "u");
+const TOKEN_CHARS = new RegExp(
+  `^[A-Za-z0-9_.-]{${MIN_TOKEN_LENGTH},}={0,2}$`,
+  "u"
+);
 // Also a base64 token ("+/9kPq2...=="), a URN and a "gid://shop/Product/1". URLs and timestamps have the same letters.
 const LINKABLE_CHARS = new RegExp(
-  `^[A-Za-z0-9_.~:+/-]{${MIN_TOKEN_LENGTH},}={0,2}$`
+  `^[A-Za-z0-9_.~:+/-]{${MIN_TOKEN_LENGTH},}={0,2}$`,
+  "u"
 );
-const URL_OR_TIME = /^(https?:|\d{4}-\d\d-\d\dT)/i;
+const URL_OR_TIME = /^(https?:|\d{4}-\d\d-\d\dT)/iu;
 const hasLetterAndDigit = (text: string): boolean =>
-  /\d/.test(text) && /[A-Za-z]/.test(text);
+  /\d/u.test(text) && /[A-Za-z]/u.test(text);
 
 /**
  * True for values worth linking: UUIDs, long numbers and opaque tokens.
@@ -106,9 +110,9 @@ export const safeDecode = (text: string): string => {
   }
 };
 
-const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/i;
+const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/iu;
 const MULTIPART_TYPE =
-  /^\s*multipart\/form-data\s*;.*\bboundary=("([^"]+)"|[^;\s]+)/i;
+  /^\s*multipart\/form-data\s*;.*\bboundary=("([^"]+)"|[^;\s]+)/iu;
 
 // "a=1&b=two+words": each field with the place of its value in the text. Names and values are decoded.
 const urlencodedFields = (text: string): FormField[] => {
@@ -141,8 +145,8 @@ const multipartFields = (text: string, boundary: string): FormField[] => {
   const partStarts = [
     ...text.matchAll(
       new RegExp(
-        `(?<=^|\\r\\n)${delimiter.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\r\\n`,
-        "g"
+        `(?<=^|\\r\\n)${delimiter.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\r\\n`,
+        "gu"
       )
     ),
   ].map((match) => match.index);
@@ -155,8 +159,8 @@ const multipartFields = (text: string, boundary: string): FormField[] => {
       return [];
     }
     const head = text.slice(partStart, headEnd);
-    const name = /\bname="([^"]*)"/i.exec(head);
-    return name === null || /\bfilename\*?=/i.test(head)
+    const name = /\bname="([^"]*)"/iu.exec(head);
+    return name === null || /\bfilename\*?=/iu.test(head)
       ? []
       : [
           {
@@ -203,9 +207,9 @@ export const formFields = (
 
 // Headers that are never linked: the cookie jar or QADADDY_COOKIE replays cookies, Origin follows its base URL, and
 // the client works out the rest. ":authority" and ":path" are how HTTP/2 writes the host and the path.
-const UNLINKED_HEADER = /^(cookie|content-length|host|origin|referer|:.*)$/i;
+const UNLINKED_HEADER = /^(cookie|content-length|host|origin|referer|:.*)$/iu;
 // "Bearer abc123": one scheme word, one space, then the value. The scheme is kept as the link's `prefix`.
-export const SCHEME = /^([A-Za-z][A-Za-z0-9_-]* )(\S+)$/;
+export const SCHEME = /^([A-Za-z][A-Za-z0-9_-]* )(\S+)$/u;
 
 /** A value that a request sends, with its place. */
 type RequestValue = Place & { value: Leaf["value"] };

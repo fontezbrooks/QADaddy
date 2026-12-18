@@ -76,7 +76,7 @@ test("a read that the page sends as soon as it has another answer is checked, ho
   ]);
   assert.match(
     text,
-    /Not checked: 1 of the 4 recorded calls\. 1 read that began late\./
+    /Not checked: 1 of the 4 recorded calls\. 1 read that began late\./u
   );
 });
 
@@ -112,12 +112,12 @@ test("a write that began long after its action is not awaited, and a comment say
   assert.deepEqual(waits(text)['Click "Create"'], ["POST /api/rooms"]);
   assert.match(
     text,
-    /\/\/ Not checked: POST \/api\/lists\/\*\. It began 7 s after this action, so the page may have made it by itself\.\n/
+    /\/\/ Not checked: POST \/api\/lists\/\*\. It began 7 s after this action, so the page may have made it by itself\.\n/u
   );
   assert.equal(text.includes(ID), false);
   assert.doesNotMatch(
     text,
-    /api\/late/,
+    /api\/late/u,
     "a read of that kind is noise, as before"
   );
 });
@@ -128,7 +128,7 @@ test("a call with an address that cannot be decoded is named as it is", () => {
     [open(1), click(4.9, "Create")]
   );
 
-  assert.match(text, /\/\/ Not checked: POST \/api\/100%\/%FF\. It began/);
+  assert.match(text, /\/\/ Not checked: POST \/api\/100%\/%FF\. It began/u);
 });
 
 test("a write that follows on another call of the action is awaited, however long that one took", () => {
@@ -144,7 +144,7 @@ test("a write that follows on another call of the action is awaited, however lon
   ]);
   assert.match(
     text,
-    /GET \$\{BASE_URL\}\/api\/csrf`, seconds: 12 \}/,
+    /GET \$\{BASE_URL\}\/api\/csrf`, seconds: 12 \}/u,
     "a slow answer gets more time"
   );
 });
@@ -168,7 +168,7 @@ test("a call that the page repeats by itself is not awaited, also when it fell t
   assert.deepEqual(waits(text)['Click "Create"'], ["POST /api/rooms"]);
   assert.match(
     text,
-    /\/\/ Not checked: POST \/api\/poll\. The page repeats it by itself\.\n/
+    /\/\/ Not checked: POST \/api\/poll\. The page repeats it by itself\.\n/u
   );
 });
 
@@ -225,7 +225,7 @@ for (const [name, [before, seconds, after]] of Object.entries(TIMERS)) {
     );
 
     assert.deepEqual(waits(text)['Click "Menu"'], ["GET /api/menu"]);
-    assert.match(text, /repeated by the page/);
+    assert.match(text, /repeated by the page/u);
   });
 }
 
@@ -381,7 +381,7 @@ test("an answer that gives an id says so, and a read after a write must be sent 
     text.includes(
       `\`DELETE \${BASE_URL}/api/rooms/\${encodeURIComponent(newId(rooms3, rooms1, ["data",0,"id"], 0))}\``
     ),
-    `the one that the list before did not have: ${text.match(/.*DELETE.*/)}`
+    `the one that the list before did not have: ${text.match(/.*DELETE.*/u)}`
   );
 });
 
@@ -428,7 +428,7 @@ test("an answer that a later address needs is awaited longer when it took long i
 
   assert.match(
     text,
-    /\{ call: `GET \$\{BASE_URL\}\/api\/job`, isNeeded: true, after: 0, seconds: 40 \}/
+    /\{ call: `GET \$\{BASE_URL\}\/api\/job`, isNeeded: true, after: 0, seconds: 40 \}/u
   );
 });
 
@@ -446,7 +446,7 @@ test("an id that only a body sends is not needed: the page chooses it", () => {
     "GET /api/rooms",
     "POST /api/seen",
   ]);
-  assert.doesNotMatch(text, /which a later step needs/);
+  assert.doesNotMatch(text, /which a later step needs/u);
 });
 
 test("an opened address takes an id of this run too, and keeps its query and its hash", () => {

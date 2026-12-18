@@ -198,26 +198,26 @@ for (const [name, pair] of Object.entries(PAIRS)) {
         ]);
 
         assert.equal(code, 0, printed.slice(0, 3000));
-        assert.match(printed, /50 passed/);
-        assert.match(text, /checks the 2 calls behind/);
+        assert.match(printed, /50 passed/u);
+        assert.match(text, /checks the 2 calls behind/u);
 
         for (const kind of KIND_NAMES) {
           site.answers = { [kind]: { status: 500, body: {} } };
           const failed = await play(folder, {}, ["--repeat-each=4"]);
           assert.match(
             failed.printed,
-            /4 failed/,
+            /4 failed/u,
             `${kind} fails: ${failed.printed.slice(0, 2000)}`
           );
           assert.match(
             failed.printed,
-            /› Click "Show" › \d\. .*\n[^]*The server answered 500/
+            /› Click "Show" › \d\. .*\n[^]*The server answered 500/u
           );
         }
         site.answers = { list: { body: { data: { cards: [{ id: "a" }] } } } };
         const lost = await play(folder, {}, ["--repeat-each=4"]);
-        assert.match(lost.printed, /4 failed/, lost.printed.slice(0, 2000));
-        assert.match(lost.printed, /cards\[\]\.title/);
+        assert.match(lost.printed, /4 failed/u, lost.printed.slice(0, 2000));
+        assert.match(lost.printed, /cards\[\]\.title/u);
 
         site.answers = {};
         for (const left of name === "GraphQL variables" ? [0, 1] : []) {
@@ -227,10 +227,10 @@ for (const [name, pair] of Object.entries(PAIRS)) {
             "--repeat-each=2",
             "--workers=2",
           ]);
-          assert.match(gone.printed, /2 failed/, gone.printed.slice(0, 2000));
+          assert.match(gone.printed, /2 failed/u, gone.printed.slice(0, 2000));
           assert.match(
             gone.printed,
-            /› Click "Show"[^]*no answer to (POST|GET) /
+            /› Click "Show"[^]*no answer to (POST|GET) /u
           );
         }
       } finally {
@@ -264,7 +264,7 @@ test(
       assert.equal(annotations.length, 1);
       assert.match(
         textOf(get(annotations[0], "description"), "the note"),
-        /^Not checked: the fields of an answer to POST .*\/graphql Cards\. Several calls have this name/
+        /^Not checked: the fields of an answer to POST .*\/graphql Cards\. Several calls have this name/u
       );
     } finally {
       await site.stop();
@@ -294,7 +294,7 @@ test(
       const { text } = await recordOnSite(toggling, (page) =>
         page.getByRole("button").click()
       );
-      assert.match(text, /like: \{"\?by"/);
+      assert.match(text, /like: \{"\?by"/u);
       const sorted = await play(makeProject(text), {}, ["--repeat-each=2"]);
       assert.equal(sorted.code, 0, sorted.printed.slice(0, 2000));
 
@@ -357,7 +357,7 @@ test(
       assert.equal(code, 0, printed.slice(0, 3000));
       assert.match(
         text,
-        /\/\/ Not checked: fields that only some of the answers have/
+        /\/\/ Not checked: fields that only some of the answers have/u
       );
     } finally {
       await site.stop();

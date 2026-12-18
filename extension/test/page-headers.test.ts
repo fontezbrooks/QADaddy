@@ -133,20 +133,20 @@ const NOT_SENT: [name: string, value: string, why: RegExp][] = [
   [
     "DPoP",
     `${jwt({ jti: "proof-1", htm: "GET" })}`,
-    /signed for this one call/,
+    /signed for this one call/u,
   ],
-  ["If-Match", '"642453ea3dc5f2efc9e844d61ab1f6eaf4cef34c"', /version/],
-  ["If-Unmodified-Since", "Fri, 18 Dec 2026 10:00:00 GMT", /version/],
-  ["If-Range", '"642453ea3dc5f2efc9e844d61ab1f6eaf4cef34c"', /version/],
+  ["If-Match", '"642453ea3dc5f2efc9e844d61ab1f6eaf4cef34c"', /version/u],
+  ["If-Unmodified-Since", "Fri, 18 Dec 2026 10:00:00 GMT", /version/u],
+  ["If-Range", '"642453ea3dc5f2efc9e844d61ab1f6eaf4cef34c"', /version/u],
   [
     "If-None-Match",
     'W/"642453ea3dc5f2efc9e844d61ab1f6eaf4cef34c"',
-    /changed since the recording/,
+    /changed since the recording/u,
   ],
   [
     "If-Modified-Since",
     "Fri, 18 Dec 2026 10:00:00 GMT",
-    /changed since the recording/,
+    /changed since the recording/u,
   ],
 ];
 for (const [name, value, why] of NOT_SENT) {
@@ -158,7 +158,7 @@ for (const [name, value, why] of NOT_SENT) {
     )) {
       const lines = script.split("\n");
       const [line = "", ...more] = lines.filter((text) =>
-        /^ *(#|\/\/) The header /.test(text)
+        /^ *(#|\/\/) The header /u.test(text)
       );
       assert.deepEqual(more, []);
       assert.ok(
@@ -179,8 +179,8 @@ test('a condition that names no version, "*", is sent', () => {
   for (const script of Object.values(
     scriptsOf(callWith({ "If-None-Match": "*" }))
   )) {
-    assert.match(script, /If-None-Match["']?: ["']?\*/);
-    assert.doesNotMatch(script, /The header .* is not sent/);
+    assert.match(script, /If-None-Match["']?: ["']?\*/u);
+    assert.doesNotMatch(script, /The header .* is not sent/u);
   }
 });
 
@@ -310,7 +310,7 @@ test("with the secrets kept, the recorded value is the default of the variable",
   for (const script of Object.values(
     scriptsOf(callWith({ apikey: "recorded-7q" }), false)
   )) {
-    assert.match(script, /QADADDY_APIKEY.*recorded-7q/);
+    assert.match(script, /QADADDY_APIKEY.*recorded-7q/u);
   }
 });
 
@@ -363,8 +363,8 @@ test("a token in a header goes only to the address that it was recorded for", ()
 
   const { bash = "" } = scriptsOf(recording);
 
-  assert.match(bash, /BASE_URL\}\/x" \\\n  -H "apikey: \$QADADDY_APIKEY"/);
-  assert.match(bash, /BASE_URL_2\}\/x" \\\n  -H "apikey: \$QADADDY_APIKEY_2"/);
+  assert.match(bash, /BASE_URL\}\/x" \\\n  -H "apikey: \$QADADDY_APIKEY"/u);
+  assert.match(bash, /BASE_URL_2\}\/x" \\\n  -H "apikey: \$QADADDY_APIKEY_2"/u);
 });
 
 // ---------- linked ----------
@@ -400,15 +400,15 @@ for (const name of [
 
     assert.deepEqual(
       variablesOf(recording).filter(
-        (variable) => !/PASSWORD|EMAIL/.test(variable)
+        (variable) => !/PASSWORD|EMAIL/u.test(variable)
       ),
       []
     );
     for (const script of Object.values(scriptsOf(recording))) {
-      assert.match(script, /requestToken|R2_REQUESTTOKEN/);
+      assert.match(script, /requestToken|R2_REQUESTTOKEN/u);
       assert.doesNotMatch(
         script,
-        /The header .* is not sent|randomUUID|urandom/
+        /The header .* is not sent|randomUUID|urandom/u
       );
       assert.ok(!script.includes(TOKEN));
     }
@@ -439,14 +439,14 @@ test("the antiforgery token of ASP.NET stays in a call without sign-in, and is n
     calls.filter(({ call }) => call === "POST /notes").map(({ kind }) => kind),
     ["no sign-in"]
   );
-  assert.match(notes.join("\n"), /no CSRF token: POST \/notes: .*400/);
+  assert.match(notes.join("\n"), /no CSRF token: POST \/notes: .*400/u);
   const [refused = ""] =
-    /await mustRefuse\(run, "no sign-in", call, async \(\) => \(await nobody\(\)\)\.post[\s\S]*?\}\)/.exec(
+    /await mustRefuse\(run, "no sign-in", call, async \(\) => \(await nobody\(\)\)\.post[\s\S]*?\}\)/u.exec(
       text
     ) ?? [];
   assert.match(
     refused,
-    /RequestVerificationToken: String\(csrf2\.requestToken\)/
+    /RequestVerificationToken: String\(csrf2\.requestToken\)/u
   );
 });
 
@@ -541,7 +541,7 @@ test("a key that was hidden in the saved file has the same stand-in in each call
   );
 
   assert.equal(values[0], values[1]);
-  assert.match(String(values[0]), /redacted/);
+  assert.match(String(values[0]), /redacted/u);
 });
 
 test("the browser test is the same with and without the headers of the page: there the page sends them", () => {
@@ -612,6 +612,6 @@ test("a header with the id of a left-out step blocks the script, as an id in the
 
   assert.match(
     bash,
-    /sends a value in its headers that only the response of step 1 returned/
+    /sends a value in its headers that only the response of step 1 returned/u
   );
 });

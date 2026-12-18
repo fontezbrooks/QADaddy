@@ -291,7 +291,7 @@ test("an answer that is not JSON, is empty or was not delivered is not checked",
   }));
   const text = generate(steps);
 
-  assert.doesNotMatch(text, /fieldChanges|response\.json/);
+  assert.doesNotMatch(text, /fieldChanges|response\.json/u);
   assert.equal(
     (await play(text, { reply: () => answer(200, "anything") })).error,
     null
@@ -315,7 +315,7 @@ test("a recorded error is checked like any other answer", async () => {
     messageOf(
       (await play(text, { reply: () => answer(404, { message: "x" }) })).error
     ),
-    /error is missing$/
+    /error is missing$/u
   );
 });
 
@@ -426,7 +426,7 @@ test("a call counts as the same only with the same method, address, body and sta
       reply: () => answer(200, { a: 1 }),
     });
 
-    assert.match(messageOf(error), /\nb is missing$/, JSON.stringify(more));
+    assert.match(messageOf(error), /\nb is missing$/u, JSON.stringify(more));
   }
 });
 
@@ -436,7 +436,7 @@ test("a redirect with a JSON body is not checked, because the test sees the answ
       generate([
         { ...makeStep({ url: `${API}/x`, response: { a: 1 } }), status },
       ]),
-      /fieldChanges/
+      /fieldChanges/u
     );
   }
 
@@ -444,14 +444,14 @@ test("a redirect with a JSON body is not checked, because the test sees the answ
     generate([
       { ...makeStep({ url: `${API}/x`, response: { a: 1 } }), status: 304 },
     ]),
-    /fieldChanges\(\[body\]/
+    /fieldChanges\(\[body\]/u
   );
 });
 
 test("an answer of which nothing is known is not checked", () => {
   assert.doesNotMatch(
     generate([{ ...makeStep({ url: `${API}/x` }), responseBody: "null" }]),
-    /fieldChanges|response\.json/
+    /fieldChanges|response\.json/u
   );
 });
 
@@ -563,7 +563,7 @@ test("a field that is left out is not checked, with all below it, in every step"
 
 test("every path a failure prints can be left out", async () => {
   for (const [, recorded, now, expected] of RULES) {
-    const skipFields = expected.map((line) => line.replace(/ is .*/, ""));
+    const skipFields = expected.map((line) => line.replace(/ is .*/u, ""));
     assert.deepEqual(
       await changes(recorded, now, { skipFields }),
       [],
@@ -579,9 +579,9 @@ test('with "the response" left out there is no field check, and the file is as i
   ];
   const text = generate(steps, { skipFields: ["the response"] });
 
-  assert.doesNotMatch(text, /fieldChanges|toEqual/);
+  assert.doesNotMatch(text, /fieldChanges|toEqual/u);
   assert.equal(
-    there(text.match(/response\.json\(\)/g), "the reads").length,
+    there(text.match(/response\.json\(\)/gu), "the reads").length,
     1,
     "read for the linked id only"
   );

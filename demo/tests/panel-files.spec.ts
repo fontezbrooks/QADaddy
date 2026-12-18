@@ -143,7 +143,7 @@ test(
         assert.deepEqual(get(parse(text), "log", "_QADaddy", "origins"), [
           ORIGIN,
         ]);
-        assert.doesNotMatch(text, /demo-password|stats\.example/);
+        assert.doesNotMatch(text, /demo-password|stats\.example/u);
         assert.equal(
           await shownText(page.locator("#saved")),
           "Saved 14 requests as localhost-3000.har.json. 4 secrets were removed. Names, email addresses and other values are still in it."
@@ -232,10 +232,10 @@ test(
       async (page) => {
         const { text } = await save(page);
 
-        assert.doesNotMatch(text, /abc123def456/);
+        assert.doesNotMatch(text, /abc123def456/u);
         assert.match(
           await shownText(page.locator("#saved.error")),
-          /A step sends a removed secret as it was recorded\. Scripts made from this file will send a stand-in there\.$/
+          /A step sends a removed secret as it was recorded\. Scripts made from this file will send a stand-in there\.$/u
         );
       }
     );
@@ -330,7 +330,7 @@ test(
       );
       assert.match(
         await page.locator("#output").inputValue(),
-        /missing\("QADADDY_PASSWORD"\)/
+        /missing\("QADADDY_PASSWORD"\)/u
       );
 
       const again = await save(page);
@@ -475,13 +475,13 @@ test(
       assert.equal(await box.inputValue(), "");
       assert.match(
         await output(),
-        /"name":"string","assetIds":\[\],"createdAt":"string"/
+        /"name":"string","assetIds":\[\],"createdAt":"string"/u
       );
       await box.pressSequentially("data.assetIds");
 
-      assert.match(await output(), /"name":"string","createdAt":"string"/);
+      assert.match(await output(), /"name":"string","createdAt":"string"/u);
       await box.fill("the response");
-      assert.doesNotMatch(await output(), /fieldChanges/);
+      assert.doesNotMatch(await output(), /fieldChanges/u);
       await page.check("input[name=language][value=bash]");
       assert.equal(
         await output(),
@@ -526,11 +526,11 @@ test(
         .click();
       assert.match(
         await shownText(page.locator("#refusal-notes")),
-        /^The recording holds no sign-in with a user name and a password\. .*another address.*"Origins to keep".*\n/
+        /^The recording holds no sign-in with a user name and a password\. .*another address.*"Origins to keep".*\n/u
       );
       assert.match(
         await shownText(page.locator("#refusal-notes")),
-        /Not tested as another user: the recording has no sign-in call/
+        /Not tested as another user: the recording has no sign-in call/u
       );
       await page.getByRole("radio", { name: "Playwright test" }).check();
       assert.equal(await page.locator("#refusals-row").isVisible(), false);
@@ -552,19 +552,19 @@ test(
       });
       await page.getByRole("radio", { name: "Refusal test" }).check();
       assert.equal(await status.getAttribute("placeholder"), "403, 404");
-      assert.match(await text(), /"other user": \[403, 404\]/);
+      assert.match(await text(), /"other user": \[403, 404\]/u);
 
       await status.fill("404, 200, 429");
       await openCalls.fill("no sign-in: GET /api/csrf");
 
-      assert.match(await text(), /"other user": \[404\]/);
+      assert.match(await text(), /"other user": \[404\]/u);
       assert.match(
         await shownText(page.locator("#statuses-error")),
-        /^Not the status of a refusal: 200, 429\./
+        /^Not the status of a refusal: 200, 429\./u
       );
       assert.match(
         await shownText(page.locator("#refusal-notes")),
-        /Sends 5 calls without sign-in/
+        /Sends 5 calls without sign-in/u
       );
       const saved = await save(page);
       assert.deepEqual(get(parse(saved.text), "log", "_QADaddy", "refusals"), {
@@ -573,7 +573,7 @@ test(
       });
       await status.fill("");
       await openCalls.fill("");
-      assert.match(await text(), /"other user": \[403, 404\]/);
+      assert.match(await text(), /"other user": \[403, 404\]/u);
       const before = await text();
 
       await open(page, saved.text);
@@ -597,7 +597,7 @@ test(
 
       assert.match(
         await page.locator("#output").inputValue(),
-        /^\/\/ No refusal test: no call was sent with a session, a token or a key after a sign-in\.\n$/
+        /^\/\/ No refusal test: no call was sent with a session, a token or a key after a sign-in\.\n$/u
       );
       assert.equal(await page.locator("#run code").count(), 0);
     });

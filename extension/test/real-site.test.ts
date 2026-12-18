@@ -350,7 +350,7 @@ test("an id with a character that is special in a path is percent-encoded there"
     )
   );
   assert.ok(bash.includes(`"\${BASE_URL}/products/$(urlencode "\${R1_ID}")"`));
-  assert.match(bash, /^urlencode\(\)/m);
+  assert.match(bash, /^urlencode\(\)/mu);
 });
 
 test("the hash of a persisted GraphQL query belongs to the page, so it is not reported as an old record", () => {
@@ -408,7 +408,7 @@ test("headers that only describe the connection are never linked, whatever a res
   );
   assert.doesNotMatch(
     generateBash(steps, links),
-    /:authority|:path|Host:|Referer/
+    /:authority|:path|Host:|Referer/u
   );
 });
 
@@ -427,7 +427,7 @@ test("both addresses are variables: the API as the base URL, the page as the Ori
 
   assert.match(
     bash,
-    /^BASE_URL=\$\{BASE_URL:-'https:\/\/member-api\.example\.com'\}\nBASE_URL_2=\$\{BASE_URL_2:-'https:\/\/app\.example\.com'\}$/m
+    /^BASE_URL=\$\{BASE_URL:-'https:\/\/member-api\.example\.com'\}\nBASE_URL_2=\$\{BASE_URL_2:-'https:\/\/app\.example\.com'\}$/mu
   );
   assert.ok(
     bash.includes(
@@ -436,7 +436,7 @@ test("both addresses are variables: the API as the base URL, the page as the Ori
   );
   assert.match(
     ts,
-    /^const BASE_URL_2 = process\.env\.BASE_URL_2 \?\? "https:\/\/app\.example\.com";$/m
+    /^const BASE_URL_2 = process\.env\.BASE_URL_2 \?\? "https:\/\/app\.example\.com";$/mu
   );
   assert.ok(ts.includes("{ Origin: BASE_URL_2 }"));
 });
@@ -451,7 +451,7 @@ test('an Origin of "null" is sent as recorded', () => {
   ]);
 
   assert.ok(bash.includes("-H 'Origin: null'"));
-  assert.doesNotMatch(bash, /BASE_URL_2/);
+  assert.doesNotMatch(bash, /BASE_URL_2/u);
 });
 
 test("a token goes only to the address it was recorded for", () => {
@@ -497,7 +497,7 @@ test("a token goes only to the address it was recorded for", () => {
     )
   );
   for (const script of [bash, ts]) {
-    assert.doesNotMatch(script, /member-token|stats-token/);
+    assert.doesNotMatch(script, /member-token|stats-token/u);
   }
 });
 
@@ -537,10 +537,10 @@ test("with several addresses the note says which cookie is needed and for which 
 
   assert.match(
     cookieNote(steps),
-    /the script will need QADADDY_COOKIE_2 \(for https:\/\/member-api\.example\.com\)\./
+    /the script will need QADADDY_COOKIE_2 \(for https:\/\/member-api\.example\.com\)\./u
   );
   assert.match(
     cookieNote(steps.slice(1)),
-    /the script will need QADADDY_COOKIE\./
+    /the script will need QADADDY_COOKIE\./u
   );
 });

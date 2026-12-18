@@ -98,7 +98,7 @@ export const runNotes = (
   let count = 0;
   const owners = new Map<string, string>();
   const answerTo = (call: SiteCall): SiteAnswer => {
-    const who = /token-for-(\w)/.exec(call.headers.Authorization ?? "")?.[1];
+    const who = /token-for-(\w)/u.exec(call.headers.Authorization ?? "")?.[1];
     const ok = (body: unknown, status = 200): SiteAnswer => ({
       status,
       body: JSON.stringify(body),

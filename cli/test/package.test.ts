@@ -70,13 +70,13 @@ const PACKED = [
     ...LIB.map((name) => `extension/lib/${name}`),
   ].flatMap((path) => [`dist/${path}.js`, `dist/${path}.d.ts`]),
 ].sort();
-const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/i;
-const HOME_FOLDER = /\/(Users|home)\/\w|[A-Z]:\\Users\\/;
-const REPOSITORY_LINK = /github\.com\//i;
+const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/iu;
+const HOME_FOLDER = /\/(Users|home)\/\w|[A-Z]:\\Users\\/u;
+const REPOSITORY_LINK = /github\.com\//iu;
 
 // These tests also run inside `npm publish`, which hands its own options down: with --dry-run, `npm pack` would write no file.
 const npmEnv = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => !/^npm_/i.test(name))
+  Object.entries(process.env).filter(([name]) => !/^npm_/iu.test(name))
 );
 const npm = (args: string[], cwd: string) =>
   new Promise<string>((resolve, reject) => {
@@ -232,16 +232,16 @@ test("the packed README is the one for npm, and nothing in it needs the reposito
   const { installed } = await theInstalledTool();
   const text = readFileSync(join(installed, "README.md"), "utf-8");
 
-  assert.match(text, /^# qadaddy\n/);
-  assert.match(text, /npm install -D qadaddy @playwright\/test/);
+  assert.match(text, /^# qadaddy\n/u);
+  assert.match(text, /npm install -D qadaddy @playwright\/test/u);
   assert.doesNotMatch(
     text,
-    /\]\((?!https:|#)|<img|\bsrc=/,
+    /\]\((?!https:|#)|<img|\bsrc=/u,
     "a relative link or a picture"
   );
   assert.match(
     readFileSync(join(ROOT, ".github/README.md"), "utf-8"),
-    /^<h1 align="center">\n  <img src="\.\.\/docs\/banner\.svg" alt="QADaddy"/
+    /^<h1 align="center">\n  <img src="\.\.\/docs\/banner\.svg" alt="QADaddy"/u
   );
 });
 
@@ -285,7 +285,7 @@ test("package.json is ready for npm: public, without links to a private page, an
   );
   assert.match(
     text(get(scripts, "test"), "the test script"),
-    /^npm run typecheck && npm run build && node --test /
+    /^npm run typecheck && npm run build && node --test /u
   );
   for (const field of ["repository", "bugs", "homepage"]) {
     assert.equal(Object.hasOwn(rest, field), false, field);

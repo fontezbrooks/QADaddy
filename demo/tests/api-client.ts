@@ -8,7 +8,7 @@ export const PASSWORD = "correct-horse-battery";
 
 export const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 export const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 /** An answer of the site. `json` is null when its body is none. */
 interface Answer {

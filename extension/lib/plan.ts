@@ -72,13 +72,13 @@ export {
 export { SECRET_FIELD, SECRET_HEADER } from "./headers.ts";
 const COOKIE = `${PREFIX}COOKIE`;
 /** The variable for the address of a sign-in, which is no secret. */
-export const ADDRESS_VARIABLE = new RegExp(`^${EMAIL}(_\\d+)?$`);
-const COOKIE_HEADER = /^cookie$/i;
-const ORIGIN_HEADER = /^origin$/i;
+export const ADDRESS_VARIABLE = new RegExp(`^${EMAIL}(_\\d+)?$`, "u");
+const COOKIE_HEADER = /^cookie$/iu;
+const ORIGIN_HEADER = /^origin$/iu;
 const HIDDEN_RESPONSE = "it can hold a session token";
 const HIDDEN_SOURCE = "a later step sends a value from it in a secret header";
-const ACCEPT_HEADER = /^accept$/i;
-const HTTP_ORIGIN = /^https?:\/\//i;
+const ACCEPT_HEADER = /^accept$/iu;
+const HTTP_ORIGIN = /^https?:\/\//iu;
 
 /** True for a header the script sends exactly as recorded, and does not read from an environment variable. */
 export const isHardCodedHeader = (header: NamedValue): boolean =>
@@ -116,10 +116,10 @@ const stepName = (step: Step, index: number, stepLinks: Link[]): string => {
       (segment, at) => segment !== "" && !linked.has(at) && !isIdLike(segment)
     ) ?? "";
   const camel = word
-    .replaceAll(/[^A-Za-z0-9]+(.)?/g, (_, next?: string) =>
+    .replaceAll(/[^A-Za-z0-9]+(.)?/gu, (_, next?: string) =>
       next ? next.toUpperCase() : ""
     )
-    .replace(/^[^A-Za-z]+/, "");
+    .replace(/^[^A-Za-z]+/u, "");
   return camel === ""
     ? `step${index + 1}`
     : `${camel.charAt(0).toLowerCase()}${camel.slice(1)}${index + 1}`;
@@ -297,7 +297,7 @@ const hiddenResponses = (
     redact ? links.filter(isSecret).map(({ value }) => value) : []
   );
   return steps.map((step, index) => {
-    const inBody = new RegExp(`^${index}:(body|form):`);
+    const inBody = new RegExp(`^${index}:(body|form):`, "u");
     const sendsPassword = fields.some(
       ({ key, name, optional }) =>
         !optional && inBody.test(key) && PASSWORD_FIELD.test(name)
@@ -367,7 +367,7 @@ export const blockerAdvice = (found: Pick<Blocked, "toStep">[]): string => {
 };
 
 // A JWT, after its scheme word if it has one ("Bearer ").
-const JWT = /^([A-Za-z]+ +)?[\w-]+\.([\w-]+)\.[\w-]*$/;
+const JWT = /^([A-Za-z]+ +)?[\w-]+\.([\w-]+)\.[\w-]*$/u;
 
 // When the JWT in a header value expires, as 2026-12-15T17:30:00Z. null when it is not a JWT or does not say.
 const tokenExpiry = (value: string): string | null => {
@@ -380,7 +380,7 @@ const tokenExpiry = (value: string): string | null => {
       atob(claims.replaceAll("-", "+").replaceAll("_", "/"))
     );
     return typeof exp === "number" && exp > 0
-      ? new Date(exp * 1000).toISOString().replace(/\.\d+/, "")
+      ? new Date(exp * 1000).toISOString().replace(/\.\d+/u, "")
       : null;
   } catch {
     // no JSON after all, or a time no date can hold
@@ -532,7 +532,7 @@ export const buildPlan = (
       ),
     ].map((value, index) => [
       value,
-      { name: numbered(NEW_KEY, index), isQuoted: /^".*"$/.test(value) },
+      { name: numbered(NEW_KEY, index), isQuoted: /^".*"$/u.test(value) },
     ])
   );
   const expiring = headerSecrets.flatMap(({ name, header, value }) => {

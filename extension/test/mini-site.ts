@@ -135,7 +135,7 @@ export const miniSite = (faults: Faults = {}) => {
   const routes: [method: string, pattern: RegExp, handle: Handle][] = [
     [
       "GET",
-      /^\/api\/auth\/api-key\/list$/,
+      /^\/api\/auth\/api-key\/list$/u,
       ({ user }) =>
         json(200, {
           apiKeys: [...keys]
@@ -146,7 +146,7 @@ export const miniSite = (faults: Faults = {}) => {
     ],
     [
       "POST",
-      /^\/api\/auth\/api-key\/create$/,
+      /^\/api\/auth\/api-key\/create$/u,
       ({ user }) => {
         const key = `key${newId()}`;
         keys.set(key, user);
@@ -155,12 +155,12 @@ export const miniSite = (faults: Faults = {}) => {
     ],
     [
       "GET",
-      /^\/api\/csrf$/,
+      /^\/api\/csrf$/u,
       ({ session }) => json(200, { data: { csrfToken: tokenOf(session) } }),
     ],
     [
       "GET",
-      /^\/api\/(assets|rooms)$/,
+      /^\/api\/(assets|rooms)$/u,
       ({ user }, [, kind]) =>
         json(200, {
           data: [...(kind === "rooms" ? rooms : assets).values()].filter(
@@ -170,7 +170,7 @@ export const miniSite = (faults: Faults = {}) => {
     ],
     [
       "POST",
-      /^\/api\/(assets|rooms)$/,
+      /^\/api\/(assets|rooms)$/u,
       ({ user }, [, kind]) => {
         const record = { id: newId(), owner: user, assetIds: [] };
         (kind === "rooms" ? rooms : assets).set(record.id, record);
@@ -179,7 +179,7 @@ export const miniSite = (faults: Faults = {}) => {
     ],
     [
       "*",
-      /^\/api\/rooms\/([^/]+)(?:\/(assets|invites)(?:\/([^/]+))?)?$/,
+      /^\/api\/rooms\/([^/]+)(?:\/(assets|invites)(?:\/([^/]+))?)?$/u,
       ({ user, isWrite, body }, [, matched, kind, id]) => {
         const roomId = there(matched, "the id of a room");
         const room = rooms.get(roomId);

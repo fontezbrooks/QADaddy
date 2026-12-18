@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { type Browser, type Page, chromium } from 'playwright-core';
 import type { Entry } from '../../extension/lib/types.ts';
 import { entriesIn, itemAt, there } from '../../extension/test/helpers.ts';
-import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.ts';
+import { FIXTURES_DIR, executablePath, serveExtension, skip, shownText } from './panel-page.ts';
 import type { Site } from './site.ts';
 import { ORIGIN, FAKE_CHROME, entry, API, STATS, at, ELSEWHERE } from './panel-shared.ts';
 
@@ -67,11 +67,11 @@ test('the panel strikes a Server Action and the page fetches through and writes 
 
     assert.equal(await items.count(), 18);
     assert.equal(await leftOut.count(), 3);
-    assert.match(await action.innerText(), /^POST \/ → 200 Left out of the script: Next\.js Server Action: its id changes with every build/);
-    assert.equal(await action.locator('s').innerText(), 'POST / → 200');
+    assert.match(await shownText(action), /^POST \/ → 200 Left out of the script: Next\.js Server Action: its id changes with every build/);
+    assert.equal(await shownText(action.locator('s')), 'POST / → 200');
     assert.match(await action.locator('s').evaluate((node) => getComputedStyle(node).textDecorationLine), /line-through/);
     assert.equal(await page.locator('#steps li:not(.left-out) s').count(), 0, 'no other step is struck through');
-    assert.equal(await page.locator('#status').innerText(), 'Stopped. 18 requests kept, 3 of them left out of the script.');
+    assert.equal(await shownText(page.locator('#status')), 'Stopped. 18 requests kept, 3 of them left out of the script.');
     assert.equal(await page.locator('#unlinked li').count(), 0, 'nothing of the action is reported as hard-coded');
     assert.match(await page.locator('#output').inputValue(), /\/\/ 13\. Left out: POST \/ \(Next\.js Server Action/);
   } finally {
@@ -123,7 +123,7 @@ test('when a later step needs a value only a left-out step returned, the panel a
 test('the command that runs the script is shown between the copy button and the script, for the language and the secrets chosen', { skip }, async () => {
   const page = await record([entry('GET', '/api/me', { headers: [{ name: 'Authorization', value: 'Bearer demo-token' }] })]);
   try {
-    const text = () => page.locator('#run').innerText();
+    const text = () => shownText(page.locator('#run'));
     const nodeRun = "Save as chain.mts and run with Node 22.18 or newer (on Node 23: 23.6 or newer): QADADDY_AUTHORIZATION='...' node chain.mts";
 
     assert.equal(await text(), nodeRun);
@@ -157,10 +157,10 @@ test('choosing Playwright shows the test and the command that runs it, and TypeS
     assert.match(text, /^import \{ test, expect, type APIResponse \} from '@playwright\/test';$/m);
     assert.equal(text.match(/await test\.step\("/g)?.length, 15);
     assert.match(text, /await test\.step\.skip\("13\. Left out: POST \/ \(Next\.js Server Action/);
-    assert.equal(await page.locator('#run').innerText(), "Save as chain.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer: QADADDY_PASSWORD='...' npx playwright test chain.spec.ts");
+    assert.equal(await shownText(page.locator('#run')), "Save as chain.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer: QADADDY_PASSWORD='...' npx playwright test chain.spec.ts");
 
     await page.uncheck('#redact');
-    assert.match(await page.locator('#run').innerText(), /: npx playwright test chain\.spec\.ts$/);
+    assert.match(await shownText(page.locator('#run')), /: npx playwright test chain\.spec\.ts$/);
     assert.match(await output(), /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? "/);
   } finally {
     await page.close();
@@ -173,14 +173,14 @@ test('calls to another address than the page are counted as hidden, named, and k
   const page = await record(ELSEWHERE);
   try {
     assert.equal(await page.locator('#origins').inputValue(), ORIGIN, 'the page address is filled in');
-    assert.equal(await page.locator('#status').innerText(), 'Stopped. 0 requests kept, 3 hidden by "Origins to keep".');
+    assert.equal(await shownText(page.locator('#status')), 'Stopped. 0 requests kept, 3 hidden by "Origins to keep".');
     assert.deepEqual(await page.locator('#hidden li').allInnerTexts(), [`2 hidden requests to ${API} Keep`, `1 hidden request to ${STATS} Keep`]);
     assert.match(await page.locator('#output').inputValue(), /^\/\/ No requests to replay: none was recorded, or "Origins to keep" hides them all\.\n$/);
 
     await page.getByRole('button', { name: `Keep ${API}` }).click();
 
     assert.equal(await page.locator('#origins').inputValue(), `${ORIGIN}, ${API}`);
-    assert.equal(await page.locator('#status').innerText(), 'Stopped. 2 requests kept, 1 hidden by "Origins to keep".');
+    assert.equal(await shownText(page.locator('#status')), 'Stopped. 2 requests kept, 1 hidden by "Origins to keep".');
     assert.deepEqual(await page.locator('#hidden li').allInnerTexts(), [`1 hidden request to ${STATS} Keep`]);
     assert.equal(await page.locator('#links input').count(), 1, 'the id of the new post is linked');
     assert.match(await page.locator('#output').inputValue(), /const BASE_URL = process\.env\.BASE_URL \?\? "https:\/\/member-api\.example\.com";/);
@@ -196,7 +196,7 @@ test('hidden calls are counted while recording too', { skip }, async () => {
     await page.evaluate((item) => window.__deliver({ ...item, getContent: (done) => done('{}') }), itemAt(ELSEWHERE, 0));
     await page.locator('#hidden li').waitFor();
 
-    assert.equal(await page.locator('#status').innerText(), 'Recording… 0 requests kept, 1 hidden by "Origins to keep".');
+    assert.equal(await shownText(page.locator('#status')), 'Recording… 0 requests kept, 1 hidden by "Origins to keep".');
     assert.equal(await page.locator('#hidden li').count(), 1);
   } finally {
     await page.close();
@@ -206,11 +206,11 @@ test('hidden calls are counted while recording too', { skip }, async () => {
 test('"Not recording" is said only before the first recording and after Clear', { skip }, async () => {
   const page = await record([]);
   try {
-    assert.equal(await page.locator('#status').innerText(), 'Stopped. 0 requests kept. Only fetch and XHR calls are recorded.');
+    assert.equal(await shownText(page.locator('#status')), 'Stopped. 0 requests kept. Only fetch and XHR calls are recorded.');
 
     await page.click('#clear');
 
-    assert.equal(await page.locator('#status').innerText(), 'Not recording. Press Start, then use the page.');
+    assert.equal(await shownText(page.locator('#status')), 'Not recording. Press Start, then use the page.');
   } finally {
     await page.close();
   }
@@ -220,7 +220,7 @@ test('steps to several addresses show which one, and GraphQL steps show their op
   const graphql = at(API, entry('POST', '/graphql', {}, 4));
   const page = await record([entry('GET', '/config', {}, 1), { ...graphql, request: { ...graphql.request, postData: { mimeType: 'application/json', text: '{"operationName":"CreatePost","variables":{}}' } } }]);
   try {
-    assert.match(await page.locator('#steps li').first().innerText(), /^GET \/config → 200/, 'one address needs no name');
+    assert.match(await shownText(page.locator('#steps li').first()), /^GET \/config → 200/, 'one address needs no name');
 
     await page.getByRole('button', { name: `Keep ${API}` }).click();
 
@@ -252,7 +252,7 @@ test('a call a service worker passed on is one step, and × removes it', { skip 
 test('a step whose response body Chrome did not deliver says so', { skip }, async () => {
   const page = await record([{ ...entry('POST', '/api/login'), response: { status: 200, content: { mimeType: 'application/json' } } }]);
   try {
-    assert.match(await page.locator('#steps li').innerText(), /^POST \/api\/login → 200 Chrome did not deliver its response body, so no later step can take a value from it\./);
+    assert.match(await shownText(page.locator('#steps li')), /^POST \/api\/login → 200 Chrome did not deliver its response body, so no later step can take a value from it\./);
   } finally {
     await page.close();
   }

@@ -10,7 +10,7 @@ import { type Browser, type Page, chromium } from 'playwright-core';
 import { recorderCall } from '../../extension/lib/recorder.ts';
 import { entriesIn, get, itemAt } from '../../extension/test/helpers.ts';
 import * as clicksPage from './clicks-page.ts';
-import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.ts';
+import { FIXTURES_DIR, executablePath, serveExtension, skip, shownText } from './panel-page.ts';
 import { type Site, build, start } from './site.ts';
 import { PASSWORD, create, signIn, smallSite, until } from './clicks-page.ts';
 import { SETTLE_MS, PAGES, savedActions } from './clicks-shared.ts';
@@ -297,7 +297,7 @@ test('Save says how many actions are in the file, and Open brings the same list 
     await toggle();
     const before = await list();
     const text = await save();
-    assert.match(await panel.locator('#saved').innerText(), /^Saved 1 request and 2 actions as 127\.0\.0\.1-\d+\.har\.json\. 0 secrets were removed\./);
+    assert.match(await shownText(panel.locator('#saved')), /^Saved 1 request and 2 actions as 127\.0\.0\.1-\d+\.har\.json\. 0 secrets were removed\./);
     await panel.click('#clear');
     assert.deepEqual(await list(), []);
 

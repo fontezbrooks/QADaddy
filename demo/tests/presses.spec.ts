@@ -10,7 +10,7 @@ import { addEvents } from '../../extension/lib/actions.ts';
 import type { Locator } from '../../extension/lib/types.ts';
 import { get, itemAt, there } from '../../extension/test/helpers.ts';
 import { recordOn } from './clicks-page.ts';
-import { executablePath, skip } from './panel-page.ts';
+import { executablePath, skip, shownText } from './panel-page.ts';
 
 declare global {
   interface Window {
@@ -105,7 +105,7 @@ test('a list that opens on the press and an option that is gone before the butto
       ['click', { tag: 'button', name: 'Fruit' }, role('combobox', 'Fruit')], ['click', { tag: 'div', name: 'Banana' }, role('option', 'Banana')],
     ]);
     for (const { locator } of events) await find(locator).click({ timeout: 2_000 });
-    assert.equal(await page.locator('#chosen').innerText(), 'Banana Banana');
+    assert.equal(await shownText(page.locator('#chosen')), 'Banana Banana');
   });
 });
 
@@ -113,7 +113,7 @@ test('a tab that draws its words anew on the press is one action, and can be rep
   await recordOn(browser, TABS, (page) => press(page, '[role=tab] >> nth=1'), async (events, find, page) => {
     assert.deepEqual(events.map(({ kind, locator }) => [kind, locator]), [['click', role('tab', 'Two')]]);
     await find(itemAt(events, 0).locator).click({ timeout: 2_000 });
-    assert.equal(await page.locator('#chosen').innerText(), 'Two Two');
+    assert.equal(await shownText(page.locator('#chosen')), 'Two Two');
   });
 });
 

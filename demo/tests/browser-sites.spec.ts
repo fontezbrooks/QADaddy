@@ -11,7 +11,7 @@ import type { Entry, Locator as Written, RecordedAction } from '../../extension/
 import { get, harEntry, parse, there } from '../../extension/test/helpers.ts';
 import { NODE_MODULES, SPEEDS, html, json, play, projectIn, run } from './browser-project.ts';
 import * as clicksPage from './clicks-page.ts';
-import { executablePath, serveExtension, skip } from './panel-page.ts';
+import { executablePath, serveExtension, skip, shownText } from './panel-page.ts';
 import { type Listening, filesUnder, listen } from './proxy.ts';
 import { ranOf } from './reading.ts';
 import { type Site, build, start } from './site.ts';
@@ -91,7 +91,7 @@ const recordChain = (): Promise<Chain> => (recorded ??= (async () => {
     const file = await save();
 
     assert.deepEqual(actionsIn(file).flatMap((action) => (get(action, 'kind') === 'open' ? [] : [get(action, 'locator')])), used, 'what was recorded at the event');
-    result = { text, file, list: await list(), run: await panel.locator('#run').innerText(), note: await panel.locator('#note').innerText(), hint: await panel.locator('#browser-note').innerText(), hasSkipFields: await panel.locator('#skip-fields').isVisible() };
+    result = { text, file, list: await list(), run: await shownText(panel.locator('#run')), note: await shownText(panel.locator('#note')), hint: await shownText(panel.locator('#browser-note')), hasSkipFields: await panel.locator('#skip-fields').isVisible() };
   });
   return there<Chain | undefined>(result, 'the recorded chain');
 })());

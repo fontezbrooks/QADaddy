@@ -8,7 +8,7 @@ import { type Browser, type Page, chromium } from 'playwright-core';
 import { fromHar, refusalTest } from '../../extension/lib/recording.ts';
 import type { Entry } from '../../extension/lib/types.ts';
 import { entriesIn, get, itemAt, parse } from '../../extension/test/helpers.ts';
-import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.ts';
+import { FIXTURES_DIR, executablePath, serveExtension, skip, shownText } from './panel-page.ts';
 import type { Site } from './site.ts';
 import { ORIGIN, FAKE_CHROME, entry, API, STATS, at, ELSEWHERE } from './panel-shared.ts';
 
@@ -80,7 +80,7 @@ test('Save downloads the steps in the list: not the removed one, not the calls t
     assert.deepEqual(entries.map(({ request }) => `${request.method} ${request.url.replace(ORIGIN, '')}`), await stepTexts(page));
     assert.deepEqual(get(parse(text), 'log', '_QADaddy', 'origins'), [ORIGIN]);
     assert.doesNotMatch(text, /demo-password|stats\.example/);
-    assert.equal(await page.locator('#saved').innerText(),
+    assert.equal(await shownText(page.locator('#saved')),
       'Saved 14 requests as localhost-3000.har.json. 4 secrets were removed. Names, email addresses and other values are still in it.');
   });
 });
@@ -110,7 +110,7 @@ test('with Redact secrets off, Save keeps the secrets and warns in red', { skip 
     const { text } = await save(page);
 
     assert.ok(text.includes(QADADDY_PASSWORD));
-    assert.equal(await page.locator('#saved.error').innerText(),
+    assert.equal(await shownText(page.locator('#saved.error')),
       'Saved 15 requests as localhost-3000.har.json. This file holds your password, cookies and tokens. Do not share it.');
   });
 });
@@ -120,7 +120,7 @@ test('a save that fails says so', { skip }, async () => {
     await page.evaluate(() => { URL.createObjectURL = () => { throw new Error('no room'); }; });
     await page.getByRole('button', { name: 'Save' }).click();
 
-    assert.equal(await page.locator('#saved.error').innerText(), 'Could not save the recording: no room');
+    assert.equal(await shownText(page.locator('#saved.error')), 'Could not save the recording: no room');
   });
 });
 
@@ -131,7 +131,7 @@ test('Save warns in red when a removed secret is in a text that a step sends', {
     const { text } = await save(page);
 
     assert.doesNotMatch(text, /abc123def456/);
-    assert.match(await page.locator('#saved.error').innerText(), /A step sends a removed secret as it was recorded\. Scripts made from this file will send a stand-in there\.$/);
+    assert.match(await shownText(page.locator('#saved.error')), /A step sends a removed secret as it was recorded\. Scripts made from this file will send a stand-in there\.$/);
   });
 });
 
@@ -164,8 +164,8 @@ test('Open brings back the steps, the origins, the unticked link and the same sc
     assert.equal(await page.locator('#origins').inputValue(), `${ORIGIN}, ${API}`);
     assert.equal(await page.locator('#skip-fields').inputValue(), 'data.assetIds, data[].timezone');
     assert.ok(itemAt(before.output, 2).includes('{"data":{"id":"string","name":"string","createdAt":"string"}}'), 'data.assetIds is left out');
-    assert.equal(await page.locator('#status').innerText(), 'Stopped. 15 requests kept, 2 of them left out of the script.');
-    assert.equal(await page.locator('#saved').innerText(), 'Opened rooms.har.json.');
+    assert.equal(await shownText(page.locator('#status')), 'Stopped. 15 requests kept, 2 of them left out of the script.');
+    assert.equal(await shownText(page.locator('#saved')), 'Opened rooms.har.json.');
   });
 });
 
@@ -177,13 +177,14 @@ test('after opening a file without secrets, Redact secrets is ticked and locked 
     await page.locator('#redact:disabled').waitFor();
 
     assert.equal(await page.locator('#redact').isChecked(), true);
-    assert.equal(await page.getByRole('checkbox', { name: 'Redact secrets' }).evaluate((box) => document.getElementById(box.getAttribute('aria-describedby') ?? '')?.innerText),
+    const described = await page.getByRole('checkbox', { name: 'Redact secrets' }).getAttribute('aria-describedby');
+    assert.equal(await shownText(page.locator(`#${described}`)),
       'The opened file has no secrets to show.');
     assert.match(await page.locator('#output').inputValue(), /missing\("QADADDY_PASSWORD"\)/);
 
     const again = await save(page);
     assert.equal(again.text, text, 'it is not cleaned twice');
-    assert.equal(await page.locator('#saved').innerText(), 'Saved 15 requests as localhost-3000.har.json. Its secrets were removed before. Names, email addresses and other values are still in it.');
+    assert.equal(await shownText(page.locator('#saved')), 'Saved 15 requests as localhost-3000.har.json. Its secrets were removed before. Names, email addresses and other values are still in it.');
 
     await page.click('#toggle');
     assert.equal(await page.locator('#redact').isDisabled(), false);
@@ -192,7 +193,7 @@ test('after opening a file without secrets, Redact secrets is ticked and locked 
     await page.locator('#redact:disabled').waitFor();
     await page.click('#clear');
     assert.equal(await page.locator('#redact').isDisabled(), false);
-    assert.equal(await page.locator('#redact-note').innerText(), '');
+    assert.equal(await shownText(page.locator('#redact-note')), '');
   });
 });
 
@@ -253,7 +254,7 @@ test('the message of the last file goes when the panel is cleared or records aga
     await save(page);
     await page.click('#clear');
 
-    assert.equal(await page.locator('#saved').innerText(), '');
+    assert.equal(await shownText(page.locator('#saved')), '');
   });
 });
 
@@ -290,14 +291,14 @@ test('Refusal test: the panel shows the test, the command, what it sends and wha
     await page.getByRole('radio', { name: 'Refusal test' }).check();
 
     assert.equal(await page.locator('#output').inputValue(), refusalTest(fromHar(JSON.stringify({ log: { entries: CSRF_ENTRIES } }))).text);
-    assert.equal(await page.locator('#run code').innerText(), "QADADDY_PASSWORD='...' QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts");
+    assert.equal(await shownText(page.locator('#run code')), "QADADDY_PASSWORD='...' QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts");
     const notes = await page.getByRole('list', { name: 'What the refusal test sends' }).locator('li').allInnerTexts();
     assert.deepEqual(notes, ['Sends 6 calls without sign-in, 3 calls without the CSRF token, 3 calls as another user, with the account in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2. One that is not refused does its work: use a test system only, with accounts made for testing.', 'Of 15 recorded calls 6 are tested. 6 more are exactly the same as a tested one. 1 is the sign-in. 2 cannot be replayed.']);
     assert.equal(await page.locator('#skip-fields-row').isVisible(), false);
 
     await page.getByRole('button', { name: 'Remove step 1', exact: true }).click();
-    assert.match(await page.locator('#refusal-notes').innerText(), /^The recording holds no sign-in with a user name and a password\. .*another address.*"Origins to keep".*\n/);
-    assert.match(await page.locator('#refusal-notes').innerText(), /Not tested as another user: the recording has no sign-in call/);
+    assert.match(await shownText(page.locator('#refusal-notes')), /^The recording holds no sign-in with a user name and a password\. .*another address.*"Origins to keep".*\n/);
+    assert.match(await shownText(page.locator('#refusal-notes')), /Not tested as another user: the recording has no sign-in call/);
     await page.getByRole('radio', { name: 'Playwright test' }).check();
     assert.equal(await page.locator('#refusals-row').isVisible(), false);
   });
@@ -316,8 +317,8 @@ test('Refusal test: the statuses and the open calls change the test at once, and
     await openCalls.fill('no sign-in: GET /api/csrf');
 
     assert.match(await text(), /"other user": \[404\]/);
-    assert.match(await page.locator('#statuses-error').innerText(), /^Not the status of a refusal: 200, 429\./);
-    assert.match(await page.locator('#refusal-notes').innerText(), /Sends 5 calls without sign-in/);
+    assert.match(await shownText(page.locator('#statuses-error')), /^Not the status of a refusal: 200, 429\./);
+    assert.match(await shownText(page.locator('#refusal-notes')), /Sends 5 calls without sign-in/);
     const saved = await save(page);
     assert.deepEqual(get(parse(saved.text), 'log', '_QADaddy', 'refusals'), { statuses: { otherUser: [404] }, openCalls: ['no sign-in: GET /api/csrf'] });
     await status.fill('');

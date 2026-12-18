@@ -27,6 +27,7 @@ const CASES: Record<string, [html: string, target: string, expected: Locator, me
   'a button by its text, also when an icon and a span are in it': ['<button><svg width="9" height="9"></svg> <span>Save\n all</span></button>', 'button', role('button', 'Save all')],
   'aria-label': ['<button aria-label="Close">x</button>', 'button', role('button', 'Close')],
   'aria-labelledby, with a label that is hidden': ['<b id="t" hidden>Delete it</b><button aria-labelledby="t">x</button>', 'button', role('button', 'Delete it')],
+  'aria-labelledby with an id that is no selector': ['<b id=":r1:">Delete it</b><button aria-labelledby=":r1:">x</button>', 'button', role('button', 'Delete it')],
   'a style sheet in a label that is hidden': ['<b id="t" hidden><style>.a{}</style>Delete it</b><button aria-labelledby="t">x</button>', 'button', role('button', 'Delete it')],
   'text that is hidden from a screen reader is not in the name': ['<button><i aria-hidden="true">close</i> Close <u style="display:none">now</u></button>', 'button', role('button', 'Close')],
   'text from a style sheet is': ['<style>.x::before { content: "+" } .x::after { content: " \\201D"; display: block }</style><button class="x">Add</button>', 'button', role('button', '+Add ”')],

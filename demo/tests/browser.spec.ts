@@ -15,7 +15,7 @@ import type { Locator as Written } from '../../extension/lib/types.ts';
 import { get, itemAt, parse, recordOf, there } from '../../extension/test/helpers.ts';
 import { play, projectIn } from './browser-project.ts';
 import * as clicksPage from './clicks-page.ts';
-import { executablePath, serveExtension, skip } from './panel-page.ts';
+import { executablePath, serveExtension, skip, shownText } from './panel-page.ts';
 import { type Call, changedSite, filesUnder } from './proxy.ts';
 import { itemsOf } from './reading.ts';
 import { type Site, build, start } from './site.ts';
@@ -96,7 +96,7 @@ const recordChain = (): Promise<Chain> => (recorded ??= (async () => {
     const file = await save();
 
     assert.deepEqual(actionsIn(file).flatMap((action) => (get(action, 'kind') === 'open' ? [] : [get(action, 'locator')])), used, 'what was recorded at the event');
-    result = { text, file, list: await list(), run: await panel.locator('#run').innerText(), note: await panel.locator('#note').innerText(), hint: await panel.locator('#browser-note').innerText(), hasSkipFields: await panel.locator('#skip-fields').isVisible() };
+    result = { text, file, list: await list(), run: await shownText(panel.locator('#run')), note: await shownText(panel.locator('#note')), hint: await shownText(panel.locator('#browser-note')), hasSkipFields: await panel.locator('#skip-fields').isVisible() };
   });
   return there<Chain | undefined>(result, 'the recorded chain');
 })());
@@ -211,17 +211,17 @@ test('the browser test is the fourth output: it is missing when the box was off,
     await toggle();
     await toggle();
     assert.equal(await output(), '// No browser test: no clicks were recorded. Tick "Record clicks" and record again.\n');
-    assert.equal(await panel.locator('#run').innerText(), '');
+    assert.equal(await shownText(panel.locator('#run')), '');
 
     await signIn(page);
     await panel.check('#clicks');
     await begin();
     await create(page, 'Late room', 'Create room');
     await until(async () => (await output()).includes('Click \\"Create room\\"'), 'the test');
-    assert.equal(await panel.locator('#note').innerText(), SIGNED_OUT);
+    assert.equal(await shownText(panel.locator('#note')), SIGNED_OUT);
     await panel.check('input[name=language][value=playwright]');
-    assert.match(await panel.locator('#note').innerText(), /the script will need QADADDY_COOKIE/, 'the API test has a variable for that');
-    assert.equal(await panel.locator('#browser-note').innerText(), '');
+    assert.match(await shownText(panel.locator('#note')), /the script will need QADADDY_COOKIE/, 'the API test has a variable for that');
+    assert.equal(await shownText(panel.locator('#browser-note')), '');
 
     await toggle();
     await until(() => panel.locator('#save').isEnabled(), 'the last click');

@@ -4,13 +4,12 @@
 import { actionNote, actionText } from "./actions.ts";
 import {
   ANSWERS_TO,
-  ANSWER_DIALOGS,
-  FILL_SECRET,
   KEEP_ANSWERS,
-  SAME_NUMBER,
-  WAIT_UNTIL,
   refusalHelper,
+  helpersOf,
+  typesOf,
 } from "./browser-helpers.ts";
+import type { Parts } from "./browser-helpers.ts";
 import {
   isFrame,
   isOpen,
@@ -50,15 +49,7 @@ import {
   statusCheck,
   valueCheck,
 } from "./playwright.ts";
-import {
-  NEW_ID,
-  RECORD_ID,
-  ROW_S,
-  SHOW_ROW,
-  recordVariables,
-  textWithIds,
-  withRecords,
-} from "./records.ts";
+import { ROW_S, recordVariables, textWithIds, withRecords } from "./records.ts";
 import type {
   Action,
   Entry,
@@ -701,20 +692,17 @@ export const generateBrowserTest = ({
       )
     )
     .reduce((sum, one) => sum + one, 0);
-  const hasSecret = actions.some(isSecret);
-  const hasRows = actions.some(({ row }) => row !== undefined);
-  const isCounted = actions.some(
-    ({ row, locator }) => row === undefined && locator?.of !== undefined
-  );
-  const isAsked = actions.some(({ dialogs = [] }) => dialogs.length > 0);
-  const types = [
-    ...(isAsked ? ["Dialog"] : []),
-    ...(hasSecret ? ["ElementHandle"] : []),
-    ...(hasSecret || hasRows || isCounted ? ["Locator"] : []),
-    ...(checked.length > 0 || isAsked ? ["Page"] : []),
-    ...(checked.length > 0 || hasRows ? ["Request"] : []),
-    ...(checked.length > 0 ? ["Response"] : []),
-  ];
+  const parts: Parts = {
+    hasSecret: actions.some(isSecret),
+    hasRows: actions.some(({ row }) => row !== undefined),
+    isCounted: actions.some(
+      ({ row, locator }) => row === undefined && locator?.of !== undefined
+    ),
+    isAsked: actions.some(({ dialogs = [] }) => dialogs.length > 0),
+    hasCalls: checked.length > 0,
+    hasRecords: plan.records.length > 0,
+    hasNewIds: plan.given.size > 0,
+  };
 
   const note = isSignedInBefore(steps, links, actions) ? SIGNED_OUT : "";
   const run = {
@@ -724,7 +712,7 @@ export const generateBrowserTest = ({
   };
   const lines = [
     ...introLines(done.length, checked.length, run, note, plan.notChecked),
-    `import { ${["test", "expect", ...types.map((name) => `type ${name}`)].filter((name) => name !== "expect" || checked.length > 0).join(", ")} } from '@playwright/test';`,
+    `import { ${["test", "expect", ...typesOf(parts).map((name) => `type ${name}`)].filter((name) => name !== "expect" || checked.length > 0).join(", ")} } from '@playwright/test';`,
     "",
     "declare const process: { env: Record<string, string | undefined> };",
     "",
@@ -745,13 +733,7 @@ export const generateBrowserTest = ({
     "});",
     "",
     ...tsMissing(plan, true),
-    ...(plan.records.length > 0 ? RECORD_ID : []),
-    ...(hasSecret ? FILL_SECRET : []),
-    ...(hasRows || checked.length > 0 ? WAIT_UNTIL : []),
-    ...(hasRows ? SHOW_ROW : []),
-    ...(isCounted ? SAME_NUMBER : []),
-    ...(plan.given.size > 0 ? NEW_ID : []),
-    ...(isAsked ? ANSWER_DIALOGS : []),
+    ...helpersOf(parts),
     ...(checked.length > 0
       ? [
           ...ANSWERS_TO,

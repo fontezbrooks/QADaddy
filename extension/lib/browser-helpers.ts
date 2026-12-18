@@ -1,8 +1,9 @@
 // Pure: the helpers that a browser test brings with it, as lines of TypeScript. browser-test.ts takes the ones that a test needs.
 
 import { ASKS_FOR, IS_CALL } from "./calls.ts";
+import { NEW_ID, RECORD_ID, SHOW_ROW } from "./records.ts";
 
-export const FILL_SECRET = [
+const FILL_SECRET = [
   "// The HTML report of Playwright shows what fill() typed, and so does its error. So a secret is typed another way.",
   "async function fillSecret(field: Locator, secret: string): Promise<void> {",
   "  await field.fill(''); // waits until the field takes text, and puts the cursor in it",
@@ -22,7 +23,7 @@ export const FILL_SECRET = [
 ];
 
 // Not expect.poll(): its report has an entry for each try, and now and then one of them hides which step failed.
-export const WAIT_UNTIL = [
+const WAIT_UNTIL = [
   "async function waitUntil(isSo: () => boolean | Promise<boolean>, message: string, timeout: number): Promise<void> {",
   "  for (const end = Date.now() + timeout; !(await isSo()); await new Promise((done) => setTimeout(done, 50))) {",
   "    if (Date.now() > end) throw new Error(message);",
@@ -160,7 +161,7 @@ export const KEEP_ANSWERS = [
   "",
 ];
 
-export const SAME_NUMBER = [
+const SAME_NUMBER = [
   "// The element was found by its number. When there are more or fewer than in the recording, it may be another one: the report says so.",
   "async function sameNumber(alike: Locator, recorded: number): Promise<void> {",
   "  await alike.first().waitFor({ state: 'attached' }); // some of them can be hidden",
@@ -170,7 +171,7 @@ export const SAME_NUMBER = [
   "",
 ];
 
-export const ANSWER_DIALOGS = [
+const ANSWER_DIALOGS = [
   "// Answers the questions of the browser as the person did. One that was not asked in the recording gets Cancel.",
   "function answerDialogs(page: Page, answers: string[]): () => void {",
   "  const left = [...answers];",
@@ -191,4 +192,39 @@ export const refusalHelper = (text: string): string[] => [
   `  return response.ok() ? '' : \`The server answered \${response.status()}: \${await ${text}.catch(() => '')}\`;`,
   "}",
   "",
+];
+
+// ---------- what a test needs of it ----------
+
+/** What the actions of a test need. */
+export interface Parts {
+  hasSecret: boolean;
+  hasRows: boolean;
+  isCounted: boolean;
+  isAsked: boolean;
+  hasCalls: boolean;
+  hasRecords: boolean;
+  hasNewIds: boolean;
+}
+/** The types of Playwright that the test names. */
+export const typesOf = (parts: Parts): string[] => {
+  const { hasSecret, hasRows, isCounted, isAsked, hasCalls } = parts;
+  return [
+    ...(isAsked ? ["Dialog"] : []),
+    ...(hasSecret ? ["ElementHandle"] : []),
+    ...(hasSecret || hasRows || isCounted ? ["Locator"] : []),
+    ...(hasCalls || isAsked ? ["Page"] : []),
+    ...(hasCalls || hasRows ? ["Request"] : []),
+    ...(hasCalls ? ["Response"] : []),
+  ];
+};
+/** The helpers that the test brings with it. */
+export const helpersOf = (parts: Parts): string[] => [
+  ...(parts.hasRecords ? RECORD_ID : []),
+  ...(parts.hasSecret ? FILL_SECRET : []),
+  ...(parts.hasRows || parts.hasCalls ? WAIT_UNTIL : []),
+  ...(parts.hasRows ? SHOW_ROW : []),
+  ...(parts.isCounted ? SAME_NUMBER : []),
+  ...(parts.hasNewIds ? NEW_ID : []),
+  ...(parts.isAsked ? ANSWER_DIALOGS : []),
 ];

@@ -478,6 +478,57 @@ const skipped = (words: string): string => `test.skip(${words}, () => {});`;
  * the recording holds no sign-in, or is ''. `counts` are the recorded calls by what became of them, and `summary` is that in words. `second` is { calls, reason, firstAddress }: how many calls need a second
  * account, why there can be none, and the address it must differ from. `again` is the command line that made the test, when one did. `run` is null when there is nothing to test, and `text` then says why.
  */
+const noteLines = (noSignIn: string, notes: string[]): string[] => [
+  ...(noSignIn === "" ? [] : [`// ${noSignIn}`]),
+  ...(notes.length > 0
+    ? ["// Not tested:", ...notes.map((note) => `//   ${inComment(note)}`)]
+    : []),
+];
+
+// What the test says of the second account before it begins, when there are calls for it.
+const secondAccountLines = (refusals: Refusals): string[] =>
+  refusals.second.calls === 0
+    ? []
+    : [
+        `const SIGN_IN_STEP = ${signInOf(refusals).index + 1};`,
+        `const missingNames = [${SECOND_VARIABLES.map(quote).join(", ")}].filter((name) => !process.env[name]);`,
+        "const hasSecond = missingNames.length === 0;",
+        `if (!hasSecond) ${skipped(`\`NOT tested as another user: ${count(refusals.second.calls, "call")}. Set \${missingNames.join(' and ')} to a second test account.\``)}`,
+      ];
+
+// The contexts that the calls are sent from, one for each kind of caller.
+const contextLines = (kinds: string[], hasOthers: boolean): string[] => [
+  "const newContext = playwright.request.newContext.bind(playwright.request);",
+  "const first = await newContext(CLEAN);",
+  ...(kinds.includes("no sign-in")
+    ? ["const nobody = () => newContext(CLEAN);"]
+    : []),
+  ...(kinds.includes("no CSRF token")
+    ? [
+        "// A copy of the cookies, so that an answer that ends the session does not end the one of this test.",
+        "const sameAsFirst = async () => newContext({ ...CLEAN, storageState: await first.storageState() });",
+      ]
+    : []),
+  ...(hasOthers
+    ? [
+        "const second = await newContext(CLEAN);",
+        "// What the API answered to the second user, by step.",
+        "const own: Record<string, any> = {};",
+      ]
+    : []),
+];
+
+// The first line of the test. `alone` are the kinds that need no second user, in words.
+const testLine = (alone: string[], hasOthers: boolean): string => {
+  const name = `refuses calls ${listed(alone)}`;
+  if (!hasOthers) {
+    return `test(${quote(name)}, async ({ playwright }) => {`;
+  }
+  return alone.length > 0
+    ? `test(\`${name}\${hasSecond ? ', and as another user' : ''}\`, async ({ playwright }) => {`
+    : `if (hasSecond) test(\`refuses calls\${hasSecond ? ' as another user' : ''}\`, async ({ playwright }) => {`;
+};
+
 export const generateRefusalTest = (
   steps: Step[],
   links: Link[],
@@ -529,7 +580,6 @@ export const generateRefusalTest = (
     intro: runIntro("refusals", again),
     command: runCommand("refusals", plan, redact, null, options),
   };
-  const name = `refuses calls ${listed(alone)}`;
   const summary = summaryOf(counts);
 
   const text = [
@@ -538,10 +588,7 @@ export const generateRefusalTest = (
     `// ${run.intro}  ${inComment(run.command)}`,
     "// A Playwright trace holds all this test sends and receives, secrets too, and its HTML report can hold request headers. Share neither.",
     `// ${summary}`,
-    ...(noSignIn === "" ? [] : [`// ${noSignIn}`]),
-    ...(notes.length > 0
-      ? ["// Not tested:", ...notes.map((note) => `//   ${inComment(note)}`)]
-      : []),
+    ...noteLines(noSignIn, notes),
     "import { test, expect, type APIResponse } from '@playwright/test';",
     "",
     "declare const process: { env: Record<string, string | undefined> };",
@@ -550,19 +597,12 @@ export const generateRefusalTest = (
       : []),
     "",
     statusesCode(choices.statuses),
-    ...(hasOthers
-      ? [
-          `const SIGN_IN_STEP = ${signInOf(refusals).index + 1};`,
-          `const missingNames = [${SECOND_VARIABLES.map(quote).join(", ")}].filter((name) => !process.env[name]);`,
-          "const hasSecond = missingNames.length === 0;",
-          `if (!hasSecond) ${skipped(`\`NOT tested as another user: ${count(second.calls, "call")}. Set \${missingNames.join(' and ')} to a second test account.\``)}`,
-        ]
-      : []),
+    ...secondAccountLines(refusals),
     ...(second.reason === ""
       ? []
       : [skipped(quote(`NOT tested as another user: ${second.reason}`))]),
     "",
-    `${alone.length > 0 ? "" : "if (hasSecond) "}test(${hasOthers ? `\`${alone.length > 0 ? name : "refuses calls"}\${hasSecond ? '${alone.length > 0 ? ", and" : ""} as another user' : ''}\`` : quote(name)}, async ({ playwright }) => {`,
+    testLine(alone, hasOthers),
     ...indent([
       timeLimit(plan.sent.length + calls.length + own.size),
       ...tsVariables(plan, redact),
@@ -575,24 +615,7 @@ export const generateRefusalTest = (
             `if (QADADDY_EMAIL_2.trim().toLowerCase() === ${address.name ?? quote(address.value)}.trim().toLowerCase()) throw new Error(${quote(SAME_ACCOUNT)});`,
           ]),
       "const run: Run = { alone: '', leaks: [], untested: [], problem: '', isSecondOut: false };",
-      "const newContext = playwright.request.newContext.bind(playwright.request);",
-      "const first = await newContext(CLEAN);",
-      ...(kinds.includes("no sign-in")
-        ? ["const nobody = () => newContext(CLEAN);"]
-        : []),
-      ...(kinds.includes("no CSRF token")
-        ? [
-            "// A copy of the cookies, so that an answer that ends the session does not end the one of this test.",
-            "const sameAsFirst = async () => newContext({ ...CLEAN, storageState: await first.storageState() });",
-          ]
-        : []),
-      ...(hasOthers
-        ? [
-            "const second = await newContext(CLEAN);",
-            "// What the API answered to the second user, by step.",
-            "const own: Record<string, any> = {};",
-          ]
-        : []),
+      ...contextLines(kinds, hasOthers),
       "",
       ...plan.steps
         .flatMap((step, index) => stepLines(step, index, context))

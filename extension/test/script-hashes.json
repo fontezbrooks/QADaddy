@@ -1,86 +1,86 @@
 {
   "clock-room-chain.har.json": {
     "typescript": {
-      "redacted": "e772b0bf16b64d71cebd25e5e6c5515abd97556c9748de93d3bf7b7850eb0476",
-      "kept": "16ff4296a27bc1901c0785e36e3753997172756ea40969cf13fb7d0e40b344a0"
+      "redacted": "01f466cb883ed0152ccce506725988e034277706f71d547e58b6465d3a483441",
+      "kept": "22adf182d827e1a08dd89ec5a0dca3314c1a1042731cb199f45403930cc7929f"
     },
     "bash": {
-      "redacted": "8eaa177f6dc0f7a179d8fdcc2491324c2c3c953ac63ecc07287e8c94d7dbe724",
-      "kept": "80e2f33be108e5f0ac0386f85161e53b698600af548ffb83cc13f3f8244380e0"
+      "redacted": "c20c9588e19332ce674886b35f374816e46992c7b7a2b01c562f6ce46202b3df",
+      "kept": "23f0f115cece4c84957fcf730966eda609b35b114d33e89a4a0e01fb21ffb79f"
     },
     "playwright": {
-      "redacted": "9862631d8acacefb7a4bf76167a29ad9c411f4d6006c0a3288f69a3ef17cbb48",
-      "kept": "38fc27551cf929bdcd3351aa993a7e7c1b74977d8a7a47c9c533362ff739bbf1"
+      "redacted": "c4b7234a05d4b180fb185ea4ba1c67066c2c6a1ba77010b0aa07c89f743fa4a8",
+      "kept": "3158041ad18487e8ca63683024f9403f690211e2a16c1f44de6a058020fa16b1"
     }
   },
   "demo-action-chain.har.json": {
     "typescript": {
-      "redacted": "93ff43d05bec5fc00c0ad07567faa0773c1ca714c3aee5ba9ab78d90628e62ca",
-      "kept": "93bb066f433128af37c76f5b34a11343de8e88cfc2f4a4881424e2a7dd143fc2"
+      "redacted": "227386ade01edade80f0a3b7e70663b3a6888415b8a8f9acab650b97f820faa9",
+      "kept": "8994ff69decc6e1c8949482431d8d33d144b4445620fb2f97760e3dda206c542"
     },
     "bash": {
-      "redacted": "3c100057e69afbee573de1b8892b33816393adfd73cb51c4535a14092b3bb21b",
-      "kept": "42eec265b243e5b1a2d887732830f1a089f137cb581ca561f7132fb64c980fe2"
+      "redacted": "b72863c6cf1bf2650386f4e6d9ec0d626e13c6258cdf8a444cd7d7fa92e9217f",
+      "kept": "88611dcb2e4ce563df623ae4fb20c5063e5fb8ffc91b5c3d13f4b997f712df52"
     },
     "playwright": {
-      "redacted": "e7b03522bf4ff150d2403829d27a5e594cbe5a45916793a3f359ce6e3e27dc53",
-      "kept": "ea40dc25bd6fe8388dd7e405a4d189b3d92b9b8aed56dec085cc8a10981730b4"
+      "redacted": "7a604c20120f2dcbae2b658034d3d9a94042ed8355f4947c7e825b1f320e52a1",
+      "kept": "95e5d88b74c1338497f74a9d1d31b27011a882160a07fed29ed7d5534b86af3b"
     }
   },
   "demo-api-key-chain.har.json": {
     "typescript": {
-      "redacted": "b655462e04f6dcf3b601ef335d7515a7f9f98241ed4f9a097eb2bb7ae845fe7e",
-      "kept": "b219994389c45acfe8448d3807be47318395b3eb26b6f6c3a3f206c6528203f3"
+      "redacted": "f330db4653d0efb2fc6ecdb3ed786dcc2c54b05fef19ca546e3c59ef7cc25844",
+      "kept": "56ac958086a39396ce1ab6555d961ff2f701e078340a110bfd7d6555273b18ec"
     },
     "bash": {
-      "redacted": "4bb272fdf19ea2c4ca906720f9d9d3bf1cb6a629cb0c15487b4f48f03b295afd",
-      "kept": "217ff759581e92524fab09f403f421b6eb552c15b62ea0a15a3bb2d76bcadcfa"
+      "redacted": "b39b86a76a255033069af6ece4606ae0be7eaff875adfc7c5664607c059fc34b",
+      "kept": "352010e49c91a30a66450cd765a13fd28620a59467d0771a8b972b17c78a5b83"
     },
     "playwright": {
-      "redacted": "a899a623f8d6d01a3bd4539354533132bf056b3893530fb48a49079078eef8b3",
-      "kept": "c204395fd8b892c872e62b24b544f45b6332f2d447968da7185c113d8c44196c"
+      "redacted": "ff3c64084d3dd1cc9bc1c5b23e2febcf4af30b8923223e4783b56191ebe9bcec",
+      "kept": "c123d5a6701e3acb992dcddb94dc9742d3b83997545b7c0f4338a9694d638e3d"
     }
   },
   "demo-csrf-chain.har.json": {
     "typescript": {
-      "redacted": "3ad124064d97da2ce355ed4d67e869dfce7305883697168490882e7790f9c66c",
-      "kept": "1a6ea1d423be3025d29118967a59f573206d2e7cd5143a03cba2fec3fb5a438e"
+      "redacted": "25fd054d1d5d28e3281ee4f7ed7652f4e4b43cccf072c3494cec5fac8746be3b",
+      "kept": "63c7e7274c22caf1efd78a0cb0666ab81def5f1b1f9962ee0b47f86a296bc772"
     },
     "bash": {
-      "redacted": "22afefca4b229fd10761420826ead6f461c53774ec2ccc5cc3335577bd857964",
-      "kept": "8d0703bfe0230beb0f6f9dc6b455edcef44ef7782a72e4aac54ed5797e8b49ff"
+      "redacted": "4acb67582087d61ea1adc73a2bedbcf514f509b0a3e914bea710042ea3988633",
+      "kept": "c76915132c9cc2c97a65837780ba854763a514f0d5ba840e367a7c61a26f669b"
     },
     "playwright": {
-      "redacted": "42a59c05f5f2ee17f55a9084eb08923131e882135e063820581f1c45642b6427",
-      "kept": "703660ae4ca15563dd4b677a85580fe39959fa86fc1bb347243a9e8f9515a31e"
+      "redacted": "c1b5dd6c10c74aeefbad96aa7dfd8d89a33ef5bc86c1bff7c4758f88c50ee599",
+      "kept": "100e825d3a3f1ba05a2b2a4e8823a4d47f0debdfeb7fde6b232fb1bb06a13451"
     }
   },
   "demo-share-chain.har.json": {
     "typescript": {
-      "redacted": "afc9917a6271c4fc9417e0977460c07e278a989865693c3cfcbd90217b4ed4ce",
-      "kept": "995ea31c1da52e40508162e3c6489f61bb58853ad0ef40f2115b5f6708570480"
+      "redacted": "6178b563c56208bac6bf54bff4980ad5dd484240b3e14ee408654b2f656faaae",
+      "kept": "4e55f824ae4aec2653af81a97d7a1283855c988fb7a55db3a1f9156c481ba281"
     },
     "bash": {
-      "redacted": "2ca5fde7151c8c746531a3bfa86e8f5e0b05bd7eef2b5df3b8f42421df9cc437",
-      "kept": "d55ae848f0b830e8898d18effdd4935e74fe9445745ed6cd314cb8462e0836e9"
+      "redacted": "337c27df35af23850d1ac1423b3e2dbb0f12e10ff29822229bbcff672871ff6d",
+      "kept": "c39783fc4d83d7bb1736dea7d19cdffae4a55faa1fc685a5ef493a0c5822b1ce"
     },
     "playwright": {
-      "redacted": "59b9f9a27766135c7b9b7436603a95df240dbd95e21b92e6eaa4b2c651102d14",
-      "kept": "df62e71ec817b033d6a386f463e825d4602261987fccde18177af7ce894680ff"
+      "redacted": "1fc6f0f3bb4ab6f664fb39bd4f6d9a513727b982953906b16f089d93dda76b87",
+      "kept": "48f61565f57dfff4f17dd003bcb49babe7802acf909feaf63b37829f06b1eaed"
     }
   },
   "demo-signin-chain.har.json": {
     "typescript": {
-      "redacted": "6d53f00e5737a5ee418c88d21c8cfc53cb8d6cb21023733d2662d3fa8501c411",
-      "kept": "53fd931f6982d7710d6557298b4efbf996a11f0cc0056c501d436795534b756a"
+      "redacted": "392ef85206befd6cb8fd9fc0f77cc3177f78618426c334f6978d5603f45f09c3",
+      "kept": "073dd22575c82fa00ce8337610d9016d0cc7fc41d15e7c441875be50369a0aa9"
     },
     "bash": {
-      "redacted": "6baaf4e56c037d491d678c8564252a88618849800ccc3923e657bf1e89659879",
-      "kept": "f2291ef1b8a6961516c6229de0ba0b7b636f14146c536e4cb8a79a10c3aa786b"
+      "redacted": "decdabb260e758e044d0da765095de60bd645c779026ca56765196360039d2dc",
+      "kept": "0842cc59b0b887ac7062f39bcb31221c4befeee0b819e093130f081107e5db13"
     },
     "playwright": {
-      "redacted": "e11a36dd8f41fc65721470ac4702e199ce2447a91318bed8211d1016e39919d5",
-      "kept": "f37b7e84003b944283e45b650521360063ac67500adbd238f940612cf106c2c4"
+      "redacted": "0c2e898af7ad4c5019be28edd2568d68ef585f6f46faa9832d6a0a1271e3d968",
+      "kept": "d8e3b62c27d7da7ed0b539ec8f56579d60e53264eeba529694d6ee63ad663ab4"
     }
   }
 }

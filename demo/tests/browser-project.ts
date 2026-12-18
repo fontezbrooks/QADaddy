@@ -12,7 +12,7 @@ import { ranOf } from './reading.ts';
 
 export const run = promisify(execFile);
 export const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
-const { PASSWORD: ignored, EMAIL: alsoIgnored, ...cleanEnv } = process.env;
+const { QADADDY_PASSWORD: ignored, QADADDY_EMAIL: alsoIgnored, ...cleanEnv } = process.env;
 export const SPEEDS: Record<string, NodeJS.ProcessEnv> = { fast: {}, slow: { SLOW_MS: '1300' } };
 
 // Prints each step with the words the HTML report has for it, such as: Fill "Lobby clock" getByPlaceholder('Lobby clock').

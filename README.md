@@ -32,10 +32,11 @@ A recording is a HAR file, the usual format for recorded browser traffic. Put yo
 Run recordings. Each file is one test:
 
 ```sh
-PASSWORD='...' npx qadaddy run recordings/*.har.json
+QADADDY_PASSWORD='...' npx qadaddy run recordings/*.har.json
 ```
 
 - **Variables:** a secret is read from the environment, not from the recording. When one is missing, the test names it. All files of one command read the same variables.
+- **The names begin with `QADADDY_`,** so that a test never sends something else your computer has set, such as a `GITHUB_TOKEN`. Scripts and tests you already have keep working as they are, with the old names without `QADADDY_`. A script you make new, a `qadaddy run` and the secrets of a workflow need the new names: put `QADADDY_` in front of each name you set today, but not of `BASE_URL`.
 - **Another address:** set `BASE_URL`, for example `BASE_URL='https://staging.example.com'`, without a slash at the end. Use a test system, because each run creates real records.
 - **Time:** a recording with more than 30 calls gets a longer time limit by itself, 30 seconds and 2 more for each call. A longer limit of your own, `-- --timeout=600000` for example, stays.
 - **A certificate that Node does not trust:** on a work computer the company often looks into web traffic and signs it with a certificate of its own. The browser trusts that one and Node does not, so every run fails at its first call. The command then says so. Set `NODE_USE_SYSTEM_CA=1` (Node 22.19, 24.6 or newer): Node then trusts what the computer trusts. Node 22.15 to 22.18 and 23.8 or newer take `NODE_OPTIONS=--use-system-ca`. With every version, `NODE_EXTRA_CA_CERTS=company.pem` trusts the certificate in that file. Leave the check of certificates on: without it a run sends your password to whoever answers.
@@ -45,13 +46,13 @@ PASSWORD='...' npx qadaddy run recordings/*.har.json
 Check that the API refuses what it must refuse:
 
 ```sh
-PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx qadaddy run --refusals recordings/*.har.json
+QADADDY_PASSWORD='...' QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx qadaddy run --refusals recordings/*.har.json
 ```
 
 - **What it sends:** the recorded calls, and next to them calls that should be refused. Without sign-in: no cookie, no token, no key. Without the CSRF token: signed in, but a write without its token. As another user: a second account signs in, makes its own records, and then asks for those of the first.
 - **Use a test system only, with accounts made for testing.** A call that should be refused and is not does its work: it can change or delete something. Writes that name no record, such as one that saves a setting, are left out. A setting that has an id of its own can still be changed: in a recording it looks like a new record. Each run also creates real records, under both accounts.
 - **A failure names the call,** for example `Step 13, POST /api/rooms/*/assets, was NOT refused as another user`, with what it means and what to do when the call is meant to be open. One run names every such call.
-- **The second account** is optional. Without `EMAIL_2` and `PASSWORD_2` the other tests run, and the command and the report say what was not tested. The two accounts must not share anything, such as a team.
+- **The second account** is optional. Without `QADADDY_EMAIL_2` and `QADADDY_PASSWORD_2` the other tests run, and the command and the report say what was not tested. The two accounts must not share anything, such as a team.
 - **What counts as refused:** 401 or 403 without sign-in, also a redirect to a sign-in page. 403 or 419 without the token. 403 or 404 as another user. Other statuses, and calls that are meant to be open, are set in the QADaddy panel and saved with the recording. 400, 422, 429 and 5xx never count.
 - **The recording** has to begin at the sign-in page, and to make the records that it uses. When it holds no sign-in, the command says so: QADaddy then cannot tell for sure which calls were sent signed in. A file with nothing to test ends the command with code 2 and the reason.
 - **What is tested:** the command says how many of the recorded calls are tested, how many are exactly the same as a tested one, and how many are left out. The numbers add up. The reasons are at the top of the test in `.qadaddy/`.
@@ -60,11 +61,11 @@ PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx qadaddy run --refusals recordi
 Repeat the recorded clicks in a browser:
 
 ```sh
-PASSWORD='...' npx qadaddy run --browser recordings/*.har.json
+QADADDY_PASSWORD='...' npx qadaddy run --browser recordings/*.har.json
 ```
 
 - **The recording** needs clicks in it: tick **Record clicks** in the QADaddy panel and begin at the sign-in page. A file without clicks ends the command with code 2.
-- **Another database:** a record that was there before the recording has a variable at the top of the test, such as `ROOM_ID`. Without it the test looks for the recorded record. `npx qadaddy generate <file> --format browser` shows the names. All files of one command read the same variables, so run two files that both have a `ROOM_ID` one after the other.
+- **Another database:** a record that was there before the recording has a variable at the top of the test, such as `QADADDY_ROOM_ID`. Without it the test looks for the recorded record. `npx qadaddy generate <file> --format browser` shows the names. All files of one command read the same variables, so run two files that both have a `QADADDY_ROOM_ID` one after the other.
 - **With a window:** `npx qadaddy run --browser recordings/rooms.har.json -- --headed`.
 
 `run` writes the tests into `.qadaddy/`, which git ignores. It does not use your own `playwright.config.ts`.
@@ -98,7 +99,7 @@ jobs:
       - run: npx qadaddy run recordings/*.har.json
         env:
           BASE_URL: ${{ vars.BASE_URL }}
-          PASSWORD: ${{ secrets.PASSWORD }}
+          QADADDY_PASSWORD: ${{ secrets.QADADDY_PASSWORD }}
 ```
 
 For the browser tests, save this as `.github/workflows/browser-tests.yml`. It installs the browser first:
@@ -118,7 +119,7 @@ jobs:
       - run: npx qadaddy run --browser recordings/*.har.json
         env:
           BASE_URL: ${{ vars.BASE_URL }}
-          PASSWORD: ${{ secrets.PASSWORD }}
+          QADADDY_PASSWORD: ${{ secrets.QADADDY_PASSWORD }}
 ```
 
 Set both values in the repository under **Settings**, **Secrets and variables**, **Actions**. `BASE_URL` has to be an address that GitHub can reach.

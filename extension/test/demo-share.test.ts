@@ -56,14 +56,14 @@ test('correlation on the share recording links every id to the call that made it
   }
 });
 
-test('scripts from the share recording hold none of the three recorded ids and ask only for PASSWORD', () => {
+test('scripts from the share recording hold none of the three recorded ids and ask only for QADADDY_PASSWORD', () => {
   const { links } = correlate(steps);
   const [bash, ts] = [generateBash(steps, links), generateTypeScript(steps, links)];
 
   for (const script of [bash, ts]) {
     for (const id of [assetId, roomId, inviteId]) assert.ok(!script.includes(id), `${id} is not in the script`);
-    assert.doesNotMatch(script, /X_CSRF_TOKEN|\bCOOKIE\b|demo-password|session_token/);
+    assert.doesNotMatch(script, /QADADDY_X_CSRF_TOKEN|\bQADADDY_COOKIE\b|demo-password|session_token/);
   }
-  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['PASSWORD']);
-  assert.deepEqual(ts.match(/missing\("[^"]+"\)/g), ['missing("PASSWORD")']);
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['QADADDY_PASSWORD']);
+  assert.deepEqual(ts.match(/missing\("[^"]+"\)/g), ['missing("QADADDY_PASSWORD")']);
 });

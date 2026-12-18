@@ -15,6 +15,8 @@ test.step = (title, body) => { globalThis.recorded.titles.push(title); return bo
 test.step.skip = (title) => { globalThis.recorded.skipped.push(title); };
 test.skip = (title) => { globalThis.recorded.skippedTests.push(title); };
 test.info = () => ({ timeout: globalThis.recorded.timeout });
+test.use = () => {};
+test.afterEach = () => {};
 test.setTimeout = (limit) => { globalThis.recorded.limits.push(limit); };
 export const expect = (received, message) => {
   const check = (passed, wanted) => { if (!passed) throw new Error((message || '') + '\\nExpected: ' + wanted + '\\nReceived: ' + received); };
@@ -27,7 +29,7 @@ expect.soft = (received, message) => ({ toBe: (expected) => {
   try { expect(received, message).toBe(expected); } catch (error) { globalThis.recorded.soft.push(error.message); }
 } });
 `;
-const VARIABLES = ['BASE_URL', 'BASE_URL_2', 'BASE_URL_3', 'COOKIE', 'EMAIL', 'PASSWORD', 'AUTHORIZATION', 'API_KEY', 'X_API_KEY', 'X_CSRF_TOKEN', 'EMAIL_2', 'PASSWORD_2'];
+const VARIABLES = ['BASE_URL', 'BASE_URL_2', 'BASE_URL_3', 'QADADDY_COOKIE', 'QADADDY_EMAIL', 'QADADDY_PASSWORD', 'QADADDY_AUTHORIZATION', 'QADADDY_API_KEY', 'QADADDY_X_API_KEY', 'QADADDY_X_CSRF_TOKEN', 'QADADDY_EMAIL_2', 'QADADDY_PASSWORD_2'];
 
 /** A test that the loaded file declared, and the fixtures its body takes. */
 export interface DeclaredTest { title: string; body: (fixtures: unknown) => Promise<unknown> }

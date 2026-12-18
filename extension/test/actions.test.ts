@@ -50,7 +50,7 @@ test('an event that is not one is dropped: the page could have written it', () =
   const bad = [null, 5, { kind: 'click' }, click(1, 'x', { element: null }), fill(2, 'Name', 5), { ...open(3), at: 'soon' }, { ...open(3), kind: 'hover' }];
 
   assert.deepEqual(addEvents([], [...bad, click(4, 'Add')]).map(actionText), ['Click "Add"']);
-  assert.equal(itemAt(withVariables(addEvents([], [password(1, null)]), [], []), 0).secret, 'PASSWORD');
+  assert.equal(itemAt(withVariables(addEvents([], [password(1, null)]), [], []), 0).secret, 'QADADDY_PASSWORD');
 });
 
 test('a click into a field and typing in it are one action with the final value, at the time of the click', () => {
@@ -122,7 +122,7 @@ function madeOf(events: unknown[], entries: Entry[] = [ANSWERED, SIGN_IN]) {
   return { words: named(actions, entries).map((action, index, all) => `${actionText(action)}${actionNote(all, index)}`), name: fileName(recording), saved: savedActions(recording), text, run };
 }
 
-const SECRETS = ['PASSWORD', 'EMAIL_2', '', ODD_TEXT, ...NO_TEXT];
+const SECRETS = ['QADADDY_PASSWORD', 'QADADDY_EMAIL_2', '', ODD_TEXT, ...NO_TEXT];
 
 test('an event with a secret is refused, whatever the secret is: the recorder never sends one', () => {
   const events = [open(1), ...SECRETS.flatMap((secret) => [click(2, 'Bad', { secret }), fill(3, 'Bad', 'x', { secret }), open(60, `${SITE}/bad`, { secret })]), click(4, 'Add')];
@@ -171,7 +171,7 @@ test('a method is text in the browser test: in what a step waits for, and in the
 });
 
 test('a password field whose name is no text gives the variable of a field without a name', () => {
-  for (const field of NO_TEXT) assert.equal(itemAt(withVariables(addEvents([], [password(1, field)]), [], []), 0).secret, 'PASSWORD', JSON.stringify(field));
+  for (const field of NO_TEXT) assert.equal(itemAt(withVariables(addEvents([], [password(1, field)]), [], []), 0).secret, 'QADADDY_PASSWORD', JSON.stringify(field));
 });
 
 test('an opened page has no element, so one that is no element is not saved', () => {
@@ -268,21 +268,21 @@ test('a frame and a closed shadow root are said in words', () => {
 test('a password field gives the name of a variable, made from the name of the field as the scripts make it', () => {
   const nameFor = (field: unknown) => itemAt(withVariables(addEvents([], [password(1, field)]), [], []), 0).secret;
 
-  assert.deepEqual(['password', 'newPassword', 'user[password]', 'pw', ''].map(nameFor), ['PASSWORD', 'NEW_PASSWORD', 'PASSWORD', 'PW', 'PASSWORD']);
+  assert.deepEqual(['password', 'newPassword', 'user[password]', 'pw', ''].map(nameFor), ['QADADDY_PASSWORD', 'QADADDY_NEW_PASSWORD', 'QADADDY_PASSWORD', 'QADADDY_PW', 'QADADDY_PASSWORD']);
 });
 
-test('typed text that a request sends as a secret becomes the variable of that secret, and the address of a sign-in EMAIL', () => {
+test('typed text that a request sends as a secret becomes the variable of that secret, and the address of a sign-in QADADDY_EMAIL', () => {
   const entries = [harEntry({ method: 'POST', url: `${API}/login`, headers: { 'X-Api-Key': 'key-5f5f5f5f5f' }, body: { email: 'ann@example.com', password: 'hunter22', label: 'Desk' }, second: 9 })];
   const actions = named(addEvents([], [fill(1, 'Address', 'ann@example.com'), fill(2, 'Shown', 'hunter22'), fill(3, 'Code', 'key-5f5f5f5f5f'), fill(4, 'Label', 'Desk')]), entries);
 
-  assert.deepEqual(actions.map(({ secret, value }) => secret ?? `text ${value}`), ['EMAIL', 'PASSWORD', 'X_API_KEY', 'text Desk']);
+  assert.deepEqual(actions.map(({ secret, value }) => secret ?? `text ${value}`), ['QADADDY_EMAIL', 'QADADDY_PASSWORD', 'QADADDY_X_API_KEY', 'text Desk']);
   assert.doesNotMatch(JSON.stringify(actions), /ann@example|hunter22|key-5f/);
 });
 
 test('a field with a secret name stays a variable when the request that sent it is removed', () => {
   const [action] = named(addEvents([], [fill(1, 'Token', 'abc123def456', { field: 'apiToken' })]), []);
 
-  assert.equal(there(action, 'the action').secret, 'API_TOKEN');
+  assert.equal(there(action, 'the action').secret, 'QADADDY_API_TOKEN');
   assert.equal(there(action, 'the action').value, undefined);
 });
 
@@ -294,7 +294,7 @@ test('what an action says: text in quotes, a variable by its name, and long text
   assert.equal(actionText(click(1, '', { element: { tag: 'a', name: '' } })), 'Click <a>');
   assert.equal(say({ value: 'Lobby clock' }), 'Type "Lobby clock" in "Name"');
   assert.equal(say({ value: '' }), 'Empty "Name"');
-  assert.equal(say({ secret: 'PASSWORD' }), 'Type the value of PASSWORD in "Name"');
+  assert.equal(say({ secret: 'QADADDY_PASSWORD' }), 'Type the value of QADADDY_PASSWORD in "Name"');
   assert.equal(say({ kind: 'select', value: 'Video' }), 'Choose "Video" in "Name"');
   assert.equal(say({ kind: 'check' }), 'Tick "Name"');
   assert.equal(say({ kind: 'uncheck' }), 'Untick "Name"');
@@ -331,7 +331,7 @@ test('actions are saved field by field and come back, and the file is the same w
     assert.equal(opened.actions.length, CHAIN.length);
     assert.deepEqual(opened.actions.slice(0, 3), [
       { at: at(0), page: `${SITE}/sign-in`, kind: 'open' },
-      { at: at(1), page: `${SITE}/`, kind: 'fill', element: { tag: 'input', name: 'Password' }, secret: 'PASSWORD' },
+      { at: at(1), page: `${SITE}/`, kind: 'fill', element: { tag: 'input', name: 'Password' }, secret: 'QADADDY_PASSWORD' },
       { at: at(2), page: `${SITE}/`, kind: 'click', element: { tag: 'button', name: 'Sign in' } },
     ]);
     const { steps, activeLinks } = chainOf(recording);
@@ -397,11 +397,13 @@ test('an element that a file gives to an opening stays in the file', () => {
   assert.deepEqual(fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions } } })).actions, actions);
 });
 
-test('a typed secret without a value, and a choice with a value and a secret, stay in the file', () => {
+test('a typed secret without a value, and a choice with a value and a secret, stay when a file is opened', () => {
   const element = { tag: 'input', name: 'N' };
-  const actions = [{ at: at(1), page: `${SITE}/`, kind: 'fill', element, secret: 'PASSWORD' }, { at: at(2), page: `${SITE}/`, kind: 'select', element, value: 'a', secret: 'PASSWORD' }];
+  const actionsWith = (secret: string) => [{ at: at(1), page: `${SITE}/`, kind: 'fill', element, secret }, { at: at(2), page: `${SITE}/`, kind: 'select', element, value: 'a', secret }];
 
-  assert.deepEqual(fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions } } })).actions, actions);
+  const { actions } = fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions: actionsWith('PASSWORD') } } }));
+
+  assert.deepEqual(actions, actionsWith('QADADDY_PASSWORD'));
 });
 
 // ---------- B4: the saved file ----------

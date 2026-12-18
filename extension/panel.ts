@@ -304,7 +304,7 @@ const callCount = (count: number): string => `${count} call${count === 1 ? '' : 
 // What the refusal test sends, and what it cannot test, one line each.
 function refusalLines({ run, calls, notes, noSignIn, summary, second }: RefusalTest): string[] {
   const count = (mark: string): number => calls.filter(({ kind }) => kind === mark).length;
-  const sent: [number, string][] = [[count('no sign-in'), 'without sign-in'], [count('no CSRF token'), 'without the CSRF token'], [second.calls, 'as another user, with the account in EMAIL_2 and PASSWORD_2']];
+  const sent: [number, string][] = [[count('no sign-in'), 'without sign-in'], [count('no CSRF token'), 'without the CSRF token'], [second.calls, 'as another user, with the account in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2']];
   const missing = noSignIn === '' ? [] : [noSignIn];
   if (run === null) return [...missing, ...notes.map((note) => `Not tested: ${note}`)];
   return [

@@ -86,7 +86,7 @@ async function start({ language, generate, node, token, packageJson = null }: St
   const { file, command } = there(howToRun(language, steps, links), 'how to run the script');
   const script = generate(steps, links);
   writeFileSync(join(folder, file), script);
-  const typed = command.replace("AUTHORIZATION='...'", `AUTHORIZATION='${token}'`);
+  const typed = command.replace("QADADDY_AUTHORIZATION='...'", `QADADDY_AUTHORIZATION='${token}'`);
   assert.notEqual(typed, command, 'the command has a place for the token');
   const env = { ...process.env, BASE_URL: base, PATH: `${dirname(node)}${delimiter}${process.env.PATH}` };
   const result: unknown = await run('sh', ['-c', typed], { cwd: folder, env }).then((output) => ({ ...output, code: 0 }), (error: unknown) => error);
@@ -119,8 +119,8 @@ for (const [name, options, skip] of LANGUAGES) {
     assert.equal(received.length, 1, 'the chain stops at the refused request');
     assert.match(stderr, /401/);
     assert.match(stderr, /Unauthorized/);
-    assert.ok(stderr.includes('The token in AUTHORIZATION expired at 2026-01-02T03:04:05Z.'), stderr);
-    assert.match(stderr, /AUTHORIZATION='Bearer <new token>' (node chain\.mts|bash chain\.sh)/);
+    assert.ok(stderr.includes('The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z.'), stderr);
+    assert.match(stderr, /QADADDY_AUTHORIZATION='Bearer <new token>' (node chain\.mts|bash chain\.sh)/);
     for (const part of EXPIRED.replace('Bearer ', '').split('.')) {
       assert.ok(!printed.includes(part), 'no part of the token is printed');
       assert.ok(!script.includes(part), 'no part of the token is in the script');

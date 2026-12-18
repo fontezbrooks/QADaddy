@@ -71,17 +71,17 @@ test('redacted scripts do not hold the sign-in password', () => {
   for (const script of scripts(loadDemoSteps())) assert.ok(!script.includes(DEMO_PASSWORD));
 });
 
-test('unredacted scripts keep the sign-in password as the default of PASSWORD', () => {
+test('unredacted scripts keep the sign-in password as the default of QADADDY_PASSWORD', () => {
   const [bash, ts] = scripts(loadDemoSteps(), { redact: false });
 
-  assert.ok(bash.includes(`PASSWORD=\${PASSWORD:-'${DEMO_PASSWORD}'}`));
-  assert.ok(ts.includes(`const PASSWORD = process.env.PASSWORD ?? "${DEMO_PASSWORD}";`));
+  assert.ok(bash.includes(`QADADDY_PASSWORD=\${QADADDY_PASSWORD:-'${DEMO_PASSWORD}'}`));
+  assert.ok(ts.includes(`const QADADDY_PASSWORD = process.env.QADADDY_PASSWORD ?? "${DEMO_PASSWORD}";`));
 });
 
-test('redacted scripts stop with a clear message when PASSWORD is not set', { skip: hasBash ? false : 'needs bash' }, () => {
+test('redacted scripts stop with a clear message when QADADDY_PASSWORD is not set', { skip: hasBash ? false : 'needs bash' }, () => {
   const [bash, ts] = scripts(loadDemoSteps());
   const dir = mkdtempSync(join(tmpdir(), 'qadaddy-redact-'));
-  const { PASSWORD, ...env }: NodeJS.ProcessEnv = { ...process.env, COOKIE: 'not-a-real-cookie' };
+  const { QADADDY_PASSWORD, ...env }: NodeJS.ProcessEnv = { ...process.env, QADADDY_COOKIE: 'not-a-real-cookie' };
   // Both scripts check their variables before the first request, so no server is needed.
   const stderrOf = (command: string, name: string, script: string): string => {
     writeFileSync(join(dir, name), script);
@@ -91,14 +91,14 @@ test('redacted scripts stop with a clear message when PASSWORD is not set', { sk
   };
 
   try {
-    assert.match(stderrOf('bash', 'chain.sh', bash), /PASSWORD: Set PASSWORD \(its recorded value was redacted\)/);
+    assert.match(stderrOf('bash', 'chain.sh', bash), /QADADDY_PASSWORD: Set QADADDY_PASSWORD \(its recorded value was redacted\)/);
     // .mts, so Node reads it as an ES module whatever package.json is nearby.
-    assert.match(stderrOf(process.execPath, 'chain.mts', ts), /Set the PASSWORD environment variable \(its recorded value was redacted\)/);
+    assert.match(stderrOf(process.execPath, 'chain.mts', ts), /Set the QADADDY_PASSWORD environment variable \(its recorded value was redacted\)/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('scripts that start with a sign-in do not ask for COOKIE', () => {
-  for (const script of scripts(loadDemoSteps())) assert.doesNotMatch(script, /\bCOOKIE\b/);
+test('scripts that start with a sign-in do not ask for QADADDY_COOKIE', () => {
+  for (const script of scripts(loadDemoSteps())) assert.doesNotMatch(script, /\bQADADDY_COOKIE\b/);
 });

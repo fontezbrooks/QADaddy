@@ -3,7 +3,7 @@
 `qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without the panel: as API tests, or as clicks in a browser. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
 > [!IMPORTANT]
-> The version on npm is older than this page. 0.1.0, published on 16 December 2026, has no `--browser`, no `--refusals` and no formats `browser` and `refusals`. Until a newer one is out, install the tool from this repo for those: see [Without npm](#without-npm).
+> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
 
 1. Install it with Playwright, in the project that will hold the tests. API tests need no browser:
 
@@ -112,11 +112,11 @@ These workflows have not run on GitHub yet. Their commands were tried in a clean
 
 ## Without npm
 
-The tool also installs from one file, for example to try a version that is not published, as the one in this repo is today. Run `npm ci` and then `npm pack` in the root of this repo. It builds the tool and makes `qadaddy-0.1.0.tgz`. Copy that file into your project and install it there:
+The tool also installs from one file, for example to try a version that is not published yet. Run `npm ci` and then `npm pack` in the root of this repo. It builds the tool and makes `qadaddy-0.2.0.tgz`. Copy that file into your project and install it there:
 
 ```sh
-cp ~/QADaddy/qadaddy-0.1.0.tgz .
-npm install -D @playwright/test ./qadaddy-0.1.0.tgz
+cp ~/QADaddy/qadaddy-0.2.0.tgz .
+npm install -D @playwright/test ./qadaddy-0.2.0.tgz
 ```
 
-Commit the file too, or `npm ci` cannot find it. If your `.gitignore` has `*.tgz` in it, add it with `git add -f qadaddy-0.1.0.tgz`.
+Commit the file too, or `npm ci` cannot find it. If your `.gitignore` has `*.tgz` in it, add it with `git add -f qadaddy-0.2.0.tgz`.

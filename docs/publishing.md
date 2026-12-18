@@ -4,7 +4,7 @@
 
 npm shows the user name and the email address of the account that publishes. Use an account whose address may be public.
 
-0.1.0 is on npm since 16 December 2026, so the next one needs a new number first: see **A later version** below. With a number that is taken, steps 3 and 4 end with `You cannot publish over the previously published versions`.
+Each number can be published once. `npm view qadaddy version` shows the newest one on npm. When the number in `package.json` is already there, it needs a new one first: see **A later version** below. With a number that is taken, steps 3 and 4 end with `You cannot publish over the previously published versions`.
 
 1. Start from a clean `main`:
 
@@ -39,10 +39,10 @@ npm shows the user name and the email address of the account that publishes. Use
    npx qadaddy --help
    ```
 
-**A later version** has a new number, the same one in `package.json` and in `extension/manifest.json`. A test fails when they differ. Set the first with the command below and the second by hand, change the number in [the README](../.github/README.md#status), in [command-line.md](command-line.md) and in [extension/README.md](../extension/README.md), take out what the first two say about the older version on npm, merge that, and do the steps above again:
+**A later version** has a new number, the same one in `package.json`, in `extension/manifest.json` and in `extension/package.json`. A test fails when the first two differ. Set the first with the command below and the other two by hand, change the number in [command-line.md](command-line.md#without-npm) and in [extension/README.md](../extension/README.md), merge that, and do the steps above again:
 
 ```sh
-npm version 0.2.0 --no-git-tag-version
+npm version 0.3.0 --no-git-tag-version
 ```
 
 Projects get it with `npm install -D qadaddy@latest`. If a version is broken, publish a fixed one and mark the old one: `npm deprecate qadaddy@0.2.0 "Use 0.2.1"`.

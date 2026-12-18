@@ -1,0 +1,37 @@
+name: Demo tests
+
+# Only once a week and by hand: a run takes far longer than one of "Tests".
+on:
+  schedule:
+    # Mondays at 09:23 UTC, which is 4:23 am Eastern time in winter and 5:23 am in summer.
+    - cron: '23 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time. A new run waits for the one before it.
+concurrency:
+  group: demo-tests
+
+jobs:
+  test:
+    name: Node 26
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      # The tests build the extension and the command line tool with the TypeScript of the root.
+      - run: npm ci
+      - run: npm ci
+        working-directory: demo
+      # Without a Chromium the tests in a browser are skipped, not failed.
+      - run: npx playwright-core install --with-deps chromium
+        working-directory: demo
+      - run: npm test
+        working-directory: demo

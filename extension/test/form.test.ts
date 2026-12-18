@@ -222,7 +222,7 @@ test('a secret-named multipart field becomes an environment variable, sent as ty
 });
 
 const PART = multipart([['name="password"', 'hunter2 and more']]);
-for (const [where, end] of Object.entries({ 'before the value of a field': PART.indexOf('\r\n\r\n'), 'in the value of a field': PART.indexOf(' and more') })) {
+for (const [where, end] of Object.entries({ 'before the value of a field': PART.indexOf('\r\n\r\n') + 2, 'in the value of a field': PART.indexOf(' and more') })) {
   test(`a multipart body that was cut off ${where} has no field that can be read`, () => {
     const step = { ...multipartStep([]), body: PART.slice(0, end) };
 

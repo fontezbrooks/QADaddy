@@ -36,6 +36,7 @@ test('process.env and globalThis are as before when the test of a script has fai
   await play(SCRIPT, { env: { COOKIE: 'given', EMAIL: 'given', ROOM_ID: 'given too' }, reply });
 
   assert.deepEqual(around(), before);
+  assert.equal(Object.hasOwn(globalThis, 'recorded'), false, 'the notes of the stand-in are gone');
 });
 
 test('process.env and globalThis are as before when a script cannot be loaded', async () => {
@@ -44,4 +45,5 @@ test('process.env and globalThis are as before when a script cannot be loaded', 
   await assert.rejects(play("throw new Error('no script');", { env: { EMAIL: 'given' }, reply }), { message: 'no script' });
 
   assert.deepEqual(around(), before);
+  assert.equal(Object.hasOwn(globalThis, 'recorded'), false, 'the notes of the stand-in are gone');
 });

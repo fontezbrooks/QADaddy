@@ -283,7 +283,7 @@ test("a password that the page replaces is not read", { skip }, async () => {
       await page.keyboard.type("sesame");
       await page.locator("button").click();
     },
-    (events) => assert.doesNotMatch(JSON.stringify(events), /"value"|sesame/)
+    (events) => assert.doesNotMatch(JSON.stringify(events), /"value"|sesame/u)
   );
 });
 

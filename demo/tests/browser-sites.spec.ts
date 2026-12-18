@@ -231,7 +231,7 @@ for (const [name, leave] of Object.entries(LEAVING)) {
         );
 
         assert.equal(code, 0, printed);
-        assert.match(printed, new RegExp(`${TIMES} passed`));
+        assert.match(printed, new RegExp(`${TIMES} passed`, "u"));
         assert.equal(
           site.received.filter(({ url }) => url === `/api/users/${NEW_ID}`)
             .length,
@@ -260,10 +260,10 @@ test(
       );
 
       assert.equal(code, 1);
-      assert.match(printed, /› Click "Save"/);
+      assert.match(printed, /› Click "Save"/u);
       assert.match(
         printed,
-        /no answer to POST http:\/\/127\.0\.0\.1:\d+\/api\/save/
+        /no answer to POST http:\/\/127\.0\.0\.1:\d+\/api\/save/u
       );
     } finally {
       await site.stop();
@@ -295,9 +295,9 @@ test(
       assert.equal(code, 1);
       assert.match(
         printed,
-        /› Type the value of QADADDY_PASSWORD in "Password"/
+        /› Type the value of QADADDY_PASSWORD in "Password"/u
       );
-      assert.match(printed, /element is not enabled/);
+      assert.match(printed, /element is not enabled/u);
       assert.equal(printed.includes(secret), false, printed);
       const written = filesUnder(folder)
         .filter((file) => !file.includes("node_modules"))
@@ -313,7 +313,7 @@ test(
       );
       assert.match(
         gone.printed,
-        /waiting for getByRole\('button', \{ name: 'Sign in', exact: true \}\)/,
+        /waiting for getByRole\('button', \{ name: 'Sign in', exact: true \}\)/u,
         'not "the call did not come"'
       );
     } finally {

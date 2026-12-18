@@ -158,28 +158,28 @@ test("a site whose sign-in is at another address: the call that the page sent be
   const broken = await play(["Hello", "Flags", "Me"]);
 
   // The recording shows that the page gets Flags before the sign-in. A site that refuses it there fails at the real call, not at a refused one.
-  assert.doesNotMatch(strict.printed, /was NOT refused/);
+  assert.doesNotMatch(strict.printed, /was NOT refused/u);
   assert.match(
     healthy.printed,
-    /qadaddy: app\.har\.json: The recording holds no sign-in/
+    /qadaddy: app\.har\.json: The recording holds no sign-in/u
   );
   assert.match(
     healthy.printed,
-    /Of 5 recorded calls 3 are tested\. 1 is left out, and the reasons are listed\. 1 was sent without a session/
+    /Of 5 recorded calls 3 are tested\. 1 is left out, and the reasons are listed\. 1 was sent without a session/u
   );
-  assert.deepEqual(healthy.printed.match(/Step \d+, .* was NOT refused .*/g), [
+  assert.deepEqual(healthy.printed.match(/Step \d+, .* was NOT refused .*/gu), [
     "Step 5, POST /graphql Flags, was NOT refused without sign-in.",
   ]);
   assert.match(
     healthy.printed,
-    /The page sends this call before the sign-in too, so it may be open on purpose\./
+    /The page sends this call before the sign-in too, so it may be open on purpose\./u
   );
-  assert.deepEqual(broken.printed.match(/Step \d+, .* was NOT refused .*/g), [
+  assert.deepEqual(broken.printed.match(/Step \d+, .* was NOT refused .*/gu), [
     "Step 3, POST /graphql Me, was NOT refused without sign-in.",
     "Step 5, POST /graphql Flags, was NOT refused without sign-in.",
   ]);
   assert.equal(
-    broken.printed.match(/The page sends this call before the sign-in too/g)
+    broken.printed.match(/The page sends this call before the sign-in too/gu)
       ?.length,
     1
   );
@@ -204,9 +204,9 @@ test("the wrong password of the second account, and one account twice, are said 
   assert.equal(wrong.code, 1);
   assert.match(
     wrong.printed,
-    /NOT tested as another user: step 13, POST \/api\/rooms\/\*\/assets\.\s+The second user could not do step 1 \(POST \/api\/auth\/sign-in\/email\) itself: the site answered 401\. Check QADADDY_EMAIL_2 and QADADDY_PASSWORD_2\./
+    /NOT tested as another user: step 13, POST \/api\/rooms\/\*\/assets\.\s+The second user could not do step 1 \(POST \/api\/auth\/sign-in\/email\) itself: the site answered 401\. Check QADADDY_EMAIL_2 and QADADDY_PASSWORD_2\./u
   );
-  assert.doesNotMatch(wrong.printed + writtenIn(folder), /a-wrong-password/);
+  assert.doesNotMatch(wrong.printed + writtenIn(folder), /a-wrong-password/u);
   assert.equal(twice.code, 2);
   assert.equal(
     twice.printed,
@@ -255,9 +255,12 @@ test("a refused call that gets no answer is not a refusal, and its cookie and to
     assert.equal(code, 1);
     assert.match(
       printed,
-      /Step 7, POST \/api\/assets: it is not clear whether this is refused without the CSRF token\.\s+It was sent by the first user, signed in, without the CSRF token, and there was no answer\./
+      /Step 7, POST \/api\/assets: it is not clear whether this is refused without the CSRF token\.\s+It was sent by the first user, signed in, without the CSRF token, and there was no answer\./u
     );
-    assert.doesNotMatch(printed + writtenIn(folder), /session_token=|Call log/);
+    assert.doesNotMatch(
+      printed + writtenIn(folder),
+      /session_token=|Call log/u
+    );
   } finally {
     await gate.stop();
     await site.stop();
@@ -304,7 +307,7 @@ test("the tool works from its packed file, installed in an empty folder: a healt
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   const npmEnv = Object.fromEntries(
-    Object.entries(cleanEnv).filter(([name]) => !/^npm_/i.test(name))
+    Object.entries(cleanEnv).filter(([name]) => !/^npm_/iu.test(name))
   );
   // Without --ignore-scripts npm would build dist/ again, under the other spec files that use it at the same time.
   const [packedFile] = [
@@ -354,7 +357,7 @@ test("the tool works from its packed file, installed in an empty folder: a healt
     assert.equal(broken.code, 1, broken.printed);
     assert.match(
       broken.printed,
-      /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused as another user/
+      /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused as another user/u
     );
   } finally {
     await site.stop();

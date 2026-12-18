@@ -69,28 +69,28 @@ test("scripts from the CSRF recording take the token from the token call: only Q
   for (const script of [bash, ts]) {
     assert.doesNotMatch(
       script,
-      /QADADDY_X_CSRF_TOKEN|\bQADADDY_COOKIE\b|demo-password|session_token/
+      /QADADDY_X_CSRF_TOKEN|\bQADADDY_COOKIE\b|demo-password|session_token/u
     );
     assert.ok(
       !script.includes(token),
       "the recorded token is not in the script"
     );
   }
-  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), [
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gmu), [
     "QADADDY_PASSWORD",
   ]);
-  assert.deepEqual(ts.match(/missing\("[^"]+"\)/g), [
+  assert.deepEqual(ts.match(/missing\("[^"]+"\)/gu), [
     'missing("QADADDY_PASSWORD")',
   ]);
   assert.equal(
     there(
-      bash.match(/-H "X-CSRF-Token: \$\{R6_DATA_CSRFTOKEN\}"/g),
+      bash.match(/-H "X-CSRF-Token: \$\{R6_DATA_CSRFTOKEN\}"/gu),
       "the headers"
     ).length,
     3
   );
   assert.equal(
-    there(ts.match(/"X-CSRF-Token": csrf6\.data\.csrfToken/g), "the headers")
+    there(ts.match(/"X-CSRF-Token": csrf6\.data\.csrfToken/gu), "the headers")
       .length,
     3
   );
@@ -106,8 +106,8 @@ test("scripts from the CSRF recording take the token from the token call: only Q
 
 test("a CSRF recording that starts after the sign-in asks for QADADDY_COOKIE and still takes the token from the token call", () => {
   for (const script of scripts(loadCsrfSessionSteps())) {
-    assert.match(script, /\bQADADDY_COOKIE\b/);
-    assert.doesNotMatch(script, /QADADDY_X_CSRF_TOKEN/);
+    assert.match(script, /\bQADADDY_COOKIE\b/u);
+    assert.doesNotMatch(script, /QADADDY_X_CSRF_TOKEN/u);
   }
 });
 
@@ -115,7 +115,7 @@ test("with the token call left out of the recording, the scripts read the token 
   const token = recordedToken();
 
   for (const script of scripts(loadCsrfWriteSteps())) {
-    assert.match(script, /QADADDY_X_CSRF_TOKEN/);
+    assert.match(script, /QADADDY_X_CSRF_TOKEN/u);
     assert.ok(
       !script.includes(token),
       "the recorded token is not in a redacted script"

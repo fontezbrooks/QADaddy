@@ -16,6 +16,6 @@ for (const [which, file] of Object.entries(FILES)) {
     const text: string = recorderCall({ startedAt: 0 });
 
     assert.doesNotThrow(() => new Function(`return ${text};`));
-    assert.doesNotMatch(text, /\bimport\b|\brequire\s*\(|\b__\w/);
+    assert.doesNotMatch(text, /\bimport\b|\brequire\s*\(|\b__\w/u);
   });
 }

@@ -240,7 +240,7 @@ const idText = (part: RowPart, plan: TestPlan): string => {
   const step = sentAt(plan, plan.placeOfId(part));
   return addressText(step, plan, () => true)
     .slice(`\${${step.base}}/`.length)
-    .replace(/\$\{encodeURIComponent\((.*)\)\}/, `\${$1}`);
+    .replace(/\$\{encodeURIComponent\((.*)\)\}/u, `\${$1}`);
 };
 
 // The seconds that passed in the recording between an action and the answer with the record of the row.
@@ -463,7 +463,7 @@ const actionStep = (context: Context, index: number): string[] => {
   const action = itemAt(actions, index);
   const title = actionText(action);
   if (isFrame(action)) {
-    return [`// ${title.replaceAll(/\s+/g, " ")}`];
+    return [`// ${title.replaceAll(/\s+/gu, " ")}`];
   }
   const calls = itemAt(plan.calls, index);
   const hasCalls = plan.calls.flat().length > 0;
@@ -566,7 +566,7 @@ const isSignedInBefore = (
         !leftOut &&
         headers.some(
           ({ name }, at) =>
-            /^authorization$/i.test(name) && !isLinked(index, at)
+            /^authorization$/iu.test(name) && !isLinked(index, at)
         )
     )
   );
@@ -636,7 +636,7 @@ export const generateBrowserTest = ({
   }
 
   const shown = recorded.filter(
-    (action) => !isOpen(action) || /^https?:/.test(action.page)
+    (action) => !isOpen(action) || /^https?:/u.test(action.page)
   );
   const first = itemAt(shown, 0);
   const actions: Action[] = isOpen(first)

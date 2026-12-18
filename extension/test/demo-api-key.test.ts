@@ -21,9 +21,9 @@ import {
 } from "./helpers.ts";
 
 const requiredInBash = (script: string) =>
-  script.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm);
+  script.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gmu);
 const requiredInTypeScript = (script: string) =>
-  script.match(/missing\("[^"]+"\)/g);
+  script.match(/missing\("[^"]+"\)/gu);
 
 const scripts = (
   steps: Step[],
@@ -76,7 +76,7 @@ test("scripts from the API key recording take the key from the call that creates
   for (const script of [bash, ts]) {
     assert.doesNotMatch(
       script,
-      /QADADDY_X_API_KEY|\bQADADDY_COOKIE\b|demo-password|session_token/
+      /QADADDY_X_API_KEY|\bQADADDY_COOKIE\b|demo-password|session_token/u
     );
     assert.ok(!script.includes(key), "the recorded key is not in the script");
   }
@@ -84,14 +84,16 @@ test("scripts from the API key recording take the key from the call that creates
   assert.deepEqual(requiredInTypeScript(ts), ['missing("QADADDY_PASSWORD")']);
   assert.equal(
     there(
-      bash.match(new RegExp(`-H "X-Api-Key: \\$\\{R${keyCreate}_KEY\\}"`, "g")),
+      bash.match(
+        new RegExp(`-H "X-Api-Key: \\$\\{R${keyCreate}_KEY\\}"`, "gu")
+      ),
       "the headers"
     ).length,
     uses
   );
   assert.equal(
     there(
-      ts.match(new RegExp(`"X-Api-Key": create${keyCreate}\\.key`, "g")),
+      ts.match(new RegExp(`"X-Api-Key": create${keyCreate}\\.key`, "gu")),
       "the headers"
     ).length,
     uses
@@ -122,7 +124,7 @@ test("the calls made with the key, recorded alone, give a script that asks for Q
   for (const script of [bash, ts]) {
     assert.doesNotMatch(
       script,
-      /\bQADADDY_COOKIE\b|\bJAR|QADADDY_PASSWORD|[Cc]ookie/
+      /\bQADADDY_COOKIE\b|\bJAR|QADADDY_PASSWORD|[Cc]ookie/u
     );
     assert.ok(
       !script.includes(key),
@@ -132,7 +134,7 @@ test("the calls made with the key, recorded alone, give a script that asks for Q
   assert.deepEqual(requiredInBash(bash), ["QADADDY_X_API_KEY"]);
   assert.deepEqual(requiredInTypeScript(ts), ['missing("QADADDY_X_API_KEY")']);
   assert.equal(
-    there(bash.match(/-H "X-Api-Key: \$QADADDY_X_API_KEY"/g), "the headers")
+    there(bash.match(/-H "X-Api-Key: \$QADADDY_X_API_KEY"/gu), "the headers")
       .length,
     steps.length
   );

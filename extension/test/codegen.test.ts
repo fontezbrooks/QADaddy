@@ -45,7 +45,7 @@ test("generated scripts contain no recorded id and, by default, no token", () =>
     }
     assert.ok(!script.includes("demo-token"));
     assert.ok(
-      !/user-agent|referer|sec-ch-ua/i.test(script),
+      !/user-agent|referer|sec-ch-ua/iu.test(script),
       "browser noise headers should be dropped"
     );
   }
@@ -83,8 +83,8 @@ test("a non-JSON body is sent as recorded", () => {
 });
 
 test("no steps gives a comment, not a broken script", () => {
-  assert.match(generateTypeScript([], []), /^\/\/ No requests to replay/);
-  assert.match(generateBash([], []), /^# No requests to replay/);
+  assert.match(generateTypeScript([], []), /^\/\/ No requests to replay/u);
+  assert.match(generateBash([], []), /^# No requests to replay/u);
 });
 
 // ---------- secrets in JSON bodies and query strings ----------
@@ -105,7 +105,7 @@ test("a secret-named JSON body field becomes an environment variable in both lan
 
   assert.match(
     ts,
-    /^const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);$/m
+    /^const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);$/mu
   );
   assert.ok(
     ts.includes(
@@ -139,7 +139,7 @@ test("a secret-named query parameter becomes a URL-encoded environment variable;
 
   assert.match(
     ts,
-    /^const QADADDY_API_KEY = process\.env\.QADADDY_API_KEY \?\? missing\("QADADDY_API_KEY"\);$/m
+    /^const QADADDY_API_KEY = process\.env\.QADADDY_API_KEY \?\? missing\("QADADDY_API_KEY"\);$/mu
   );
   assert.ok(
     ts.includes(
@@ -171,7 +171,7 @@ test("a secret-named query parameter becomes a URL-encoded environment variable;
       !script.includes("k%2F123") && !script.includes("k/123"),
       "the key is not in the script"
     );
-    assert.doesNotMatch(script, /\bRSC\b/);
+    assert.doesNotMatch(script, /\bRSC\b/u);
   }
 });
 
@@ -206,7 +206,7 @@ test("nested secret fields are found, named after the nearest secret-looking key
     )
   );
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /p-1|a-1|r-1|k-1/);
+    assert.doesNotMatch(script, /p-1|a-1|r-1|k-1/u);
   }
 });
 
@@ -247,12 +247,12 @@ test("a linked value is never treated as a secret: correlation wins", () => {
     "a linked query value alone still gets the helper"
   );
   for (const script of linked) {
-    assert.doesNotMatch(script, /redacted|CSRF_TOKEN|\bQADADDY_TOKEN\b/);
+    assert.doesNotMatch(script, /redacted|CSRF_TOKEN|\bQADADDY_TOKEN\b/u);
   }
   // With the links unticked the values are ordinary secrets again.
   for (const script of unticked) {
-    assert.match(script, /\bQADADDY_CSRF_TOKEN\b/);
-    assert.match(script, /\bQADADDY_TOKEN\b/);
+    assert.match(script, /\bQADADDY_CSRF_TOKEN\b/u);
+    assert.match(script, /\bQADADDY_TOKEN\b/u);
     assert.ok(!script.includes("tok_9f8e7d6c5b4a"));
   }
 });
@@ -289,7 +289,7 @@ test("two different secret fields get two variables; one value under one name ge
     )
   );
   assert.equal(
-    there(ts.match(/\{ password: QADADDY_PASSWORD \}/g), "the bodies").length,
+    there(ts.match(/\{ password: QADADDY_PASSWORD \}/gu), "the bodies").length,
     2,
     "the same value under the same name shares a variable"
   );
@@ -297,14 +297,14 @@ test("two different secret fields get two variables; one value under one name ge
     ts.includes("{ password: QADADDY_PASSWORD_2 }"),
     "a different value under the same name gets its own variable"
   );
-  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), [
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gmu), [
     "QADADDY_CURRENT_PASSWORD",
     "QADADDY_NEW_PASSWORD",
     "QADADDY_PASSWORD",
     "QADADDY_PASSWORD_2",
   ]);
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /old-pw|new-pw|admin-pw/);
+    assert.doesNotMatch(script, /old-pw|new-pw|admin-pw/u);
   }
 });
 
@@ -350,7 +350,7 @@ test("only non-empty strings are secrets, and a variable never takes a name bash
       `\`\${BASE_URL}/chat?token=\`, {}, { max_tokens: 1024, rememberPassword: true, secret: null, password: "", pwd: QADADDY_SECRET_PWD, "2fa_token": QADADDY_SECRET_2FA_TOKEN });`
     )
   );
-  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), [
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gmu), [
     "QADADDY_SECRET_PWD",
     "QADADDY_SECRET_2FA_TOKEN",
   ]);
@@ -388,7 +388,7 @@ test("a secret field never takes the name of a variable the bash script uses for
   const { ts, bash } = generateBoth(steps);
 
   assert.ok(bash.includes(`R1_TOKEN=$(jq -er '.token' <<<"$R1")`));
-  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), [
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gmu), [
     "QADADDY_SECRET_R1_TOKEN",
     "QADADDY_SECRET_R2_SECRET",
   ]);
@@ -409,7 +409,7 @@ test("a secret field never takes the name of a variable the bash script uses for
 test("a method of letters stays as it is in the bash script, and one with a sign that means something to bash is quoted", () => {
   const methodOf = (method: string) =>
     there(
-      /^R1=\$\(call -X (.*) "\$\{BASE_URL\}/m.exec(
+      /^R1=\$\(call -X (.*) "\$\{BASE_URL\}/mu.exec(
         generateBoth([makeStep({ method, url: `${API}/a` })]).bash
       ),
       "the call"
@@ -445,15 +445,15 @@ for (const [what, end] of Object.entries({
     const { ts } = generateBoth(steps);
     const nothing = generateBoth(steps.slice(2));
 
-    const comments = ts.split("\n").filter((line) => /^  \/\/ \d/.test(line));
+    const comments = ts.split("\n").filter((line) => /^  \/\/ \d/u.test(line));
     assert.equal(comments.length, 3, "a comment for each step");
-    assert.match(itemAt(comments, 1), /^  \/\/ 2\. GET LEAKED\(\) \/a\//);
+    assert.match(itemAt(comments, 1), /^  \/\/ 2\. GET LEAKED\(\) \/a\//u);
     assert.equal(comments[2], "  // 3. Left out: GET LEAKED() /b (a reason)");
-    assert.doesNotMatch(comments.join(""), /[\r\u2028\u2029]/);
+    assert.doesNotMatch(comments.join(""), /[\r\u2028\u2029]/u);
     for (const text of [nothing.ts, nothing.bash]) {
       assert.match(
         text,
-        /^(\/\/|#) .*\n(\/\/|#) 1\. Left out: GET LEAKED\(\) \/b \(a reason\)\n$/
+        /^(\/\/|#) .*\n(\/\/|#) 1\. Left out: GET LEAKED\(\) \/b \(a reason\)\n$/u
       );
     }
   });

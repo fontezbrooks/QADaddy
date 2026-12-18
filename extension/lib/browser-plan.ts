@@ -243,7 +243,7 @@ const lastingLinks = (
     // Not by a sign-in, after which a page shows what was there. When nobody read the list before, it can have been written
     // just then: to that very address, or by the same action.
     const isSignIn = (step: Step): boolean =>
-      step.setCookies.length > 0 || /password/i.test(step.body ?? "");
+      step.setCookies.length > 0 || /password/iu.test(step.body ?? "");
     const isToList = (step: Step): boolean =>
       !isGraphql(source) && withoutQuery(step.url) === withoutQuery(source.url);
     const isNear = (step: Step, index: number): boolean =>

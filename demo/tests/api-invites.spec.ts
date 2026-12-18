@@ -202,7 +202,7 @@ test("invites fail clearly for unknown ids, and writes with the cookie need the 
     `/api/rooms/${room.id}/invites/${UNKNOWN_ID}`
   );
   assert.equal(unknown.status, 404);
-  assert.match(errorOf(unknown), /Invite not found/);
+  assert.match(errorOf(unknown), /Invite not found/u);
   assert.equal(
     (await api("POST", `/api/rooms/${room.id}/invites/${UNKNOWN_ID}/accept`))
       .status,
@@ -391,7 +391,7 @@ test("an invite is accepted once, never by the owner, and revoking it ends the a
 
   const own = await api("POST", acceptPath);
   assert.equal(own.status, 409);
-  assert.match(errorOf(own), /own/);
+  assert.match(errorOf(own), /own/u);
   assert.equal(
     (await judy("GET", `/api/rooms/${room.id}`)).status,
     404,
@@ -401,7 +401,7 @@ test("an invite is accepted once, never by the owner, and revoking it ends the a
   for (const client of [judy, mallory]) {
     const again = await client("POST", acceptPath);
     assert.equal(again.status, 409);
-    assert.match(errorOf(again), /already/);
+    assert.match(errorOf(again), /already/u);
   }
   assert.equal((await mallory("GET", `/api/rooms/${room.id}`)).status, 404);
   assert.equal((await judy("GET", `/api/rooms/${room.id}`)).status, 200);
@@ -527,6 +527,6 @@ test("refuses to start on a corrupt database file and leaves the file alone", as
   const garbage = "this is not a SQLite database\n".repeat(200);
   writeFileSync(dbFile, garbage);
 
-  await assert.rejects(start(dbFile), /database file/i);
+  await assert.rejects(start(dbFile), /database file/iu);
   assert.equal(readFileSync(dbFile, "utf-8"), garbage);
 });

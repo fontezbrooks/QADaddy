@@ -31,11 +31,11 @@ import {
   there,
 } from "./helpers.ts";
 
-const SHA256_HEX = /^[0-9a-f]{64}$/;
+const SHA256_HEX = /^[0-9a-f]{64}$/u;
 const pathOf = (step: Step): string => new URL(step.url).pathname;
 // A step in words, with a "*" for each id: "POST /api/rooms/*/assets".
 const callOf = (step: Step): string =>
-  `${step.method} ${pathOf(step).replaceAll(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "*")}`;
+  `${step.method} ${pathOf(step).replaceAll(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gu, "*")}`;
 const answerOf = (step: Step): unknown => parse(String(step.responseBody));
 
 for (const [name, load] of Object.entries({
@@ -79,7 +79,7 @@ test("fixture demo-signin: the answer to the sign-in sets the session cookie, wh
 
   assert.match(
     lines.join("\n"),
-    /better-auth\.session_token=[^;]+;.*HttpOnly/i
+    /better-auth\.session_token=[^;]+;.*HttpOnly/iu
   );
 });
 
@@ -98,7 +98,7 @@ test("fixture demo-signin: each write was sent with the session cookie", () => {
   for (const step of loadDemoWriteSteps()) {
     assert.match(
       headerValues(step, "cookie").join(","),
-      /better-auth\.session_token=/
+      /better-auth\.session_token=/u
     );
   }
 });
@@ -322,7 +322,7 @@ test("fixture demo-action: Chrome calls the Server Action a fetch, like a JSON c
 test("fixture demo-action: the id of the Server Action is 42 hex digits", () => {
   assert.match(
     headerValues(action(), "next-action").join(","),
-    /^[0-9a-f]{42}$/
+    /^[0-9a-f]{42}$/u
   );
 });
 
@@ -338,7 +338,7 @@ test("fixture demo-action: the body of the Server Action is the room and its new
 
   assert.match(
     headerValues(action(), "content-type").join(","),
-    /^multipart\/form-data; boundary=/
+    /^multipart\/form-data; boundary=/u
   );
   assert.ok(
     body.includes(`["${room}","$K1"]`) && body.includes('name="_1_name"'),
@@ -349,6 +349,6 @@ test("fixture demo-action: the body of the Server Action is the room and its new
 test("fixture demo-action: the answer to the Server Action is a stream of rows of React, with the new name in it", () => {
   assert.match(
     text(action().responseBody, "its answer"),
-    /^0:\{.*\}\n1:\{"name":"Main boardroom"\}\n$/
+    /^0:\{.*\}\n1:\{"name":"Main boardroom"\}\n$/u
   );
 });

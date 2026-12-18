@@ -46,7 +46,7 @@ test("an action is a step with its locator, and the call it made is awaited and 
     ]
   );
 
-  assert.deepEqual(text.match(/from '.*'/g), ["from '@playwright/test'"]);
+  assert.deepEqual(text.match(/from '.*'/gu), ["from '@playwright/test'"]);
   assert.ok(
     text.includes(
       [
@@ -161,7 +161,7 @@ for (const [what, action, code] of WRITTEN) {
 
     assert.equal(
       there(
-        /\n {4}await (page\..*);\n/.exec(itemAt(text.split("test.step("), 2)),
+        /\n {4}await (page\..*);\n/u.exec(itemAt(text.split("test.step("), 2)),
         "the action"
       )[1],
       code
@@ -197,7 +197,7 @@ test("the run command names the file, the browser it needs and the variables", (
   assert.ok(text.includes(`// ${run.intro}  ${run.command}\n`));
   assert.match(
     text,
-    /\/\/ A Playwright trace holds all this test types, sends and receives, the password too/
+    /\/\/ A Playwright trace holds all this test types, sends and receives, the password too/u
   );
 });
 
@@ -222,7 +222,7 @@ test("typing that goes on in one field is found by the name the field had at fir
     ),
     text
   );
-  assert.doesNotMatch(text, /2 found/);
+  assert.doesNotMatch(text, /2 found/u);
 });
 
 // ---------- B7: which calls are checked ----------
@@ -250,10 +250,10 @@ test("a left-out step and a call that got no answer are not awaited, and the cli
   const text = textOf([action, gone], [open(1), click(4.9, "Rename")]);
 
   assert.deepEqual(waits(text)['Click "Rename"'], []);
-  assert.match(text, /name: "Rename", exact: true \}\)\.click\(\)/);
+  assert.match(text, /name: "Rename", exact: true \}\)\.click\(\)/u);
   assert.doesNotMatch(
     text,
-    /keepAnswers|answersTo/,
+    /keepAnswers|answersTo/u,
     "a helper that nothing uses is left out"
   );
 });
@@ -268,10 +268,10 @@ test("a call that came from an embedded frame is not awaited, and the count says
     ]
   );
 
-  assert.doesNotMatch(text, /POST \$\{BASE_URL\}\/api\/pay/);
+  assert.doesNotMatch(text, /POST \$\{BASE_URL\}\/api\/pay/u);
   assert.match(
     text,
-    /\/\/ Not checked: 1 of the 1 recorded calls\. 1 from an embedded frame\.\n/
+    /\/\/ Not checked: 1 of the 1 recorded calls\. 1 from an embedded frame\.\n/u
   );
 });
 
@@ -286,11 +286,11 @@ test("a redirect or a 304 may be another one now, and any other status is the re
 
   assert.match(
     text,
-    /expect\(response\.status\(\), await refusal\(response\)\)\.toBeLessThan\(400\);/
+    /expect\(response\.status\(\), await refusal\(response\)\)\.toBeLessThan\(400\);/u
   );
   assert.match(
     text,
-    /expect\(response\.status\(\), await refusal\(response\)\)\.toBe\(422\);/
+    /expect\(response\.status\(\), await refusal\(response\)\)\.toBe\(422\);/u
   );
 });
 
@@ -298,7 +298,7 @@ test("a call made when a field was left makes the test leave the field, also whe
   const name = (more?: More) => fill(2, "Name", "Ann", more);
   const save = call(4.9, "POST", "/api/check-name");
   const leaves = (script: string): boolean =>
-    /\.fill\("Ann"\);\n {6}await page\.getByRole\("textbox", \{ name: "Name", exact: true \}\)\.blur\(\);/.test(
+    /\.fill\("Ann"\);\n {6}await page\.getByRole\("textbox", \{ name: "Name", exact: true \}\)\.blur\(\);/u.test(
       script
     );
 
@@ -339,7 +339,7 @@ test("a call made when a field was left makes the test leave the field, also whe
       [call(2.5, "GET", "/api/suggest")],
       [open(1), name({ leftAt: at(5) }), click(5.1, "Ann Lee")]
     ),
-    /blur/,
+    /blur/u,
     "that would close the list of suggestions"
   );
   const recording = recordingOf([save], [open(1), name({ leftAt: at(4.9) })]);
@@ -372,11 +372,11 @@ test("Fields not to check holds for the browser test too", () => {
 
   assert.match(
     browserTest({ ...recording, skipFields: ["data.id"] }).text,
-    /fieldChanges\(\[body\], \{"data":\{"name":"string"\}\}/
+    /fieldChanges\(\[body\], \{"data":\{"name":"string"\}\}/u
   );
   assert.doesNotMatch(
     browserTest({ ...recording, skipFields: ["the response"] }).text,
-    /fieldChanges|keepAnswers/
+    /fieldChanges|keepAnswers/u
   );
 });
 
@@ -405,17 +405,17 @@ test("a question is answered as the person did, and the call after it belongs to
   );
   assert.match(
     text,
-    /const done = answerDialogs\(page, \["alert", "confirm: OK"\]\);/
+    /const done = answerDialogs\(page, \["alert", "confirm: OK"\]\);/u
   );
   assert.match(
     text,
-    /const done = answerDialogs\(page, \["confirm: Cancel", "prompt"\]\);/
+    /const done = answerDialogs\(page, \["confirm: Cancel", "prompt"\]\);/u
   );
   assert.match(
     text,
-    /\/\/ The page asked for a text here\. What was typed is not recorded, so the test presses Cancel\./
+    /\/\/ The page asked for a text here\. What was typed is not recorded, so the test presses Cancel\./u
   );
-  assert.doesNotMatch(textOf([], [open(1), click(2, "Menu")]), /ialog/);
+  assert.doesNotMatch(textOf([], [open(1), click(2, "Menu")]), /ialog/u);
 });
 
 // ---------- GraphQL reads, and what is not checked ----------
@@ -475,13 +475,13 @@ test("one line says how many calls are not checked and why, and a click of whose
 
   assert.match(
     text,
-    /\/\/ Not checked: 5 of the 7 recorded calls\. 2 refreshes after a write, 2 reads that began late, 1 write that began late\.\n/
+    /\/\/ Not checked: 5 of the 7 recorded calls\. 2 refreshes after a write, 2 reads that began late, 1 write that began late\.\n/u
   );
   assert.match(
     doneIn(text, 'Click "Menu"'),
-    /\/\/ No call after this click is checked\./
+    /\/\/ No call after this click is checked\./u
   );
-  assert.doesNotMatch(doneIn(text, 'Click "Create"'), /No call/);
+  assert.doesNotMatch(doneIn(text, 'Click "Create"'), /No call/u);
 });
 
 // ---------- addresses ----------
@@ -497,7 +497,7 @@ test("the page is BASE_URL, and an API at another address BASE_URL_2", () => {
 
   assert.match(
     text,
-    /const BASE_URL = process\.env\.BASE_URL \?\? "http:\/\/localhost:3000";\n {2}const BASE_URL_2 = process\.env\.BASE_URL_2 \?\? "https:\/\/api\.test";/
+    /const BASE_URL = process\.env\.BASE_URL \?\? "http:\/\/localhost:3000";\n {2}const BASE_URL_2 = process\.env\.BASE_URL_2 \?\? "https:\/\/api\.test";/u
   );
   assert.ok(text.includes(`[\`POST \${BASE_URL_2}/rooms\`]`));
 });
@@ -539,7 +539,7 @@ test("when the first opening was removed, the test still opens the page of the f
 
   assert.match(
     browserTest(recording).text,
-    /await page\.goto\(`\$\{BASE_URL\}\/home`\)/
+    /await page\.goto\(`\$\{BASE_URL\}\/home`\)/u
   );
 });
 
@@ -555,6 +555,6 @@ test("what was done in an embedded frame is a comment", () => {
 
   assert.match(
     text,
-    /\n {2}\/\/ Not recorded: what you did in the embedded frame "Pay \*\/ now x"\n/
+    /\n {2}\/\/ Not recorded: what you did in the embedded frame "Pay \*\/ now x"\n/u
   );
 });

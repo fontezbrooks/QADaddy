@@ -113,19 +113,19 @@ for (const isRedacted of [true, false]) {
 
           assert.match(
             await written(),
-            /^qadaddy-recorder .*"isPassword":true/,
+            /^qadaddy-recorder .*"isPassword":true/u,
             "the recorder did use the storage"
           );
-          assert.doesNotMatch(await written(), new RegExp(PASSWORD));
+          assert.doesNotMatch(await written(), new RegExp(PASSWORD, "u"));
           assert.ok(
             evals.some(({ value }) =>
               JSON.stringify(value ?? "").includes("isPassword")
             )
           );
-          assert.doesNotMatch(JSON.stringify(evals), new RegExp(PASSWORD));
+          assert.doesNotMatch(JSON.stringify(evals), new RegExp(PASSWORD, "u"));
           assert.doesNotMatch(
             await panel.locator("#steps").innerHTML(),
-            new RegExp(PASSWORD)
+            new RegExp(PASSWORD, "u")
           );
           const inStorage = await page.evaluate(() =>
             JSON.stringify([{ ...sessionStorage }, { ...localStorage }])
@@ -137,7 +137,10 @@ for (const isRedacted of [true, false]) {
           assert.ok(
             actions.some((action) => get(action, "secret") === "PASSWORD")
           );
-          assert.doesNotMatch(JSON.stringify(actions), new RegExp(PASSWORD));
+          assert.doesNotMatch(
+            JSON.stringify(actions),
+            new RegExp(PASSWORD, "u")
+          );
           // With the secrets kept, the recorded request of the sign-in holds it, in the file and in the script, as before.
           assert.equal(file.includes(PASSWORD), !isRedacted);
           const whole = `${await panel.locator("html").innerHTML()}${(await outputs()).join("")}`;
@@ -174,7 +177,7 @@ test(
           'Type the value of QADADDY_USER_PASSWORD in "Third"',
           'Type "plain" in "Other"',
         ]);
-        assert.doesNotMatch(JSON.stringify(evals), /sesame/);
+        assert.doesNotMatch(JSON.stringify(evals), /sesame/u);
       }
     );
   }
@@ -198,7 +201,7 @@ test(
         );
         await seen('Type the value of QADADDY_A1 in "Plain"');
 
-        assert.doesNotMatch(JSON.stringify(evals), /sesame/);
+        assert.doesNotMatch(JSON.stringify(evals), /sesame/u);
       }
     );
   }
@@ -475,7 +478,7 @@ test(
         const tree = await panel.locator("#steps").ariaSnapshot();
         assert.match(
           tree,
-          /- listitem:\n\s+- text: Click "Buy"\n\s+- 'button "Remove: Click \\"Buy\\""': ×\n\s+- list:\n\s+- listitem:\n\s+- code: POST \/api\/buy/
+          /- listitem:\n\s+- text: Click "Buy"\n\s+- 'button "Remove: Click \\"Buy\\""': ×\n\s+- list:\n\s+- listitem:\n\s+- code: POST \/api\/buy/u
         );
         assert.deepEqual(
           await panel
@@ -529,7 +532,7 @@ test(
         const text = await save();
         assert.match(
           await shownText(panel.locator("#saved")),
-          /^Saved 1 request and 2 actions as 127\.0\.0\.1-\d+\.har\.json\. 0 secrets were removed\./
+          /^Saved 1 request and 2 actions as 127\.0\.0\.1-\d+\.har\.json\. 0 secrets were removed\./u
         );
         await panel.click("#clear");
         assert.deepEqual(await list(), []);

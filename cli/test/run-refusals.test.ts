@@ -21,7 +21,7 @@ test("generate --format refusals prints the refusal test of the panel, without t
 
     assert.deepEqual([code, stderr], [0, ""]);
     assert.equal(stdout, refusalTest(fromHar(text)).text);
-    assert.doesNotMatch(stdout, /demo-password|session_token=/);
+    assert.doesNotMatch(stdout, /demo-password|session_token=/u);
   }
 });
 
@@ -119,7 +119,7 @@ test("run --refusals without a second account speaks of one call when there is o
 
   assert.match(
     stderr,
-    /: NOT tested as another user: 1 call\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2 to a second test account\.\n$/
+    /: NOT tested as another user: 1 call\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2 to a second test account\.\n$/u
   );
 });
 
@@ -130,7 +130,7 @@ test("run --refusals says when a recording has no sign-in for a second user, and
     folder,
     "late.har.json",
     saved({
-      entries: entries.filter(({ request }) => !/sign-in/.test(request.url)),
+      entries: entries.filter(({ request }) => !/sign-in/u.test(request.url)),
     })
   );
   const lost = entries.filter(
@@ -151,11 +151,11 @@ test("run --refusals says when a recording has no sign-in for a second user, and
     stderr.split("\n");
   assert.match(
     there(missing, "the first line"),
-    /^qadaddy: late\.har\.json: The recording holds no sign-in .* cannot tell for sure which calls were sent signed in.*another address.*"Origins to keep"/
+    /^qadaddy: late\.har\.json: The recording holds no sign-in .* cannot tell for sure which calls were sent signed in.*another address.*"Origins to keep"/u
   );
   assert.match(
     there(lateNumbers, "the second line"),
-    /^qadaddy: late\.har\.json: Of 14 recorded calls \d+ are tested\./
+    /^qadaddy: late\.har\.json: Of 14 recorded calls \d+ are tested\./u
   );
   assert.equal(
     late,
@@ -163,11 +163,11 @@ test("run --refusals says when a recording has no sign-in for a second user, and
   );
   assert.match(
     there(another, "the fifth line"),
-    /^qadaddy: lost\.har\.json: NOT tested as another user: no call sends the id of a record/
+    /^qadaddy: lost\.har\.json: NOT tested as another user: no call sends the id of a record/u
   );
   assert.match(
     there(numbers, "the fourth line"),
-    /^qadaddy: lost\.har\.json: Of 10 recorded calls \d+ are tested\./
+    /^qadaddy: lost\.har\.json: Of 10 recorded calls \d+ are tested\./u
   );
   assert.ok(
     there(numbers, "the fourth line").endsWith(

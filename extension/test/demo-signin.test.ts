@@ -113,7 +113,7 @@ test("redacted scripts from the demo/ recording hold no session token", () => {
         "the session token is not in the script"
       );
     }
-    assert.doesNotMatch(script, /session_token=/);
+    assert.doesNotMatch(script, /session_token=/u);
   }
 });
 
@@ -172,12 +172,12 @@ test(
     try {
       assert.match(
         stderrOf("bash", "chain.sh", bash),
-        /QADADDY_PASSWORD: Set QADADDY_PASSWORD \(its recorded value was redacted\)/
+        /QADADDY_PASSWORD: Set QADADDY_PASSWORD \(its recorded value was redacted\)/u
       );
       // .mts, so Node reads it as an ES module whatever package.json is nearby.
       assert.match(
         stderrOf(process.execPath, "chain.mts", ts),
-        /Set the QADADDY_PASSWORD environment variable \(its recorded value was redacted\)/
+        /Set the QADADDY_PASSWORD environment variable \(its recorded value was redacted\)/u
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -187,6 +187,6 @@ test(
 
 test("scripts that start with a sign-in do not ask for QADADDY_COOKIE", () => {
   for (const script of scripts(loadDemoSteps())) {
-    assert.doesNotMatch(script, /\bQADADDY_COOKIE\b/);
+    assert.doesNotMatch(script, /\bQADADDY_COOKIE\b/u);
   }
 });

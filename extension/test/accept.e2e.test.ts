@@ -66,7 +66,7 @@ const withAccept = (
   }));
 
 const asksForJson = (accept: unknown): boolean =>
-  /application\/json/.test(String(accept));
+  /application\/json/u.test(String(accept));
 /** The answer of the site: the notes API as JSON, or a page with the same status. */
 const siteAnswer = (
   method: string,

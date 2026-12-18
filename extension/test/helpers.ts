@@ -403,7 +403,7 @@ export const withToken = (steps: Step[], value: string): Step[] =>
   steps.map((step) => ({
     ...step,
     headers: step.headers.map((header) =>
-      /^authorization$/i.test(header.name) ? { ...header, value } : header
+      /^authorization$/iu.test(header.name) ? { ...header, value } : header
     ),
   }));
 /** What harEntry() takes next to the address. */

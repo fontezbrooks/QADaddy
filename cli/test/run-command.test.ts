@@ -179,10 +179,10 @@ const commandsIn = (
   text: string
 ): { top: string; renewal: string | undefined } => ({
   top: there(
-    /^\/\/ .* or newer.*?:  (.*)$/m.exec(text)?.[1],
+    /^\/\/ .* or newer.*?:  (.*)$/mu.exec(text)?.[1],
     "the command at the top"
   ),
-  renewal: /Network tab and run:  (.*)",$/m.exec(text)?.[1],
+  renewal: /Network tab and run:  (.*)",$/mu.exec(text)?.[1],
 });
 const shown = (names: string[], token = ""): string =>
   names
@@ -199,7 +199,7 @@ for (const [flags, variables] of KINDS) {
     for (const { file } of Object.values(RUN)) {
       assert.ok(!text.includes(file), file);
     }
-    assert.doesNotMatch(text, /Save as|npx playwright test/);
+    assert.doesNotMatch(text, /Save as|npx playwright test/u);
   });
 
   test(`the commands in the test that "${name}" writes start the same run again`, async () => {
@@ -297,9 +297,9 @@ test("an empty BASE_URL is shown too: the test does not take the recorded addres
 
   assert.match(
     commandsIn(text).top,
-    / BASE_URL='\.\.\.' npx qadaddy run rooms\.har\.json$/
+    / BASE_URL='\.\.\.' npx qadaddy run rooms\.har\.json$/u
   );
-  assert.match(text, /const BASE_URL = process\.env\.BASE_URL \?\? /);
+  assert.match(text, /const BASE_URL = process\.env\.BASE_URL \?\? /u);
 });
 
 test("the address of a second system is shown as well, and no other variable with such a name", async () => {
@@ -354,11 +354,11 @@ test(
 test("the first lines still say what the run needs", async () => {
   assert.match(
     await textOfRun(),
-    /^\/\/ Run it again with @playwright\/test 1\.50 or newer:  /m
+    /^\/\/ Run it again with @playwright\/test 1\.50 or newer:  /mu
   );
   assert.match(
     await textOfRun("--browser"),
-    /^\/\/ Run it again with @playwright\/test 1\.50 or newer and its Chromium \(npx playwright install chromium\):  /m
+    /^\/\/ Run it again with @playwright\/test 1\.50 or newer and its Chromium \(npx playwright install chromium\):  /mu
   );
 });
 
@@ -382,7 +382,7 @@ test(
         )
       );
       const line = there(
-        /^ {4}QADADDY_X_ACCESS_TOKEN: (".*"),$/m.exec(
+        /^ {4}QADADDY_X_ACCESS_TOKEN: (".*"),$/mu.exec(
           written(folder, "Sam-s-room-2")
         )?.[1],
         "the line for a new token"
@@ -429,7 +429,7 @@ test(
       });
       assert.match(
         written(folder, "Sam-s-room-2"),
-        /Made by "qadaddy run" from Sam's room \(2\)\.har\.json/
+        /Made by "qadaddy run" from Sam's room \(2\)\.har\.json/u
       );
     }
   }
@@ -490,7 +490,7 @@ test(
           `c${end}d`
         );
 
-        const lines = written(folder, "a-b").split(/[\n\r\u2028\u2029]/);
+        const lines = written(folder, "a-b").split(/[\n\r\u2028\u2029]/u);
         const top = lines.slice(
           0,
           lines.findIndex((line) => line.startsWith("import "))

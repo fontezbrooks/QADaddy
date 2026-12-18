@@ -43,7 +43,7 @@ process.env["FORCE_COLOR"] = "1";
 // Without FORCE_COLOR too: tsc would put colour codes inside the message that a test looks for.
 const cleanEnv = Object.fromEntries(
   Object.entries(process.env).filter(
-    ([name]) => !/^(npm_|git_|force_color$)/i.test(name)
+    ([name]) => !/^(npm_|git_|force_color$)/iu.test(name)
   )
 );
 
@@ -85,7 +85,7 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
 
   assert.equal(status, 0, stdout + stderr);
   const lib = readdirSync(join(ROOT, "extension/lib")).map((file) =>
-    file.replace(/\.[jt]s$/, "")
+    file.replace(/\.[jt]s$/u, "")
   );
   const modules = [
     "cli/qadaddy",
@@ -128,7 +128,7 @@ test("a build that fails says so and leaves the panel of the build before in pla
   const { status, stdout } = build(folder);
 
   assert.notEqual(status, 0);
-  assert.match(stdout, /broken\.ts.*error TS2322/);
+  assert.match(stdout, /broken\.ts.*error TS2322/u);
   assert.deepEqual(filesIn(join(folder, "dist")), ["extension/panel.js"]);
   assert.equal(
     readFileSync(join(folder, "dist/extension/panel.js"), "utf-8"),
@@ -222,10 +222,10 @@ const pull = ({
 };
 
 const FAILED =
-  /^QADaddy: the panel was not built, dist\/ is as it was before\. [^\n]*npm ci && npm run build[^\n]*\n$/m;
+  /^QADaddy: the panel was not built, dist\/ is as it was before\. [^\n]*npm ci && npm run build[^\n]*\n$/mu;
 
 test("git can start the hook: it is marked as a program", () => {
-  assert.match(git(ROOT, "ls-files", "--stage", HOOK), /^100755 /);
+  assert.match(git(ROOT, "ls-files", "--stage", HOOK), /^100755 /u);
 });
 
 test("a pull builds the panel, and says nothing when that works", () => {

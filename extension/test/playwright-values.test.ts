@@ -25,7 +25,7 @@ test("a left-out step sends nothing and is a skipped step at its place", async (
   assert.equal(skipped.length, 3);
   assert.match(
     itemAt(skipped, 2),
-    /^13\. Left out: POST \/ \(Next\.js Server Action/
+    /^13\. Left out: POST \/ \(Next\.js Server Action/u
   );
   assert.ok(
     text.indexOf('"12. ') < text.indexOf('"13. Left out') &&
@@ -51,7 +51,7 @@ test("a chain that cannot be replayed fails with the reason before its first req
   assert.equal(sent.length, 0);
   assert.match(
     messageOf(error),
-    /^This chain cannot be replayed as recorded\.\nStep 3 .* step 2 is left out/
+    /^This chain cannot be replayed as recorded\.\nStep 3 .* step 2 is left out/u
   );
 });
 
@@ -188,7 +188,7 @@ const manySteps = (count: number): Step[] =>
   );
 
 test("a test of up to 30 calls has the time limit of Playwright, and a longer one a limit that grows with its calls", () => {
-  assert.doesNotMatch(generatePlaywright(manySteps(30), []), /setTimeout/);
+  assert.doesNotMatch(generatePlaywright(manySteps(30), []), /setTimeout/u);
   for (const [count, wanted] of [
     [31, "92_000"],
     [100, "230_000"],
@@ -208,7 +208,7 @@ test("a step that is left out counts for no time", () => {
     ...manySteps(30),
     { ...makeStep({ url: "https://api.example.com/page" }), leftOut: "a page" },
   ];
-  assert.doesNotMatch(generatePlaywright(steps, []), /setTimeout/);
+  assert.doesNotMatch(generatePlaywright(steps, []), /setTimeout/u);
 });
 
 test("the limit of a long test is never lower than the one of the project, and none stays none", async () => {

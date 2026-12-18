@@ -52,7 +52,7 @@ export const parseStatuses = (
   statuses: number[];
   invalid: string[];
 } => {
-  const words = text.split(/[\s,]+/).filter(Boolean);
+  const words = text.split(/[\s,]+/u).filter(Boolean);
   return {
     statuses: [...new Set(words.map(Number).filter(canRefuse))],
     invalid: words.filter((word) => !canRefuse(Number(word))),
@@ -82,7 +82,7 @@ export const readChoices = (field: unknown): Choices => {
 export const hasChoices = ({ statuses, openCalls }: Choices): boolean =>
   openCalls.length > 0 || Object.keys(statuses).length > 0;
 
-const plain = (call: string): string => call.replaceAll(/\s+/g, " ").trim();
+const plain = (call: string): string => call.replaceAll(/\s+/gu, " ").trim();
 
 // ---------- another user ----------
 

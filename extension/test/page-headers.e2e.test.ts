@@ -315,7 +315,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
 
     assert.match(
       script.replaceAll(" \\\n", " "),
-      /\bapikey: .*\bPrefer: .*\bX-Second"?: .*\baThird: .*\bAuthorization: /
+      /\bapikey: .*\bPrefer: .*\bX-Second"?: .*\baThird: .*\bAuthorization: /u
     );
   });
 
@@ -330,7 +330,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
       });
 
       assert.equal(ran.isPassed, false);
-      assert.match(ran.said, /\bQADADDY_APIKEY\b/);
+      assert.match(ran.said, /\bQADADDY_APIKEY\b/u);
       assert.ok(!JSON.stringify([ran.calls, ran.said]).includes("MARKER"));
     }
   );
@@ -360,7 +360,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
         assert.equal(existsSync(join(dir, RAN)), false);
         assert.match(
           textOf(entries),
-          /^ *(#|\/\/) The header a.* is not sent: /m
+          /^ *(#|\/\/) The header a.* is not sent: /mu
         );
       }
     );
@@ -426,7 +426,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
           );
           assert.match(
             textOf(entries),
-            /^ *(#|\/\/) The header .*is not sent: /m
+            /^ *(#|\/\/) The header .*is not sent: /mu
           );
         }
       );
@@ -522,7 +522,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
       for (const key of keys) {
         assert.match(
           key,
-          /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+          /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
         );
       }
       assert.equal(
@@ -548,7 +548,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
 
       assert.ok(ran.isPassed, ran.said);
       for (const { headers } of makers(ran)) {
-        assert.match(String(headers["idempotency-key"]), /^"[0-9a-f-]{36}"$/);
+        assert.match(String(headers["idempotency-key"]), /^"[0-9a-f-]{36}"$/u);
       }
     }
   );
@@ -577,7 +577,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
       const [first, again, other] = makers(ran)
         .filter(({ headers }) => headers.authorization !== undefined)
         .map(({ headers }) => headers["idempotency-key"]);
-      assert.match(String(first), /^[0-9a-f-]{36}$/);
+      assert.match(String(first), /^[0-9a-f-]{36}$/u);
       assert.equal(again, first);
       assert.notEqual(other, first);
     }

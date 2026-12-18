@@ -48,7 +48,7 @@ test("the demo chain becomes one test with one named step per request, and needs
     reply: asRecorded(loadWriteSteps()),
   });
 
-  assert.deepEqual(text.match(/from '.*'/g), ["from '@playwright/test'"]);
+  assert.deepEqual(text.match(/from '.*'/gu), ["from '@playwright/test'"]);
   assert.equal(tests.length, 1);
   assert.deepEqual(titles, [
     "1. POST /api/assets",
@@ -57,7 +57,7 @@ test("the demo chain becomes one test with one named step per request, and needs
   ]);
   assert.doesNotMatch(
     text,
-    /\bfetch\(|jar/i,
+    /\bfetch\(|jar/iu,
     "Playwright's own request context sends the requests and keeps the cookies"
   );
 });
@@ -165,10 +165,10 @@ test("each step checks the recorded status, an error too, and stops the chain at
   assert.equal(good.error, null);
   assert.equal(good.sent.length, 3);
   assert.equal(bad.sent.length, 2);
-  assert.match(messageOf(bad.error), /Expected: 404\nReceived: 200/);
+  assert.match(messageOf(bad.error), /Expected: 404\nReceived: 200/u);
   assert.doesNotMatch(
     messageOf(bad.error),
-    /worked/,
+    /worked/u,
     "a success is not shown: it can hold a token"
   );
 });
@@ -181,7 +181,7 @@ test("where a replay can rightly differ (a redirect, a 304, no answer) any succe
     const bad = await play(text, { reply: () => answer(500, "It broke") });
 
     assert.equal(good.error, null);
-    assert.match(messageOf(bad.error), /The server answered 500: It broke/);
+    assert.match(messageOf(bad.error), /The server answered 500: It broke/u);
   }
 });
 
@@ -213,16 +213,16 @@ test("a value a later step needs is checked where it is returned, and named with
     assert.equal(sent.length, 1);
     assert.match(
       messageOf(error),
-      /^list\[0\]\["room-id"\], which steps 2 and 4 send\n/
+      /^list\[0\]\["room-id"\], which steps 2 and 4 send\n/u
     );
   }
   assert.equal(
-    there(text.match(/which steps? /g), "the checks").length,
+    there(text.match(/which steps? /gu), "the checks").length,
     1,
     "one value, one check"
   );
   assert.equal(
-    there(text.match(/response\.json\(\)/g), "the reads").length,
+    there(text.match(/response\.json\(\)/gu), "the reads").length,
     1,
     "a response no step needs is not read"
   );
@@ -240,7 +240,7 @@ test('an answer that is nothing but an id gives it to the later steps, and is ch
   const bad = await play(generate(steps), { reply: () => answer(200, '""') });
 
   assert.equal(itemAt(good.sent, 1).url, `${API}/rooms/room-new0001`);
-  assert.match(messageOf(bad.error), /^the response, which step 2 sends\n/);
+  assert.match(messageOf(bad.error), /^the response, which step 2 sends\n/u);
 });
 
 test("a text whose content type an earlier answer gave is sent with the type of this run, and as it was recorded", async () => {
@@ -292,8 +292,8 @@ test("a success that is no longer JSON fails the value check, and is not shown",
   });
 
   assert.equal(sent.length, 1);
-  assert.match(messageOf(error), /^id, which step 2 sends\n/);
-  assert.doesNotMatch(messageOf(error), /live_token/);
+  assert.match(messageOf(error), /^id, which step 2 sends\n/u);
+  assert.doesNotMatch(messageOf(error), /live_token/u);
 });
 
 test("a refused request shows the answer of the server, and not the request", async () => {
@@ -314,9 +314,9 @@ test("a refused request shows the answer of the server, and not the request", as
 
   assert.match(
     messageOf(error),
-    /The server answered 401: \{"error":"Not signed in"\}/
+    /The server answered 401: \{"error":"Not signed in"\}/u
   );
-  assert.doesNotMatch(messageOf(error), /live-/);
+  assert.doesNotMatch(messageOf(error), /live-/u);
 });
 
 test("a request that gets no answer fails with the reason only: Playwright adds the headers it sent", async () => {
@@ -338,7 +338,7 @@ test("a request that gets no answer fails with the reason only: Playwright adds 
   });
 
   assert.equal(messageOf(error), "apiRequestContext.get: connect ECONNREFUSED");
-  assert.doesNotMatch(text(get(error, "stack"), "its stack"), /live-token/);
+  assert.doesNotMatch(text(get(error, "stack"), "its stack"), /live-token/u);
 });
 
 // ---------- linked values ----------
@@ -454,7 +454,7 @@ test("secrets have the names the TypeScript script gives them, and none is in th
     const steps = load();
     const { links } = correlate(steps);
     const variables = (text: string) =>
-      text.match(/const \w+ = process\.env\.\w+ \?\? .*/g);
+      text.match(/const \w+ = process\.env\.\w+ \?\? .*/gu);
 
     const text = generatePlaywright(steps, links);
 
@@ -464,7 +464,7 @@ test("secrets have the names the TypeScript script gives them, and none is in th
     );
     assert.doesNotMatch(
       text,
-      /demo-password|demo-token|session_token|[0-9a-f]{64}/
+      /demo-password|demo-token|session_token|[0-9a-f]{64}/u
     );
   }
 });
@@ -478,7 +478,7 @@ test("a missing variable is asked for when the test runs, before it sends anythi
   assert.equal(sent.length, 0);
   assert.match(
     messageOf(error),
-    /Set the QADADDY_PASSWORD environment variable/
+    /Set the QADADDY_PASSWORD environment variable/u
   );
 });
 
@@ -506,7 +506,7 @@ test("a sign-in sends QADADDY_PASSWORD and the recorded address, or QADADDY_EMAI
   assert.ok(
     plain.sent.every(
       ({ headers }) =>
-        !Object.keys(headers).some((name) => /^cookie$/i.test(name))
+        !Object.keys(headers).some((name) => /^cookie$/iu.test(name))
     )
   );
 });
@@ -577,17 +577,17 @@ test("a refused token that expired is named with its time and the way to pass a 
 
   assert.match(
     text,
-    /missing\("QADADDY_AUTHORIZATION"\); \/\/ The recorded token expires at 2100-01-01T00:00:00Z\./
+    /missing\("QADADDY_AUTHORIZATION"\); \/\/ The recorded token expires at 2100-01-01T00:00:00Z\./u
   );
   for (const status of [401, 403]) {
     const message = await failure(expired, status);
     assert.match(
       message,
-      /The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z\. Copy the Authorization header/
+      /The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z\. Copy the Authorization header/u
     );
     assert.match(
       message,
-      /QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test chain\.spec\.ts/
+      /QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test chain\.spec\.ts/u
     );
     assert.ok(!message.includes(itemAt(expired.split("."), 1)));
   }
@@ -596,7 +596,7 @@ test("a refused token that expired is named with its time and the way to pass a 
     [later, 401],
     ["Bearer opaque", 401],
   ] satisfies [string, number][]) {
-    assert.doesNotMatch(await failure(token, status), /expired/);
+    assert.doesNotMatch(await failure(token, status), /expired/u);
   }
 });
 
@@ -614,7 +614,7 @@ test("each command in the Playwright test, the one for a new token too, names th
   ]);
 
   assert.deepEqual(
-    text.match(/QADADDY_AUTHORIZATION='.*?' npx playwright test [\w.]+/g),
+    text.match(/QADADDY_AUTHORIZATION='.*?' npx playwright test [\w.]+/gu),
     [
       "QADADDY_AUTHORIZATION='...' npx playwright test chain.spec.ts",
       "QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test chain.spec.ts",

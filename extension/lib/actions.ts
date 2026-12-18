@@ -48,7 +48,7 @@ const LEADS_MS = 5000;
 // A click that leaves for another address is mostly lost. The click before it must not take its place.
 const LEADS_AWAY_MS = 500;
 const MAX_TEXT = 60;
-const VARIABLE = /^[A-Z][A-Z0-9_]*$/;
+const VARIABLE = /^[A-Z][A-Z0-9_]*$/u;
 const DIALOGS = new Set<unknown>(["alert", "confirm", "prompt"]);
 const LOCATED_BY = new Set<unknown>([
   "testid",
@@ -168,7 +168,7 @@ const isLocator = (locator: unknown): locator is Locator =>
   isText(locator.name) &&
   locator.name !== "" &&
   (locator.by !== "role" ||
-    (isText(locator.role) && /^[a-z]+$/.test(locator.role))) &&
+    (isText(locator.role) && /^[a-z]+$/u.test(locator.role))) &&
   [locator.nth, locator.of].every(
     (number) =>
       number === undefined ||
@@ -178,11 +178,11 @@ const isLocator = (locator: unknown): locator is Locator =>
 const isRowPart = (part: unknown): part is RowPart =>
   isObject(part) &&
   isText(part.kind) &&
-  /^([a-z][a-z0-9-]*|\[role="[a-z]+"\])$/.test(part.kind) &&
+  /^([a-z][a-z0-9-]*|\[role="[a-z]+"\])$/u.test(part.kind) &&
   isText(part.in) &&
-  /^(text|id|href|data-[\w-]+)$/.test(part.in) &&
+  /^(text|id|href|data-[\w-]+)$/u.test(part.in) &&
   isText(part.id) &&
-  /^[\w.~:+/=-]{6,}$/.test(part.id);
+  /^[\w.~:+/=-]{6,}$/u.test(part.id);
 const isRow = (row: unknown): row is Row =>
   isObject(row) &&
   Array.isArray(row.rows) &&
@@ -232,7 +232,7 @@ export const addEvents = (
 
 // "user[newPassword]" -> QADADDY_NEW_PASSWORD, as the scripts name the variable of such a field in a form.
 const variableOf = (field: string): string => {
-  const keys = field.split(/[[\]]+/).filter(Boolean);
+  const keys = field.split(/[[\]]+/u).filter(Boolean);
   const nearest = keys.findLastIndex((key) => SECRET_FIELD.test(key));
   // -1 takes the last one
   return keys.length === 0

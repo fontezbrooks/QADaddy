@@ -100,8 +100,8 @@ test("no text of an event with a secret is in the browser test or in the command
 
   const { text, run } = madeOf([open(1), bad, click(4, "Add", located)]);
 
-  assert.doesNotMatch(text, /leaked/);
-  assert.doesNotMatch(there(run, "how to run it").command, /leaked/);
+  assert.doesNotMatch(text, /leaked/u);
+  assert.doesNotMatch(there(run, "how to run it").command, /leaked/u);
   assert.equal(text, madeOf([open(1), click(4, "Add", located)]).text);
 });
 
@@ -174,7 +174,7 @@ test("a method is text in the browser test: in what a step waits for, and in the
   );
   assert.match(
     text,
-    /\/\/ Not checked: GET`\$\{LEAKED\(\)\}` LEAKED\(\) \/api\/late\. /
+    /\/\/ Not checked: GET`\$\{LEAKED\(\)\}` LEAKED\(\) \/api\/late\. /u
   );
 });
 
@@ -351,8 +351,8 @@ for (const [what, events] of Object.entries(WITH_TEXT)) {
       click(4, "Add", located),
     ]);
 
-    assert.doesNotMatch(codeOf(text), /leaked/);
+    assert.doesNotMatch(codeOf(text), /leaked/u);
     // there is no test when no locator is left
-    assert.doesNotMatch(run?.command ?? "", /leaked/);
+    assert.doesNotMatch(run?.command ?? "", /leaked/u);
   });
 }

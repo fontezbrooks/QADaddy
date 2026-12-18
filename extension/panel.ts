@@ -440,7 +440,7 @@ const removeAction = (index: number): void =>
 
 // Adds an address to the filter. The calls are already recorded, so they show at once.
 const keepOrigin = (origin: string): void => {
-  ui.origins.value = [ui.origins.value.trim().replace(/,$/, ""), origin].join(
+  ui.origins.value = [ui.origins.value.trim().replace(/,$/u, ""), origin].join(
     ", "
   );
   render();

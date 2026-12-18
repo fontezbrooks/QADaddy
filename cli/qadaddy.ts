@@ -168,10 +168,10 @@ const generate = (args: string[]): void => {
 /** "recordings/my room.har.json" -> "my-room.spec.ts", with no sign that has a meaning in a Playwright pattern. */
 const testName = (file: string): string => {
   const name = basename(file)
-    .replace(/(\.har)?\.json$|\.har$/i, "")
+    .replace(/(\.har)?\.json$|\.har$/iu, "")
     .normalize("NFC")
     .replaceAll(/[^\p{L}\p{N}._-]+/gu, "-")
-    .replaceAll(/^[.-]+|-+$/g, "");
+    .replaceAll(/^[.-]+|-+$/gu, "");
   return `${name || "recording"}.spec.ts`;
 };
 
@@ -194,7 +194,7 @@ const nameTests = (files: string[]): NamedFile[] => {
 };
 
 const shellWord = (text: string): string =>
-  /^[\w./-][\w./:=@%+,-]*$/.test(text) ? text : shellQuote(text);
+  /^[\w./-][\w./:=@%+,-]*$/u.test(text) ? text : shellQuote(text);
 const isSecretName = (name: string): boolean =>
   SECRET_FIELD.test(name) || SECRET_HEADER.test(name);
 const HIDDEN = "'...'";
@@ -204,14 +204,17 @@ const shownOptions = (options: string[]): string[] => {
   return options.flatMap((option, index) => {
     const before = options[index - 1] ?? "";
     // It shares out the recordings of a run, and the command has only one: each part but the first would be empty.
-    if (/^--shard(=|$)/.test(option) || before === "--shard") {
+    if (/^--shard(=|$)/u.test(option) || before === "--shard") {
       return [];
     }
-    if (/^--?[\w-]+$/.test(before) && isSecretName(before.replace(/^-+/, ""))) {
+    if (
+      /^--?[\w-]+$/u.test(before) &&
+      isSecretName(before.replace(/^-+/u, ""))
+    ) {
       return [HIDDEN];
     }
     const [, dashes = "", name = ""] =
-      /^(-*)([\w-]+)\s*[=:]/.exec(option) ?? [];
+      /^(-*)([\w-]+)\s*[=:]/u.exec(option) ?? [];
     return [
       isSecretName(name) ? `${dashes}${name}=${HIDDEN}` : shellWord(option),
     ];
@@ -222,7 +225,7 @@ const shownOptions = (options: string[]): string[] => {
 // one is among them, because the test does not take the recorded address for it either.
 const givenAddresses = (): string[] =>
   Object.keys(process.env)
-    .filter((name) => /^BASE_URL(_\d+)?$/.test(name))
+    .filter((name) => /^BASE_URL(_\d+)?$/u.test(name))
     .sort()
     .map((name) => `${name}=${HIDDEN}`);
 
@@ -275,12 +278,12 @@ const lacksBrowser = async (isHeaded: boolean): Promise<boolean> => {
 
 const checkBrowser = async (options: string[]): Promise<void> => {
   // another one than Chromium
-  if (options.some((option) => /^--browser(=|$)/.test(option))) {
+  if (options.some((option) => /^--browser(=|$)/u.test(option))) {
     return;
   }
   if (
     await lacksBrowser(
-      options.some((option) => /^--(headed|ui|debug)\b/.test(option))
+      options.some((option) => /^--(headed|ui|debug)\b/u.test(option))
     )
   ) {
     throw new Error(
@@ -376,7 +379,7 @@ const writeTests = (tests: Test[]): string => {
   for (const { file, name, text } of tests) {
     writeFileSync(
       inFolder(name),
-      `${MADE} from ${file.replaceAll(/\s+/g, " ")}, and made again on each run.\n${text}`
+      `${MADE} from ${file.replaceAll(/\s+/gu, " ")}, and made again on each run.\n${text}`
     );
   }
   // The config of the project is not used: its test folder would hide these tests, and a trace would hold the password.
@@ -414,7 +417,7 @@ const isNotTrusted = (origin: string): boolean | Promise<boolean> => {
     return false;
   }
   const { hostname, port } = new URL(origin);
-  const host = hostname.replaceAll(/^\[|\]$/g, "");
+  const host = hostname.replaceAll(/^\[|\]$/gu, "");
   return new Promise((resolve) => {
     const socket = connect({
       host,
@@ -438,7 +441,7 @@ const howToTrust = (): string => {
     "NODE_EXTRA_CA_CERTS=<file>, the certificate of your company or of the site as a .pem file";
   if (
     process.env.NODE_USE_SYSTEM_CA === "1" ||
-    /--use-system-ca/.test(process.env.NODE_OPTIONS ?? "")
+    /--use-system-ca/u.test(process.env.NODE_OPTIONS ?? "")
   ) {
     return `The computer does not trust it either. Set ${ownFile}`;
   }

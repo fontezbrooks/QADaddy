@@ -134,7 +134,7 @@ const recorder = (
   const CONTROLS = "input, select, textarea, button";
   const BUTTON_INPUT =
     'input[type="submit"], input[type="button"], input[type="reset"], input[type="image"]';
-  const PASSWORD_NAME = new RegExp(passwordNames, "i");
+  const PASSWORD_NAME = new RegExp(passwordNames, "iu");
   // a hand that moves less than this while it presses did not mean to move
   const SLOP_PX = 10;
   // a tap gives its click within this time
@@ -291,7 +291,7 @@ const recorder = (
       .join("");
   const textOfIds = (el: Element, ids: string | null): string =>
     (ids ?? "")
-      .split(/\s+/)
+      .split(/\s+/u)
       .filter(Boolean)
       .map((id) => {
         const root = el.getRootNode();
@@ -330,7 +330,7 @@ const recorder = (
       (found, read) =>
         found ||
         asText(read() ?? "")
-          .replaceAll(/\s+/g, " ")
+          .replaceAll(/\s+/gu, " ")
           .trim()
           .slice(0, MAX_NAME),
       ""
@@ -412,7 +412,7 @@ const recorder = (
   const isPassword = (el: AnyElement): boolean =>
     el.type === "password" ||
     passwords.has(el) ||
-    /password/i.test(toText(el.autocomplete ?? "")) ||
+    /password/iu.test(toText(el.autocomplete ?? "")) ||
     PASSWORD_NAME.test(toText(el.name)) ||
     PASSWORD_NAME.test(el.id);
 

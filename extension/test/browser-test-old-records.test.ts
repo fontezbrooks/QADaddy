@@ -27,7 +27,7 @@ import { itemAt, there } from "./helpers.ts";
 
 /** What tells each call after `click` from the others of its name, as [{ like, unlike }], with the ids of records as they stand in the code. */
 const toldApart = (script: string) =>
-  [...script.matchAll(/like: (\{.*?\}), unlike: (\[.*?\]) \}/g)].map(
+  [...script.matchAll(/like: (\{.*?\}), unlike: (\[.*?\]) \}/gu)].map(
     ([, like, unlike]) => [like, unlike]
   );
 const ask = (
@@ -81,9 +81,9 @@ test("two calls with one name are told apart by the fewest variables that stay t
   ]);
   assert.match(
     text,
-    /if \(!calls\.guessed\.has\(response\)\) expect\(fieldChanges/
+    /if \(!calls\.guessed\.has\(response\)\) expect\(fieldChanges/u
   );
-  assert.match(text, /checks the 2 calls behind/);
+  assert.match(text, /checks the 2 calls behind/u);
 });
 
 test("a variable that one of the two does not send tells them apart too, and a long text stands in the test as a number", () => {
@@ -106,7 +106,7 @@ test("a variable that one of the two does not send tells them apart too, and a l
     [first, second],
     ['{"variables.filter":"open"}', '{"variables.filter":""}']
   );
-  assert.match(itemAt(itemAt(texts, 1), 0), /^\{"query":"#\d+"\}$/);
+  assert.match(itemAt(itemAt(texts, 1), 0), /^\{"query":"#\d+"\}$/u);
 });
 
 test("one call is told from those of its name that the page sent before, and nth counts only the ones that look the same", () => {
@@ -122,11 +122,11 @@ test("one call is told from those of its name that the page sent before, and nth
 
   assert.match(
     doneIn(text, 'Click "Again"'),
-    /nth: 2, isRead: true, like: \{"variables\.kind":"count"\}/
+    /nth: 2, isRead: true, like: \{"variables\.kind":"count"\}/u
   );
   assert.match(
     doneIn(text, 'Click "List"'),
-    /nth: 2, isRead: true, like: \{"variables\.kind":"list"\}/
+    /nth: 2, isRead: true, like: \{"variables\.kind":"list"\}/u
   );
 });
 
@@ -180,7 +180,7 @@ test("when nothing tells two calls apart, both are awaited, only what both answe
   assert.equal(
     there(
       text.match(
-        /\/\/ Not checked: fields that only some of the answers have\./g
+        /\/\/ Not checked: fields that only some of the answers have\./gu
       ),
       "the notes"
     ).length,
@@ -189,7 +189,7 @@ test("when nothing tells two calls apart, both are awaited, only what both answe
   assert.equal(
     there(
       doneIn(text, "2. POST /graphql Cards").match(
-        /fieldChanges\(\[body\], (.*), ""\)/
+        /fieldChanges\(\[body\], (.*), ""\)/u
       ),
       "the field check"
     )[1],
@@ -214,7 +214,7 @@ test("when nothing tells two calls apart that were answered differently, any of 
     ),
     text
   );
-  assert.doesNotMatch(text, /fieldChanges/);
+  assert.doesNotMatch(text, /fieldChanges/u);
 });
 
 test("no secret tells calls apart, also one under a plain name that was typed into a password field", () => {
@@ -233,7 +233,7 @@ test("no secret tells calls apart, also one under a plain name that was typed in
       { redact }
     );
     assert.deepEqual(toldApart(text), []);
-    assert.doesNotMatch(text, /9-8-7-6/);
+    assert.doesNotMatch(text, /9-8-7-6/u);
   }
 });
 
@@ -255,7 +255,7 @@ test("a refresh and a timer are recognised when only a date, a random value or a
   );
 
   assert.deepEqual(waits(refreshed)['Click "Save"'], ["POST /api/save"]);
-  assert.match(refreshed, /1 refresh after a write/);
+  assert.match(refreshed, /1 refresh after a write/u);
   assert.deepEqual(waits(timed)['Click "Save"'], ["POST /api/save"]);
 });
 
@@ -276,7 +276,7 @@ test("an opened address with a record that may be new says so", () => {
 
   assert.match(
     text,
-    /\/\/ This record was first seen after a write, .*\n\s*await page\.goto\(`\$\{BASE_URL\}\/rooms\/\$\{encodeURIComponent\(QADADDY_ROOM_ID\)\}`\);/
+    /\/\/ This record was first seen after a write, .*\n\s*await page\.goto\(`\$\{BASE_URL\}\/rooms\/\$\{encodeURIComponent\(QADADDY_ROOM_ID\)\}`\);/u
   );
 });
 
@@ -294,7 +294,7 @@ test("a secret that was typed and stands in an opened address too has one variab
     ]
   );
 
-  assert.equal(text.match(/const QADADDY_PASSWORD\w* = /g)?.length, 1);
+  assert.equal(text.match(/const QADADDY_PASSWORD\w* = /gu)?.length, 1);
   assert.ok(
     text.includes(
       `/welcome?password=\${encodeURIComponent(QADADDY_PASSWORD)}\``
@@ -307,7 +307,7 @@ test("a secret that was typed and stands in an opened address too has one variab
 const recordsIn = (script: string) =>
   Object.fromEntries(
     [
-      ...script.matchAll(/^ {2}const (\w+) = recordId\("(\w+)", "(.*)"\);$/gm),
+      ...script.matchAll(/^ {2}const (\w+) = recordId\("(\w+)", "(.*)"\);$/gmu),
     ].map(([, name, read, id]) => {
       assert.equal(name, read);
       return [there(name, "the name of a record"), id];
@@ -317,8 +317,8 @@ const recordsIn = (script: string) =>
 const codeOf = (script: string): string =>
   script
     .split("\n")
-    .filter((line) => !/^\s*\/\/|= recordId\(/.test(line))
-    .map((line) => line.replace(/test\.step\("(?:[^"\\]|\\.)*"/, "test.step("))
+    .filter((line) => !/^\s*\/\/|= recordId\(/u.test(line))
+    .map((line) => line.replace(/test\.step\("(?:[^"\\]|\\.)*"/u, "test.step("))
     .join("\n");
 const listOf = (seconds: number, path: string, ...records: unknown[]): Entry =>
   call(seconds, "GET", path, { response: { data: records } });
@@ -344,7 +344,7 @@ test("a record that was there before is one variable, with the recorded id as it
     QADADDY_ROOM_ID: ID,
     QADADDY_ASSET_ID: OTHER_ID,
   });
-  assert.doesNotMatch(codeOf(text), new RegExp(`${ID}|${OTHER_ID}`));
+  assert.doesNotMatch(codeOf(text), new RegExp(`${ID}|${OTHER_ID}`, "u"));
   for (const part of [
     `filter({ hasText: \`\${QADADDY_ROOM_ID}\` })`,
     `locator(\`tr[data-id*="\${QADADDY_ROOM_ID}"]\`)`,
@@ -356,7 +356,7 @@ test("a record that was there before is one variable, with the recorded id as it
   }
   assert.match(
     text,
-    /showRow\(row, page\.locator\("li"\), 1, "QADADDY_ROOM_ID"\)/,
+    /showRow\(row, page\.locator\("li"\), 1, "QADADDY_ROOM_ID"\)/u,
     "a row that is not there can name its variable"
   );
 });
@@ -445,7 +445,7 @@ test("two records never share a name, nor does a record and a secret, and the na
   );
   assert.match(
     sent,
-    /const QADADDY_TOKEN_ID = process\.env\.QADADDY_TOKEN_ID \?\? missing/
+    /const QADADDY_TOKEN_ID = process\.env\.QADADDY_TOKEN_ID \?\? missing/u
   );
   assert.deepEqual(recordsIn(sent), { QADADDY_TOKEN_ID_2: "key1234567890" });
 });
@@ -543,7 +543,7 @@ test("a record of this run gets no variable, and a test without old records has 
     [open(1), click(4.9, "Create"), click(9, "Delete", inRow(byText(ID)))]
   );
 
-  assert.doesNotMatch(text, /recordId|_ID\b/);
+  assert.doesNotMatch(text, /recordId|_ID\b/u);
 });
 
 test("the comment about a record that may be new stays where the record is used, not at the variable", () => {
@@ -559,7 +559,7 @@ test("the comment about a record that may be new stays where the record is used,
 
   assert.match(
     text,
-    /\/\/ This record was first seen after a write, .*\n\s*const row = .*QADADDY_ROOM_ID/
+    /\/\/ This record was first seen after a write, .*\n\s*const row = .*QADADDY_ROOM_ID/u
   );
   assert.equal(
     text.split("This record was first seen after a write").length,

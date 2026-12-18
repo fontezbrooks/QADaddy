@@ -82,7 +82,7 @@ const withRead = (
       method: "GET",
       url,
       headers: there(request.headers, "headers").filter(({ name }) =>
-        /^cookie$/i.test(name)
+        /^cookie$/iu.test(name)
       ),
     },
     response: { ...response, status: 200 },
@@ -93,11 +93,11 @@ const withRead = (
   };
 };
 const addsAsset = ({ request }: Entry): boolean =>
-  /\/api\/rooms\/[^/]+\/assets$/.test(request.url);
+  /\/api\/rooms\/[^/]+\/assets$/u.test(request.url);
 // The page of the demo never asks for one room. A `GET` of it stands here as a page would send it.
 const shareWithRoom = () =>
   withRead(fixture("share"), addsAsset, ({ href }) =>
-    href.replace(/\/assets$/, "")
+    href.replace(/\/assets$/u, "")
   );
 
 const RECORDINGS = {
@@ -133,8 +133,8 @@ test("the CSRF, the API key and the share chain run twice on one database, all p
     });
 
     assert.equal(code, 0, printed);
-    assert.match(printed, /3 passed/);
-    assert.doesNotMatch(printed, /skipped|NOT/);
+    assert.match(printed, /3 passed/u);
+    assert.doesNotMatch(printed, /skipped|NOT/u);
   }
 });
 
@@ -175,14 +175,14 @@ test("without a second account the other kinds pass, and the run says what is no
   assert.equal(code, 0, printed);
   assert.match(
     printed,
-    /^qadaddy: csrf\.har\.json: NOT tested as another user: 3 calls\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2 to a second test account\.$/m
+    /^qadaddy: csrf\.har\.json: NOT tested as another user: 3 calls\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2 to a second test account\.$/mu
   );
   assert.match(
     printed,
-    /^\s+- .* › NOT tested as another user: 3 calls\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2/m
+    /^\s+- .* › NOT tested as another user: 3 calls\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2/mu
   );
-  assert.match(printed, /1 skipped\s+1 passed/);
-  assert.doesNotMatch(printed, /refuses calls .*as another user/);
+  assert.match(printed, /1 skipped\s+1 passed/u);
+  assert.doesNotMatch(printed, /refuses calls .*as another user/u);
 });
 
 test("get-session answers 200 without sign-in: it is named with both explanations, and passes once it is marked", async () => {
@@ -201,18 +201,18 @@ test("get-session answers 200 without sign-in: it is named with both explanation
   const marked = await run(folder, ["marked"], { ...BOTH, BASE_URL: app.base });
 
   assert.equal(open.code, 1, open.printed);
-  assert.equal(open.printed.match(/was NOT refused/g)?.length, 1);
+  assert.equal(open.printed.match(/was NOT refused/gu)?.length, 1);
   assert.match(
     open.printed,
-    /Step 14, GET \/api\/auth\/get-session, was NOT refused without sign-in\./
+    /Step 14, GET \/api\/auth\/get-session, was NOT refused without sign-in\./u
   );
   assert.match(
     open.printed,
-    /security bug: anyone can read this without signing in/
+    /security bug: anyone can read this without signing in/u
   );
   assert.match(
     open.printed,
-    /If this call is meant to be open to everyone, add this to "Calls not to check"/
+    /If this call is meant to be open to everyone, add this to "Calls not to check"/u
   );
   assert.ok(open.printed.includes(mark));
   assert.equal(marked.code, 0, marked.printed);
@@ -227,23 +227,23 @@ const FAULTS: Record<
 > = {
   "sign-in": [
     "Step 4, GET /api/assets, was NOT refused without sign-in",
-    /anyone can read this without signing in/,
-    /no sign-in: /,
+    /anyone can read this without signing in/u,
+    /no sign-in: /u,
   ],
   token: [
     "Step 7, POST /api/assets, was NOT refused without the CSRF token",
-    /another website can make the browser of a signed-in user send this call/,
-    /no CSRF token: /,
+    /another website can make the browser of a signed-in user send this call/u,
+    /no CSRF token: /u,
   ],
   read: [
     "Step 14, GET /api/rooms/*, was NOT refused as another user",
-    /one user can read what belongs to another user/,
-    /other user: GET /,
+    /one user can read what belongs to another user/u,
+    /other user: GET /u,
   ],
   write: [
     "Step 13, POST /api/rooms/*/assets, was NOT refused as another user",
-    /one user can change what belongs to another user/,
-    /other user: (POST|DELETE) /,
+    /one user can change what belongs to another user/u,
+    /other user: (POST|DELETE) /u,
   ],
 };
 
@@ -262,14 +262,14 @@ for (const fault of ["sign-in", "token", "read", "write"] as const) {
 
       assert.equal(code, 1, printed);
       const open = there(
-        printed.match(/Step \d+, .* was NOT refused .*/g),
+        printed.match(/Step \d+, .* was NOT refused .*/gu),
         "a call that was not refused"
       );
       assert.ok(open[0].startsWith(first), open.join("\n"));
       assert.match(printed, words);
-      assert.doesNotMatch(printed, /not clear whether/);
+      assert.doesNotMatch(printed, /not clear whether/u);
       const marks = there(
-        printed.match(/^\s+(no sign-in|no CSRF token|other user): .*$/gm),
+        printed.match(/^\s+(no sign-in|no CSRF token|other user): .*$/gmu),
         "the marks"
       );
       assert.equal(marks.length, open.length);
@@ -295,7 +295,7 @@ for (const fault of ["sign-in", "token", "read", "write"] as const) {
           .flatMap((text) =>
             [
               ...text.matchAll(
-                /"(?:csrfToken|token|key)":"([^"]+)"|session_token=([^;]+)/g
+                /"(?:csrfToken|token|key)":"([^"]+)"|session_token=([^;]+)/gu
               ),
             ].map(([, token, cookie]) => there(token ?? cookie, "a secret"))
           ),
@@ -331,12 +331,12 @@ test("one run names every hole of a site that checks no token, to the last step"
       );
     assert.equal(wanted.length, 5);
     assert.deepEqual(
-      [...new Set(printed.match(/Step \d+, .* was NOT refused .*/g))],
+      [...new Set(printed.match(/Step \d+, .* was NOT refused .*/gu))],
       wanted
     );
     assert.match(
       printed,
-      /Step 13 itself then answered 409 instead of 201\. This can come from a call that should have been refused and went through before it: step 13 without the CSRF token\./
+      /Step 13 itself then answered 409 instead of 201\. This can come from a call that should have been refused and went through before it: step 13 without the CSRF token\./u
     );
   } finally {
     await site.stop();
@@ -433,7 +433,7 @@ test("a fault that only looks like a refusal is found: without its own token the
     assert.equal(code, 1);
     assert.match(
       printed,
-      /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused as another user\.\s+It was sent by the second user, signed in with QADADDY_EMAIL_2, with the record of the first user from step 10, and the site answered 201\./
+      /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused as another user\.\s+It was sent by the second user, signed in with QADADDY_EMAIL_2, with the record of the first user from step 10, and the site answered 201\./u
     );
   } finally {
     await site.stop();

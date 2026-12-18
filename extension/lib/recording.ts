@@ -48,7 +48,7 @@ const FILE_VERSION = 1;
 const NOT_A_HAR = "This is not a HAR file.";
 const TOO_NEW = "This file was made by a newer QADaddy.";
 // The only response headers the engine reads.
-const SAVED_RESPONSE_HEADER = /^(content-type|set-cookie)$/i;
+const SAVED_RESPONSE_HEADER = /^(content-type|set-cookie)$/iu;
 // What TextDecoder puts where the bytes are not text.
 const NOT_TEXT = "�";
 
@@ -122,7 +122,7 @@ const savedResponseHeaders = (
   const headers = plainHeaders(response?.headers).filter(({ name }) =>
     SAVED_RESPONSE_HEADER.test(name)
   );
-  if (headers.some(({ name }) => /^set-cookie$/i.test(name))) {
+  if (headers.some(({ name }) => /^set-cookie$/iu.test(name))) {
     return headers;
   }
   return [
@@ -320,7 +320,7 @@ const isNumberOrMissing = (
   value === undefined || value === null || typeof value === "number";
 
 // The signs that HTTP allows in a method. It goes into each script.
-const METHOD = /^[\w!#$%&'*+.^`|~-]+$/;
+const METHOD = /^[\w!#$%&'*+.^`|~-]+$/u;
 
 // Only what the engine reads is checked. A response that is no object is one without headers. The status becomes code in a test.
 const isEntry = (entry: unknown): entry is Entry =>

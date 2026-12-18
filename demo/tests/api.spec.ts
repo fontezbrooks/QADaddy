@@ -73,19 +73,19 @@ const createRoom = async (name = "Boardroom", client = api): Promise<Item> => {
 test("serves the sign-in page to anyone and the app page only with a session", async () => {
   const signIn = await fetch(`${app.base}/sign-in`);
   assert.equal(signIn.status, 200);
-  assert.match(signIn.headers.get("content-type") ?? "", /text\/html/);
-  assert.match(await signIn.text(), /<title>/);
+  assert.match(signIn.headers.get("content-type") ?? "", /text\/html/u);
+  assert.match(await signIn.text(), /<title>/u);
 
   const anonymous = await fetch(`${app.base}/`, { redirect: "manual" });
   assert.equal(anonymous.status, 307);
-  assert.match(anonymous.headers.get("location") ?? "", /\/sign-in$/);
+  assert.match(anonymous.headers.get("location") ?? "", /\/sign-in$/u);
 
   const home = await fetch(`${app.base}/`, {
     headers: { Cookie: cookie },
     redirect: "manual",
   });
   assert.equal(home.status, 200);
-  assert.match(await home.text(), /<title>/);
+  assert.match(await home.text(), /<title>/u);
 });
 
 test("rejects API calls without a valid session cookie", async () => {
@@ -98,7 +98,7 @@ test("rejects API calls without a valid session cookie", async () => {
     401
   );
 
-  const forged = cookie.replace(/=.*/, "=forged-token.forged-signature");
+  const forged = cookie.replace(/=.*/u, "=forged-token.forged-signature");
   assert.equal(
     (await makeClient(app.base, forged)("GET", "/api/assets")).status,
     401
@@ -110,12 +110,12 @@ test("the seeded demo user signs in and gets an HttpOnly session cookie", async 
   assert.equal(signedIn.status, 200);
   assert.match(
     signedIn.setCookie.join("\n"),
-    /session_token=[^;]+;.*HttpOnly/i
+    /session_token=[^;]+;.*HttpOnly/iu
   );
   // SameSite=Lax keeps the cookie off cross-site POST and DELETE requests.
   assert.match(
     signedIn.setCookie.join("\n"),
-    /session_token=[^;]+;.*SameSite=Lax/i
+    /session_token=[^;]+;.*SameSite=Lax/iu
   );
   assert.equal(
     (await makeClient(app.base, signedIn.cookie)("GET", "/api/assets")).status,
@@ -162,7 +162,7 @@ test("a write without the CSRF token is 403; reads need no token", async () => {
   for (const [method, path, body] of writes) {
     const refused = await noToken(method, path, body);
     assert.equal(refused.status, 403, `expected 403 for ${method} ${path}`);
-    assert.match(errorOf(refused), /X-CSRF-Token/);
+    assert.match(errorOf(refused), /X-CSRF-Token/u);
   }
   assert.deepEqual(
     get((await api("GET", `/api/rooms/${room.id}`)).json, "data"),
@@ -179,7 +179,7 @@ test("the CSRF token is given to a signed-in user only and stays the same for th
   );
 
   const token = await fetchCsrfToken(app.base, cookie);
-  assert.match(token, /^[0-9a-f]{64}$/);
+  assert.match(token, /^[0-9a-f]{64}$/u);
   assert.equal(await fetchCsrfToken(app.base, cookie), token);
   assert.equal(
     (
@@ -457,13 +457,13 @@ test("adding to a room fails clearly for unknown ids, bad input and duplicates",
     assetId: asset.id,
   });
   assert.equal(unknownRoom.status, 404);
-  assert.match(errorOf(unknownRoom), /room/i);
+  assert.match(errorOf(unknownRoom), /room/iu);
 
   const unknownAsset = await api("POST", `/api/rooms/${room.id}/assets`, {
     assetId: UNKNOWN_ID,
   });
   assert.equal(unknownAsset.status, 404);
-  assert.match(errorOf(unknownAsset), /asset/i);
+  assert.match(errorOf(unknownAsset), /asset/iu);
 
   assert.equal(
     (await api("POST", `/api/rooms/${room.id}/assets`, {})).status,

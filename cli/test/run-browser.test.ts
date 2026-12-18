@@ -72,7 +72,7 @@ test("run --browser writes one browser test per file and starts the Playwright o
     );
     assert.doesNotMatch(
       readFileSync(join(folder, ".qadaddy/more.spec.ts"), "utf-8"),
-      /demo-password|session_token=/
+      /demo-password|session_token=/u
     );
     const { default: config } = await import(
       `${join(folder, ".qadaddy/playwright.config.mjs")}?${randomUUID()}`
@@ -247,13 +247,13 @@ test("a run that failed names an address whose certificate Node does not trust, 
       assert.equal(code, 1);
       assert.match(
         stderr,
-        /qadaddy: Node does not trust the certificate of localhost:\d+, so no call got through to it\. .*(NODE_USE_SYSTEM_CA=1|NODE_OPTIONS=--use-system-ca).*NODE_EXTRA_CA_CERTS=<file>.*\.\n$/
+        /qadaddy: Node does not trust the certificate of localhost:\d+, so no call got through to it\. .*(NODE_USE_SYSTEM_CA=1|NODE_OPTIONS=--use-system-ca).*NODE_EXTRA_CA_CERTS=<file>.*\.\n$/u
       );
-      assert.doesNotMatch(stderr, /REJECT_UNAUTHORIZED|ignoreHTTPSErrors/);
+      assert.doesNotMatch(stderr, /REJECT_UNAUTHORIZED|ignoreHTTPSErrors/u);
     }
     assert.match(
       (await run([], { NODE_USE_SYSTEM_CA: "1" })).stderr,
-      /The computer does not trust it either\. Set NODE_EXTRA_CA_CERTS=<file>/
+      /The computer does not trust it either\. Set NODE_EXTRA_CA_CERTS=<file>/u
     );
 
     const trusted = await run([], { NODE_EXTRA_CA_CERTS: site.cert });

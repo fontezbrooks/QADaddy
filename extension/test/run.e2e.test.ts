@@ -233,7 +233,7 @@ for (const [name, options, skip] of LANGUAGES) {
         assert.ok(
           received.every(({ authorization }) => authorization === VALID)
         );
-        assert.doesNotMatch(stderr, /warning/i);
+        assert.doesNotMatch(stderr, /warning/iu);
       }
     );
   }
@@ -253,8 +253,8 @@ for (const [name, options, skip] of LANGUAGES) {
         1,
         "the chain stops at the refused request"
       );
-      assert.match(stderr, /401/);
-      assert.match(stderr, /Unauthorized/);
+      assert.match(stderr, /401/u);
+      assert.match(stderr, /Unauthorized/u);
       assert.ok(
         stderr.includes(
           "The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z."
@@ -263,7 +263,7 @@ for (const [name, options, skip] of LANGUAGES) {
       );
       assert.match(
         stderr,
-        /QADADDY_AUTHORIZATION='Bearer <new token>' (node chain\.mts|bash chain\.sh)/
+        /QADADDY_AUTHORIZATION='Bearer <new token>' (node chain\.mts|bash chain\.sh)/u
       );
       for (const part of EXPIRED.replace("Bearer ", "").split(".")) {
         assert.ok(!printed.includes(part), "no part of the token is printed");
@@ -286,8 +286,8 @@ for (const [name, options, skip] of LANGUAGES) {
         const { code, stderr, printed } = await start({ ...options, token });
 
         assert.equal(code, 1);
-        assert.match(stderr, /40[13]/);
-        assert.doesNotMatch(stderr, /expired|jq:/);
+        assert.match(stderr, /40[13]/u);
+        assert.doesNotMatch(stderr, /expired|jq:/u);
         assert.ok(!printed.includes(token.replace("Bearer ", "")));
       }
     );

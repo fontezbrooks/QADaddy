@@ -39,10 +39,10 @@ import type {
 } from "./types.ts";
 
 // Names under which a number of any length is a secret, as under that of a password. Elsewhere a short one is a count: `tokens: 42`.
-const SECRET_CODE_FIELD = /(backup|recovery).?code|^(otp|pin)$/i;
+const SECRET_CODE_FIELD = /(backup|recovery).?code|^(otp|pin)$/iu;
 // A token or a password this long is also replaced inside a longer text. A shorter one is too likely to be a part of a word.
 const MIN_LONG = 12;
-const JWTS = /(?<![\w-])eyJ[\w-]{6,}(?:\.[\w-]*){2,4}/g;
+const JWTS = /(?<![\w-])eyJ[\w-]{6,}(?:\.[\w-]*){2,4}/gu;
 
 // ---------- secrets inside a text ----------
 
@@ -105,7 +105,7 @@ const decodeQuery = (raw: string): string =>
 const groupOf = (pattern: RegExp, text: string, group: number): string =>
   expected(pattern.exec(text)?.[group], "a match");
 // the name with its "=", and the value
-const PARAMETER = /^([^=]*=?)(.*)$/s;
+const PARAMETER = /^([^=]*=?)(.*)$/su;
 
 // `isField(at)` says whether the engine takes the parameter at that index for a secret.
 const cleanUrl = (
@@ -142,16 +142,16 @@ const cleanUrl = (
 // "a=1; b=2", or the first part of a Set-Cookie line.
 const cleanCookies = (text: string, visit: Visit): string =>
   text.replaceAll(
-    /([^=;]*=)?([^;]*)/g,
+    /([^=;]*=)?([^;]*)/gu,
     (pair: string, name = "", value: string) => {
-      const space = groupOf(/^\s*/, value, 0);
+      const space = groupOf(/^\s*/u, value, 0);
       return `${name}${space}${visit.cookie(value.slice(space.length))}`;
     }
   );
 const cleanSetCookie = (text: string, visit: Visit): string =>
   text
     .split("\n")
-    .map((line) => line.replace(/^[^;]*/, (pair) => cleanCookies(pair, visit)))
+    .map((line) => line.replace(/^[^;]*/u, (pair) => cleanCookies(pair, visit)))
     .join("\n");
 
 // What a script reads from a variable is hidden, and so is a header with a secret name that a script leaves out.
@@ -160,10 +160,10 @@ const isSecretHeader = (header: NamedValue): boolean =>
 
 const cleanHeader = (header: NamedValue, visit: Visit): NamedValue => {
   const { name, value } = header;
-  if (/^cookie$/i.test(name)) {
+  if (/^cookie$/iu.test(name)) {
     return { name, value: cleanCookies(value, visit) };
   }
-  if (/^set-cookie$/i.test(name)) {
+  if (/^set-cookie$/iu.test(name)) {
     return { name, value: cleanSetCookie(value, visit) };
   }
   if (!isSecretHeader(header)) {
@@ -386,7 +386,7 @@ const noting = (
       for (const form of [
         value,
         decodePercent(value),
-        value.replace(/^"(.*)"$/, "$1"),
+        value.replace(/^"(.*)"$/u, "$1"),
       ]) {
         note(form);
       }
@@ -403,7 +403,7 @@ const noting = (
 };
 
 const escapePattern = (text: string): string =>
-  text.replaceAll(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
+  text.replaceAll(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
 const formEncode = (text: string): string =>
   new URLSearchParams([["", text]]).toString().slice(1);
 
@@ -415,12 +415,12 @@ const ENCODINGS: Convert[] = [
   formEncode,
   encodePercent,
   (text) =>
-    encodePercent(text).replaceAll(/%../g, (code) => code.toLowerCase()),
+    encodePercent(text).replaceAll(/%../gu, (code) => code.toLowerCase()),
   (text) => encodePercent(encodePercent(text)),
 ];
 
 // A sentence, or a name such as "refresh_token" or "ACCESS_TOKEN": a field with a secret-looking name can hold one.
-const WORDS = /\s|^[a-z_:.-]+$|^[A-Z_:.-]+$/;
+const WORDS = /\s|^[a-z_:.-]+$|^[A-Z_:.-]+$/u;
 // A secret that can be told from ordinary words, so that it can be looked for inside a longer text.
 const isLong = (value: string | number, isTyped: boolean): value is string =>
   typeof value === "string" &&
@@ -454,7 +454,7 @@ const replacing = (
             .toSorted((a, b) => b.length - a.length)
             .map(escapePattern)
             .join("|"),
-          "g"
+          "gu"
         );
   const textFor = (value: string, { standIn }: StandIn): string => {
     use(keyOf(value));

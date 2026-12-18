@@ -213,9 +213,9 @@ test(
       );
 
       assert.equal(code, 0, printed);
-      assert.match(printed, /2 passed/);
+      assert.match(printed, /2 passed/u);
       const written = writtenIn(folder);
-      assert.match(written, /<!DOCTYPE html>/i, "the HTML report is there");
+      assert.match(written, /<!DOCTYPE html>/iu, "the HTML report is there");
       assert.ok(!(printed + written + reportOf(folder)).includes(PASSWORD));
     }
   }
@@ -224,7 +224,7 @@ test(
 /** The data of the HTML report as text: it is a ZIP file in the page. */
 const reportOf = (folder: string): string => {
   const zip = there(
-    /data:application\/zip;base64,([^"<]+)/.exec(
+    /data:application\/zip;base64,([^"<]+)/u.exec(
       readFileSync(join(folder, "playwright-report/index.html"), "utf-8")
     )?.[1],
     "the data of the report"
@@ -234,7 +234,7 @@ const reportOf = (folder: string): string => {
     cwd: folder,
     encoding: "utf-8",
   });
-  assert.match(text, /Sign in/, "the steps are in it");
+  assert.match(text, /Sign in/u, "the steps are in it");
   return text;
 };
 
@@ -257,9 +257,9 @@ test(
     assert.equal(code, 1, printed);
     assert.match(
       printed,
-      /clocks\.spec\.ts.*› Click "Sign in"|clocks\.spec\.ts.*› Type the value of QADADDY_PASSWORD/
+      /clocks\.spec\.ts.*› Click "Sign in"|clocks\.spec\.ts.*› Type the value of QADADDY_PASSWORD/u
     );
-    assert.match(printed, /The server answered 401/);
+    assert.match(printed, /The server answered 401/u);
     assert.ok(
       !(printed + writtenIn(folder) + reportOf(folder)).includes(
         "wrong-password"
@@ -297,10 +297,10 @@ test(
       assert.equal(same.code, 0, same.printed);
       assert.equal(set.code, 0, set.printed);
       assert.equal(missed.code, 1, missed.printed);
-      assert.match(missed.printed, /› Click "Add"/);
+      assert.match(missed.printed, /› Click "Add"/u);
       assert.match(
         missed.printed,
-        /no row with the id of this record in QADADDY_ROOM_ID\. Is this another database\? Then set QADADDY_ROOM_ID/
+        /no row with the id of this record in QADADDY_ROOM_ID\. Is this another database\? Then set QADADDY_ROOM_ID/u
       );
     } finally {
       await other.stop();
@@ -314,7 +314,7 @@ const processes = (): Record<string, string | undefined> =>
     execFileSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf-8" })
       .trim()
       .split("\n")
-      .map((line) => line.trim().split(/\s+/))
+      .map((line) => line.trim().split(/\s+/u))
   );
 const startedBy = (pid: number | string, all = processes()): string[] => {
   const children = Object.keys(all).filter(

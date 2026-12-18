@@ -95,4 +95,4 @@ export const renewal = (
 
 // Whatever JavaScript or bash takes for the end of a line would end the comment, and the rest of the text would be code.
 export const inComment = (text: string): string =>
-  text.replaceAll(/[\n\r\u2028\u2029]+/g, " ");
+  text.replaceAll(/[\n\r\u2028\u2029]+/gu, " ");

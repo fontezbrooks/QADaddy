@@ -18,8 +18,8 @@ export const originOf = (url: string): string | null => {
 
 // "app.example.com/feed" or "localhost:3000", as a person types it or the address bar shows it: a
 // scheme is added. A single word is not taken for an address.
-const BARE_ADDRESS = /^(localhost|[^/:@]+\.[^/:@]+)(:\d+)?(\/|$)/i;
-const LOCAL_ADDRESS = /^(localhost|127\.)/i;
+const BARE_ADDRESS = /^(localhost|[^/:@]+\.[^/:@]+)(:\d+)?(\/|$)/iu;
+const LOCAL_ADDRESS = /^(localhost|127\.)/iu;
 const withScheme = (item: string): string =>
   BARE_ADDRESS.test(item)
     ? `${LOCAL_ADDRESS.test(item) ? "http" : "https"}://${item}`
@@ -41,7 +41,7 @@ export const parseOrigins = (
   origins: string[];
   invalid: string[];
 } => {
-  const items = text.split(/[\s,]+/).filter(Boolean);
+  const items = text.split(/[\s,]+/u).filter(Boolean);
   const parsed = items.map((item): ParsedOrigin => ({
     item,
     origin: originOf(withScheme(item)),
@@ -52,7 +52,7 @@ export const parseOrigins = (
   };
 };
 
-const RSC_TYPE = /^\s*text\/x-component\s*(;|$)/i;
+const RSC_TYPE = /^\s*text\/x-component\s*(;|$)/iu;
 const SERVER_ACTION =
   "Next.js Server Action: its id changes with every build and its body is in a format private to React";
 // A page fetch returns a rendered page for the router, not API data.
@@ -103,7 +103,7 @@ export const isApiEntry = (
     return false;
   }
   // A page can also fetch data:, blob: and extension URLs. No script can send those.
-  if (!/^https?:/i.test(entry.request.url)) {
+  if (!/^https?:/iu.test(entry.request.url)) {
     return false;
   }
   const origin = originOf(entry.request.url);
@@ -116,7 +116,7 @@ export const isApiEntry = (
     return API_RESOURCE_TYPES.has(entry._resourceType);
   }
   return (
-    /json/i.test(entry.response?.content?.mimeType ?? "") ||
+    /json/iu.test(entry.response?.content?.mimeType ?? "") ||
     leftOutReason(entry) !== null
   );
 };
@@ -225,7 +225,7 @@ const decodeContent = (content: Content | undefined): string | null => {
   }
 };
 
-const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/i;
+const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/iu;
 
 // ponytail: a form body with no text is rebuilt from params taken as decoded values, as the HAR
 // spec has them. Chrome's params are still percent-encoded, but Chrome always sends the text too.

@@ -98,7 +98,7 @@ export const changedSite = async (
           "transfer-encoding": alsoIgnored,
           ...kept
         } = answer.headers;
-        const isJson = /json/.test(kept["content-type"] ?? "");
+        const isJson = /json/u.test(kept["content-type"] ?? "");
         const changed = isJson
           ? JSON.stringify(change(call, parse(given.toString())))
           : null;
@@ -118,7 +118,7 @@ const statusOf = (answer: IncomingMessage): number =>
   there(answer.statusCode, "a status");
 const isWrite = ({ method }: Call): boolean =>
   !["GET", "HEAD"].includes(method);
-const ROOM = /^\/api\/rooms\/([^/]+)/;
+const ROOM = /^\/api\/rooms\/([^/]+)/u;
 
 /** Who makes a call: a session by its cookie, or a key. */
 interface Who {

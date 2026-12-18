@@ -78,10 +78,10 @@ test("refusals count only when the real call works: the run stops there and does
 
   assert.match(
     messageOf(error),
-    /The server answered 404: gone\s+Expected: 201\s+Received: 404/
+    /The server answered 404: gone\s+Expected: 201\s+Received: 404/u
   );
   assert.equal(
-    problems.filter((problem) => /NOT refused/.test(problem)).length,
+    problems.filter((problem) => /NOT refused/u.test(problem)).length,
     0
   );
 });
@@ -104,12 +104,12 @@ test("a real call that is sent on to the sign-in page did not work, for the firs
         : get(first.error, "message")) ?? "passed",
       "the message"
     ),
-    /The server answered 302.*Expected: 200\s+Received: 302/s
+    /The server answered 302.*Expected: 200\s+Received: 302/su
   );
   assert.equal(second.problems.length, 1);
   assert.match(
     itemAt(second.problems, 0),
-    /^NOT tested as another user: step 3, .*could not do step 3 \(GET \/notes\/\*\) itself: the site answered 302\./s
+    /^NOT tested as another user: step 3, .*could not do step 3 \(GET \/notes\/\*\) itself: the site answered 302\./su
   );
 });
 
@@ -144,7 +144,7 @@ test("without sign-in: no cookie, no key and no bearer token are sent, the rest 
   for (const { cookies, headers } of anonymous) {
     assert.deepEqual(cookies, {});
     assert.deepEqual(
-      Object.keys(headers).filter((name) => /cookie|auth|key/i.test(name)),
+      Object.keys(headers).filter((name) => /cookie|auth|key/iu.test(name)),
       []
     );
   }
@@ -152,7 +152,7 @@ test("without sign-in: no cookie, no key and no bearer token are sent, the rest 
   const write = anonymous.find(({ method }) => method === "POST");
   assert.match(
     text(there(write, "a write").headers["X-CSRF-Token"], "its token"),
-    /^csrf-token-of-session/,
+    /^csrf-token-of-session/u,
     "or the site could refuse because of the token"
   );
 
@@ -188,7 +188,7 @@ test("without sign-in: a token in the query is taken out, and a recorded QADADDY
   ];
   const site: Site = {
     answerTo: ({ url, cookies }) => ({
-      status: cookies.sid || /token|key/.test(url) ? 200 : 401,
+      status: cookies.sid || /token|key/u.test(url) ? 200 : 401,
       body: "{}",
     }),
   };
@@ -283,7 +283,7 @@ test("without the CSRF token: the call is signed in as the first user, with a co
     ?.cookies.sid;
 
   assert.deepEqual(
-    refused.map(callOf).map((call) => call.replace(/0000\S{32}/, "*")),
+    refused.map(callOf).map((call) => call.replace(/0000\S{32}/u, "*")),
     ["POST /api/assets", "POST /api/rooms", "POST /api/rooms/*/assets"]
   );
   for (const { cookies, headers, by } of refused) {
@@ -336,7 +336,7 @@ test("as the second user: own session and own token, and one id of the first use
   assert.equal(
     sent.filter(
       ({ url, status, by }) =>
-        /rooms\/.*\/assets$/.test(url) && status === 201 && by !== 1
+        /rooms\/.*\/assets$/u.test(url) && status === 201 && by !== 1
     ).length,
     1,
     "the second user does the same with its own records"
@@ -380,9 +380,9 @@ test("as the second user: an invite goes with its room, and alone into the own r
   assert.ok(open.problems.length >= 2);
   assert.match(
     itemAt(open.problems, 0),
-    /^Step 20, GET \/api\/rooms\/\*\/invites\/\*, was NOT refused/
+    /^Step 20, GET \/api\/rooms\/\*\/invites\/\*, was NOT refused/u
   );
-  assert.match(itemAt(open.problems, 0), /step 17/);
+  assert.match(itemAt(open.problems, 0), /step 17/u);
 });
 
 test("a token that is good for one write only does not pass as a refusal", async () => {
@@ -417,7 +417,7 @@ test("a name that only one account can use does not make the real call fail: the
   assert.equal(problems.length, 1);
   assert.match(
     itemAt(problems, 0),
-    /^NOT tested as another user: step 3, GET \/notes\/\*\.\s+The second user could not do step 2 \(POST \/notes\) itself: the site answered 409/
+    /^NOT tested as another user: step 3, GET \/notes\/\*\.\s+The second user could not do step 2 \(POST \/notes\) itself: the site answered 409/u
   );
 });
 
@@ -463,7 +463,7 @@ test("a site that looks at the token first refuses the call without sign-in beca
   assert.equal(sameWords.problems.length, 3);
   assert.match(
     itemAt(sameWords.problems, 0),
-    /^Step 7, POST \/api\/assets: it is not clear whether this is refused without sign-in\.\s.*the same answer as to the call without the CSRF token/s
+    /^Step 7, POST \/api\/assets: it is not clear whether this is refused without sign-in\.\s.*the same answer as to the call without the CSRF token/su
   );
   assert.deepEqual(otherWords.problems, []);
 });
@@ -515,12 +515,15 @@ const saysOfExpired = async (): Promise<string> => {
 test("a refused real call whose token has expired is named with the time, and with the variable for a new one", async () => {
   assert.match(
     await saysOfExpired(),
-    /The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z\. .*QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test /
+    /The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z\. .*QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test /u
   );
 });
 
 test("the command for a run with a new token names the file of the refusal test", async () => {
-  assert.match(await saysOfExpired(), /npx playwright test refusals\.spec\.ts/);
+  assert.match(
+    await saysOfExpired(),
+    /npx playwright test refusals\.spec\.ts/u
+  );
 });
 
 /** The commands in the refusal test of a recording with a token that says when it expires: the one at the top, and the one for a new token. */
@@ -533,7 +536,7 @@ const commandsOf = (entries: Entry[]): string[] => {
   });
   return [
     ...made([...entries, read]).text.matchAll(
-      /(?:\w+='[^']*' )+npx playwright test [\w.]+/g
+      /(?:\w+='[^']*' )+npx playwright test [\w.]+/gu
     ),
   ].map(([command]) => command);
 };
@@ -561,10 +564,10 @@ test("a token that does not say when it expires puts no command for a new one in
     }),
   ]);
 
-  assert.match(text, /QADADDY_AUTHORIZATION/);
-  assert.doesNotMatch(text, /expire|new token/);
+  assert.match(text, /QADADDY_AUTHORIZATION/u);
+  assert.doesNotMatch(text, /expire|new token/u);
   assert.deepEqual(
-    text.match(/npx playwright test \S+/g),
+    text.match(/npx playwright test \S+/gu),
     ["npx playwright test refusals.spec.ts"],
     "only the one at the top"
   );

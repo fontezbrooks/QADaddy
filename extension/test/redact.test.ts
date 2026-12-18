@@ -126,7 +126,7 @@ test("secrets in a form, and the other fields stay as they were typed", () => {
       get(opened(entries).entries, 0, "request", "postData", "text"),
       "the body"
     ),
-    /^user%5Bpassword%5D=[^&]+&note=a\+b%2Bc&&token=[^&]+$/
+    /^user%5Bpassword%5D=[^&]+&note=a\+b%2Bc&&token=[^&]+$/u
   );
 });
 
@@ -144,7 +144,7 @@ test("secrets in a multipart body", () => {
       get(opened(entries).entries, 0, "request", "postData", "text"),
       "the body"
     ),
-    /hello[^]*plain text/
+    /hello[^]*plain text/u
   );
 });
 
@@ -241,7 +241,7 @@ test('headers: authorization of any kind and keys without "X-", and the scheme w
       get(opened(entries).entries, 1, "request", "headers", 0, "value"),
       "the header"
     ),
-    /^Bearer /
+    /^Bearer /u
   );
 });
 
@@ -263,7 +263,7 @@ test("cookies: every value goes, the names and the rest stay, and a deleted cook
       get(opened(entries).entries, 0, "response", "headers", 0, "value"),
       "the header"
     ),
-    /^sid=[^;]+; Path=\/; HttpOnly; Max-Age=60\ntheme=[^;]+; Path=\/\nold=; Max-Age=0$/
+    /^sid=[^;]+; Path=\/; HttpOnly; Max-Age=60\ntheme=[^;]+; Path=\/\nold=; Max-Age=0$/u
   );
 });
 

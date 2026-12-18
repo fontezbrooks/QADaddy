@@ -153,7 +153,7 @@ const checkTwoRuns = async (
       BASE_URL: site.base,
     });
     assert.equal(code, 0, printed);
-    assert.match(printed, /1 passed/);
+    assert.match(printed, /1 passed/u);
 
     const afterRun = await serverState(site, cookie);
     const newAssets = afterRun.assets.slice(beforeRun.assets.length);
@@ -196,7 +196,7 @@ test("the whole chain, sign-in included, runs twice with only QADADDY_PASSWORD s
   );
   assert.doesNotMatch(
     project.text,
-    /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/
+    /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/u
   );
   await checkTwoRuns(project, { recorded: recordedIds(steps) });
 });
@@ -307,7 +307,7 @@ test("the JSON calls around a Server Action run twice, and the action is a skipp
   assert.equal(titles.length, 18);
   assert.match(
     itemAt(titles, 12),
-    /^13\. Left out: POST \/ \(Next\.js Server Action/
+    /^13\. Left out: POST \/ \(Next\.js Server Action/u
   );
 });
 
@@ -331,17 +331,17 @@ test("a wrong password fails at step 1 with the server's answer, a missing one i
   );
 
   assert.equal(wrong.code, 1);
-  assert.match(wrong.printed, /› 1\. POST \/api\/auth\/sign-in\/email/);
+  assert.match(wrong.printed, /› 1\. POST \/api\/auth\/sign-in\/email/u);
   assert.match(
     wrong.printed,
-    /The server answered 401: .*Invalid email or password/
+    /The server answered 401: .*Invalid email or password/u
   );
-  assert.match(wrong.printed, /Expected: 200\s+Received: 401/);
-  assert.doesNotMatch(wrong.printed, /wrong-password/);
+  assert.match(wrong.printed, /Expected: 200\s+Received: 401/u);
+  assert.doesNotMatch(wrong.printed, /wrong-password/u);
   assert.equal(missing.code, 1);
   assert.match(
     missing.printed,
-    /Set the QADADDY_PASSWORD environment variable/
+    /Set the QADADDY_PASSWORD environment variable/u
   );
   assert.deepEqual(await serverState(app, cookie), beforeRun);
 });
@@ -400,7 +400,7 @@ test("four chains run three times on one database, also when the lists hold othe
         });
       }
       for (const [name, project] of projects) {
-        assert.match(project.text, /fieldChanges\(\[body\]/);
+        assert.match(project.text, /fieldChanges\(\[body\]/u);
         const { code, printed } = await play(
           project,
           { QADADDY_PASSWORD: DEMO_USER.password },
@@ -486,13 +486,13 @@ for (const [name, [change, step, message]] of Object.entries(CHANGES)) {
         printed.includes(`› ${step} `) || printed.includes(`› ${step}\n`),
         printed
       );
-      assert.match(printed, /fields that changed since the recording/);
+      assert.match(printed, /fields that changed since the recording/u);
       assert.ok(printed.includes(`"${message}"`), printed);
       // Every id, token and cookie the test was given, none of which may be in what it prints or writes.
       const given = new Set(
         proxy.answers
           .join("\n")
-          .match(/[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/g)
+          .match(/[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/gu)
       );
       assert.ok(given.size >= 4);
       const written = filesUnder(join(project.folder, "test-results"))

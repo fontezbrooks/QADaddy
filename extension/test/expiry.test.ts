@@ -64,7 +64,7 @@ test("a token without a readable expiry adds nothing to the script", () => {
       get(`${API}/me`, "Authorization", value),
     ]);
     for (const script of [ts, bash]) {
-      assert.doesNotMatch(script, /expire|new token/, value);
+      assert.doesNotMatch(script, /expire|new token/u, value);
     }
   }
 });
@@ -114,7 +114,7 @@ test("the script says which Node runs it, what to save it as, and that ts-node d
     "QADADDY_AUTHORIZATION='...' bash chain.sh"
   );
   assert.ok(ts.includes(`// ${typescript.intro}  ${typescript.command}\n`));
-  assert.match(ts, /^\/\/ .*npx ts-node.*TypeScript 7/m);
+  assert.match(ts, /^\/\/ .*npx ts-node.*TypeScript 7/mu);
   assert.equal(
     there(
       howToRun("typescript", steps, links, { redact: false }),

@@ -255,7 +255,7 @@ test("another click shortly before does not hide that the click to another addre
   );
 
   assert.deepEqual(kinds(actions), ["open", "check", "open"]);
-  assert.match(actionNote(actions, 2), /^This page has another address/);
+  assert.match(actionNote(actions, 2), /^This page has another address/u);
   assert.deepEqual(kinds(addEvents(actions, [click(2.99, "Pay")])), [
     "open",
     "check",
@@ -369,7 +369,7 @@ test("typed text that a request sends as a secret becomes the variable of that s
     actions.map(({ secret, value }) => secret ?? `text ${value}`),
     ["QADADDY_EMAIL", "QADADDY_PASSWORD", "QADADDY_X_API_KEY", "text Desk"]
   );
-  assert.doesNotMatch(JSON.stringify(actions), /ann@example|hunter22|key-5f/);
+  assert.doesNotMatch(JSON.stringify(actions), /ann@example|hunter22|key-5f/u);
 });
 
 test("a field with a secret name stays a variable when the request that sent it is removed", () => {

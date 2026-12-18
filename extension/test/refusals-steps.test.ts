@@ -88,7 +88,7 @@ test("which steps get a test: one recorded with an error gets none and is listed
   assert.deepEqual(callsOf(entries), ["no sign-in: POST /notes"]);
   assert.match(
     notesOf(entries),
-    /^GET \/notes\/\*: it was recorded with the status 404/m
+    /^GET \/notes\/\*: it was recorded with the status 404/mu
   );
 });
 
@@ -102,7 +102,7 @@ test("which steps get a test: one that was answered with a redirect gets none, b
   assert.deepEqual(callsOf(entries), ["no sign-in: POST /notes"]);
   assert.match(
     notesOf(entries),
-    /GET \/notes\/\*: it was recorded with a redirect/
+    /GET \/notes\/\*: it was recorded with a redirect/u
   );
 });
 
@@ -131,11 +131,11 @@ test("which steps get a test: a later sign-in and a sign-out are not sent withou
   ]);
   assert.match(
     notesOf([SIGN_IN, MAKE, out, withCookie]),
-    /no sign-in: POST \/auth\/sign-out: it ends the session/
+    /no sign-in: POST \/auth\/sign-out: it ends the session/u
   );
   assert.match(
     notesOf([SIGN_IN, MAKE, out, withCookie]),
-    /no sign-in: POST \/login: it has a password/
+    /no sign-in: POST \/login: it has a password/u
   );
 });
 
@@ -166,7 +166,7 @@ test("which steps get a test: only a record that this run made is used, and the 
   );
   assert.match(
     notesOf([SIGN_IN, list, READ]),
-    /other user: GET \/notes\/\*: .*no POST of this recording gave its id/
+    /other user: GET \/notes\/\*: .*no POST of this recording gave its id/u
   );
   assert.deepEqual(
     callsOf([SIGN_IN, MAKE, old]),
@@ -175,7 +175,7 @@ test("which steps get a test: only a record that this run made is used, and the 
   );
   assert.match(
     notesOf([SIGN_IN, MAKE, old]),
-    /DELETE \/notes\/\*: .*id from the recording/
+    /DELETE \/notes\/\*: .*id from the recording/u
   );
   assert.ok(
     callsOf([SIGN_IN, MAKE, write]).includes("other user: DELETE /notes/*")
@@ -395,13 +395,13 @@ for (const [name, write] of Object.entries(NAMES_NO_RECORD)) {
     assert.deepEqual(kinds, []);
     assert.match(
       notes,
-      /no CSRF token: .*: it names no record that the run made, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting/
+      /no CSRF token: .*: it names no record that the run made, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting/u
     );
     assert.match(
       notes,
       name === "a sign-out"
-        ? /no sign-in: .*: it ends the session/
-        : /no sign-in: .*: it names no record that the run made/
+        ? /no sign-in: .*: it ends the session/u
+        : /no sign-in: .*: it names no record that the run made/u
     );
   });
 }

@@ -12,12 +12,15 @@ import { itemAt, loadShareSteps, responseId } from "./helpers.ts";
 
 const UUID = "[0-9a-f-]{36}";
 const CALLS = {
-  createAsset: ["POST", /^\/api\/assets$/],
-  createRoom: ["POST", /^\/api\/rooms$/],
-  addAsset: ["POST", new RegExp(`^/api/rooms/${UUID}/assets$`)],
-  createInvite: ["POST", new RegExp(`^/api/rooms/${UUID}/invites$`)],
-  readInvite: ["GET", new RegExp(`^/api/rooms/${UUID}/invites/${UUID}$`)],
-  revokeInvite: ["DELETE", new RegExp(`^/api/rooms/${UUID}/invites/${UUID}$`)],
+  createAsset: ["POST", /^\/api\/assets$/u],
+  createRoom: ["POST", /^\/api\/rooms$/u],
+  addAsset: ["POST", new RegExp(`^/api/rooms/${UUID}/assets$`, "u")],
+  createInvite: ["POST", new RegExp(`^/api/rooms/${UUID}/invites$`, "u")],
+  readInvite: ["GET", new RegExp(`^/api/rooms/${UUID}/invites/${UUID}$`, "u")],
+  revokeInvite: [
+    "DELETE",
+    new RegExp(`^/api/rooms/${UUID}/invites/${UUID}$`, "u"),
+  ],
 } satisfies Record<string, [method: string, path: RegExp]>;
 
 const steps = loadShareSteps();
@@ -100,13 +103,13 @@ test("scripts from the share recording hold none of the three recorded ids and a
     }
     assert.doesNotMatch(
       script,
-      /QADADDY_X_CSRF_TOKEN|\bQADADDY_COOKIE\b|demo-password|session_token/
+      /QADADDY_X_CSRF_TOKEN|\bQADADDY_COOKIE\b|demo-password|session_token/u
     );
   }
-  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), [
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gmu), [
     "QADADDY_PASSWORD",
   ]);
-  assert.deepEqual(ts.match(/missing\("[^"]+"\)/g), [
+  assert.deepEqual(ts.match(/missing\("[^"]+"\)/gu), [
     'missing("QADADDY_PASSWORD")',
   ]);
 });

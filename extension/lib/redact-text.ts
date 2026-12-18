@@ -7,8 +7,8 @@ import type { Json } from "./types.ts";
 
 // Names that hold a secret in an answer. Not in a request: a script sends such a value as it was recorded.
 const SECRET_ANSWER_FIELD =
-  /session|jwt|signature|csrf|xsrf|cookie|(backup|recovery).?code|^(authorization|key|otp|pin|sid|sig)$/i;
-export const DIGITS = /^\d{6,}$/;
+  /session|jwt|signature|csrf|xsrf|cookie|(backup|recovery).?code|^(authorization|key|otp|pin|sid|sig)$/iu;
+export const DIGITS = /^\d{6,}$/u;
 const FIRST_STAND_IN_NUMBER = 900_000_000_000;
 
 /** What is known of a secret. `isTyped`: it is a password or a header. `isWeak`: only its name in an answer says that it is a secret. See noting(). */
@@ -36,7 +36,7 @@ const toBase64Url = (value: Json): string =>
   btoa(JSON.stringify(value))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/, "");
+    .replace(/=+$/u, "");
 
 const expiryOf = (token: string): number | null => {
   try {
@@ -81,17 +81,18 @@ export const standInFor = (value: string | number, number: number): string => {
 // ---------- secrets inside a text ----------
 
 // `"name": `, `name=`, `\"name\":`: a name and what separates it from its value.
-const NAME = /(?<![\w.$%[\]-])([\w.$%[\]-]+)\\*["']?\s*([:=])\s*/g;
+const NAME = /(?<![\w.$%[\]-])([\w.$%[\]-]+)\\*["']?\s*([:=])\s*/gu;
 // <name>value</name>, and <input name="name" value="value"> or <meta name="name" content="value">.
 const ELEMENT =
-  /(<([\w:.-]+)(?:\s[^<>]*)?>\s*(?:<!\[CDATA\[)?)([^<]+?)(?=(?:\]\]>)?\s*<\/)/g;
+  /(<([\w:.-]+)(?:\s[^<>]*)?>\s*(?:<!\[CDATA\[)?)([^<]+?)(?=(?:\]\]>)?\s*<\/)/gu;
 const ATTRIBUTE =
-  /(\bname=["']([^"'<>]+)["'][^<>]{0,200}?\s(?:value|content)=["'])([^"'<>]+)/g;
+  /(\bname=["']([^"'<>]+)["'][^<>]{0,200}?\s(?:value|content)=["'])([^"'<>]+)/gu;
 // "://user:password@", and "Bearer abc123": a value with a digit, so that "basic plan" is not one.
-const USER_INFO = /(:\/\/[^\s/:@"']*:)([^\s/@"']+)(?=@)/g;
-const AFTER_SCHEME = /\b((?:bearer|basic)\s+)(?=[^\s"']*\d)([\w.~+/-]{6,}=*)/gi;
+const USER_INFO = /(:\/\/[^\s/:@"']*:)([^\s/@"']+)(?=@)/gu;
+const AFTER_SCHEME =
+  /\b((?:bearer|basic)\s+)(?=[^\s"']*\d)([\w.~+/-]{6,}=*)/giu;
 // JSON in which every quote is written as %22.
-const ENCODED_JSON = /^[^\s"&=?]*%22[^\s"&=?]*$/;
+const ENCODED_JSON = /^[^\s"&=?]*%22[^\s"&=?]*$/u;
 
 const tryTo =
   (convert: Convert): Convert =>
@@ -117,31 +118,31 @@ const VALUES: {
   isBare?: true;
 }[] = [
   {
-    pattern: /"((?:[^"\\]|\\.)*)"/y,
+    pattern: /"((?:[^"\\]|\\.)*)"/uy,
     quote: () => '"',
     decode: tryTo((text) => JSON.parse(`"${text}"`)),
     encode: inQuotes,
   },
   {
-    pattern: /'((?:[^'\\]|\\.)*)'/y,
+    pattern: /'((?:[^'\\]|\\.)*)'/uy,
     quote: () => "'",
-    decode: (text) => text.replaceAll(/\\(.)/g, "$1"),
+    decode: (text) => text.replaceAll(/\\(.)/gu, "$1"),
     encode: same,
   },
   {
-    pattern: /\\+"([^"\\]*)\\+"/y,
+    pattern: /\\+"([^"\\]*)\\+"/uy,
     quote: (match) => match.slice(0, match.indexOf('"') + 1),
     decode: same,
     encode: same,
   },
   {
-    pattern: /(\d{6,})(?![\w.-])/y,
+    pattern: /(\d{6,})(?![\w.-])/uy,
     quote: () => "",
     decode: same,
     encode: same,
   },
   {
-    pattern: /(?!=)([^&\s"'<>#;,\\]+)/y,
+    pattern: /(?!=)([^&\s"'<>#;,\\]+)/uy,
     quote: () => "",
     decode: decodePercent,
     encode: encodePercent,
@@ -150,7 +151,7 @@ const VALUES: {
 ];
 
 // What follows a name and is no value: `token: null`, `data: {`, `authorization: Bearer abc`.
-const NO_VALUE = /^(null|true|false|undefined|bearer|basic|[{[(].*)$/i;
+const NO_VALUE = /^(null|true|false|undefined|bearer|basic|[{[(].*)$/iu;
 
 /** A value in a text: where it ends, what it is, and how another one is written in its place. */
 interface FoundValue {

@@ -80,7 +80,7 @@ test("a record that was there before is found again by its own id, in its row an
     ),
     text
   );
-  assert.doesNotMatch(text, /data\[1\]/);
+  assert.doesNotMatch(text, /data\[1\]/u);
 });
 
 test("a list that a write answers with 200 holds new records when it made them, and old ones when it only searched", () => {
@@ -92,7 +92,7 @@ test("a list that a write answers with 200 holds new records when it made them, 
       [...calls, call(9.1, "DELETE", `/api/rooms/${ID}`)],
       [open(1), click(4.9, "Go"), click(9, "Delete", inRow(byText(ID)))]
     );
-    assert.equal(text.includes(ID), !/data\[\d\]\.id/.test(text));
+    assert.equal(text.includes(ID), !/data\[\d\]\.id/u.test(text));
     return !text.includes(ID);
   };
 
@@ -218,7 +218,7 @@ test("of a row the file keeps the ids that an earlier answer returned, and nothi
     rows: [byText(ID)],
     locator: role("Add"),
   });
-  assert.doesNotMatch(text, /unknown-id|ways/);
+  assert.doesNotMatch(text, /unknown-id|ways/u);
   const bad = [
     { rows: [] },
     { rows: [{ kind: 'li"] ,x', in: "text", id: ID }] },
@@ -287,7 +287,7 @@ test("a read that was not made before is checked next to a write, and the refres
   ]);
   assert.match(
     text,
-    /Not checked: 2 of the 6 recorded calls\. 1 refresh after a write, 1 read that began late\./
+    /Not checked: 2 of the 6 recorded calls\. 1 refresh after a write, 1 read that began late\./u
   );
 });
 
@@ -325,11 +325,11 @@ test("a record is new in a list only for the same list and after a write that ca
     open2(list(1.5, "a", [OTHER_ID]), visit, list(5.5, "b", [ID, OTHER_ID])),
     open2(list(1.5, "a", [OTHER_ID]), visit, list(5.5, "a", [ID, OTHER_ID])),
   ]) {
-    assert.doesNotMatch(text, /newId\(/);
+    assert.doesNotMatch(text, /newId\(/u);
     assert.ok(text.includes(ID));
     assert.match(
       text,
-      /\/\/ This record was first seen after a write, but nothing says that the write made it\. The test uses the same record again\./
+      /\/\/ This record was first seen after a write, but nothing says that the write made it\. The test uses the same record again\./u
     );
   }
   assert.match(
@@ -338,7 +338,7 @@ test("a record is new in a list only for the same list and after a write that ca
       write({ name: "Boardroom" }),
       list(5.5, "a", [ID, OTHER_ID])
     ),
-    /newId\(/
+    /newId\(/u
   );
 });
 
@@ -357,7 +357,7 @@ test("a record is new in a list that was empty before", () => {
     [open(1), click(4.9, "Create"), click(9, "Open", inRow(byText(ID)))]
   );
 
-  assert.match(text, /newId\(rooms\d, rooms\d, \["data",0,"id"\], 0\)/);
+  assert.match(text, /newId\(rooms\d, rooms\d, \["data",0,"id"\], 0\)/u);
 });
 
 test("a record is new in a list when a form that was sent to another address had its typed name", () => {
@@ -385,7 +385,7 @@ test("a record is new in a list when a form that was sent to another address had
     ]
   );
 
-  assert.match(text, /newId\(/);
+  assert.match(text, /newId\(/u);
 });
 
 test("a record of a list that nobody had read before a write to its address is found by its place in the list", () => {
@@ -442,11 +442,11 @@ test("a row of a slow list is awaited longer", () => {
   );
   assert.match(
     slow,
-    /await showRow\(row, page\.locator\("li"\), 13, "QADADDY_ROOM_ID"\);/
+    /await showRow\(row, page\.locator\("li"\), 13, "QADADDY_ROOM_ID"\);/u
   );
   assert.match(
     slow,
-    /test\.setTimeout\(82_000\);/,
+    /test\.setTimeout\(82_000\);/u,
     "the test has that time too"
   );
 });

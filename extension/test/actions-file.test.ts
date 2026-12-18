@@ -223,7 +223,7 @@ for (const [what, odd] of Object.entries(ODD_IN_FILE)) {
 
     assert.deepEqual(recording.actions, good);
     assert.equal(browserTest(recording).text, browserTest(opened(good)).text);
-    assert.match(browserTest(recording).text, /repeats the recorded clicks/);
+    assert.match(browserTest(recording).text, /repeats the recorded clicks/u);
   });
 }
 
@@ -315,7 +315,7 @@ test("with Redact secrets on, no secret is in the saved actions: typed, in an ad
   const [opened, note] = fromHar(text).actions;
   assert.match(
     there(opened, "the opening").page,
-    /^http:\/\/localhost:3000\/reset\?token=[^&]+&tab=2#access_token=/
+    /^http:\/\/localhost:3000\/reset\?token=[^&]+&tab=2#access_token=/u
   );
   const standIn = there(
     there(itemAt(fromHar(text).entries, 1).request.headers, "its headers").find(
@@ -331,7 +331,7 @@ test("with Redact secrets on, no secret is in the saved actions: typed, in an ad
 
   assert.match(
     save(recording, { redact: false }).text,
-    /my tok-99aa88bb77cc here/
+    /my tok-99aa88bb77cc here/u
   );
 });
 
@@ -348,12 +348,12 @@ test("a secret that was only typed, and sent by no request in the list, is taken
   );
   const { text, removed } = save(recordingOf([], { actions }));
 
-  assert.doesNotMatch(text, /82ab56cd/);
+  assert.doesNotMatch(text, /82ab56cd/u);
   assert.equal(removed, 1);
-  assert.match(text, /ann@example\.com/, "what is no secret stays");
+  assert.match(text, /ann@example\.com/u, "what is no secret stays");
   assert.match(
     save(recordingOf([], { actions }), { redact: false }).text,
-    /Copy private-api-key-82ab56cd/
+    /Copy private-api-key-82ab56cd/u
   );
 });
 
@@ -378,8 +378,8 @@ test("the address of a sign-in is a variable, not a secret: it stays elsewhere i
     })
   );
 
-  assert.match(text, /"secret": "EMAIL"/);
-  assert.match(text, /Signed in as ann@example\.com/);
+  assert.match(text, /"secret": "EMAIL"/u);
+  assert.match(text, /Signed in as ann@example\.com/u);
 });
 
 test("the password of the recording is not in the actions of a file, with the secrets kept too", () => {
@@ -388,7 +388,7 @@ test("the password of the recording is not in the actions of a file, with the se
       JSON.stringify(
         savedActions(recordingOf(CSRF, { actions: CHAIN }), { redact })
       ),
-      new RegExp(PASSWORD)
+      new RegExp(PASSWORD, "u")
     );
   }
 });

@@ -313,7 +313,7 @@ const refusalsWith = (mark: string): Recording => {
         ...last.request,
         headers: [
           ...(last.request.headers ?? []).filter(
-            ({ name }) => !/^accept$/i.test(name)
+            ({ name }) => !/^accept$/iu.test(name)
           ),
           { name: "Accept", value: mark },
         ],
@@ -374,7 +374,7 @@ const faultsIn = (code: string): string[] => {
   );
   const leaks: string[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && /^m?leaked$/i.test(node.text)) {
+    if (ts.isIdentifier(node) && /^m?leaked$/iu.test(node.text)) {
       leaks.push(
         `line ${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}: ${node.parent.getText(file).slice(0, 80)}`
       );

@@ -317,7 +317,7 @@ for (const [kind, { run, given, skip }] of Object.entries(KINDS)) {
 
       assert.ok(!ran.got.includes(MARKER), ran.got);
       assert.equal(ran.isPassed, false);
-      assert.match(ran.said, /\bQADADDY_GITHUB_TOKEN\b/);
+      assert.match(ran.said, /\bQADADDY_GITHUB_TOKEN\b/u);
       assert.ok(!ran.said.includes(MARKER), ran.said);
     }
   );
@@ -417,8 +417,8 @@ for (const [kind, { run, skip }] of Object.entries(SENDERS)) {
         QADADDY_AUTHORIZATION: "Bearer live",
       });
 
-      assert.match(noCookie.said, /\bQADADDY_COOKIE\b/);
-      assert.match(noToken.said, /\bQADADDY_AUTHORIZATION\b/);
+      assert.match(noCookie.said, /\bQADADDY_COOKIE\b/u);
+      assert.match(noToken.said, /\bQADADDY_AUTHORIZATION\b/u);
       assert.ok(both.isPassed, both.said);
       assert.ok(
         both.got.includes('"sid=live"') &&
@@ -448,7 +448,7 @@ const sends = (body: unknown, headers: Env = {}): Entry[] => [
   }),
 ];
 // A name that bash, TypeScript and a YAML file all take as it is.
-const PLAIN_NAME = /^QADADDY_[A-Z0-9_]+$/;
+const PLAIN_NAME = /^QADADDY_[A-Z0-9_]+$/u;
 const ODD: Record<string, Entry[]> = {
   "a single quote": sends({ [`token';touch ${RAN};'`]: "recorded" }),
   "a double quote": sends({ [`token";touch ${RAN};"`]: "recorded" }),
@@ -492,7 +492,7 @@ test("a password field whose name has only signs, or that has none, gives a plai
   const readFor = (field: string) =>
     browserTest(
       visitOf([], [open(1), { ...password(2), field }, click(3, "Go")])
-    ).text.match(/(?<=missing\(")[^"]*(?="\))/g);
+    ).text.match(/(?<=missing\(")[^"]*(?="\))/gu);
 
   assert.deepEqual(["!$`", ""].map(readFor), [
     ["QADADDY_SECRET_"],
@@ -573,9 +573,9 @@ test("a file that names a variable of the computer, as an older QADaddy saved it
 /** The names that a script reads from the environment. */
 const readIn = (script: string): string[] =>
   [
-    ...script.matchAll(/process\.env\.(\w+)/g),
-    ...script.matchAll(/\$\{(\w+):[-?]/g),
-    ...script.matchAll(/(?:missing|recordId)\("(\w+)"/g),
+    ...script.matchAll(/process\.env\.(\w+)/gu),
+    ...script.matchAll(/\$\{(\w+):[-?]/gu),
+    ...script.matchAll(/(?:missing|recordId)\("(\w+)"/gu),
   ].map(([, name = ""]) => name);
 
 test("no script of a recording in this repository reads a name without the prefix, but for the addresses", () => {
@@ -605,7 +605,7 @@ test("no script of a recording in this repository reads a name without the prefi
   assert.equal(scripts.length, 70);
   assert.deepEqual(
     [...names].filter(
-      (name) => !/^(QADADDY_[A-Z0-9_]+|BASE_URL(_\d+)?)$/.test(name)
+      (name) => !/^(QADADDY_[A-Z0-9_]+|BASE_URL(_\d+)?)$/u.test(name)
     ),
     []
   );

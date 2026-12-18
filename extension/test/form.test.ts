@@ -64,7 +64,7 @@ test("a secret-named form field becomes a URL-encoded environment variable in bo
 
   assert.match(
     ts,
-    /^const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);$/m
+    /^const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);$/mu
   );
   assert.ok(
     ts.includes(
@@ -119,7 +119,7 @@ test("redact: false keeps the decoded form secret as the default value", () => {
     bash.includes(`QADADDY_PASSWORD=\${QADADDY_PASSWORD:-'p w+d&x=y%é"'\\'''}`)
   );
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /redacted/);
+    assert.doesNotMatch(script, /redacted/u);
   }
 });
 
@@ -165,7 +165,7 @@ test("repeated and empty form fields: one variable per value, empty ones stay as
   for (const script of [ts, bash]) {
     assert.doesNotMatch(
       script,
-      /first|second|\bQADADDY_TOKEN\b|\bQADADDY_SECRET\b/
+      /first|second|\bQADADDY_TOKEN\b|\bQADADDY_SECRET\b/u
     );
   }
 });
@@ -192,7 +192,7 @@ test("bracketed form names are named after the nearest secret-looking key", () =
     )
   );
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /=one|=two|=three|=four/);
+    assert.doesNotMatch(script, /=one|=two|=three|=four/u);
   }
 });
 
@@ -274,11 +274,11 @@ test("a linked form value is never treated as a secret: correlation wins", () =>
     linked[1].includes(`R1_REFRESH_TOKEN=$(jq -er '.refresh_token' <<<"$R1")`)
   );
   for (const script of linked) {
-    assert.doesNotMatch(script, /\bQADADDY_REFRESH_TOKEN\b|rt_9f8e7d6c5b4a/);
+    assert.doesNotMatch(script, /\bQADADDY_REFRESH_TOKEN\b|rt_9f8e7d6c5b4a/u);
   }
   // With the link unticked the value is an ordinary secret again.
   for (const script of unticked) {
-    assert.match(script, /\bQADADDY_REFRESH_TOKEN\b/);
+    assert.match(script, /\bQADADDY_REFRESH_TOKEN\b/u);
     assert.ok(!script.includes("rt_9f8e7d6c5b4a"));
   }
 });
@@ -312,7 +312,7 @@ test("a form without secrets or links is generated exactly as before", () => {
     )
   );
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /urlencode\(|redacted|encodeURIComponent/);
+    assert.doesNotMatch(script, /urlencode\(|redacted|encodeURIComponent/u);
   }
 });
 
@@ -405,7 +405,7 @@ test("a form body held only in postData.params is rebuilt, and its secret redact
     )
   );
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /p\+w|p w/);
+    assert.doesNotMatch(script, /p\+w|p w/u);
   }
 });
 
@@ -474,7 +474,7 @@ test("a secret-named multipart field becomes an environment variable, sent as ty
       script.includes("file text"),
       "an uploaded file is sent as recorded"
     );
-    assert.doesNotMatch(script, /urlencode|encodeURIComponent/);
+    assert.doesNotMatch(script, /urlencode|encodeURIComponent/u);
   }
 });
 

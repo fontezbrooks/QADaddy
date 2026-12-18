@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120" width="560" height="120" role="img" aria-label="QADaddy">
+  <!-- The colours are from docs/panel.png: Chrome DevTools' panel, tab strip, text, and the blue line under the chosen tab. -->
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="0%" r="75%">
+      <stop offset="0" stop-color="#3c3c3c"/>
+      <stop offset="1" stop-color="#282828"/>
+    </radialGradient>
+  </defs>
+  <rect x="1" y="1" width="558" height="118" rx="12" fill="url(#glow)" stroke="#5e5e5e" stroke-width="2"/>
+  <text x="280" y="76" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="56" font-weight="800" fill="#ffffff">QA<tspan fill="#a8c7fa">Daddy</tspan></text>
+  <rect x="160" y="96" width="240" height="6" rx="3" fill="#a8c7fa"/>
+</svg>

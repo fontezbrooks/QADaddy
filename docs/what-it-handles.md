@@ -1,0 +1,15 @@
+# What it handles
+
+- `fetch` and XHR calls to the origins you choose, in the order they happened.
+- Ids passed from one call to the next in a URL path, a query parameter, a JSON body or a form field. UUIDs, numbers with 6 or more digits, opaque tokens, URNs (`urn:example:post:7012...`) and global ids (`gid://shop/Product/1234567`) are matched.
+- GraphQL over `POST`, where every call goes to one path and the ids are in `variables`. The panel names the operation of each step.
+- A page whose calls go through its service worker. Chrome reports such a call twice; it is one step.
+- Tokens passed from one call to the next in a request header: a CSRF token one call returns and the next sends in `X-CSRF-Token`, an access token sent as `Authorization: Bearer ...`, or an API key one call creates and later calls send in `X-Api-Key`. The script takes the value from the earlier response when it runs.
+- Secret headers (`Authorization`, `Cookie`, and `X-...` headers named like a token or key) whose value no recorded response returned. They are left out of the script and read from environment variables.
+- Secrets in a query string, a JSON body, a form-encoded body or the text fields of a multipart body, found by name (`password`, `token`, `api_key`, `secret`...). A recorded sign-in gives a script that reads `PASSWORD` from the environment.
+- Sign-in. When the recording holds the call that signs in, the script signs in itself: it keeps the cookies the server sets and sends them on the later steps, reads `PASSWORD` from the environment, and takes the address from `EMAIL` (optional; the recorded address is the default).
+- The `Origin` header, which many sites check on a sign-in or a write. It follows the base URL of the page, which has a variable of its own when the API is on another address.
+- More than one origin in one chain. A cookie set by one origin is never sent to another, and neither is a token. (The Playwright test follows Playwright's cookie rules, see [the limits](limits.md).)
+- Values no earlier response returned. The panel marks them in red, so you know the replay would reuse an old record.
+
+What it does not handle: [limits.md](limits.md).

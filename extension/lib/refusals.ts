@@ -52,6 +52,8 @@ const plain = (call: string): string => call.replace(/\s+/g, ' ').trim();
 // ---------- what a request holds ----------
 
 const CSRF = /csrf|xsrf/i;
+// The CSRF token of ASP.NET.
+const ASP_NET_TOKEN = /^requestverificationtoken$/i;
 const COOKIE = /^cookie$/i;
 // An address, or the name of a field, with which somebody can be signed in without a password.
 const SIGNS_IN = /(log|sign)[-_]?(in|on)|auth|sso|saml|callback|session|token|verif|activat|magic|invit/i;
@@ -216,10 +218,10 @@ function readSteps(steps: Step[], links: Link[], plan: Plan): Facts {
   const isApps = (value: unknown, link?: Link): boolean => (link ? link.fromStep < start : early.has(String(value)));
 
   // The headers of a step, in the words of `plan`, by what they say.
-  const headerKind = (index: number, { name, value }: PlannedHeader): HeaderKind => {
+  const headerKind = (index: number, { name, value, newValue }: PlannedHeader): HeaderKind => {
     if (COOKIE.test(name)) return 'cookie';
-    if (CSRF.test(name)) return 'token';
-    if (!IDENTITY.test(name)) return 'plain';
+    if (CSRF.test(name) || ASP_NET_TOKEN.test(name)) return 'token';
+    if (newValue !== undefined || !IDENTITY.test(name)) return 'plain';
     const { headers } = stepAt(index);
     const at = headers.findIndex((header) => header.name.toLowerCase() === name.toLowerCase());
     return isApps(value ?? itemAt(headers, at).value, linkAt(index, 'header', at)) ? 'app' : 'identity';
@@ -391,6 +393,8 @@ const OLD_RECORD = 'it changes a record that was there before the run, and only 
 
 const NO_RECORD = 'it names no record that the run made, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting';
 
+const ASP_NET = 'ASP.NET answers 400 when the token is missing, and a site answers the same to a call that is wrong in another way';
+
 // Why a call cannot be sent without sign-in, or ''.
 function whyNotAlone(index: number, { secretsIn, names }: Facts): string {
   if (secretsIn(index, false).length > 0) return 'it has a password or a token in its body';
@@ -416,7 +420,8 @@ function kindsAt(index: number, steps: Step[], facts: Facts, noSecond: string): 
   const old = isWrite && changesOldRecord(index, facts) ? OLD_RECORD : '';
   const unnamed = isWrite && facts.namesNoRecord(index) ? NO_RECORD : '';
   const hasTokenTwice = fieldsOf(index).some(({ keys }) => keys.some((key) => CSRF.test(key)));
-  const noToken: FittingKind[] = isWrite && headersOf(index, 'token').length > 0 ? [{ kind: NO_TOKEN, reason: old || (hasTokenTwice ? 'it has the token in its address or its body too' : unnamed), sets: [undefined] }] : [];
+  const isAspNet = headersOf(index, 'token').every(({ name }) => ASP_NET_TOKEN.test(name));
+  const noToken: FittingKind[] = isWrite && headersOf(index, 'token').length > 0 ? [{ kind: NO_TOKEN, reason: old || (hasTokenTwice ? 'it has the token in its address or its body too' : isAspNet ? ASP_NET : unnamed), sets: [undefined] }] : [];
 
   const blocked = [...neededBy(index, linksOf)].map((at): [step: number, reason: string] => [at, noSecond === '' ? secondCannot(at, facts, steps) : '']).find(([, reason]) => reason !== '');
   const sets = foreignSets(index, facts);

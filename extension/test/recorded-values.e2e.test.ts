@@ -52,7 +52,7 @@ function fileWith(mark: string, kind: 'whole' | 'blocked' | 'left out'): string 
   const leftOut: Call = { path: `/${mark}?${mark}=${mark}`, headers: { 'Next-Action': mark }, answerType: 'text/x-component', answer: LOST };
   const whole: Call[] = [
     { path: '/login', body: JSON.stringify({ email: 'ada@a.test', password: mark, [mark]: mark, [`${mark}token`]: mark, list: [mark, 1] }), answer: { [mark]: ID, deep: { [`k${mark}`]: [{ [`${mark}k`]: ITEM }] }, text: mark }, setCookie: `${mark}=${mark}; Path=/` },
-    { path: `/rooms/${ID}/${mark}?${mark}=${mark}&token=${mark}&id=${ITEM}#${mark}`, headers: { Accept: mark, 'X-Note': mark, 'X-Api-Key': mark, [`X-${mark}`]: mark, [mark]: ID, 'X-Room': `Bearer ${ITEM}`, Cookie: `${mark}=${mark}`, Origin: 'http://a.test' } },
+    { path: `/rooms/${ID}/${mark}?${mark}=${mark}&token=${mark}&id=${ITEM}#${mark}`, headers: { Accept: mark, 'X-Note': mark, 'X-Api-Key': mark, [`X-${mark}`]: mark, [mark]: ID, 'X-Room': `Bearer ${ITEM}`, Prefer: mark, [`${mark}-`]: mark, [`${mark}-key`]: mark, apikey: mark, 'Idempotency-Key': mark, 'If-Match': mark, Cookie: `${mark}=${mark}`, Origin: 'http://a.test' } },
     { path: '/graphql', body: JSON.stringify({ operationName: mark, query: `mutation A { a(x: ${JSON.stringify(mark)}) }`, variables: { [mark]: ITEM, b: mark } }), headers: { Authorization: `Bearer ${jwt}.x` }, answer: { data: { [mark]: mark } } },
     { path: '/graphql', body: JSON.stringify({ operationName: mark, query: 'query A { a }', variables: { [mark]: `other ${mark}` } }), answer: { data: { [mark]: 1 } } },
     { path: '/form', type: 'application/x-www-form-urlencoded', body: form },

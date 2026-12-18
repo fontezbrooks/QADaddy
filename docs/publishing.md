@@ -19,7 +19,7 @@ Each number can be published once. `npm view qadaddy version` shows the newest o
    npm whoami
    ```
 
-3. Try it. This runs the tests, lists the files and sends nothing. The list must have 45 files:
+3. Try it. This runs the tests, lists the files and sends nothing. The list must have 47 files:
 
    ```sh
    npm publish --dry-run

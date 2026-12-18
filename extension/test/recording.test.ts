@@ -1,28 +1,29 @@
 // A recording saved to a HAR file and opened again (lib/recording.js).
-// What is taken out of the file is in redact.test.js.
+// What is taken out of the file is in redact.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { blockers, cookieNote, hardCoded } from '../lib/codegen.ts';
 import { toSteps } from '../lib/har.ts';
 import { GENERATORS, chainOf, fileName, fromHar, toHar } from '../lib/recording.ts';
-import { harEntry } from './helpers.ts';
+import type { Entry, Recording } from '../lib/types.ts';
+import { entriesIn, get, harEntry, itemAt, listOf, parse, text, there } from './helpers.ts';
 
 const API = 'https://api.test';
 const VERSION = '0.1.0';
-const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
+const read = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8');
 const FIXTURES = readdirSync(new URL('./fixtures/', import.meta.url)).filter((name) => name.endsWith('.har.json')).sort();
 
 /** A recording as the panel holds it after a recording with every address kept. */
-const recordingOf = (entries, more = {}) => ({ entries, origins: [], untickedLinks: [], skipFields: [], isCleaned: false, ...more });
-const loadFixture = (name) => recordingOf(JSON.parse(read(`./fixtures/${name}`)).log.entries);
-const save = (recording, options) => toHar(recording, { version: VERSION, ...options });
-const reopen = (recording, options) => fromHar(save(recording, options).text);
+const recordingOf = (entries: Entry[], more: Partial<Recording> = {}): Recording => ({ entries, origins: [], untickedLinks: [], skipFields: [], isCleaned: false, refusals: { statuses: {}, openCalls: [] }, actions: [], ...more });
+const loadFixture = (name: string): Recording => recordingOf(entriesIn(read(`./fixtures/${name}`), name));
+const save = (recording: Recording, options?: { redact?: boolean }) => toHar(recording, { version: VERSION, ...options });
+const reopen = (recording: Recording, options?: { redact?: boolean }): Recording => fromHar(save(recording, options).text);
 
 /** All that the panel shows for a recording, but not the recorded values, which a removed secret changes. */
-function shown(recording) {
+function shown(recording: Recording) {
   const { steps, links, activeLinks, unlinked } = chainOf(recording);
-  const places = (targets) => targets.map(({ value, ...target }) => target);
+  const places = <T extends { value: unknown }>(targets: T[]) => targets.map(({ value, ...target }) => target);
   return {
     ...Object.fromEntries(Object.entries(GENERATORS).map(([language, generate]) => [language, generate(steps, activeLinks, { skipFields: recording.skipFields })])),
     links: places(links),
@@ -47,7 +48,7 @@ for (const fixture of FIXTURES) {
 
   test(`${fixture}: with the first link unticked, the reopened file gives the same`, () => {
     const recording = loadFixture(fixture);
-    const [first] = chainOf(recording).links;
+    const first = itemAt(chainOf(recording).links, 0);
     const unticked = { ...recording, untickedLinks: [first.key] };
     const opened = reopen(unticked);
 
@@ -67,7 +68,7 @@ for (const fixture of FIXTURES) {
   test(`${fixture}: with the secrets kept, the scripts are the same with the secrets in them too`, () => {
     const recording = loadFixture(fixture);
     const opened = reopen(recording, { redact: false });
-    const kept = (from) => Object.values(GENERATORS).map((generate) => generate(chainOf(from).steps, chainOf(from).activeLinks, { redact: false }));
+    const kept = (from: Recording): string[] => Object.values(GENERATORS).map((generate) => generate(chainOf(from).steps, chainOf(from).activeLinks, { redact: false }));
 
     assert.equal(opened.isCleaned, false);
     assert.deepEqual(kept(opened), kept(recording));
@@ -83,14 +84,14 @@ test('the file holds the steps only, in the order they were sent, without the hi
     harEntry({ url: `${API}/first`, second: 1 }),
     harEntry({ url: `${API}/page`, second: 4, resourceType: 'document' }),
   ];
-  const { log } = JSON.parse(save(recordingOf(entries, { origins: [API] })).text);
+  const log = get(parse(save(recordingOf(entries, { origins: [API] })).text), 'log');
 
-  assert.deepEqual(log.entries.map(({ request }) => request.url), [`${API}/first`, `${API}/second`]);
-  assert.deepEqual(log._QADaddy, { version: 1, secrets: 'removed', origins: [API], untickedLinks: [], skipFields: [] });
+  assert.deepEqual(listOf(get(log, 'entries'), 'the entries').map((entry) => get(entry, 'request', 'url')), [`${API}/first`, `${API}/second`]);
+  assert.deepEqual(get(log, '_QADaddy'), { version: 1, secrets: 'removed', origins: [API], untickedLinks: [], skipFields: [] });
 });
 
 test('the file says whether the secrets were kept', () => {
-  assert.equal(JSON.parse(save(recordingOf([harEntry({ url: API })]), { redact: false }).text).log._QADaddy.secrets, 'kept');
+  assert.equal(get(parse(save(recordingOf([harEntry({ url: API })]), { redact: false }).text), 'log', '_QADaddy', 'secrets'), 'kept');
 });
 
 test('a link that is no longer there is not saved as unticked', () => {
@@ -100,39 +101,40 @@ test('a link that is no longer there is not saved as unticked', () => {
 });
 
 test('every entry has the fields HAR 1.2 asks for', () => {
-  const { log } = JSON.parse(save(loadFixture('demo-csrf-chain.har.json')).text);
-  const has = (object, names) => assert.deepEqual(names.filter((name) => object[name] === undefined), [], 'no field is missing');
+  const log = get(parse(save(loadFixture('demo-csrf-chain.har.json')).text), 'log');
+  const has = (object: unknown, names: string[]) => assert.deepEqual(names.filter((name) => get(object, name) === undefined), [], 'no field is missing');
 
-  assert.equal(log.version, '1.2');
-  assert.deepEqual(log.creator, { name: 'QADaddy', version: VERSION });
-  for (const entry of log.entries) {
+  assert.equal(get(log, 'version'), '1.2');
+  assert.deepEqual(get(log, 'creator'), { name: 'QADaddy', version: VERSION });
+  for (const entry of listOf(get(log, 'entries'), 'the entries')) {
     has(entry, ['startedDateTime', 'time', 'request', 'response', 'cache', 'timings']);
-    has(entry.request, ['method', 'url', 'httpVersion', 'cookies', 'headers', 'queryString', 'headersSize', 'bodySize']);
-    has(entry.response, ['status', 'statusText', 'httpVersion', 'cookies', 'headers', 'content', 'redirectURL', 'headersSize', 'bodySize']);
-    has(entry.response.content, ['size', 'mimeType']);
-    has(entry.timings, ['send', 'wait', 'receive']);
+    has(get(entry, 'request'), ['method', 'url', 'httpVersion', 'cookies', 'headers', 'queryString', 'headersSize', 'bodySize']);
+    has(get(entry, 'response'), ['status', 'statusText', 'httpVersion', 'cookies', 'headers', 'content', 'redirectURL', 'headersSize', 'bodySize']);
+    has(get(entry, 'response', 'content'), ['size', 'mimeType']);
+    has(get(entry, 'timings'), ['send', 'wait', 'receive']);
   }
-  const [signIn] = log.entries;
-  assert.equal(signIn.startedDateTime, '2026-12-14T22:07:20.095Z', 'kept to the millisecond');
-  assert.equal(signIn.timings.wait, signIn.time);
+  const [signIn] = listOf(get(log, 'entries'), 'the entries');
+  assert.equal(get(signIn, 'startedDateTime'), '2026-12-14T22:07:20.095Z', 'kept to the millisecond');
+  assert.equal(get(signIn, 'timings', 'wait'), get(signIn, 'time'));
 });
 
 test('an entry with nothing but a method and a URL is saved with every field too', () => {
-  const [entry] = JSON.parse(save(recordingOf([{ _resourceType: 'xhr', request: { method: 'GET', url: `${API}/a?x=1` } }])).text).log.entries;
+  const [entry] = listOf(get(parse(save(recordingOf([{ _resourceType: 'xhr', request: { method: 'GET', url: `${API}/a?x=1` } }])).text), 'log', 'entries'), 'the entries');
 
-  assert.deepEqual(entry.request.queryString, [{ name: 'x', value: '1' }]);
-  assert.equal(entry.response.status, 0);
-  assert.equal(entry.time, 0);
+  assert.deepEqual(get(entry, 'request', 'queryString'), [{ name: 'x', value: '1' }]);
+  assert.equal(get(entry, 'response', 'status'), 0);
+  assert.equal(get(entry, 'time'), 0);
 });
 
 test('only the fields the engine reads are written, so nothing else Chrome recorded can slip in', () => {
   const recorded = harEntry({ url: API, responseHeaders: { 'X-Internal': 'abc123def456', 'Set-Cookie': 'a=b', 'Content-Type': 'application/json' } });
-  const [entry] = JSON.parse(save(recordingOf([{ ...recorded, isMerged: true, _initiator: { url: 'x' }, request: { ...recorded.request, comment: 'note' } }])).text).log.entries;
+  const withMore = { ...recorded, isMerged: true as const, _initiator: { url: 'x' }, request: { ...recorded.request, comment: 'note' } };
+  const [entry] = listOf(get(parse(save(recordingOf([withMore])).text), 'log', 'entries'), 'the entries');
 
-  assert.equal(entry.isMerged, undefined);
-  assert.equal(entry._initiator, undefined);
-  assert.equal(entry.request.comment, undefined);
-  assert.deepEqual(entry.response.headers.map(({ name }) => name), ['Set-Cookie', 'Content-Type']);
+  assert.equal(get(entry, 'isMerged'), undefined);
+  assert.equal(get(entry, '_initiator'), undefined);
+  assert.equal(get(entry, 'request', 'comment'), undefined);
+  assert.deepEqual(listOf(get(entry, 'response', 'headers'), 'its headers').map((header) => get(header, 'name')), ['Set-Cookie', 'Content-Type']);
 });
 
 test('an answer Chrome did not deliver is still marked so after opening, and a base64 answer is saved as text', () => {
@@ -140,17 +142,17 @@ test('an answer Chrome did not deliver is still marked so after opening, and a b
   const encoded = harEntry({ url: `${API}/encoded`, text: btoa('{"id":"thing-4f9a2c7e11"}'), encoding: 'base64', second: 2 });
   const { steps } = chainOf(reopen(recordingOf([lost, encoded])));
 
-  assert.equal(steps[0].bodyLost, true);
-  assert.equal(steps[1].bodyLost, false);
-  assert.equal(steps[1].responseBody, '{"id":"thing-4f9a2c7e11"}');
+  assert.equal(itemAt(steps, 0).bodyLost, true);
+  assert.equal(itemAt(steps, 1).bodyLost, false);
+  assert.equal(itemAt(steps, 1).responseBody, '{"id":"thing-4f9a2c7e11"}');
 });
 
 test('a binary answer is saved empty: no script uses it, and its text cannot be searched for secrets', () => {
   const binary = harEntry({ url: API, text: btoa('\xff\xfe\x00token-abc123def456'), encoding: 'base64' });
   const opened = reopen(recordingOf([binary]));
 
-  assert.equal(opened.entries[0].response.content.text, '');
-  assert.equal(chainOf(opened).steps[0].bodyLost, false);
+  assert.equal(get(opened.entries, 0, 'response', 'content', 'text'), '');
+  assert.equal(itemAt(chainOf(opened).steps, 0).bodyLost, false);
 });
 
 test('cookies that another tool lists without a Set-Cookie header are saved as one, so the script still keeps them itself', () => {
@@ -163,7 +165,7 @@ test('cookies that another tool lists without a Set-Cookie header are saved as o
   const recording = recordingOf([{ ...signIn, response: { ...signIn.response, cookies } }, harEntry({ url: `${API}/me`, headers: { Cookie: 'sid=abc123def456; plain=p1' }, second: 2 })]);
   const opened = reopen(recording);
 
-  assert.deepEqual(chainOf(opened).steps[0].setCookies, ['sid', 'plain']);
+  assert.deepEqual(itemAt(chainOf(opened).steps, 0).setCookies, ['sid', 'plain']);
   assert.deepEqual(shown(opened), shown(recording));
   assert.equal(cookieNote(chainOf(opened).steps), '', 'no COOKIE is asked for');
   assert.doesNotMatch(save(recording).text, /abc123def456/);
@@ -206,31 +208,31 @@ test('the fields not to check come back, and the Playwright test is the same wit
 
   assert.deepEqual(opened.skipFields, ['data.assetIds', 'user']);
   assert.deepEqual(shown(opened), shown(recording));
-  assert.ok(shown(opened).playwright.includes('{"data":{"id":"string","name":"string","createdAt":"string"}}'), 'without assetIds');
-  assert.ok(shown(opened).playwright.includes('{"data":[{"id":"string","name":"string","assetIds":["string"]'), 'data[].assetIds is another field');
-  assert.doesNotMatch(shown(opened).playwright, /"user"/);
+  assert.ok(text(get(shown(opened), 'playwright'), 'the Playwright test').includes('{"data":{"id":"string","name":"string","createdAt":"string"}}'), 'without assetIds');
+  assert.ok(text(get(shown(opened), 'playwright'), 'the Playwright test').includes('{"data":[{"id":"string","name":"string","assetIds":["string"]'), 'data[].assetIds is another field');
+  assert.doesNotMatch(text(get(shown(opened), 'playwright'), 'the Playwright test'), /"user"/);
   assert.equal(save(recording).isSameScript, true);
 });
 
 for (const fixture of FIXTURES) {
   test(`${fixture}: a HAR without QADaddy's field opens with the same steps and no origins`, () => {
-    const text = read(`./fixtures/${fixture}`);
-    const opened = fromHar(text);
+    const file = read(`./fixtures/${fixture}`);
+    const opened = fromHar(file);
 
     assert.deepEqual(opened.origins, []);
     assert.deepEqual(opened.untickedLinks, []);
     assert.deepEqual(opened.skipFields, []);
     assert.equal(opened.isCleaned, false);
-    assert.deepEqual(chainOf(opened).steps, toSteps(JSON.parse(text).log.entries));
+    assert.deepEqual(chainOf(opened).steps, toSteps(listOf(get(parse(file), 'log', 'entries'), 'the entries')));
   });
 }
 
-const har = (entries, field) => JSON.stringify({ log: { entries, ...(field ? { _QADaddy: field } : {}) } });
+const har = (entries: unknown[], field?: Record<string, unknown>): string => JSON.stringify({ log: { entries, ...(field ? { _QADaddy: field } : {}) } });
 
 test('a file that is not a HAR is refused', () => {
   const good = harEntry({ url: API });
-  const request = (more) => ({ ...good, request: { ...good.request, ...more } });
-  const refused = {
+  const request = (more: Record<string, unknown>) => ({ ...good, request: { ...good.request, ...more } });
+  const refused: Record<string, string> = {
     'not JSON': 'hello',
     empty: '',
     null: 'null',
@@ -245,7 +247,7 @@ test('a file that is not a HAR is refused', () => {
     'cookies is no list': har([{ ...good, response: { ...good.response, cookies: 5 } }]),
     'one bad entry after a good one': har([good, {}]),
   };
-  for (const [reason, text] of Object.entries(refused)) assert.throws(() => fromHar(text), { message: 'This is not a HAR file.' }, reason);
+  for (const [reason, file] of Object.entries(refused)) assert.throws(() => fromHar(file), { message: 'This is not a HAR file.' }, reason);
 });
 
 // A method goes into each script. HTTP allows letters, digits and these signs in it.
@@ -272,20 +274,24 @@ for (const time of NO_NUMBERS) {
 }
 
 // The status goes into the code of a test as it is.
+const withStatus = (status: unknown) => {
+  const entry = harEntry({ url: API });
+  return { ...entry, response: { ...entry.response, status } };
+};
 for (const status of [...NO_NUMBERS, '200); leaked(); (']) {
   test(`a file with an answer whose status is ${JSON.stringify(status)} is refused, as the status becomes code in a test`, () => {
-    assert.throws(() => fromHar(har([harEntry({ url: API }), harEntry({ url: API, status })])), { message: 'This is not a HAR file.' });
+    assert.throws(() => fromHar(har([harEntry({ url: API }), withStatus(status)])), { message: 'This is not a HAR file.' });
   });
 }
 
 test('a call without a time or a status opens, also when it says null, and is saved with 0', () => {
   const { time, ...call } = harEntry({ url: API });
-  const { status, ...response } = call.response;
+  const { status, ...response } = there(call.response, 'its response');
   const entries = [{ ...call, response }, { ...call, time: null, response: { ...response, status: null } }, { ...call, time: 0.5, response: { ...response, status: 0 } }];
 
-  const saved = JSON.parse(save(fromHar(har(entries))).text).log.entries;
+  const saved = listOf(get(parse(save(fromHar(har(entries))).text), 'log', 'entries'), 'the entries');
 
-  assert.deepEqual(saved.map((entry) => [entry.time, entry.response.status]), [[0, 0], [0, 0], [0.5, 0]]);
+  assert.deepEqual(saved.map((entry) => [get(entry, 'time'), get(entry, 'response', 'status')]), [[0, 0], [0, 0], [0.5, 0]]);
 });
 
 for (const version of [WITHOUT_TEXT, [WITHOUT_TEXT]]) {

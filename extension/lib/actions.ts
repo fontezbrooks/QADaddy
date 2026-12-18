@@ -1,10 +1,10 @@
-// Pure: what was done on the page, made from the events of recorder.js.
+// Pure: what was done on the page, made from the events of recorder.ts.
 // An action is { at, page, kind } with, for all but `open`, the element { tag, name } as a person sees it.
 // `fill` and `select` have a `value`, or the name of a variable in `secret`. A list that takes several has its `values` too.
 // `leftAt` is when the field of a `fill` was left: some pages send a call then. `isHost` is a click somewhere inside an
 // element that hides its inside, and `isBack` a page that the Back button of the browser opened. `frame` is not an
 // action: it says that something in an embedded frame was not recorded. `locator` says how Playwright finds the element:
-// { by, name, role, nth, of, isShown }, see recorder.js. A file saved before there were locators has none. `row` finds the element by
+// { by, name, role, nth, of, isShown }, see recorder.ts. A file saved before there were locators has none. `row` finds the element by
 // the id of its record: { rows: [{ kind, in, isOwn, id, isShown }], locator }. `dialogs` are the questions of the browser that the
 // action led to: [{ type, isAccepted, at }].
 // While recording an action also has `ref` (which element), `field` (its name) and `isPassword`. Those are not saved.

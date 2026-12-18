@@ -54,7 +54,7 @@ const shownCode = ({ isShown }: { isShown?: true }): string => (isShown === true
 // `ids` are the ids that a name can hold, with their code, see textWithIds().
 const finderCode = (locator: Locator, ids: IdCode[] = []): string => `${FINDERS[locator.by](textWithIds(locator.name, ids), locator.by === 'role' ? locator.role : '')}${shownCode(locator)}`;
 
-/** A locator of recorder.js as Playwright code: page.getByRole("button", { name: "Add", exact: true }) */
+/** A locator of recorder.ts as Playwright code: page.getByRole("button", { name: "Add", exact: true }) */
 export const locatorCode = (locator: Locator, ids?: IdCode[]): string => `page.${finderCode(locator, ids)}${locator.nth === undefined ? '' : `.nth(${locator.nth})`}`;
 
 const optionCode = (text: string | undefined): string => `{ label: ${quote(text)} }`;

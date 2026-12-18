@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
-import { recorderCall } from '../../extension/lib/recorder.js';
+import { recorderCall } from '../../extension/lib/recorder.ts';
 import * as clicksPage from './clicks-page.mjs';
 import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.mjs';
 import { build, start } from './site.mjs';

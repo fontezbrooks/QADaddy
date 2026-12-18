@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { locatorCode } from '../../extension/lib/browser-test.ts';
-import { recorderCall } from '../../extension/lib/recorder.js';
+import { recorderCall } from '../../extension/lib/recorder.ts';
 import { serve } from './panel-page.mjs';
 
 // The seeded user's password. Local test credentials, printed in the README; not a secret.

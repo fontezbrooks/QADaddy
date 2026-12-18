@@ -3,11 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const FOLDERS = { 'as it is written': '../lib/', 'as the build gives it to the panel': '../../dist/extension/lib/' };
+const FILES = { 'as it is written': '../lib/recorder.ts', 'as the build gives it to the panel': '../../dist/extension/lib/recorder.js' };
 
-for (const [which, folder] of Object.entries(FOLDERS)) {
+for (const [which, file] of Object.entries(FILES)) {
   test(`the recorder, ${which}, stands alone: it parses, and has no import, require or compiler helper in it`, async () => {
-    const { recorderCall } = await import(new URL(`${folder}recorder.js`, import.meta.url).href);
+    const { recorderCall } = await import(new URL(file, import.meta.url).href);
 
     const text: string = recorderCall({ startedAt: 0 });
 

@@ -7,20 +7,21 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { get, parse, recordOf, text } from '../../extension/test/helpers.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = join(ROOT, 'dist/cli/qadaddy.js');
 const TESTS = join(ROOT, 'extension/test');
-const baseline: Record<string, { cli: Record<string, string> }> = JSON.parse(readFileSync(join(TESTS, 'baseline.json'), 'utf8'));
+const baseline = recordOf(parse(readFileSync(join(TESTS, 'baseline.json'), 'utf8')), 'the baseline');
 
-for (const [name, { cli }] of Object.entries(baseline)) {
-  for (const [format, hash] of Object.entries(cli)) {
+for (const [name, outputs] of Object.entries(baseline)) {
+  for (const [format, hash] of Object.entries(recordOf(get(outputs, 'cli'), 'the hashes of the tool'))) {
     test(`generate --format ${format} prints the same for ${name} and ends the same, byte for byte`, () => {
       const cwd = existsSync(join(TESTS, 'fixtures', name)) ? join(TESTS, 'fixtures') : join(TESTS, 'saved');
 
       const { status, stdout, stderr } = spawnSync(process.execPath, [CLI, 'generate', name, '--format', format], { cwd, encoding: 'utf8', maxBuffer: 1e8 });
 
-      assert.equal(createHash('sha256').update(JSON.stringify([status, stdout, stderr])).digest('hex'), hash, stderr);
+      assert.equal(createHash('sha256').update(JSON.stringify([status, stdout, stderr])).digest('hex'), text(hash, 'a hash'), stderr);
     });
   }
 }

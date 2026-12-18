@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
-import { generateBash, generateTypeScript, isHardCodedHeader } from '../lib/codegen.ts';
+import { generateBash, generateTypeScript, howToRun, isHardCodedHeader } from '../lib/codegen.ts';
 import type { Step } from '../lib/types.ts';
 import { loadSteps, makeStep } from './helpers.ts';
 
@@ -26,7 +26,7 @@ const bearerChain = () => [
   makeStep({ url: `${API}/things`, headers: [{ name: 'Authorization', value: `Bearer ${JWT}` }], response: { items: [] } }),
 ];
 
-// ---------- correlate.js ----------
+// ---------- correlate.ts ----------
 
 test('a header value is linked to the earliest response that returned it', () => {
   const { links, unlinked } = correlate(csrfChain());
@@ -86,7 +86,7 @@ test('the bearer-token recording links what it did before: two ids and no header
   assert.deepEqual(unlinked, []);
 });
 
-// ---------- codegen.js ----------
+// ---------- codegen.ts ----------
 
 test('a linked header takes the value from the earlier response in both languages, with no environment variable', () => {
   const { ts, bash } = generateBoth(csrfChain());
@@ -172,6 +172,29 @@ test('a non-secret linked header does not hide the response it came from', () =>
 
   assert.ok(generateBoth(steps).ts.includes('(results) => console.log(JSON.stringify(results, null, 2)),'));
 });
+
+// A header is a secret by one word in its name.
+for (const name of ['X-CSRF', 'X-Token', 'X-Api-Key', 'X-Client-Secret', 'X-Auth']) {
+  test(`a header named ${name} is a secret: no script holds its value, and the command has a place for it`, () => {
+    const steps = [makeStep({ url: `${API}/things`, headers: [{ name, value: 'recorded-1' }] })];
+
+    const { ts, bash } = generateBoth(steps);
+
+    assert.deepEqual([ts, bash].map((script) => script.includes('recorded-1')), [false, false]);
+    assert.equal(howToRun('bash', steps, [])?.command, `${name.toUpperCase().replaceAll('-', '_')}='...' bash chain.sh`);
+  });
+}
+
+for (const name of ['X-Cross-Site', 'X-Trace']) {
+  test(`a header named ${name} is no secret: each script holds its value, and the command asks for nothing`, () => {
+    const steps = [makeStep({ url: `${API}/things`, headers: [{ name, value: 'recorded-1' }] })];
+
+    const { ts, bash } = generateBoth(steps);
+
+    assert.deepEqual([ts, bash].map((script) => script.includes('recorded-1')), [true, true]);
+    assert.equal(howToRun('bash', steps, [])?.command, 'bash chain.sh');
+  });
+}
 
 test('the panel reports an unlinked header as hard-coded only when the script sends it as recorded', () => {
   assert.equal(isHardCodedHeader('X-Upload-Id'), true);

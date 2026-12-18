@@ -1,7 +1,7 @@
 // End-to-end: a web app whose page is on one address and whose API is on another (two servers on two
 // ports). The page's calls are recorded while it signs in and writes posts, over REST and GraphQL, and both
 // generated scripts are run twice against the same servers.
-import { test, before, after } from 'node:test';
+import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -68,7 +68,8 @@ function answerPage(): Answer {
 function answerApi({ method, url, headers, body }: Call): Answer {
   if (headers.origin !== app) return [403, { error: `Origin ${headers.origin} is not allowed` }];
   if (url === '/login') {
-    const accessToken = `+/${randomBytes(34).toString('base64')}`; // not url-safe, and padded with "=="
+    // Not url-safe, and padded with "==". With a digit in it, as only such a token is linked: about 1 in 2,100 random ones has none.
+    const accessToken = `+/9${randomBytes(34).toString('base64')}`;
     tokens = new Set([...tokens, accessToken]);
     return [200, { accessToken, tokenType: 'Bearer' }, { 'set-cookie': `api-session=${randomUUID()}; Path=/; HttpOnly` }];
   }
@@ -135,6 +136,12 @@ before(async () => {
   const addressOf = (server: Server): string => `http://127.0.0.1:${portOf(server)}`;
   [app, api] = [addressOf(itemAt(servers, 0)), addressOf(itemAt(servers, 1))];
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-real-site-e2e-'));
+});
+
+beforeEach(() => {
+  received = [];
+  posts = new Map();
+  tokens = new Set();
 });
 
 after(() => {

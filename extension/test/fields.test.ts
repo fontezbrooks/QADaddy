@@ -1,4 +1,4 @@
-// The field checks of the Playwright test (lib/fields.js): names and types, never values. Each case makes the
+// The field checks of the Playwright test (lib/fields.ts): names and types, never values. Each case makes the
 // test from a recorded answer and runs it against another one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -173,6 +173,17 @@ test('objects kept under their own id or name are a lookup, whatever the id look
   assert.deepEqual(await changes({ users: { ann: { id: 'ann', age: 5 } } }, { users: { bob: { id: 'bob', age: 5 } } }), []);
   assert.deepEqual(await changes({ user: { name: 'ann', role: 'x' } }, { user: { name: 'bob' } }), ['user.role is missing'], 'an ordinary object is not');
   assert.deepEqual(await changes({ room: { type: 'room', size: 1 } }, { room: { type: 'room' } }), ['room.size is missing'], 'nor one that says what it is');
+});
+
+// Each of these names a record. Any other one, such as a title, can be the same text as its key by chance.
+for (const field of ['id', 'key', 'name', 'slug', 'username']) {
+  test(`objects kept under their own "${field}" are a lookup, in which another run has other names`, async () => {
+    assert.deepEqual(await changes({ by: { ann: { [field]: 'ann' } } }, { by: { bob: { [field]: 'bob' } } }), []);
+  });
+}
+
+test('objects kept under their own "title" are no lookup, so each of them is looked for', async () => {
+  assert.deepEqual(await changes({ by: { ann: { title: 'ann' } } }, { by: { bob: { title: 'bob' } } }), ['by.ann is missing']);
 });
 
 test('a field name that every object has by itself is looked for in the answer', async () => {

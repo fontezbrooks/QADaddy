@@ -1,7 +1,7 @@
 // End-to-end: run generated scripts against two local servers on different ports (two origins)
 // and check which cookies each request carried, that the jar is gone afterwards, and that the
 // sign-in response is not printed.
-import { test, before, after } from 'node:test';
+import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -71,6 +71,8 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-cookies-e2e-'));
 });
 
+beforeEach(() => { received = []; });
+
 after(() => {
   rmSync(dir, { recursive: true, force: true });
   for (const server of servers) {
@@ -114,8 +116,6 @@ function writeScript(name: string, text: string): string {
 for (const [language, command, file, generate, needs] of scripts) {
   test(`${language} carries cookies between steps by origin, path, expiry and deletion`, { skip: needs }, async () => {
     const { tmp, env } = environment(file);
-    received = [];
-
     const { stdout, stderr } = await run(command, [writeScript(file, generate(chain, []))], { env });
 
     assert.deepEqual(received.map(({ server, path, cookies }) => [server, path, cookies]), [
@@ -147,8 +147,6 @@ for (const [language, command, file, generate, needs] of scripts) {
 
   test(`${language} does not take a cookie from another origin it was redirected to`, { skip: needs }, async () => {
     const { env } = environment(`hop-${file}`);
-    received = [];
-
     await run(command, [writeScript(`hop-${file}`, generate([login, step(`${A}/hop`), step(`${A}/items`), step(`${B}/items`)], []))], { env });
 
     assert.deepEqual(received.filter(({ path }) => path === '/items').map(({ server, cookies }) => [server, 'foreign' in cookies]), [['A', false], ['B', false]]);

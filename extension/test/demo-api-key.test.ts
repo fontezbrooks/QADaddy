@@ -1,14 +1,13 @@
-// The fixture recorded on demo/ after it got API keys. Pure: no server needed.
+// The links and the scripts of the fixture recorded on demo/ after it got API keys. Pure: no server needed. What the fixture holds is
+// checked in fixtures.test.ts.
 // The end-to-end replay of this fixture is demo/tests/replay.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
 import type { Step } from '../lib/types.ts';
-import { get, isDemoWrite, isKeyCreate, isSignIn, itemAt, loadApiKeySteps, loadKeyOnlySteps, parse, responseId, sendsApiKey, text, there } from './helpers.ts';
+import { isDemoWrite, isKeyCreate, itemAt, loadApiKeySteps, loadKeyOnlySteps, recordedKey, responseId, sendsApiKey, there } from './helpers.ts';
 
-const headerValues = (step: Step, header: string): string[] => step.headers.filter(({ name }) => name.toLowerCase() === header).map(({ value }) => value);
-const recordedKey = (): string => text(get(parse(String(there(loadApiKeySteps().find(isKeyCreate), 'the call that creates the key').responseBody)), 'key'), 'the key');
 const requiredInBash = (script: string) => script.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm);
 const requiredInTypeScript = (script: string) => script.match(/missing\("[^"]+"\)/g);
 
@@ -16,26 +15,6 @@ const scripts = (steps: Step[], options?: { redact?: boolean }): [bash: string, 
   const { links } = correlate(steps);
   return [generateBash(steps, links, options), generateTypeScript(steps, links, options)];
 };
-
-test('the API key recording signs in, creates one key and makes its three writes with the key and no cookie', () => {
-  const steps = loadApiKeySteps();
-  const key = recordedKey();
-  const firstWithKey = steps.findIndex(sendsApiKey);
-
-  assert.ok(isSignIn(itemAt(steps, 0)), 'the first API step is the sign-in');
-  assert.equal(steps.filter(isKeyCreate).length, 1);
-  // 12 or more URL-safe characters with a letter and a digit: what correlate.js links by itself.
-  assert.match(key, /^[0-9a-f]{64}$/);
-  assert.ok(steps.findIndex(isKeyCreate) < firstWithKey, 'the key is created before it is used');
-  assert.equal(steps.filter(isDemoWrite).length, 3);
-  for (const step of steps.slice(firstWithKey)) {
-    assert.deepEqual(headerValues(step, 'x-api-key'), [key], `${step.method} ${step.url}`);
-    assert.deepEqual(headerValues(step, 'cookie'), [], 'no cookie next to the key');
-    assert.deepEqual(headerValues(step, 'x-csrf-token'), [], 'no CSRF token next to the key');
-    assert.deepEqual(step.setCookies ?? [], []);
-  }
-  for (const step of steps.filter(isDemoWrite)) assert.equal(step.status, 201);
-});
 
 test('correlation on the API key recording links the two ids and every key header to the call that created the key', () => {
   const steps = loadApiKeySteps();

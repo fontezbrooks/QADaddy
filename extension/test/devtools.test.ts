@@ -4,11 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { get, parse, text } from './helpers.ts';
 
 const BUILT = new URL('../../dist/extension/', import.meta.url);
 
 test('the built DevTools page adds the QADaddy panel, with a page that exists', () => {
-  const { devtools_page: page }: { devtools_page: string } = JSON.parse(readFileSync(new URL('manifest.json', BUILT), 'utf8'));
+  const page = text(get(parse(readFileSync(new URL('manifest.json', BUILT), 'utf8')), 'devtools_page'), 'the DevTools page');
   const html = readFileSync(new URL(page, BUILT), 'utf8');
   const added: string[][] = [];
   const chrome = { devtools: { panels: { create: (...values: string[]) => { added.push(values); } } } };

@@ -63,28 +63,48 @@ export const asRecorded = (steps: Step[]): Reply => {
   return (_call, index) => answer(itemAt(sent, index).status, itemAt(sent, index).responseBody ?? '');
 };
 
-/** Loads the file with `env` set and returns what it noted: its tests, and later their steps. */
-export async function load(text: string, env: Record<string, string> = {}): Promise<Recorded> {
+function setVariable(name: string, value: string | undefined): void {
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+}
+
+/** Does `work` with `env`, and with none of VARIABLES that is not in it. After that process.env is as it was. */
+async function withEnv<T>(env: Record<string, string>, work: () => Promise<T>): Promise<T> {
+  const before = [...new Set([...VARIABLES, ...Object.keys(env)])].map((name) => [name, process.env[name]] as const);
+  for (const [name] of before) setVariable(name, env[name]);
+  try {
+    return await work();
+  } finally {
+    for (const [name, value] of before) setVariable(name, value);
+  }
+}
+
+/**
+ * Loads the file with `env` set and gives `work` what it noted: its tests, and later their steps. The tests run in `work`, because
+ * after it process.env and globalThis are as they were.
+ */
+export async function withLoaded<T>(text: string, env: Record<string, string>, work: (recorded: Recorded) => Promise<T>): Promise<T> {
   const file = join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, text);
-  for (const name of VARIABLES) delete process.env[name];
-  Object.assign(process.env, env);
   const recorded: Recorded = { tests: [], titles: [], skipped: [], skippedTests: [], soft: [], limits: [], timeout: 30_000 };
-  Object.assign(globalThis, { recorded });
-  await import(pathToFileURL(file).href);
-  return recorded;
+  return withEnv(env, async () => {
+    Object.assign(globalThis, { recorded });
+    try {
+      await import(pathToFileURL(file).href);
+      return await work(recorded);
+    } finally {
+      Reflect.deleteProperty(globalThis, 'recorded');
+    }
+  });
 }
 
 interface Play { env?: Record<string, string>; reply: Reply; timeout?: number }
 
 /**
- * Loads the file, runs its test with `env`, and returns what it sent and how it ended. `reply(call, index)`
+ * Loads the file without a variable set, runs its test with `env`, and returns what it sent and how it ended. `reply(call, index)`
  * makes the response of each request. `timeout` is the time limit that the project sets.
  */
 export async function play(text: string, { env = {}, reply, timeout = 30_000 }: Play) {
-  const recorded = await load(text);
-  recorded.timeout = timeout;
-  const { tests, titles, skipped, limits } = recorded;
   const sent: SentCall[] = [];
   const send = (method: string) => async (url: string, options?: CallOptions) => {
     const call = { method: options?.method ?? method, url, headers: options?.headers ?? {}, data: options?.data };
@@ -94,7 +114,10 @@ export async function play(text: string, { env = {}, reply, timeout = 30_000 }: 
   };
   const methods = ['get', 'post', 'put', 'patch', 'delete', 'head'];
   const request = { ...Object.fromEntries(methods.map((name) => [name, send(name.toUpperCase())])), fetch: send('GET') };
-  Object.assign(process.env, env);
-  const error = await itemAt(tests, 0).body({ request }).then(() => null, (failure: unknown) => failure);
-  return { tests, titles, skipped, limits, sent, error };
+  return withLoaded(text, {}, async (recorded) => {
+    recorded.timeout = timeout;
+    const { tests, titles, skipped, limits } = recorded;
+    const error = await withEnv(env, () => itemAt(tests, 0).body({ request })).then(() => null, (failure: unknown) => failure);
+    return { tests, titles, skipped, limits, sent, error };
+  });
 }

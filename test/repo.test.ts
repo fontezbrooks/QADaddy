@@ -19,8 +19,8 @@ const NOT_PORTED_YET = [
   ...inFolder('demo/tests', '.spec.mjs', 'actions api browser cli-browser cli clicks locators panel playwright presses refusals replay rotation'),
 ];
 
-// Files that are split later: the first when the tests are improved (step 8 of the port), the second when demo/ is ported (step 9).
-const TOO_LONG_YET = ['extension/test/refusals.test.ts', 'demo/tests/browser.spec.mjs'];
+// A file that is split when demo/ is ported (step 9 of the port).
+const TOO_LONG_YET = ['demo/tests/browser.spec.mjs'];
 
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
   .split('\n').filter((file) => file !== '' && existsSync(join(ROOT, file)));

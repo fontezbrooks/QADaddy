@@ -1,34 +1,20 @@
-// The fixture recorded on demo/ after a room could be renamed with a Server Action. Pure: no server needed.
+// The steps, the links and the scripts of the fixture recorded on demo/ after a room could be renamed with a Server Action. Pure: no
+// server needed. What the fixture holds is checked in fixtures.test.ts.
 // The end-to-end replay of this fixture is demo/tests/replay.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { blockers, generateBash, generateTypeScript } from '../lib/codegen.ts';
 import type { Step } from '../lib/types.ts';
-import { isDemoWrite, isSignIn, itemAt, loadActionEntries, loadActionSteps, responseId, text, there } from './helpers.ts';
+import { isDemoWrite, isSignIn, itemAt, loadActionSteps, responseId, text } from './helpers.ts';
 
 const steps = loadActionSteps();
 const header = (step: Step, wanted: string): string | undefined => step.headers.find(({ name }) => name.toLowerCase() === wanted)?.value;
-const pathOf = (step: Step): string => new URL(step.url).pathname;
 const actionAt = steps.findIndex((step) => header(step, 'next-action') !== undefined);
 const action = itemAt(steps, actionAt);
 const writes = steps.filter((step) => isDemoWrite(step) && !step.leftOut);
 const [createAsset, createRoom, addAsset] = [itemAt(writes, 0), itemAt(writes, 1), itemAt(writes, 2)];
 const [assetId, roomId] = [responseId(createAsset), responseId(createRoom)];
-
-test('the recording holds one Server Action: a POST to the page with a Next-Action header and a text/x-component answer', () => {
-  const entry = there(loadActionEntries().find(({ request }) => there(request.headers, 'its headers').some(({ name }) => name.toLowerCase() === 'next-action')), 'the entry of the action');
-
-  assert.equal(steps.filter((step) => header(step, 'next-action') !== undefined).length, 1);
-  assert.equal(entry._resourceType, 'fetch', 'Chrome reports it as a fetch, like a JSON call');
-  assert.deepEqual([action.method, pathOf(action), action.status], ['POST', '/', 200]);
-  assert.match(text(header(action, 'next-action'), 'the action id'), /^[0-9a-f]{42}$/);
-  assert.match(text(header(action, 'content-type'), 'its content type'), /^multipart\/form-data; boundary=/);
-  assert.equal(there(there(entry.response, 'its response').content, 'its content').mimeType, 'text/x-component');
-  // The body is React's encoding of renameRoom(roomId, formData), and the answer is React's stream of rows.
-  assert.ok(text(action.body, 'its body').includes(`["${roomId}","$K1"]`) && text(action.body, 'its body').includes('name="_1_name"'));
-  assert.match(text(action.responseBody, 'its answer'), /^0:\{.*\}\n1:\{"name":"Main boardroom"\}\n$/);
-});
 
 test('the Server Action and the two ?_rsc= page fetches are steps marked as left out, each with its reason', () => {
   const leftOut = steps.flatMap((step, index) => (step.leftOut ? [[index, step.leftOut]] : []));

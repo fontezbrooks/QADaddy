@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { isDemoWrite, isKeyCreate, isSignIn, loadApiKeySteps, loadKeyOnlySteps, responseId, sendsApiKey } from './helpers.js';
+import { isDemoWrite, isKeyCreate, isSignIn, loadApiKeySteps, loadKeyOnlySteps, responseId, sendsApiKey } from './helpers.ts';
 
 const headerValues = (step, header) => step.headers.filter(({ name }) => name.toLowerCase() === header).map(({ value }) => value);
 const recordedKey = () => JSON.parse(loadApiKeySteps().find(isKeyCreate).responseBody).key;

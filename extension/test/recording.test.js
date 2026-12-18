@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { blockers, cookieNote, hardCoded } from '../lib/codegen.ts';
 import { toSteps } from '../lib/har.ts';
 import { GENERATORS, chainOf, fileName, fromHar, toHar } from '../lib/recording.ts';
-import { harEntry } from './helpers.js';
+import { harEntry } from './helpers.ts';
 
 const API = 'https://api.test';
 const VERSION = '0.1.0';

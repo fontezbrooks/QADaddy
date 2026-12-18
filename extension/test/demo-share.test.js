@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { isSignIn, loadShareSteps, responseId } from './helpers.js';
+import { isSignIn, loadShareSteps, responseId } from './helpers.ts';
 
 const UUID = '[0-9a-f-]{36}';
 const CALLS = {

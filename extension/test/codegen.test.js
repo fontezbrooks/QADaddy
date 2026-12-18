@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { loadSteps, loadWriteSteps, makeStep, responseId } from './helpers.js';
+import { loadSteps, loadWriteSteps, makeStep, responseId } from './helpers.ts';
 
 const API = 'https://api.test';
 const AUTH = { name: 'Authorization', value: 'Bearer demo-token' };

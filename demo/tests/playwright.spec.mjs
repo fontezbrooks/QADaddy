@@ -20,7 +20,7 @@ import { howToRun } from '../../extension/lib/codegen.ts';
 import { generatePlaywright } from '../../extension/lib/playwright.ts';
 import {
   isDemoWrite, jwt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadKeyOnlySteps, loadShareSteps, loadWriteSteps, makeStep, responseId,
-} from '../../extension/test/helpers.js';
+} from '../../extension/test/helpers.ts';
 import { changedSite, filesUnder, listen } from './proxy.mjs';
 import { build, freePort, start } from './site.mjs';
 

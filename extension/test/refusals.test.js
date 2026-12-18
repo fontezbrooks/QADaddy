@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_STATUSES, NO_CHOICES, parseStatuses } from '../lib/refusals.ts';
 import { fromHar, refusalTest, toHar } from '../lib/recording.ts';
-import { DEMO_ORIGIN, harEntry } from './helpers.js';
-import { FIRST, SECOND, miniSite, runRefusals } from './mini-site.js';
+import { DEMO_ORIGIN, harEntry } from './helpers.ts';
+import { FIRST, SECOND, miniSite, runRefusals } from './mini-site.ts';
 
 const ENV = { PASSWORD: FIRST.password };
 const BOTH = { ...ENV, EMAIL_2: SECOND.email, PASSWORD_2: SECOND.password };

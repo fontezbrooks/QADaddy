@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { addEntry, entryToStep, hiddenOrigins, isApiEntry, parseOrigins, toSteps } from '../lib/har.ts';
 import { correlate, isIdLike } from '../lib/correlate.ts';
 import { cookieNote, generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { makeStep } from './helpers.js';
+import { makeStep } from './helpers.ts';
 
 const APP = 'https://app.example.com';
 const API = 'https://member-api.example.com';

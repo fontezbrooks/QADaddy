@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { isSignIn, loadDemoEntries, loadDemoSteps, loadDemoWriteSteps, responseId } from './helpers.js';
+import { isSignIn, loadDemoEntries, loadDemoSteps, loadDemoWriteSteps, responseId } from './helpers.ts';
 
 const SESSION_COOKIE = 'better-auth.session_token';
 // The seeded demo user's password. Local test credentials, printed in demo/README.md; not a secret.

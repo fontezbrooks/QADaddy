@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { correlate } from '../../extension/lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../../extension/lib/codegen.ts';
-import { isDemoWrite, isSignIn, loadCsrfSteps, responseId } from '../../extension/test/helpers.js';
+import { isDemoWrite, isSignIn, loadCsrfSteps, responseId } from '../../extension/test/helpers.ts';
 import { build, start } from './site.mjs';
 
 const run = promisify(execFile);

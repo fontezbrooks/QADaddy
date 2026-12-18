@@ -36,11 +36,11 @@
 
 ## Status
 
-**Working.** You build the panel from this repo. An older version of the command line tool is on npm.
+**Working.** You build the panel from this repo. The command line tool is on npm.
 
 QADaddy is meant to become an all in one QA tool. Today it does one part of that: it records the API calls of a page and your clicks behind them, and tests the API with them. A browser test can repeat the clicks. It does not check what the page shows.
 
-- **On npm:** [`qadaddy`](https://www.npmjs.com/package/qadaddy) 0.1.0, published on 16 December 2026. It has no browser test and no refusal test yet. For those, [install the tool from this repo](../docs/command-line.md#without-npm).
+- **On npm:** [`qadaddy`](https://www.npmjs.com/package/qadaddy), the command line tool. The browser test and the refusal test need version 0.2.0 or newer.
 - **Really tried:** on 18 December 2026 the scripts and tests that it writes ran against the demo site, on a Mac.
 
 ## Install

@@ -2,6 +2,7 @@
 // response body stored in response.content.text) into the steps the correlator
 // and generators work on. No chrome.* calls here.
 import { expected, isObject } from './correlate.ts';
+import { joinRepeated } from './headers.ts';
 import type { Content, Cookie, Entry, PostData, Step } from './types.ts';
 
 const API_RESOURCE_TYPES = ['fetch', 'xhr'];
@@ -185,7 +186,7 @@ export function entryToStep(entry: unknown): Step {
   return {
     method: request.method.toUpperCase(),
     url: request.url,
-    headers: (request.headers ?? []).map(({ name, value }) => ({ name, value })),
+    headers: joinRepeated((request.headers ?? []).map(({ name, value }) => ({ name, value }))),
     body: requestBody(request.postData),
     status,
     responseBody: decodeContent(response?.content),

@@ -1,6 +1,6 @@
 // Pure: turns steps + links (from correlate.ts) into a bash script.
 import { expected } from './correlate.ts';
-import { EMPTY, RUN, buildPlan, expiryComment, inComment, intro, label, nothingToReplay, pathKey, renewal, stepRefs } from './plan.ts';
+import { EMPTY, NEW_IN_EACH_RUN, RUN, buildPlan, expiryComment, inComment, intro, label, nothingToReplay, pathKey, renewal, stepRefs } from './plan.ts';
 import type { Json, JsonPath, Link, Plan, PlannedBody, PlannedStep, Ref, Step } from './types.ts';
 
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -64,8 +64,9 @@ function bashStep(step: PlannedStep, index: number, plan: Plan, extracted: Ref[]
       return part.encoded ? `$(urlencode "\${${bashVar(part)}}")` : `\${${bashVar(part)}}`;
     })
     .join('');
-  const headers = step.headers.map(({ name, value, secret, base, ref, prefix }) => {
+  const headers = step.headers.map(({ name, value, secret, base, newValue, ref, prefix }) => {
     if (ref) return `-H "${escapeDoubleQuoted(`${name}: ${prefix}`)}\${${bashVar(ref)}}"`;
+    if (newValue) return `-H "${escapeDoubleQuoted(name)}: $${newValue.name}"`;
     return secret || base ? `-H "${escapeDoubleQuoted(name)}: ${secret ? `$${secret}` : `\${${base}}`}"` : `-H ${shellQuote(`${name}: ${value}`)}`;
   });
   const body = bashBody(step.body);
@@ -74,6 +75,7 @@ function bashStep(step: PlannedStep, index: number, plan: Plan, extracted: Ref[]
   return [
     '',
     `echo ${shellQuote(`${index + 1}. ${label(step, plan)}`)} >&2`,
+    ...step.notSent.map((line) => `# ${inComment(line)}`),
     ...body.setup,
     `R${index + 1}=$(call ${curlArgs.join(' \\\n  ')})`,
     ...extracted.map((ref) => `${bashVar(ref)}=$(jq -er ${shellQuote(jqPath(ref.path))} <<<"$R${index + 1}")`),
@@ -104,6 +106,14 @@ const bashExpiringCall = (plan: Plan, redact: boolean): string[] => [
   '    | select(type == "number" and . > 0 and . <= now) | floor | todate\' 2>/dev/null) || return 0 # not a token that says when it expires',
   '  if [[ -n $at ]]; then echo "The token in $1 expired at $at. $3" >&2; fi',
   '}',
+];
+
+// od and /dev/urandom are on every Mac and every Linux, and uuidgen is not.
+const bashNewValues = (plan: Plan): string[] => [
+  '# Makes a UUID.',
+  `new_uuid() { od -An -N16 -tx1 /dev/urandom | tr -d ' \\n' | sed -E 's/^(.{8})(.{4}).(.{3}).(.{3})(.{12})$/\\1-\\2-4\\3-8\\4-\\5/'; }`,
+  `# ${NEW_IN_EACH_RUN}`,
+  ...plan.newValues.map(({ name, isQuoted }) => `${name}=${isQuoted ? '\\"$(new_uuid)\\"' : '$(new_uuid)'}`),
 ];
 
 /** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
@@ -146,6 +156,7 @@ export function generateBash(steps: Step[], links: Link[], { redact = true }: { 
         '}',
       ]),
     ...(plan.needsUrlencode ? ['', '# Percent-encodes a value for use in a URL.', "urlencode() { jq -rn --arg v \"$1\" '$v|@uri'; }"] : []),
+    ...(plan.newValues.length > 0 ? ['', ...bashNewValues(plan)] : []),
     ...plan.steps.flatMap((step, index) => bashStep(step, index, plan, refs.filter((ref) => ref.step === index))),
     '',
     lastStep.hidden !== null ? `echo ${shellQuote(`The response of step ${last} is not printed: ${lastStep.hidden}.`)} >&2` : `printf '%s\\n' "$R${last}"`,

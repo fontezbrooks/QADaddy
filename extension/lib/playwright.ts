@@ -2,7 +2,7 @@
 import { expected, isObject, parseJson } from './correlate.ts';
 import {
   EMPTY, JS_IDENTIFIER, buildPlan, inComment, intro, jsAccess, label, nothingToReplay, pathKey, renewal, runCommand, runIntro, stepRefs,
-  tsBody, tsHeaders, tsMissing, tsUrl, tsVariables,
+  tsBody, tsHeaders, tsMissing, tsNewValues, tsUrl, tsVariables,
 } from './codegen.ts';
 import { FIELD_CHANGES, responseShapes } from './fields.ts';
 import type { CommandOptions, JsonPath, Link, NeededValue, Output, Plan, PlannedStep, SentStep, Shape, Step } from './types.ts';
@@ -81,12 +81,16 @@ export const around = (before: string, lines: string[], after: string): string[]
 
 export const requestLines = (step: SentStep, plan: Plan, client?: string, more?: string[]): string[] => around('const response = await ', requestCall(step, plan, { client, more }), '.catch(reasonOnly);');
 
+/** A comment for each recorded header that cannot be sent again. */
+export const notSentLines = ({ notSent }: SentStep): string[] => notSent.map((line) => `// ${inComment(line)}`);
+
 // An answer that is not JSON reads as null: the error of json() quotes the answer, which can be a token.
 // `shape` is the one of the recorded answer, or null when its fields are not checked.
 function testStep(step: PlannedStep, index: number, plan: Plan, shape: Shape | null): string[] {
   if (step.leftOut !== undefined) return [`  await test.step.skip(${JSON.stringify(step.leftOut)}, async () => {});`, ''];
   const needed = neededValues(index, plan);
   const lines = [
+    ...notSentLines(step),
     ...requestLines(step, plan),
     statusCheck(step, plan),
     ...(needed.length > 0 || shape !== null ? ['const body = await response.json().catch(() => null);'] : []),
@@ -156,7 +160,7 @@ export function generatePlaywright(steps: Step[], links: Link[], { redact = true
     "test('replays the recorded chain', async ({ request }) => {",
     ...(plan.sent.length > CALLS_WITHOUT_LIMIT ? [`  ${timeLimit(plan.sent.length)}`] : []),
     ...(plan.blocked.length > 0 ? ['  // The test stops here, before it sends anything.', `  throw new Error(${JSON.stringify(plan.blocked.join('\n'))});`, ''] : []),
-    ...tsVariables(plan, redact).map((line) => `  ${line}`),
+    ...[...tsVariables(plan, redact), ...tsNewValues(plan)].map((line) => `  ${line}`),
     '',
     ...plan.steps.flatMap((step, index) => testStep(step, index, plan, expected(shapes[index], 'a shape or null for each step'))).slice(0, -1),
     '});',

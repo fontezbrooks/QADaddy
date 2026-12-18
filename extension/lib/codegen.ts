@@ -1,9 +1,9 @@
 // Pure: turns steps + links (from correlate.ts) into a TypeScript script. bash.ts writes the bash script and playwright.ts the
 // Playwright test, from the same plan. What plan.ts and bash.ts give is handed on here, so this file is the one to import from.
 import {
-  EMPTY, JS_IDENTIFIER, answerName, buildPlan, expiryComment, inComment, intro, jsAccess, label, nothingToReplay, pathKey, renewal, requiredNames, runCommand, runIntro,
+  EMPTY, JS_IDENTIFIER, NEW_IN_EACH_RUN, answerName, buildPlan, expiryComment, inComment, intro, jsAccess, label, nothingToReplay, pathKey, renewal, requiredNames, runCommand, runIntro,
 } from './plan.ts';
-import type { Json, JsonBody, JsonPath, Link, LinkedHeader, PartsBody, Plan, PlannedBase, PlannedBody, PlannedStep, Ref, SecretPart, SentStep, Step } from './types.ts';
+import type { Json, JsonBody, JsonPath, Link, LinkedHeader, NewValue, PartsBody, Plan, PlannedBase, PlannedBody, PlannedStep, Ref, SecretPart, SentStep, Step } from './types.ts';
 
 export { generateBash } from './bash.ts';
 export {
@@ -61,9 +61,14 @@ export function tsUrl(step: SentStep, plan: Plan): string {
 /** The headers of a step as an object literal. `asText` wraps a linked value that is a whole header, for a client that takes text only. */
 export function tsHeaders(step: Pick<SentStep, 'headers'>, plan: Plan, asText = (expression: string): string => expression): string {
   const linked = ({ ref, prefix }: LinkedHeader): string => (prefix === '' ? asText(tsRef(ref, plan)) : `\`${escapeTemplate(prefix)}\${${tsRef(ref, plan)}}\``);
-  const headers = step.headers.map((header) => `${jsKey(header.name)}: ${header.ref ? linked(header) : header.secret ?? header.base ?? JSON.stringify(header.value)}`);
+  const headers = step.headers.map((header) => `${jsKey(header.name)}: ${header.ref ? linked(header) : header.newValue?.name ?? header.secret ?? header.base ?? JSON.stringify(header.value)}`);
   return headers.length > 0 ? `{ ${headers.join(', ')} }` : '{}';
 }
+
+/** The code that makes a new value. */
+export const tsNewValue = ({ isQuoted }: NewValue): string => (isQuoted ? '`"${crypto.randomUUID()}"`' : 'crypto.randomUUID()');
+/** A `const` for each value that is new in each run. It belongs into the function that sends the calls, which can run more than once. */
+export const tsNewValues = ({ newValues }: Plan): string[] => (newValues.length === 0 ? [] : [`// ${NEW_IN_EACH_RUN}`, ...newValues.map((value) => `const ${value.name} = ${tsNewValue(value)};`)]);
 
 /** The body of a step: a string, or a literal of the JSON value. */
 export const tsBody = (body: PlannedBody, plan: Plan): string => (body.raw !== undefined ? JSON.stringify(body.raw) : body.parts ? tsParts(body, plan) : tsValue(body.json, [], body, plan));
@@ -72,7 +77,7 @@ function tsStep(step: PlannedStep, index: number, plan: Plan): string[] {
   if (step.leftOut !== undefined) return [`  // ${inComment(step.leftOut)}`, `  console.error(${JSON.stringify(step.leftOut)});`];
   const body = step.body === null ? [] : [tsBody(step.body, plan)];
   const args = [JSON.stringify(step.method), tsUrl(step, plan), tsHeaders(step, plan), ...body];
-  return [`  // ${index + 1}. ${inComment(label(step, plan))}`, `  const ${step.name} = await call(${args.join(', ')});`];
+  return [`  // ${index + 1}. ${inComment(label(step, plan))}`, ...step.notSent.map((line) => `  // ${inComment(line)}`), `  const ${step.name} = await call(${args.join(', ')});`];
 }
 
 /** A `const` for each base URL and each secret, read from the environment. `missing` comes from tsMissing. */
@@ -186,6 +191,7 @@ export function generateTypeScript(steps: Step[], links: Link[], { redact = true
     '}',
     '',
     'export async function runChain() {',
+    ...tsNewValues(plan).map((line) => `  ${line}`),
     ...plan.steps.flatMap((step, index) => tsStep(step, index, plan)),
     `  return { ${plan.sent.map(({ name }) => name).join(', ')} };`,
     '}',

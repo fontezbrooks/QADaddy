@@ -1,17 +1,16 @@
 // Pure: takes the secrets out of the entries of a recording that is saved. Each secret is replaced by a stand-in,
 // the same one everywhere, so the engine still finds where a value came from and the file gives the same script.
 // The entries are walked twice by the same code: once to note the secrets, once to replace them.
-import { PASSWORD_FIELD, PLAIN_SEGMENT, SECRET_FIELD, SECRET_HEADER, hardCoded, isHardCodedHeader, secretFields } from './codegen.ts';
+import { PASSWORD_FIELD, PLAIN_SEGMENT, SECRET_FIELD, hardCoded, secretFields } from './codegen.ts';
 import { SCHEME, correlate, expected, formFields, isIdLike, isLinkable, leaves, parseJson } from './correlate.ts';
 import { entryToStep } from './har.ts';
+import { isSecretHeaderName, ruleOf } from './headers.ts';
 import type { Action, Json, JsonPath, NamedValue, SavedEntry, Step } from './types.ts';
 
 // Names that hold a secret in an answer. Not in a request: a script sends such a value as it was recorded.
 const SECRET_ANSWER_FIELD = /session|jwt|signature|csrf|xsrf|cookie|(backup|recovery).?code|^(authorization|key|otp|pin|sid|sig)$/i;
 // Names under which a number of any length is a secret, as under that of a password. Elsewhere a short one is a count: `tokens: 42`.
 const SECRET_CODE_FIELD = /(backup|recovery).?code|^(otp|pin)$/i;
-// Headers no script sends unless they are linked, so more names can count. ":authority" is the host in HTTP/2.
-const SECRET_UNSENT_HEADER = /^(?!:).*(auth|key|session|signature|credential|csrf|xsrf)/i;
 const DIGITS = /^\d{6,}$/;
 // A token or a password this long is also replaced inside a longer text. A shorter one is too likely to be a part of a word.
 const MIN_LONG = 12;
@@ -200,12 +199,14 @@ const cleanCookies = (text: string, visit: Visit): string => text.replace(/([^=;
 });
 const cleanSetCookie = (text: string, visit: Visit): string => text.split('\n').map((line) => line.replace(/^[^;]*/, (pair) => cleanCookies(pair, visit))).join('\n');
 
-const isSecretHeader = (name: string): boolean => SECRET_HEADER.test(name) || SECRET_FIELD.test(name) || (!isHardCodedHeader(name) && SECRET_UNSENT_HEADER.test(name));
+// What a script reads from a variable is hidden, and so is a header with a secret name that a script leaves out.
+const isSecretHeader = (header: NamedValue): boolean => isSecretHeaderName(header.name) || ruleOf(header) === 'secret';
 
-function cleanHeader({ name, value }: NamedValue, visit: Visit): NamedValue {
+function cleanHeader(header: NamedValue, visit: Visit): NamedValue {
+  const { name, value } = header;
   if (/^cookie$/i.test(name)) return { name, value: cleanCookies(value, visit) };
   if (/^set-cookie$/i.test(name)) return { name, value: cleanSetCookie(value, visit) };
-  if (!isSecretHeader(name)) return { name, value: cleanText(value, visit, REQUEST) };
+  if (!isSecretHeader(header)) return { name, value: cleanText(value, visit, REQUEST) };
   const [, scheme = '', token = value] = SCHEME.exec(value) ?? [];
   return { name, value: `${scheme}${visit.secret(token, { isTyped: true })}` };
 }

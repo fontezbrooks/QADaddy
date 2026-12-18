@@ -170,6 +170,14 @@ const cleanHeader = (header: NamedValue, visit: Visit): NamedValue => {
     return { name, value: cleanText(value, visit, REQUEST) };
   }
   const [, scheme = "", token = value] = SCHEME.exec(value) ?? [];
+  // A script makes such a key itself, in quotes when it was recorded in quotes.
+  const quoted =
+    ruleOf(header) === "new"
+      ? /^"(?<key>.+)"$/u.exec(value)?.groups?.key
+      : undefined;
+  if (quoted !== undefined) {
+    return { name, value: `"${visit.secret(quoted, { isTyped: true })}"` };
+  }
   return { name, value: `${scheme}${visit.secret(token, { isTyped: true })}` };
 };
 

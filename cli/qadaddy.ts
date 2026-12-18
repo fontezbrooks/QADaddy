@@ -129,10 +129,14 @@ function shownOptions(options: string[]): string[] {
   });
 }
 
+// The addresses that this run was given, BASE_URL, BASE_URL_2 and so on, without their values: one can name an internal system. An empty
+// one is among them, because the test does not take the recorded address for it either.
+const givenAddresses = (): string[] => Object.keys(process.env).filter((name) => /^BASE_URL(_\d+)?$/.test(name)).sort().map((name) => `${name}=${HIDDEN}`);
+
 /** The command that makes and starts the test of one recording again, as a person types it. */
 function commandOf(file: string, format: Format, options: string[]): string {
   const shown = shownOptions(options);
-  return ['npx qadaddy run', ...(format === 'playwright' ? [] : [`--${format}`]), shellWord(file), ...(shown.length === 0 ? [] : ['--', ...shown])].join(' ');
+  return [...givenAddresses(), 'npx qadaddy run', ...(format === 'playwright' ? [] : [`--${format}`]), shellWord(file), ...(shown.length === 0 ? [] : ['--', ...shown])].join(' ');
 }
 
 const projectRequire = createRequire(join(process.cwd(), 'package.json'));

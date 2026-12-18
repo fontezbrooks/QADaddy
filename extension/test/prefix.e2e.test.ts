@@ -116,12 +116,14 @@ let got: unknown[] = [];
 const siteAnswer = (
   method: string,
   path: string
-): [status: number, body: unknown] =>
-  path === "/login"
-    ? [200, { accessToken: "token-of-this-run-0001" }]
-    : method === "POST"
-      ? [201, { id: UUID }]
-      : [200, { id: UUID, text: "hi" }];
+): [status: number, body: unknown] => {
+  if (path === "/login") {
+    return [200, { accessToken: "token-of-this-run-0001" }];
+  }
+  return method === "POST"
+    ? [201, { id: UUID }]
+    : [200, { id: UUID, text: "hi" }];
+};
 
 before(async () => {
   server = createServer((request, response) => {

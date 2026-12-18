@@ -30,6 +30,7 @@ import {
   parse,
   responseId,
   stringOf as textOf,
+  fieldOf,
 } from "../../extension/test/helpers.ts";
 import { itemsOf, ranOf } from "./reading.ts";
 import type { Item } from "./reading.ts";
@@ -108,8 +109,10 @@ const get = (
   cookie: string,
   base = app.base
 ): Promise<Response> => fetch(base + path, { headers: { Cookie: cookie } });
-const getData = async (path: string, cookie: string): Promise<unknown> =>
-  read(await (await get(path, cookie)).json(), "data");
+const getData = async (path: string, cookie: string): Promise<unknown> => {
+  const response = await get(path, cookie);
+  return read(await response.json(), "data");
+};
 
 /** Asks for the CSRF token: the token, and the cookie the answer set ('' when it set none). */
 const askForToken = async (
@@ -154,7 +157,10 @@ test("by default GET /api/csrf sets no cookie, and the session goes on working",
 
     assert.deepEqual(first.setCookie, []);
     assert.equal(second.csrfToken, first.csrfToken, "one session, one token");
-    assert.equal((await get("/api/assets", cookie, plain.base)).status, 200);
+    assert.equal(
+      await fieldOf(get("/api/assets", cookie, plain.base), "status"),
+      200
+    );
   } finally {
     await plain.stop();
   }
@@ -174,15 +180,14 @@ test("with AUTH_ROTATE_SESSION=on, GET /api/csrf sets a session cookie with a ne
     old.startsWith(`${SESSION_COOKIE}=`) && fresh !== old,
     "a new value, not the old one with a new expiry"
   );
-  assert.equal((await get("/api/assets", fresh)).status, 200);
+  assert.equal(await fieldOf(get("/api/assets", fresh), "status"), 200);
   assert.equal(
-    (await get("/api/assets", old)).status,
+    await fieldOf(get("/api/assets", old), "status"),
     401,
     "the session that was replaced is gone"
   );
-  const session: unknown = await (
-    await get("/api/auth/get-session", fresh)
-  ).json();
+  const sessionResponse = await get("/api/auth/get-session", fresh);
+  const session: unknown = await sessionResponse.json();
   assert.equal(
     read(session, "user", "email"),
     DEMO_USER.email,
@@ -196,12 +201,12 @@ test("the CSRF token changes with the session: the new session writes with the t
 
   assert.notEqual(second.csrfToken, first.csrfToken);
   assert.equal(
-    (await createClock(second.cookie, first.csrfToken)).status,
+    await fieldOf(createClock(second.cookie, first.csrfToken), "status"),
     403,
     "the token of the replaced session"
   );
   assert.equal(
-    (await createClock(second.cookie, second.csrfToken)).status,
+    await fieldOf(createClock(second.cookie, second.csrfToken), "status"),
     201
   );
 });
@@ -216,15 +221,16 @@ test("the call that replaces a session has no URL: over HTTP it is a 404 and the
 
   assert.equal(response.status, 404);
   assert.deepEqual(response.headers.getSetCookie(), []);
-  assert.equal((await get("/api/assets", cookie)).status, 200);
+  assert.equal(await fieldOf(get("/api/assets", cookie), "status"), 200);
 });
 
 test("token calls made at once with one cookie each get a new session or a 401, never a 500", async () => {
   const cookie = await signIn();
 
-  const statuses = (
-    await Promise.all(Array.from({ length: 8 }, () => get("/api/csrf", cookie)))
-  ).map((response) => response.status);
+  const allResponses = await Promise.all(
+    Array.from({ length: 8 }, () => get("/api/csrf", cookie))
+  );
+  const statuses = allResponses.map((response) => response.status);
 
   assert.ok(statuses.includes(200), `one of them wins: ${statuses}`);
   assert.deepEqual(
@@ -232,7 +238,7 @@ test("token calls made at once with one cookie each get a new session or a 401, 
     []
   );
   assert.equal(
-    (await get("/api/assets", cookie)).status,
+    await fieldOf(get("/api/assets", cookie), "status"),
     401,
     "the cookie they shared is gone"
   );

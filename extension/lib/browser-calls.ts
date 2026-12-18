@@ -388,12 +388,8 @@ export const checkedCalls = ({
     );
     const took =
       (endOf(itemAt(kept, index)) - timeOf(itemAt(actions, at))) / 1000;
-    const seconds =
-      took > SLOW_S
-        ? Math.round(2 * took)
-        : needed.has(index) && delay > 1
-          ? delay
-          : 0;
+    const neededSeconds = needed.has(index) && delay > 1 ? delay : 0;
+    const seconds = took > SLOW_S ? Math.round(2 * took) : neededSeconds;
     return {
       index,
       ...(isFromBefore && nth > 1 ? { nth } : {}),

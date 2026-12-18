@@ -200,7 +200,7 @@ const ODD_IN_FILE: Record<string, Record<string, unknown>> = {
     secret: "PASSWORD",
   },
 };
-const opened = (actions: unknown[]) =>
+const first = (actions: unknown[]) =>
   fromHar(
     JSON.stringify({
       log: { entries: CSRF, _QADaddy: { version: 1, actions } },
@@ -221,10 +221,10 @@ for (const [what, odd] of Object.entries(ODD_IN_FILE)) {
     ];
     const bad = { ...good[1], at: at(2), ...odd };
 
-    const recording = opened([good[0], bad, good[1]]);
+    const recording = first([good[0], bad, good[1]]);
 
     assert.deepEqual(recording.actions, good);
-    assert.equal(browserTest(recording).text, browserTest(opened(good)).text);
+    assert.equal(browserTest(recording).text, browserTest(first(good)).text);
     assert.match(browserTest(recording).text, /repeats the recorded clicks/u);
   });
 }

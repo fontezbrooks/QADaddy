@@ -61,13 +61,12 @@ export default function SignInPage() {
     <main className="narrow">
       <h1>{labels.title}</h1>
       <p className="lede">Assets and Rooms, the demo site for QADaddy.</p>
-      <p
+      <output
         className={error ? "message error" : "message"}
-        role="status"
         aria-live="polite"
       >
         {error}
-      </p>
+      </output>
       <form onSubmit={handleSubmit}>
         {mode === "sign-up" && (
           <label>

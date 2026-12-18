@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { GENERATORS, chainOf, fromHar } from "../../extension/lib/recording.ts";
-import { get, itemAt, parse } from "../../extension/test/helpers.ts";
+import { get, itemAt, parse, fieldOf } from "../../extension/test/helpers.ts";
 import {
   CLI,
   FIXTURES,
@@ -92,7 +92,7 @@ test("a file that starts with a byte order mark opens, as it does in the panel",
   write(folder, "a.har", `\uFEFF${saved()}`);
 
   assert.equal(
-    (await cli(["generate", "a.har"], { cwd: folder })).stdout,
+    await fieldOf(cli(["generate", "a.har"], { cwd: folder }), "stdout"),
     scriptOf(saved(), "playwright")
   );
 });
@@ -186,12 +186,13 @@ test("run ends with the exit code of Playwright", async () => {
 
   for (const code of [0, 1, 7]) {
     assert.equal(
-      (
-        await cli(["run", "a.har.json"], {
+      await fieldOf(
+        cli(["run", "a.har.json"], {
           cwd: folder,
           env: { FAKE_EXIT: String(code) },
-        })
-      ).code,
+        }),
+        "code"
+      ),
       code
     );
   }

@@ -137,13 +137,10 @@ const recordChain = (): Promise<Chain> =>
           await page.getByLabel("Type").focus();
           await page.keyboard.press("v");
         });
-        await until(
-          async () =>
-            (await list()).some(
-              ([text]) => text === 'Choose "Video" in "Type"'
-            ),
-          "the choice"
-        );
+        await until(async () => {
+          const listed = await list();
+          return listed.some(([text]) => text === 'Choose "Video" in "Type"');
+        }, "the choice");
         await toggle();
         await until(() => panel.locator("#save").isEnabled(), "the last click");
         await panel.check("input[name=language][value=browser]");
@@ -221,10 +218,8 @@ test(
       await create(page, "Boardroom", "Create room");
       await page.locator(".keys > summary").click();
       all.push(await surveyLocators(page));
-      const data: unknown = get(
-        await (await page.request.get(`${app.base}/api/rooms`)).json(),
-        "data"
-      );
+      const response = await page.request.get(`${app.base}/api/rooms`);
+      const data: unknown = get(await response.json(), "data");
       const rows = await surveyRows(
         page,
         new Set(itemsOf(data).map(({ id }) => id))
@@ -397,10 +392,10 @@ test(
         await panel.check("#clicks");
         await begin();
         await create(page, "Late room", "Create room");
-        await until(
-          async () => (await output()).includes('Click \\"Create room\\"'),
-          "the test"
-        );
+        await until(async () => {
+          const written = await output();
+          return written.includes('Click \\"Create room\\"');
+        }, "the test");
         assert.equal(await shownText(panel.locator("#note")), SIGNED_OUT);
         await panel.check("input[name=language][value=playwright]");
         assert.match(
@@ -433,13 +428,12 @@ test(
           mimeType: "application/json",
           buffer: Buffer.from(JSON.stringify(old)),
         });
-        await until(
-          async () =>
-            (await output()).startsWith(
-              "// No browser test: 2 of the 2 recorded actions have no locator"
-            ),
-          "the comment"
-        );
+        await until(async () => {
+          const written = await output();
+          return written.startsWith(
+            "// No browser test: 2 of the 2 recorded actions have no locator"
+          );
+        }, "the comment");
       }
     );
   }

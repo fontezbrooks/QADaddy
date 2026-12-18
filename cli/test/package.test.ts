@@ -140,13 +140,16 @@ let packed: Promise<Packed> | undefined;
  * What each test below needs: the packed tool, installed in an empty folder. It is installed once, for all of them. When that
  * fails, each test that needs it fails with the same words, so one cause is not read as several faults.
  */
-const theInstalledTool = (): Promise<Packed> => {
+const theInstalledTool = async (): Promise<Packed> => {
   packed ??= installPacked();
-  return packed.catch((error: unknown) => {
+  try {
+    return await packed;
+  } catch (error) {
     throw new Error(
-      `This test needs the packed tool installed in an empty folder, and that failed: ${messageOf(error)}`
+      `This test needs the packed tool installed in an empty folder, and that failed: ${messageOf(error)}`,
+      { cause: error }
     );
-  });
+  }
 };
 
 test("the packed tool installs in an empty folder without a network or an account, and prints a script there", async () => {

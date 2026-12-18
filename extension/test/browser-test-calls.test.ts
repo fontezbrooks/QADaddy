@@ -133,9 +133,9 @@ test("a call with an address that cannot be decoded is named as it is", () => {
 });
 
 test("a write that follows on another call of the action is awaited, however long that one took", () => {
-  const slow = { ...call(5, "GET", "/api/csrf"), time: 6000 };
+  const late = { ...call(5, "GET", "/api/csrf"), time: 6000 };
   const text = textOf(
-    [slow, call(11.5, "POST", "/api/rooms")],
+    [late, call(11.5, "POST", "/api/rooms")],
     [open(1), click(4.9, "Create")]
   );
 

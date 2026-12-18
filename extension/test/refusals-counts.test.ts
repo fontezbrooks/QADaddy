@@ -357,7 +357,7 @@ test("which steps get a test: the id of a person in the answer to a write is not
 });
 
 test("which steps get a test: ids in a query, a form and a JSON body, and an unticked link is an id from the recording", () => {
-  const query = harEntry({
+  const search = harEntry({
     url: `${API}/search?note=${UUID}`,
     headers: BEARER,
     second: 3,
@@ -378,7 +378,7 @@ test("which steps get a test: ids in a query, a form and a JSON body, and an unt
     second: 5,
   });
 
-  const others = callsOf([SIGN_IN, MAKE, query, form, json]).filter((call) =>
+  const others = callsOf([SIGN_IN, MAKE, search, form, json]).filter((call) =>
     call.startsWith("other user")
   );
   assert.deepEqual(others, [

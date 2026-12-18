@@ -21,6 +21,7 @@ import {
   responseId,
   stringOf as textOf,
   there,
+  fieldOf,
 } from "../../extension/test/helpers.ts";
 import { itemOf, itemsOf } from "./reading.ts";
 import type { Item } from "./reading.ts";
@@ -69,13 +70,12 @@ const signIn = async (): Promise<string> => {
     .join("; ");
 };
 
-const getData = async (path: string, cookie: string): Promise<unknown> =>
-  get(
-    await (
-      await fetch(app.base + path, { headers: { Cookie: cookie } })
-    ).json(),
-    "data"
-  );
+const getData = async (path: string, cookie: string): Promise<unknown> => {
+  const response = await fetch(app.base + path, {
+    headers: { Cookie: cookie },
+  });
+  return get(await response.json(), "data");
+};
 
 const serverState = async (
   cookie: string
@@ -161,17 +161,12 @@ const keyChainIds = keyChain.filter(isDemoWrite).slice(0, 2).map(responseId);
 const recordedKey = keyInRecording();
 const ANY_KEY = /[0-9a-f]{64}/u;
 
-const listKeys = async (cookie: string): Promise<Item[]> =>
-  itemsOf(
-    get(
-      await (
-        await fetch(`${app.base}/api/auth/api-key/list`, {
-          headers: { Cookie: cookie },
-        })
-      ).json(),
-      "apiKeys"
-    )
-  );
+const listKeys = async (cookie: string): Promise<Item[]> => {
+  const response = await fetch(`${app.base}/api/auth/api-key/list`, {
+    headers: { Cookie: cookie },
+  });
+  return itemsOf(get(await response.json(), "apiKeys"));
+};
 
 const createKey = async (cookie: string): Promise<Item & { key: string }> => {
   const response = await post(
@@ -224,7 +219,8 @@ for (const [language, command, file, generate, needs] of languages) {
         "the recorded key is not in the script"
       );
       await checkTwoRuns(command, wholeScript(), () => chainEnv(), keyChainIds);
-      const newKeys = (await listKeys(cookie)).filter(
+      const listedKeys = await listKeys(cookie);
+      const newKeys = listedKeys.filter(
         ({ id }) => !keysBefore.some((key) => key.id === id)
       );
       assert.equal(newKeys.length, RUNS, "each run created its own key");
@@ -262,7 +258,7 @@ for (const [language, command, file, generate, needs] of languages) {
       await checkTwoRuns(
         command,
         keyOnlyScript(),
-        async (cookie) => keyEnv((await createKey(cookie)).key),
+        async (cookie) => keyEnv(await fieldOf(createKey(cookie), "key")),
         keyChainIds
       );
     }
@@ -290,14 +286,15 @@ for (const [language, command, file, generate, needs] of languages) {
       const cookie = await signIn();
       const revoked = await createKey(cookie);
       assert.equal(
-        (
-          await post(
+        await fieldOf(
+          post(
             app.base,
             "/api-key/delete",
             { keyId: revoked.id },
             { Cookie: cookie }
-          )
-        ).status,
+          ),
+          "status"
+        ),
         200
       );
       const beforeRun = await serverState(cookie);

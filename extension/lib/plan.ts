@@ -185,8 +185,8 @@ const sameOrigin = (a: Step, b: Step): boolean => originOf(a) === originOf(b);
 
 // The first left-out step that set a cookie which a later step to its origin sends, and which no step
 // that is sent had set by then. -1 when there is none. `steps` come from withoutLeftOut.
-const lostCookieSetter = (steps: ReplayedStep[]): number => {
-  return steps.findIndex((setter, at) =>
+const lostCookieSetter = (steps: ReplayedStep[]): number =>
+  steps.findIndex((setter, at) =>
     (setter.lostCookies ?? []).some((name) =>
       steps.some(
         (step, index) =>
@@ -202,7 +202,6 @@ const lostCookieSetter = (steps: ReplayedStep[]): number => {
       )
     )
   );
-};
 
 type CookieMode = "jar" | "variable";
 

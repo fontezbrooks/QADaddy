@@ -92,9 +92,8 @@ interface DevToolsClient {
 
 /** A minimal DevTools-protocol client over the browser's WebSocket. */
 const connect = async (port: number): Promise<DevToolsClient> => {
-  const version: unknown = await (
-    await fetch(`http://127.0.0.1:${port}/json/version`)
-  ).json();
+  const versionResponse = await fetch(`http://127.0.0.1:${port}/json/version`);
+  const version: unknown = await versionResponse.json();
   const socket = new WebSocket(
     textOf(get(version, "webSocketDebuggerUrl"), "the address of the browser")
   );
@@ -264,9 +263,8 @@ const endAccess = async (
   base: string,
   key: string | null
 ): Promise<void> => {
-  const cookie = (await context.cookies(base))
-    .map(({ name, value }) => `${name}=${value}`)
-    .join("; ");
+  const kept = await context.cookies(base);
+  const cookie = kept.map(({ name, value }) => `${name}=${value}`).join("; ");
   const post = (path: string, body: object) =>
     fetch(`${base}/api/auth${path}`, {
       method: "POST",
@@ -278,16 +276,10 @@ const endAccess = async (
       body: JSON.stringify(body),
     });
   if (key !== null) {
-    const apiKeys = itemsOf(
-      get(
-        await (
-          await fetch(`${base}/api/auth/api-key/list`, {
-            headers: { Cookie: cookie },
-          })
-        ).json(),
-        "apiKeys"
-      )
-    );
+    const keysResponse = await fetch(`${base}/api/auth/api-key/list`, {
+      headers: { Cookie: cookie },
+    });
+    const apiKeys = itemsOf(get(await keysResponse.json(), "apiKeys"));
     for (const { id } of apiKeys) {
       await post("/api-key/delete", { keyId: id });
     }

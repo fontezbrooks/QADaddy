@@ -39,6 +39,7 @@ import {
   loadCsrfSteps,
   stringOf as textOf,
   there,
+  fieldOf,
 } from "../../extension/test/helpers.ts";
 import { itemsOf, ranOf } from "./reading.ts";
 import type { Item } from "./reading.ts";
@@ -98,18 +99,20 @@ const signIn = async (): Promise<string> => {
 
 const signOut = async (cookie: string): Promise<void> => {
   assert.equal(
-    (await post(app.base, "/sign-out", {}, { Cookie: cookie })).status,
+    await fieldOf(
+      post(app.base, "/sign-out", {}, { Cookie: cookie }),
+      "status"
+    ),
     200
   );
 };
 
-const getData = async (path: string, cookie: string): Promise<unknown> =>
-  get(
-    await (
-      await fetch(app.base + path, { headers: { Cookie: cookie } })
-    ).json(),
-    "data"
-  );
+const getData = async (path: string, cookie: string): Promise<unknown> => {
+  const response = await fetch(app.base + path, {
+    headers: { Cookie: cookie },
+  });
+  return get(await response.json(), "data");
+};
 
 const serverState = async (
   cookie: string
@@ -356,16 +359,16 @@ test("the sign-in rate limit is on by default and off with AUTH_RATE_LIMIT=off",
   const statuses = async (base: string): Promise<number[]> => {
     const responses: number[] = [];
     for (let attempt = 0; attempt < SIGN_INS_IN_A_ROW; attempt += 1) {
-      responses.push((await post(base, "/sign-in/email", DEMO_USER)).status);
+      responses.push(
+        await fieldOf(post(base, "/sign-in/email", DEMO_USER), "status")
+      );
     }
     return responses;
   };
   const limited = await start(nodePath.join(dir, "limited.db"));
   try {
-    assert.ok(
-      (await statuses(limited.base)).includes(429),
-      "the default server answers 429"
-    );
+    const allStatuses = await statuses(limited.base);
+    assert.ok(allStatuses.includes(429), "the default server answers 429");
   } finally {
     await limited.stop();
   }

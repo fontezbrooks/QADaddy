@@ -75,18 +75,24 @@ const withAccept = (
 
 const asksForJson = (accept: unknown): boolean =>
   /application\/json/u.test(String(accept));
+const notesAnswer = (
+  method: string,
+  path: string
+): [status: number, body: unknown] => {
+  if (path === "/login") {
+    return [200, { accessToken: "token-of-this-run-0001" }];
+  }
+  return method === "POST"
+    ? [201, { id: UUID }]
+    : [200, { id: UUID, text: "hi" }];
+};
 /** The answer of the site: the notes API as JSON, or a page with the same status. */
 const siteAnswer = (
   method: string,
   path: string,
   accept: unknown
 ): { status: number; body: string } => {
-  const [status, value]: [number, unknown] =
-    path === "/login"
-      ? [200, { accessToken: "token-of-this-run-0001" }]
-      : method === "POST"
-        ? [201, { id: UUID }]
-        : [200, { id: UUID, text: "hi" }];
+  const [status, value] = notesAnswer(method, path);
   return { status, body: asksForJson(accept) ? JSON.stringify(value) : PAGE };
 };
 

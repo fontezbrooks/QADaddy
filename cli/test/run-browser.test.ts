@@ -15,6 +15,7 @@ import {
   portOf,
   listening,
   closeServer,
+  fieldOf,
 } from "../../extension/test/helpers.ts";
 import {
   makeProject,
@@ -94,23 +95,25 @@ test("run --browser ends with the exit code of Playwright, and run without it ne
 
   for (const code of [0, 1, 7]) {
     assert.equal(
-      (
-        await cli(["run", "--browser", "a.har.json"], {
+      await fieldOf(
+        cli(["run", "--browser", "a.har.json"], {
           cwd: folder,
           env: { QADADDY_PASSWORD: "x", FAKE_EXIT: String(code) },
-        })
-      ).code,
+        }),
+        "code"
+      ),
       code
     );
   }
   rmSync(path.join(folder, "launched.txt"));
   assert.equal(
-    (
-      await cli(["run", "a.har.json"], {
+    await fieldOf(
+      cli(["run", "a.har.json"], {
         cwd: folder,
         env: { FAKE_LAUNCH: NO_BROWSER },
-      })
-    ).code,
+      }),
+      "code"
+    ),
     0
   );
   assert.equal(existsSync(path.join(folder, "launched.txt")), false);
@@ -141,24 +144,26 @@ test("a browser that does not start for another reason, or another browser, is l
   const folder = makeProject();
   write(folder, "a.har.json", clicked());
   assert.equal(
-    (
-      await cli(["run", "--browser", "a.har.json"], {
+    await fieldOf(
+      cli(["run", "--browser", "a.har.json"], {
         cwd: folder,
         env: {
           QADADDY_PASSWORD: "x",
           FAKE_LAUNCH: "Host system is missing dependencies",
         },
-      })
-    ).code,
+      }),
+      "code"
+    ),
     0
   );
   assert.equal(
-    (
-      await cli(["run", "--browser", "a.har.json", "--", "--browser=firefox"], {
+    await fieldOf(
+      cli(["run", "--browser", "a.har.json", "--", "--browser=firefox"], {
         cwd: folder,
         env: { QADADDY_PASSWORD: "x", FAKE_LAUNCH: NO_BROWSER },
-      })
-    ).code,
+      }),
+      "code"
+    ),
     0
   );
 });
@@ -258,7 +263,7 @@ test("a run that failed names an address whose certificate Node does not trust, 
       assert.doesNotMatch(stderr, /REJECT_UNAUTHORIZED|ignoreHTTPSErrors/u);
     }
     assert.match(
-      (await run([], { NODE_USE_SYSTEM_CA: "1" })).stderr,
+      await fieldOf(run([], { NODE_USE_SYSTEM_CA: "1" }), "stderr"),
       /The computer does not trust it either\. Set NODE_EXTRA_CA_CERTS=<file>/u
     );
 

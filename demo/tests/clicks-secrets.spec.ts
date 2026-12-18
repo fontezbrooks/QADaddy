@@ -11,7 +11,12 @@ import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 
 import { recorderCall } from "../../extension/lib/recorder.ts";
-import { entriesIn, get, itemAt } from "../../extension/test/helpers.ts";
+import {
+  entriesIn,
+  get,
+  itemAt,
+  fieldOf,
+} from "../../extension/test/helpers.ts";
 import * as clicksPage from "./clicks-page.ts";
 import { PASSWORD, create, signIn, smallSite, until } from "./clicks-page.ts";
 import { SETTLE_MS, PAGES, savedActions } from "./clicks-shared.ts";
@@ -101,13 +106,12 @@ for (const isRedacted of [true, false]) {
           await seen('Click "Create room"');
           await page.getByRole("button", { name: "Sign out" }).click();
           await page.waitForURL("**/sign-in");
-          await until(
-            async () =>
-              (await list())
-                .flatMap(([, calls]) => calls)
-                .some((call) => call === "POST /api/auth/sign-out"),
-            "the sign-out"
-          );
+          await until(async () => {
+            const listed = await list();
+            return listed
+              .flatMap(([, calls]) => calls)
+              .some((call) => call === "POST /api/auth/sign-out");
+          }, "the sign-out");
           await toggle();
           await sleep(SETTLE_MS);
 
@@ -143,7 +147,8 @@ for (const isRedacted of [true, false]) {
           );
           // With the secrets kept, the recorded request of the sign-in holds it, in the file and in the script, as before.
           assert.equal(file.includes(PASSWORD), !isRedacted);
-          const whole = `${await panel.locator("html").innerHTML()}${(await outputs()).join("")}`;
+          const texts = await outputs();
+          const whole = `${await panel.locator("html").innerHTML()}${texts.join("")}`;
           assert.equal(whole.includes(PASSWORD), !isRedacted);
         }
       );
@@ -170,7 +175,8 @@ test(
         await page.mouse.click(600, 700);
         await seen('Type "plain" in "Other"');
 
-        assert.deepEqual((await actions()).slice(1), [
+        const noted = await actions();
+        assert.deepEqual(noted.slice(1), [
           'Click "Show"',
           'Type the value of QADADDY_A1 in "Plain"',
           'Type the value of QADADDY_A2 in "Second"',
@@ -196,7 +202,7 @@ test(
         await page.keyboard.type("open-inner-sesame");
         await page.getByRole("button", { name: "Show" }).click();
         await until(
-          async () => (await actions()).length === 4,
+          async () => (await fieldOf(actions(), "length")) === 4,
           "the typing and two clicks"
         );
         await seen('Type the value of QADADDY_A1 in "Plain"');
@@ -223,7 +229,10 @@ test(
         assert.equal(await box.isDisabled(), true, "while recording");
         await page.getByRole("button", { name: "Stay" }).click();
         await page.evaluate(() => fetch("/api/x"));
-        await until(async () => (await list()).length === 1, "the call");
+        await until(
+          async () => (await fieldOf(list(), "length")) === 1,
+          "the call"
+        );
         await sleep(SETTLE_MS);
         await toggle();
         await sleep(SETTLE_MS);
@@ -281,8 +290,9 @@ test(
           const redacted = await outputs();
           await panel.uncheck("#redact");
           results.push([...redacted, ...(await outputs())]);
+          const noted = await actions();
           assert.equal(
-            (await actions()).some((text) => text.startsWith("Click")),
+            noted.some((text) => text.startsWith("Click")),
             isOn
           );
         }
@@ -319,7 +329,7 @@ test(
         // also the click just before Stop
         await seen('Click "Stay"');
         await until(
-          async () => !(await leftBehind(page)).recorder,
+          async () => !(await fieldOf(leftBehind(page), "recorder")),
           "the recorder to go"
         );
         const actionsBefore = await actions();
@@ -352,7 +362,10 @@ test(
         await page.getByRole("link").click();
         await page.getByRole("heading", { name: "Page 2" }).waitFor();
         await toggle();
-        assert.equal(Object.keys((await leftBehind(page)).storage).length, 1);
+        assert.equal(
+          Object.keys(await fieldOf(leftBehind(page), "storage")).length,
+          1
+        );
         assert.equal(
           await panel.locator("#save").isDisabled(),
           true,
@@ -389,7 +402,8 @@ test(
 
         await until(
           async () =>
-            Object.keys((await leftBehind(page)).storage).length === 0,
+            Object.keys(await fieldOf(leftBehind(page), "storage")).length ===
+            0,
           "an empty storage"
         );
         await sleep(SETTLE_MS);
@@ -443,7 +457,10 @@ test(
         await toggle();
         await toggle();
         hold(false);
-        await until(async () => (await actions()).length > 0, "the page");
+        await until(
+          async () => (await fieldOf(actions(), "length")) > 0,
+          "the page"
+        );
         await sleep(SETTLE_MS);
 
         assert.deepEqual(await actions(), [`Open ${page.url()}`]);
@@ -465,16 +482,19 @@ test(
         await page.evaluate(() => fetch("/api/first"));
         await page.click("button");
         // Two actions within the 2 ms that the clocks may differ cannot be told apart. No person is that fast.
-        await until(async () => (await list()).length === 2, "the click");
+        await until(
+          async () => (await fieldOf(list(), "length")) === 2,
+          "the click"
+        );
         await page.focus("input");
         await page.keyboard.type("a");
         await page.click("button");
+        await until(async () => {
+          const listed = await list();
+          return listed.flatMap(([, calls]) => calls).length === 4;
+        }, "four calls");
         await until(
-          async () => (await list()).flatMap(([, calls]) => calls).length === 4,
-          "four calls"
-        );
-        await until(
-          async () => (await list()).length === 4,
+          async () => (await fieldOf(list(), "length")) === 4,
           "the opening, two clicks and the typing"
         );
 
@@ -495,8 +515,9 @@ test(
         await panel
           .getByRole("button", { name: 'Remove: Type "a" in "Search"' })
           .click();
+        const left = await list();
         assert.deepEqual(
-          (await list()).slice(1),
+          left.slice(1),
           [
             ['Click "Buy"', ["POST /api/buy", "GET /api/search?q=a"]],
             ['Click "Buy"', ["POST /api/buy"]],
@@ -504,7 +525,8 @@ test(
           "its call now follows the action before"
         );
         await panel.getByRole("button", { name: "Remove step 3" }).click();
-        assert.deepEqual((await list()).slice(1), [
+        const kept = await list();
+        assert.deepEqual(kept.slice(1), [
           ['Click "Buy"', ["POST /api/buy"]],
           ['Click "Buy"', ["POST /api/buy"]],
         ]);
@@ -526,10 +548,10 @@ test(
       async ({ page, panel, begin, toggle, list, save }) => {
         await begin();
         await page.click("button");
-        await until(
-          async () => (await list()).at(-1)?.[1].length === 1,
-          "the call"
-        );
+        await until(async () => {
+          const listed = await list();
+          return listed.at(-1)?.[1].length === 1;
+        }, "the call");
         await toggle();
         const listBefore = await list();
         const text = await save();
@@ -545,7 +567,10 @@ test(
           mimeType: "application/json",
           buffer: Buffer.from(text),
         });
-        await until(async () => (await list()).length > 0, "the opened list");
+        await until(
+          async () => (await fieldOf(list(), "length")) > 0,
+          "the opened list"
+        );
 
         assert.deepEqual(await list(), listBefore);
         assert.equal(await save(), text);

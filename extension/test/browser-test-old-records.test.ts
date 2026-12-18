@@ -522,14 +522,14 @@ test("a locator that holds the id of its record takes the same id as the row", (
 });
 
 test("when the id of one record begins with the id of another, a locator takes the whole id", () => {
-  const link = { locator: { by: "css", name: 'a[href="/rooms/1234567"]' } };
+  const linked = { locator: { by: "css", name: 'a[href="/rooms/1234567"]' } };
   const text = textOf(
     [listOf(1.5, "/api/rooms", { id: "123456" }, { id: "1234567" })],
     [
       open(1),
       open(3, `${SITE}/rooms/123456`),
       open(5, `${SITE}/rooms/1234567`),
-      click(9, "Second", link),
+      click(9, "Second", linked),
     ]
   );
 

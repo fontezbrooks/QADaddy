@@ -8,28 +8,30 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, start } from './site.mjs';
+import { get, itemAt, parse, recordOf, text as textOf } from '../../extension/test/helpers.ts';
+import { type Item, itemOf } from './reading.ts';
+import { type Site, build, start } from './site.ts';
 
 const MANIFEST = fileURLToPath(new URL('../.next/server/server-reference-manifest.json', import.meta.url));
 const PASSWORD = 'correct-horse-battery';
 const MAX_NAME_LENGTH = 100;
 
-let dir;
-let app;
-let actionId;
-let owner;
+let dir: string;
+let app: Site;
+let actionId: string;
+let owner: string;
 
 /** Sends JSON as the page does: the session cookie, and the CSRF token on a write. */
-async function api(cookie, method, path, body) {
-  const headers = { Origin: app.base, Cookie: cookie, 'Content-Type': 'application/json' };
+async function api(cookie: string, method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+  const headers: Record<string, string> = { Origin: app.base, Cookie: cookie, 'Content-Type': 'application/json' };
   if (method !== 'GET' && !path.startsWith('/api/auth/')) {
-    headers['X-CSRF-Token'] = (await (await fetch(`${app.base}/api/csrf`, { headers: { Cookie: cookie } })).json()).data.csrfToken;
+    headers['X-CSRF-Token'] = textOf(get(await (await fetch(`${app.base}/api/csrf`, { headers: { Cookie: cookie } })).json(), 'data', 'csrfToken'), 'the CSRF token');
   }
-  const response = await fetch(app.base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await fetch(app.base + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   return { status: response.status, json: await response.json().catch(() => null) };
 }
 
-async function signUp(email) {
+async function signUp(email: string): Promise<string> {
   const response = await fetch(`${app.base}/api/auth/sign-up/email`, {
     method: 'POST',
     headers: { Origin: app.base, 'Content-Type': 'application/json' },
@@ -43,8 +45,10 @@ async function signUp(email) {
  * Calls renameRoom(roomId, formData) as React does: argument 0 is the list of arguments, and the
  * form that is argument 1 has its fields under "_1_". Returns the status and what the action returned.
  */
-async function renameRoom(roomId, name, { cookie, origin = app.base, id = actionId } = {}) {
-  const action = id === null ? {} : { 'Next-Action': id };
+async function renameRoom(
+  roomId: unknown, name: string | undefined, { cookie, origin = app.base, id = actionId }: { cookie?: string | undefined; origin?: string; id?: string | null },
+): Promise<{ status: number; type: string; result: unknown; text: string }> {
+  const action: Record<string, string> = id === null ? {} : { 'Next-Action': id };
   const body = new FormData();
   if (name !== undefined) body.set('_1_name', name);
   body.set('0', JSON.stringify([roomId, '$K1']));
@@ -56,9 +60,9 @@ async function renameRoom(roomId, name, { cookie, origin = app.base, id = action
   });
   const text = await response.text();
   // The answer is React's stream of rows, "1:{...}". The action's own result is the row with `name` or `error`.
-  const rows = text.split('\n').flatMap((line) => {
+  const rows = text.split('\n').flatMap((line): unknown[] => {
     try {
-      return [JSON.parse(line.slice(line.indexOf(':') + 1))];
+      return [parse(line.slice(line.indexOf(':') + 1))];
     } catch {
       return [];
     }
@@ -67,20 +71,22 @@ async function renameRoom(roomId, name, { cookie, origin = app.base, id = action
   return { status: response.status, type: response.headers.get('content-type') ?? '', result, text };
 }
 
-async function createRoom(cookie, name = 'Boardroom') {
+async function createRoom(cookie: string, name = 'Boardroom'): Promise<Item> {
   const { status, json } = await api(cookie, 'POST', '/api/rooms', { name });
   assert.equal(status, 201);
-  return json.data;
+  return itemOf(get(json, 'data'));
 }
 
-const nameOf = async (cookie, roomId) => (await api(cookie, 'GET', `/api/rooms/${roomId}`)).json.data.name;
+const nameOf = async (cookie: string, roomId: string): Promise<unknown> => get((await api(cookie, 'GET', `/api/rooms/${roomId}`)).json, 'data', 'name');
+/** What the action says went wrong. '' when it says nothing. */
+const errorIn = (result: unknown): string => textOf(get(result ?? {}, 'error') ?? '', 'the error');
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-actions-'));
   if (!process.env.SKIP_BUILD) build(join(dir, 'build.db'));
-  const ids = Object.entries(JSON.parse(readFileSync(MANIFEST, 'utf8')).node ?? {}).filter(([, action]) => action.exportedName === 'renameRoom').map(([id]) => id);
+  const ids = Object.entries(recordOf(get(parse(readFileSync(MANIFEST, 'utf8')), 'node') ?? {}, 'the actions')).filter(([, action]) => get(action, 'exportedName') === 'renameRoom').map(([id]) => id);
   assert.equal(ids.length, 1, 'the build has one renameRoom Server Action');
-  [actionId] = ids;
+  actionId = itemAt(ids, 0);
   app = await start(join(dir, 'test.db'), { AUTH_RATE_LIMIT: 'off' });
   owner = await signUp('olivia@example.com');
 });
@@ -98,7 +104,7 @@ test('the owner renames a room with the Server Action, and the JSON API then ret
   assert.equal(answer.status, 200);
   assert.match(answer.type, /^text\/x-component/);
   assert.deepEqual(answer.result, { name: 'Main boardroom' });
-  assert.deepEqual((await api(owner, 'GET', `/api/rooms/${room.id}`)).json.data, { ...room, name: 'Main boardroom' });
+  assert.deepEqual(get((await api(owner, 'GET', `/api/rooms/${room.id}`)).json, 'data'), { ...room, name: 'Main boardroom' });
 });
 
 test('without a session the action renames nothing and says to sign in', async () => {
@@ -107,7 +113,7 @@ test('without a session the action renames nothing and says to sign in', async (
   for (const cookie of [undefined, 'better-auth.session_token=not-a-session']) {
     const answer = await renameRoom(room.id, 'Taken over', { cookie });
 
-    assert.match(answer.result?.error ?? '', /Not signed in/, answer.text);
+    assert.match(errorIn(answer.result), /Not signed in/, answer.text);
   }
   assert.equal(await nameOf(owner, room.id), 'Boardroom');
 });
@@ -116,7 +122,7 @@ test('another user cannot rename the room, and neither can a guest who accepted 
   const room = await createRoom(owner);
   const stranger = await signUp('sam@example.com');
   const guest = await signUp('gina@example.com');
-  const invite = (await api(owner, 'POST', `/api/rooms/${room.id}/invites`)).json.data;
+  const invite = itemOf(get((await api(owner, 'POST', `/api/rooms/${room.id}/invites`)).json, 'data'));
   assert.equal((await api(guest, 'POST', `/api/rooms/${room.id}/invites/${invite.id}/accept`)).status, 200);
   assert.equal(await nameOf(guest, room.id), 'Boardroom', 'the guest can read the room');
 
@@ -134,10 +140,10 @@ test('the action validates the name as the JSON API does, and the room id', asyn
   for (const name of [undefined, '', '   ', 'x'.repeat(MAX_NAME_LENGTH + 1)]) {
     const answer = await renameRoom(room.id, name, { cookie: owner });
 
-    assert.match(answer.result?.error ?? '', /"name"/, answer.text);
+    assert.match(errorIn(answer.result), /"name"/, answer.text);
   }
   assert.deepEqual((await renameRoom('00000000-0000-4000-8000-000000000000', 'Nowhere', { cookie: owner })).result, { error: 'Room not found: 00000000-0000-4000-8000-000000000000' });
-  assert.match((await renameRoom(['not', 'a', 'string'], 'Nowhere', { cookie: owner })).result?.error ?? '', /Room not found/);
+  assert.match(errorIn((await renameRoom(['not', 'a', 'string'], 'Nowhere', { cookie: owner })).result), /Room not found/);
   assert.equal(await nameOf(owner, room.id), 'Boardroom');
 });
 

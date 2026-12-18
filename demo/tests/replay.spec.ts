@@ -18,7 +18,7 @@
 // - whole, with only PASSWORD set: the scripts leave the action out and say so, and the JSON calls
 //   before and after it still run. The room keeps its first name, because nothing renamed it.
 // Run alone for the transcript:
-//   node --test tests/replay.spec.mjs
+//   node --test tests/replay.spec.ts
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
@@ -28,11 +28,13 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { correlate } from '../../extension/lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../../extension/lib/codegen.ts';
+import type { Step } from '../../extension/lib/types.ts';
 import {
-  isDemoWrite, isKeyCreate, isSignIn, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, loadKeyOnlySteps, loadShareSteps,
-  responseId,
+  get, isDemoWrite, isSignIn, itemAt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, loadKeyOnlySteps, loadShareSteps,
+  parse, recordedKey as keyInRecording, responseId, text as textOf, there,
 } from '../../extension/test/helpers.ts';
-import { build, start } from './site.mjs';
+import { type Item, itemOf, itemsOf, ranOf } from './reading.ts';
+import { type Site, build, start } from './site.ts';
 
 // Async, so the test process can go on reading the server's output while a script runs.
 const run = promisify(execFile);
@@ -41,7 +43,7 @@ const SIGN_INS_IN_A_ROW = 5; // more than Better Auth's default of 3 per 10 seco
 // The seeded user. Local test credentials, printed in the README; not a secret.
 const DEMO_USER = { email: 'demo@example.com', password: 'demo-password' };
 
-const hasTool = (tool) => {
+const hasTool = (tool: string): boolean => {
   try {
     execFileSync(tool, ['--version'], { stdio: 'ignore' });
     return true;
@@ -58,8 +60,8 @@ const { links } = correlate(steps);
 const csrfWrites = loadCsrfWriteSteps();
 const recordedIds = csrfWrites.slice(0, 2).map(responseId);
 
-let dir;
-let app;
+let dir: string;
+let app: Site;
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-replay-'));
@@ -72,7 +74,7 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const post = (base, path, body, headers = {}) =>
+const post = (base: string, path: string, body: object, headers: Record<string, string> = {}): Promise<Response> =>
   fetch(`${base}/api/auth${path}`, {
     method: 'POST',
     // A browser sends Origin on every POST; Better Auth checks it.
@@ -81,34 +83,37 @@ const post = (base, path, body, headers = {}) =>
   });
 
 /** Signs the demo user in and returns the session as a Cookie header value. */
-async function signIn() {
+async function signIn(): Promise<string> {
   const response = await post(app.base, '/sign-in/email', DEMO_USER);
   assert.equal(response.status, 200, `sign-in failed: ${await response.text()}`);
   return response.headers.getSetCookie().map((line) => line.split(';')[0]).join('; ');
 }
 
-async function signOut(cookie) {
+async function signOut(cookie: string): Promise<void> {
   assert.equal((await post(app.base, '/sign-out', {}, { Cookie: cookie })).status, 200);
 }
 
-const getData = async (path, cookie) => (await (await fetch(app.base + path, { headers: { Cookie: cookie } })).json()).data;
+const getData = async (path: string, cookie: string): Promise<unknown> => get(await (await fetch(app.base + path, { headers: { Cookie: cookie } })).json(), 'data');
 
-async function serverState(cookie) {
-  return { assets: await getData('/api/assets', cookie), rooms: await getData('/api/rooms', cookie) };
+async function serverState(cookie: string): Promise<{ assets: Item[]; rooms: Item[] }> {
+  return { assets: itemsOf(await getData('/api/assets', cookie)), rooms: itemsOf(await getData('/api/rooms', cookie)) };
 }
 
 // The scripts get nothing from the caller's shell that they could use in place of a value they should find themselves.
 const { COOKIE: ignoredCookie, EMAIL: ignoredEmail, PASSWORD: ignoredPassword, X_API_KEY: ignoredKey, X_CSRF_TOKEN: ignoredToken, ...cleanEnv } = process.env;
-const scriptEnv = (cookie) => ({ ...cleanEnv, BASE_URL: app.base, COOKIE: cookie });
+const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: app.base, COOKIE: cookie });
 
 /**
  * `env` gets the cookie of the session the server state is read with, for a script that uses that session.
  * `recorded` holds the ids of the recording the script was made from.
  * `moreIds` checks what else a run left in its new room and returns the ids of it.
  */
-async function checkTwoRuns(command, script, env = scriptEnv, recorded = recordedIds, moreIds = async () => []) {
+async function checkTwoRuns(
+  command: string, script: string, env: (cookie: string) => NodeJS.ProcessEnv | Promise<NodeJS.ProcessEnv> = scriptEnv,
+  recorded = recordedIds, moreIds: (room: Item, cookie: string) => Promise<string[]> = async () => [],
+): Promise<void> {
   const cookie = await signIn();
-  const created = [];
+  const created: string[] = [];
   for (let attempt = 1; attempt <= RUNS; attempt += 1) {
     const beforeRun = await serverState(cookie);
     await run(command, [script], { env: await env(cookie) });
@@ -118,15 +123,16 @@ async function checkTwoRuns(command, script, env = scriptEnv, recorded = recorde
     const newRooms = afterRun.rooms.slice(beforeRun.rooms.length);
     assert.equal(newAssets.length, 1, 'each run creates exactly one clock');
     assert.equal(newRooms.length, 1, 'each run creates exactly one room');
-    assert.deepEqual(newRooms[0].assetIds, [newAssets[0].id], 'the new clock is in the new room');
-    created.push(newAssets[0].id, newRooms[0].id, ...(await moreIds(newRooms[0], cookie)));
+    const [asset, room] = [itemAt(newAssets, 0), itemAt(newRooms, 0)];
+    assert.deepEqual(room.assetIds, [asset.id], 'the new clock is in the new room');
+    created.push(asset.id, room.id, ...(await moreIds(room, cookie)));
   }
   assert.ok(created.length >= RUNS * 2);
   assert.equal(new Set(created).size, created.length, 'every run got fresh ids');
   for (const id of created) assert.ok(!recorded.includes(id), 'no recorded id was reused');
 }
 
-function writeScript(name, text) {
+function writeScript(name: string, text: string): string {
   const script = join(dir, name);
   writeFileSync(script, text);
   return script;
@@ -178,11 +184,11 @@ test('with the session signed out, both scripts stop at the first call with 401'
 const wholeChain = loadCsrfSteps();
 const wholeLinks = correlate(wholeChain).links;
 // Only PASSWORD: no COOKIE, no EMAIL, no X_CSRF_TOKEN. The recorded session was signed out before the fixture was written.
-const chainEnv = (extra = { PASSWORD: DEMO_USER.password }, base = app.base) => ({ ...cleanEnv, BASE_URL: base, ...extra });
+const chainEnv = (extra: NodeJS.ProcessEnv = { PASSWORD: DEMO_USER.password }, base = app.base): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: base, ...extra });
 const languages = [
   ['bash', 'bash', 'whole.sh', generateBash, skip],
   ['TypeScript', process.execPath, 'whole.mts', generateTypeScript, false],
-];
+] as const;
 
 for (const [language, command, file, generate, needs] of languages) {
   const script = () => writeScript(file, generate(wholeChain, wholeLinks));
@@ -190,7 +196,7 @@ for (const [language, command, file, generate, needs] of languages) {
   test(`${language}: the whole recorded chain, sign-in included, runs twice with only PASSWORD set`, { skip: needs }, async () => {
     const text = generate(wholeChain, wholeLinks);
 
-    assert.ok(isSignIn(wholeChain[0]), 'the chain starts with the sign-in');
+    assert.ok(isSignIn(itemAt(wholeChain, 0)), 'the chain starts with the sign-in');
     assert.doesNotMatch(text, /\bCOOKIE\b|X_CSRF_TOKEN|demo-password|session_token/);
     await checkTwoRuns(command, script(), () => chainEnv());
   });
@@ -216,9 +222,10 @@ for (const [language, command, file, generate, needs] of languages) {
     const limited = await start(join(dir, `limited-${file}.db`));
     try {
       const signInOnly = writeScript(`sign-in-${file}`, generate(wholeChain.filter(isSignIn), []));
-      const runs = [];
+      const runs: string[] = [];
       for (let attempt = 0; attempt < SIGN_INS_IN_A_ROW; attempt += 1) {
-        runs.push(await run(command, [signInOnly], { env: chainEnv(undefined, limited.base) }).then(() => '', (failure) => failure.stderr));
+        const { code, stderr } = await ranOf(run(command, [signInOnly], { env: chainEnv(undefined, limited.base) }));
+        runs.push(code === 0 ? '' : stderr);
       }
 
       assert.equal(runs[0], '', 'the first sign-in works');
@@ -230,8 +237,8 @@ for (const [language, command, file, generate, needs] of languages) {
 }
 
 test('the sign-in rate limit is on by default and off with AUTH_RATE_LIMIT=off', async () => {
-  const statuses = async (base) => {
-    const responses = [];
+  const statuses = async (base: string): Promise<number[]> => {
+    const responses: number[] = [];
     for (let attempt = 0; attempt < SIGN_INS_IN_A_ROW; attempt += 1) responses.push((await post(base, '/sign-in/email', DEMO_USER)).status);
     return responses;
   };
@@ -252,13 +259,13 @@ test('the sign-in rate limit is on by default and off with AUTH_RATE_LIMIT=off',
 // current token of the session it uses.
 
 const writeLinks = correlate(csrfWrites).links;
-const csrfTokenOf = async (cookie) => (await getData('/api/csrf', cookie)).csrfToken;
+const csrfTokenOf = async (cookie: string): Promise<string> => textOf(get(await getData('/api/csrf', cookie), 'csrfToken'), 'the CSRF token');
 
 for (const [language, command, file, generate, needs] of languages) {
   const writesScript = () => writeScript(`writes-${file}`, generate(csrfWrites, writeLinks));
 
   test(`${language}: the three writes alone run twice when given the session's cookie and its current token`, { skip: needs }, async () => {
-    const withCurrentToken = async (cookie) => ({ ...scriptEnv(cookie), X_CSRF_TOKEN: await csrfTokenOf(cookie) });
+    const withCurrentToken = async (cookie: string): Promise<NodeJS.ProcessEnv> => ({ ...scriptEnv(cookie), X_CSRF_TOKEN: await csrfTokenOf(cookie) });
 
     await checkTwoRuns(command, writesScript(), withCurrentToken);
   });
@@ -266,7 +273,7 @@ for (const [language, command, file, generate, needs] of languages) {
   test(`${language}: those writes stop with 403 without the current token, and X_CSRF_TOKEN is asked for when it is not set`, { skip: needs }, async () => {
     const cookie = await signIn();
     const otherSession = await csrfTokenOf(await signIn());
-    const recordedToken = csrfWrites[0].headers.find(({ name }) => name.toLowerCase() === 'x-csrf-token').value;
+    const recordedToken = there(itemAt(csrfWrites, 0).headers.find(({ name }) => name.toLowerCase() === 'x-csrf-token'), 'the token').value;
     const beforeRun = await serverState(cookie);
 
     await assert.rejects(run(command, [writesScript()], { env: scriptEnv(cookie) }), /X_CSRF_TOKEN/);
@@ -286,20 +293,21 @@ const keyChainLinks = correlate(keyChain).links;
 const keyOnly = loadKeyOnlySteps();
 const keyOnlyLinks = correlate(keyOnly).links;
 const keyChainIds = keyChain.filter(isDemoWrite).slice(0, 2).map(responseId);
-const recordedKey = JSON.parse(keyChain.find(isKeyCreate).responseBody).key;
+const recordedKey = keyInRecording();
 const ANY_KEY = /[0-9a-f]{64}/;
 
-const listKeys = async (cookie) => (await (await fetch(`${app.base}/api/auth/api-key/list`, { headers: { Cookie: cookie } })).json()).apiKeys;
+const listKeys = async (cookie: string): Promise<Item[]> => itemsOf(get(await (await fetch(`${app.base}/api/auth/api-key/list`, { headers: { Cookie: cookie } })).json(), 'apiKeys'));
 
-async function createKey(cookie) {
+async function createKey(cookie: string): Promise<Item & { key: string }> {
   const response = await post(app.base, '/api-key/create', { name: 'Replay test' }, { Cookie: cookie });
   const text = await response.text();
   assert.equal(response.status, 200, `no API key: ${text}`);
-  return JSON.parse(text);
+  const created = itemOf(parse(text));
+  return { ...created, key: textOf(created.key, 'the key') };
 }
 
 // Only the key: no COOKIE, no PASSWORD, no X_CSRF_TOKEN.
-const keyEnv = (key) => ({ ...cleanEnv, BASE_URL: app.base, ...(key === undefined ? {} : { X_API_KEY: key }) });
+const keyEnv = (key?: string): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: app.base, ...(key === undefined ? {} : { X_API_KEY: key }) });
 
 test('the recorded API key was revoked before the fixture was written', async () => {
   const response = await fetch(`${app.base}/api/assets`, { headers: { 'X-Api-Key': recordedKey } });
@@ -368,32 +376,32 @@ for (const [language, command, file, generate, needs] of languages) {
 
 const shareChain = loadShareSteps();
 const shareLinks = correlate(shareChain).links;
-const isInvitePath = (step) => /\/invites(\/|$)/.test(new URL(step.url).pathname);
-const isInviteCreate = (step) => step.method === 'POST' && isInvitePath(step);
-const isRevoke = (step) => step.method === 'DELETE' && isInvitePath(step);
+const isInvitePath = (step: Step): boolean => /\/invites(\/|$)/.test(new URL(step.url).pathname);
+const isInviteCreate = (step: Step): boolean => step.method === 'POST' && isInvitePath(step);
+const isRevoke = (step: Step): boolean => step.method === 'DELETE' && isInvitePath(step);
 // Asset, room, invite, then the read that uses the invite's id: the recording as if it had stopped before the revoke.
 const shareUntilRead = shareChain.slice(0, shareChain.findIndex(isRevoke));
-const recordedInviteId = responseId(shareChain.find(isInviteCreate));
+const recordedInviteId = responseId(there(shareChain.find(isInviteCreate), 'the call that makes the invite'));
 const shareIds = [...shareChain.filter(isDemoWrite).slice(0, 2).map(responseId), recordedInviteId];
-const invitesOf = (room, cookie) => getData(`/api/rooms/${room.id}/invites`, cookie);
+const invitesOf = async (room: Item, cookie: string): Promise<Item[]> => itemsOf(await getData(`/api/rooms/${room.id}/invites`, cookie));
 
 for (const [language, command, file, generate, needs] of languages) {
   test(`${language}: the chain four ids deep (clock, room, invite, read the invite) runs twice with only PASSWORD set, with fresh ids at every hop`, { skip: needs }, async () => {
     const text = generate(shareUntilRead, correlate(shareUntilRead).links);
-    const oneNewInvite = async (room, cookie) => {
+    const oneNewInvite = async (room: Item, cookie: string): Promise<string[]> => {
       const invites = await invitesOf(room, cookie);
       assert.equal(invites.length, 1, 'each run made one invite, in the room it had just made');
-      return [invites[0].id];
+      return [itemAt(invites, 0).id];
     };
 
-    assert.ok(shareUntilRead.at(-1).method === 'GET' && shareUntilRead.some((step) => step.url.endsWith(`/invites/${recordedInviteId}`)), 'the invite is read by its id');
+    assert.ok(shareUntilRead.at(-1)?.method === 'GET' && shareUntilRead.some((step) => step.url.endsWith(`/invites/${recordedInviteId}`)), 'the invite is read by its id');
     assert.doesNotMatch(text, /\bCOOKIE\b|X_CSRF_TOKEN|demo-password|session_token/);
     assert.ok(!text.includes(recordedInviteId), 'the recorded invite id is not in the script');
     await checkTwoRuns(command, writeScript(`share-read-${file}`, text), () => chainEnv(), shareIds, oneNewInvite);
   });
 
   test(`${language}: the whole share chain, revoke included, runs twice and each run revokes its own invite`, { skip: needs }, async () => {
-    const noInviteLeft = async (room, cookie) => {
+    const noInviteLeft = async (room: Item, cookie: string): Promise<string[]> => {
       assert.deepEqual(await invitesOf(room, cookie), [], 'the invite the run made is revoked');
       return [];
     };
@@ -427,7 +435,7 @@ for (const [language, command, file, generate, needs] of languages) {
 
   test(`${language}: the JSON calls around a Server Action run twice with only PASSWORD set, and the action is left out`, { skip: needs }, async () => {
     const text = generate(actionChain, actionLinks);
-    const notRenamed = async (room) => {
+    const notRenamed = async (room: Item): Promise<string[]> => {
       assert.equal(room.name, 'Boardroom', 'no run renamed its room: the rename was the Server Action');
       return [];
     };
@@ -443,7 +451,7 @@ for (const [language, command, file, generate, needs] of languages) {
     const { stdout, stderr } = await run(command, [script()], { env: chainEnv() });
 
     assert.match(stderr, LEFT_OUT);
-    assert.equal(stderr.match(/Left out: GET \/\?_rsc=/g).length, 2, 'the two page fetches after the sign-in are named too');
+    assert.equal(stderr.match(/Left out: GET \/\?_rsc=/g)?.length, 2, 'the two page fetches after the sign-in are named too');
     assert.match(stdout, /Boardroom/);
     assert.doesNotMatch(stdout + stderr, /Main boardroom|"token"|session_token/);
   });

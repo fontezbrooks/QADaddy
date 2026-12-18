@@ -1,6 +1,6 @@
 // Records a fixture for the extension's tests: starts this site on an empty database, opens
 // Chromium with the extension loaded and DevTools open, and uses the page while the extension's
-// own DevTools page listens with the same chrome.devtools.network calls as extension/panel.js.
+// own DevTools page listens with the same chrome.devtools.network calls as extension/panel.ts.
 //
 //   npm run build && npm run record              the chain with an API key (the default)
 //   npm run build && npm run record -- csrf      the chain with the session cookie and the CSRF token
@@ -23,22 +23,25 @@
 // Needs a Chromium that still accepts --load-extension (Playwright's, not branded Chrome):
 //   npx playwright-core install chromium      or      CHROMIUM=/path/to/chromium npm run record
 // A browser window opens: an extension's DevTools page does not load in headless mode.
-import { chromium } from 'playwright-core';
+import { type BrowserContext, type Page, chromium } from 'playwright-core';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { freePort, start } from './site.mjs';
+import type { Entry } from '../../extension/lib/types.ts';
+import { get, isEntry, listOf, parse, text as textOf, there } from '../../extension/test/helpers.ts';
+import { itemsOf } from './reading.ts';
+import { freePort, start } from './site.ts';
 
 const EXTENSION_DIR = fileURLToPath(new URL('../../dist/extension', import.meta.url));
-const CHAINS = { 'api-key': 'demo-api-key-chain.har.json', csrf: 'demo-csrf-chain.har.json', share: 'demo-share-chain.har.json', action: 'demo-action-chain.har.json' };
+const CHAINS: Record<string, string> = { 'api-key': 'demo-api-key-chain.har.json', csrf: 'demo-csrf-chain.har.json', share: 'demo-share-chain.har.json', action: 'demo-action-chain.har.json' };
 const KEY_CHAIN = 'api-key';
 const SHARE_CHAIN = 'share';
 const ACTION_CHAIN = 'action';
 const chain = process.argv[2] ?? KEY_CHAIN;
 if (!Object.hasOwn(CHAINS, chain)) throw new Error(`Unknown chain "${chain}". Use one of: ${Object.keys(CHAINS).join(', ')}.`);
-const FIXTURE = fileURLToPath(new URL(`../../extension/test/fixtures/${CHAINS[chain]}`, import.meta.url));
+const FIXTURE = fileURLToPath(new URL(`../../extension/test/fixtures/${there(CHAINS[chain], 'a chain')}`, import.meta.url));
 // The fixture is written as if recorded here, so it does not change with the port of the day.
 const FIXTURE_ORIGIN = 'http://localhost:3000';
 const API_RESOURCE_TYPES = ['fetch', 'xhr'];
@@ -49,41 +52,52 @@ const DEVTOOLS_TIMEOUT_MS = 15_000;
 const SETTLE_MS = 2_000; // lets the last list refreshes finish and reach the extension
 const POLL_MS = 200;
 
+interface DevToolsClient { send: (method: string, params?: object, sessionId?: string) => Promise<unknown>; close: () => void }
+
 /** A minimal DevTools-protocol client over the browser's WebSocket. */
-async function connect(port) {
-  const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-  const socket = new WebSocket(webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    socket.addEventListener('open', resolve);
+async function connect(port: number): Promise<DevToolsClient> {
+  const version: unknown = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  const socket = new WebSocket(textOf(get(version, 'webSocketDebuggerUrl'), 'the address of the browser'));
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener('open', () => resolve());
     socket.addEventListener('error', () => reject(new Error('Could not connect to the browser')));
   });
-  const pending = new Map();
+  const pending = new Map<unknown, (message: unknown) => void>();
   let lastId = 0;
   socket.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(data);
-    pending.get(message.id)?.(message);
-    pending.delete(message.id);
+    const message = parse(String(data));
+    const id = get(message, 'id');
+    pending.get(id)?.(message);
+    pending.delete(id);
   });
-  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+  const send = (method: string, params: object = {}, sessionId?: string) => new Promise<unknown>((resolve, reject) => {
     lastId += 1;
-    pending.set(lastId, ({ result, error }) => (error ? reject(new Error(`${method}: ${error.message}`)) : resolve(result)));
+    pending.set(lastId, (message) => {
+      const error = get(message, 'error');
+      if (error) reject(new Error(`${method}: ${get(error, 'message')}`));
+      else resolve(get(message, 'result'));
+    });
     socket.send(JSON.stringify({ id: lastId, method, params, sessionId }));
   });
   return { send, close: () => socket.close() };
 }
 
 /** Attaches to the extension's devtools.html, the page that has chrome.devtools.network. */
-async function attachToExtension(browser) {
+async function attachToExtension(browser: DevToolsClient): Promise<(expression: string) => Promise<unknown>> {
   const deadline = Date.now() + DEVTOOLS_TIMEOUT_MS;
   for (;;) {
-    const { targetInfos } = await browser.send('Target.getTargets', { filter: [{}] });
-    const target = targetInfos.find(({ url }) => url.startsWith('chrome-extension://') && url.endsWith('/devtools.html'));
+    const targets = listOf(get(await browser.send('Target.getTargets', { filter: [{}] }), 'targetInfos'), 'the pages of the browser');
+    const target = targets.find((one) => {
+      const url = textOf(get(one, 'url'), 'an address');
+      return url.startsWith('chrome-extension://') && url.endsWith('/devtools.html');
+    });
     if (target) {
-      const { sessionId } = await browser.send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+      const sessionId = textOf(get(await browser.send('Target.attachToTarget', { targetId: get(target, 'targetId'), flatten: true }), 'sessionId'), 'the session');
       return async (expression) => {
-        const { result, exceptionDetails } = await browser.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId);
-        if (exceptionDetails) throw new Error(`The extension page threw: ${exceptionDetails.text}`);
-        return result.value;
+        const answer = await browser.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId);
+        const thrown = get(answer, 'exceptionDetails');
+        if (thrown) throw new Error(`The extension page threw: ${get(thrown, 'text')}`);
+        return get(answer, 'result', 'value');
       };
     }
     if (Date.now() > deadline) throw new Error('The extension did not load in DevTools. Is CHROMIUM a build that accepts --load-extension?');
@@ -91,7 +105,7 @@ async function attachToExtension(browser) {
   }
 }
 
-// The same listener as onRequestFinished in extension/panel.js, keeping every entry.
+// The same listener as onRequestFinished in extension/panel.ts, keeping every entry.
 const LISTEN = `
   window.__entries = [];
   chrome.devtools.network.onRequestFinished.addListener((request) => {
@@ -108,18 +122,18 @@ const LISTEN = `
 `;
 
 /** Opens the settings, creates a key there and ticks "Use this key". Returns the key. */
-async function switchToKey(page) {
+async function switchToKey(page: Page): Promise<string> {
   await page.click('summary:has-text("API keys")');
   await page.fill('input[placeholder="Replay script"]', 'Replay script');
   await page.click('button:has-text("Create key")');
-  const key = await page.textContent('code.key');
+  const key = textOf(await page.textContent('code.key'), 'the key');
   await page.check('label:has-text("Use this key") input');
   await page.waitForSelector('text=This page now calls the API with the key');
   return key;
 }
 
 /** Shares the one room on the page: makes an invite, reads it by its id, then revokes it. */
-async function shareRoom(page) {
+async function shareRoom(page: Page): Promise<void> {
   await page.click('summary:has-text("Share this room")');
   await page.waitForSelector('text=No invites yet.');
   await page.click('button:has-text("Create invite")');
@@ -131,7 +145,7 @@ async function shareRoom(page) {
 }
 
 /** Renames the one room on the page with the form that calls a Server Action. */
-async function renameRoom(page) {
+async function renameRoom(page: Page): Promise<void> {
   await page.click('summary:has-text("Rename this room")');
   await page.fill('.rename input[name=name]', 'Main boardroom');
   await page.click('button:has-text("Rename room")');
@@ -139,7 +153,7 @@ async function renameRoom(page) {
 }
 
 /** Returns the API key the page made, or null for a chain without one. */
-async function usePage(page, base) {
+async function usePage(page: Page, base: string): Promise<string | null> {
   await page.goto(`${base}/`);
   await page.waitForURL('**/sign-in');
   await page.fill('input[name=password]', DEMO_PASSWORD);
@@ -164,15 +178,15 @@ async function usePage(page, base) {
  * Revokes the recorded API key and ends the recorded session, so the key and the cookie in the
  * fixture open nothing. Throws if either still does.
  */
-async function endAccess(context, base, key) {
+async function endAccess(context: BrowserContext, base: string, key: string | null): Promise<void> {
   const cookie = (await context.cookies(base)).map(({ name, value }) => `${name}=${value}`).join('; ');
-  const post = (path, body) => fetch(`${base}/api/auth${path}`, {
+  const post = (path: string, body: object) => fetch(`${base}/api/auth${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: base, Cookie: cookie },
     body: JSON.stringify(body),
   });
   if (key !== null) {
-    const { apiKeys } = await (await fetch(`${base}/api/auth/api-key/list`, { headers: { Cookie: cookie } })).json();
+    const apiKeys = itemsOf(get(await (await fetch(`${base}/api/auth/api-key/list`, { headers: { Cookie: cookie } })).json(), 'apiKeys'));
     for (const { id } of apiKeys) await post('/api-key/delete', { keyId: id });
     const { status } = await fetch(`${base}/api/assets`, { headers: { 'X-Api-Key': key } });
     if (status !== 401) throw new Error(`The recorded API key is still good (check ${status}); nothing written.`);
@@ -182,20 +196,22 @@ async function endAccess(context, base, key) {
   if (!signOut.ok || check.status !== 401) throw new Error(`The recorded session is still live (sign-out ${signOut.status}, check ${check.status}); nothing written.`);
 }
 
-const withoutBody = (entry) => ({ ...entry, response: { ...entry.response, content: { ...entry.response.content, text: undefined, encoding: undefined } } });
+const withoutBody = (entry: Entry): Entry => ({ ...entry, response: { ...entry.response, content: { ...entry.response?.content, text: undefined, encoding: undefined } } });
+
+const startOf = (entry: Entry): number => Date.parse(there(entry.startedDateTime, 'the start of a call'));
 
 /** Every fetch/XHR entry with its body, plus one document, one script and one stylesheet as noise, without theirs. */
-function trim(entries) {
+function trim(entries: Entry[]): Entry[] {
   const noise = NOISE_RESOURCE_TYPES.flatMap((type) => entries.find((entry) => entry._resourceType === type) ?? []).map(withoutBody);
-  const api = entries.filter((entry) => API_RESOURCE_TYPES.includes(entry._resourceType));
-  return [...noise, ...api].toSorted((a, b) => Date.parse(a.startedDateTime) - Date.parse(b.startedDateTime));
+  const api = entries.filter((entry) => API_RESOURCE_TYPES.includes(String(entry._resourceType)));
+  return [...noise, ...api].toSorted((a, b) => startOf(a) - startOf(b));
 }
 
 /** Text replace: the origin is in URLs, its host in the Host header, its hostname in each cookie's domain. */
-const moveOrigin = (text, from, to) =>
+const moveOrigin = (text: string, from: URL, to: URL): string =>
   text.replaceAll(from.origin, to.origin).replaceAll(from.host, to.host).replaceAll(from.hostname, to.hostname);
 
-async function record(base, executablePath) {
+async function record(base: string, executablePath: string): Promise<Entry[]> {
   const debugPort = await freePort();
   const profile = mkdtempSync(join(tmpdir(), 'qadaddy-profile-'));
   const context = await chromium.launchPersistentContext(profile, {
@@ -215,7 +231,8 @@ async function record(base, executablePath) {
     const evaluate = await attachToExtension(browser);
     await evaluate(LISTEN);
     const key = await usePage(page, base);
-    const entries = JSON.parse(await evaluate('JSON.stringify(window.__entries)'));
+    const entries = parse(textOf(await evaluate('JSON.stringify(window.__entries)'), 'the recorded entries'));
+    if (!Array.isArray(entries) || !entries.every(isEntry)) throw new TypeError('The extension recorded something that is no entry.');
     browser.close();
     await endAccess(context, base, key);
     return entries;
@@ -233,7 +250,7 @@ const dir = mkdtempSync(join(tmpdir(), 'qadaddy-record-'));
 const app = await start(join(dir, 'record.db'));
 try {
   const entries = trim(await record(app.base, executablePath));
-  const har = JSON.stringify({ log: { version: '1.2', creator: { name: 'demo/tests/record-fixture.mjs', version: '1' }, entries } }, null, 2);
+  const har = JSON.stringify({ log: { version: '1.2', creator: { name: 'demo/tests/record-fixture.ts', version: '1' }, entries } }, null, 2);
   writeFileSync(FIXTURE, `${moveOrigin(har, new URL(app.base), new URL(FIXTURE_ORIGIN))}\n`);
   console.log(`Wrote ${entries.length} entries to ${FIXTURE}. Check them with "npm test" at the repo root.`);
 } finally {

@@ -16,14 +16,12 @@ const inFolder = (folder: string, extension: string, names: string): string[] =>
 // The JavaScript that the port has not reached yet. This list only gets shorter: a file leaves it when it becomes TypeScript.
 const NOT_PORTED_YET = [
   ...inFolder('cli', '.js', 'test/cli.test'),
-  ...inFolder('extension/test', '.test.js', `
-    refusals`),
   ...inFolder('demo/tests', '.mjs', 'clicks-page panel-page proxy record-fixture site'),
   ...inFolder('demo/tests', '.spec.mjs', 'actions api browser cli-browser cli clicks locators panel playwright presses refusals replay rotation'),
 ];
 
 // Files that are split later: the first when the tests are improved (step 8 of the port), the second when demo/ is ported (step 9).
-const TOO_LONG_YET = ['extension/test/refusals.test.js', 'demo/tests/browser.spec.mjs'];
+const TOO_LONG_YET = ['extension/test/refusals.test.ts', 'demo/tests/browser.spec.mjs'];
 
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
   .split('\n').filter((file) => file !== '' && existsSync(join(ROOT, file)));

@@ -29,8 +29,8 @@
 
 **QADaddy** writes a script that replays the whole chain of calls. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`), bash (`curl` and `jq`), a Playwright API test, a Playwright browser test that repeats your clicks, or a Playwright test of what the API must refuse.
 
-<img src="../docs/panel.png" width="100%" alt="The QADaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script. Above the list it says that the recording was saved and that 4 secrets were removed">
-<p align="right"><sub>A recording made on the demo site, and <a href="../docs/example.md">the script it gives</a>. The picture is older than <b>Record clicks</b>, <b>Browser test</b> and <b>Refusal test</b>.</sub></p>
+<img src="../docs/panel.png" width="100%" alt="The demo site on the left and the QADaddy panel on the right, while it records. Record clicks is ticked. The panel lists the clicks and typed values with the 14 requests they made, starting with the sign-in, two of them left out of the script. Below are two detected links (the CSRF token header of each write), the choice between TypeScript, bash, Playwright test, Browser test and Refusal test, and the generated TypeScript script">
+<p align="right"><sub>A recording made on the demo site. Another one, with <a href="../docs/example.md">the script it gives</a>, is in the docs.</sub></p>
 
 </td></tr></table>
 
@@ -185,7 +185,7 @@ npm ci && cd demo && npm install && npm test
 
 ## Docs
 
-- [An example](../docs/example.md): the script that the recording in the picture gives, and the demo site it was made on.
+- [An example](../docs/example.md): the script that a recording gives, and the demo site it was made on.
 - [What QADaddy writes](../docs/outputs.md): the scripts and the three tests, recorded clicks, saved recordings, and your own site.
 - [The command line](../docs/command-line.md): how to use `qadaddy`, the files for GitHub Actions, and the install without npm.
 - [What it handles](../docs/what-it-handles.md): ids, tokens, sign-in, GraphQL, service workers and more than one address.

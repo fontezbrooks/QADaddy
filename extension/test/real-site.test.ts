@@ -5,15 +5,18 @@ import assert from 'node:assert/strict';
 import { addEntry, entryToStep, hiddenOrigins, isApiEntry, parseOrigins, toSteps } from '../lib/har.ts';
 import { correlate, isIdLike } from '../lib/correlate.ts';
 import { cookieNote, generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { makeStep } from './helpers.ts';
+import type { Entry, NamedValue, Step } from '../lib/types.ts';
+import { itemAt, makeStep } from './helpers.ts';
 
 const APP = 'https://app.example.com';
 const API = 'https://member-api.example.com';
 const STATS = 'https://stats.example.net';
 const JSON_TYPE = { name: 'content-type', value: 'application/json' };
-const bearer = (token) => ({ name: 'authorization', value: `Bearer ${token}` });
+const bearer = (token: string): NamedValue => ({ name: 'authorization', value: `Bearer ${token}` });
 
-const entry = (url, { method = 'GET', headers = [], text = '{}', body, at = 0, time = 10, type = 'fetch', viaWorker = false, status = 200 } = {}) => ({
+interface EntryOptions { method?: string; headers?: NamedValue[]; text?: string; body?: string; at?: number; time?: number; type?: string; viaWorker?: boolean; status?: number }
+
+const entry = (url: string, { method = 'GET', headers = [], text = '{}', body, at = 0, time = 10, type = 'fetch', viaWorker = false, status = 200 }: EntryOptions = {}): Entry => ({
   _resourceType: type,
   startedDateTime: new Date(Date.parse('2026-12-15T10:00:00.000Z') + at).toISOString(),
   time,
@@ -21,7 +24,7 @@ const entry = (url, { method = 'GET', headers = [], text = '{}', body, at = 0, t
   response: { status, headers: [], content: { mimeType: 'application/json', text }, _fetchedViaServiceWorker: viaWorker },
 });
 
-const generateBoth = (steps, options) => {
+const generateBoth = (steps: Step[], options?: { redact?: boolean }) => {
   const { links } = correlate(steps);
   return { ts: generateTypeScript(steps, links, options), bash: generateBash(steps, links, options) };
 };
@@ -57,14 +60,14 @@ test('a call that a service worker passes on is one step: the headers the worker
     const entries = order.reduce(addEntry, []);
 
     assert.equal(entries.length, 1);
-    const [step] = toSteps(entries);
+    const step = itemAt(toSteps(entries), 0);
     assert.equal(step.responseBody, '{"id":"post-77aa01bc9"}');
     assert.deepEqual(step.headers, [{ name: 'Origin', value: APP }]);
   }
 });
 
 test('two like calls through a service worker stay two steps, and a call the worker makes by itself stays a step', () => {
-  const later = (item) => ({ ...item, startedDateTime: new Date(Date.parse(item.startedDateTime) + 500).toISOString() });
+  const later = (item: Entry): Entry => ({ ...item, startedDateTime: new Date(Date.parse(String(item.startedDateTime)) + 500).toISOString() });
   const own = entry(`${API}/sync`, { at: 700 });
 
   const entries = [viaWorker, viaPage, later(viaWorker), later(viaPage), own].reduce(addEntry, []);
@@ -94,7 +97,7 @@ test('an unrelated like call at the same moment stays a step: another answer, or
 // ---------- a response body Chrome did not deliver ----------
 
 test('a step says when Chrome did not deliver its response body, and not when there was none', () => {
-  const lost = (options) => entryToStep({ ...entry(`${API}/a`, options), response: { ...entry(`${API}/a`, options).response, content: { mimeType: 'application/json' } } });
+  const lost = (options: EntryOptions) => entryToStep({ ...entry(`${API}/a`, options), response: { ...entry(`${API}/a`, options).response, content: { mimeType: 'application/json' } } });
 
   assert.equal(lost({}).bodyLost, true);
   assert.equal(lost({ status: 204 }).bodyLost, false);
@@ -117,7 +120,7 @@ test('links a bearer token in the base64 alphabet to the response that returned 
 });
 
 test('links GraphQL ids in the variables: base64 with padding, a URN, a global id', () => {
-  const graphql = (operationName, variables, response) => makeStep({ method: 'POST', url: `${API}/graphql`, headers: [JSON_TYPE], body: { operationName, query: 'mutation ($id: ID!) { x(id: $id) { id } }', variables }, response });
+  const graphql = (operationName: string, variables: unknown, response: unknown): Step => makeStep({ method: 'POST', url: `${API}/graphql`, headers: [JSON_TYPE], body: { operationName, query: 'mutation ($id: ID!) { x(id: $id) { id } }', variables }, response });
   for (const id of ['UG9zdDoxMjM0NQ==', 'urn:example:post:7012345678901234567', 'gid://shop/Product/1234567']) {
     const { links, unlinked } = correlate([graphql('Create', { title: 'Hello' }, { data: { create: { post: { id } } } }), graphql('Comment', { input: { postId: id } }, {})]);
 
@@ -159,7 +162,7 @@ test('the hash of a persisted GraphQL query belongs to the page, so it is not re
 test('headers that only describe the connection are never linked, whatever a response returned', () => {
   const host = 'member-api2.example.com';
   const url = `https://${host}/config/v1-4f9a2c7e11`;
-  const headers = [[':authority', host], [':path', '/config/v1-4f9a2c7e11'], ['Host', host], ['Referer', `https://${host}/app`], ['Origin', `https://${host}`]].map(([name, value]) => ({ name, value }));
+  const headers = ([[':authority', host], [':path', '/config/v1-4f9a2c7e11'], ['Host', host], ['Referer', `https://${host}/app`], ['Origin', `https://${host}`]] satisfies [name: string, value: string][]).map(([name, value]) => ({ name, value }));
   const steps = [makeStep({ url: `https://${host}/boot`, response: { host, path: '/config/v1-4f9a2c7e11', app: `https://${host}/app`, origin: `https://${host}` } }), makeStep({ url, headers })];
 
   const { links } = correlate(steps);
@@ -209,7 +212,7 @@ test('a token goes only to the address it was recorded for', () => {
 });
 
 test('the variable for a second address never takes the name of another header', () => {
-  const key = (name, value) => ({ name, value });
+  const key = (name: string, value: string): NamedValue => ({ name, value });
   for (const last of [API, STATS, APP]) {
     const steps = [
       makeStep({ url: `${API}/a`, headers: [key('x-api-key', 'member-1')] }),

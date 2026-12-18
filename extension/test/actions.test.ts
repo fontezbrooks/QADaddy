@@ -1,4 +1,4 @@
-// What was done on the page (lib/actions.js), and how it is saved with a recording. The recorder that runs in the
+// What was done on the page (lib/actions.ts), and how it is saved with a recording. The recorder that runs in the
 // page is tried in a real Chromium, in demo/tests/clicks.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

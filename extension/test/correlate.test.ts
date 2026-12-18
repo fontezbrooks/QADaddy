@@ -7,7 +7,7 @@ import { DEMO_ORIGIN, itemAt, loadEntries, loadSteps, loadWriteSteps, makeStep, 
 const UUID_A = '3f2b8c1e-9d4a-4b7f-8e21-5c6d7a8b9c0d';
 const API = 'https://api.test';
 
-// ---------- har.js ----------
+// ---------- har.ts ----------
 
 test('keeps only fetch/XHR calls to the chosen origin, in the order they were sent', () => {
   const steps = toSteps(loadEntries().toReversed(), [DEMO_ORIGIN]);

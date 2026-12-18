@@ -24,7 +24,7 @@ test('the API key recording signs in, creates one key and makes its three writes
 
   assert.ok(isSignIn(itemAt(steps, 0)), 'the first API step is the sign-in');
   assert.equal(steps.filter(isKeyCreate).length, 1);
-  // 12 or more URL-safe characters with a letter and a digit: what correlate.js links by itself.
+  // 12 or more URL-safe characters with a letter and a digit: what correlate.ts links by itself.
   assert.match(key, /^[0-9a-f]{64}$/);
   assert.ok(steps.findIndex(isKeyCreate) < firstWithKey, 'the key is created before it is used');
   assert.equal(steps.filter(isDemoWrite).length, 3);

@@ -1,4 +1,4 @@
-// A recording saved to a HAR file and opened again (lib/recording.js).
+// A recording saved to a HAR file and opened again (lib/recording.ts).
 // What is taken out of the file is in redact.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

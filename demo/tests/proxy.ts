@@ -192,39 +192,12 @@ export const brokenSite = async (
       "status"
     )) === 200;
 
-  const answerTo = async (call: Call): Promise<Answer> => {
-    const { cookie, "x-api-key": key, "x-csrf-token": token } = call.headers;
-    const isApi = !call.url.startsWith("/api/auth/");
-    const [, id] = ROOM.exec(call.url) ?? [];
-    const owner = owners.get(id);
-    if (fault === "sign-in" && isApi && !cookie && !key && session !== null) {
-      const who = owner?.who ?? { cookie: session };
-      return ask(call, {
-        ...who,
-        ...(tokens.has(who.cookie)
-          ? { "x-csrf-token": tokens.get(who.cookie) }
-          : {}),
-      });
-    }
-    if (
-      fault === "token" &&
-      isApi &&
-      isWrite(call) &&
-      cookie &&
-      !key &&
-      !token
-    ) {
-      return ask(call, { "x-csrf-token": tokens.get(cookie) });
-    }
-
-    const answer = await ask(call);
-    if (
-      answer.status !== 404 ||
-      owner === undefined ||
-      JSON.stringify(owner.who) === JSON.stringify(whoIs(call.headers))
-    ) {
-      return answer;
-    }
+  // `answer` says that a record of `owner` is not there for somebody else. With the fault to read or to write it is.
+  const answerToOther = async (
+    call: Call,
+    answer: Answer,
+    owner: { who: Who; room: Item }
+  ): Promise<Answer> => {
     if (fault === "read" && !isWrite(call)) {
       return ask(call, { ...owner.who });
     }
@@ -249,6 +222,35 @@ export const brokenSite = async (
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ data: { ...owner.room, assetIds: [assetId] } }),
     };
+  };
+
+  const answerTo = async (call: Call): Promise<Answer> => {
+    const { cookie, "x-api-key": key, "x-csrf-token": token } = call.headers;
+    const isApi = !call.url.startsWith("/api/auth/");
+    const [, id] = ROOM.exec(call.url) ?? [];
+    const owner = owners.get(id);
+    const isSignedOut = isApi && !cookie && !key;
+    if (fault === "sign-in" && isSignedOut && session !== null) {
+      const who = owner?.who ?? { cookie: session };
+      return ask(call, {
+        ...who,
+        ...(tokens.has(who.cookie)
+          ? { "x-csrf-token": tokens.get(who.cookie) }
+          : {}),
+      });
+    }
+    const lacksToken = isApi && isWrite(call) && !key && !token;
+    if (fault === "token" && lacksToken && cookie) {
+      return ask(call, { "x-csrf-token": tokens.get(cookie) });
+    }
+
+    const answer = await ask(call);
+    const isForeign =
+      answer.status === 404 &&
+      JSON.stringify(owner?.who) !== JSON.stringify(whoIs(call.headers));
+    return owner !== undefined && isForeign
+      ? answerToOther(call, answer, owner)
+      : answer;
   };
 
   const proxy = await listen(async (call, response) => {

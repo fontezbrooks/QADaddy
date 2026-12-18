@@ -230,25 +230,28 @@ export const miniSite = (faults: Faults = {}) => {
     ],
   ];
 
+  const signIn = ({ data }: SiteRequest): SiteAnswer => {
+    const user = USERS.find(
+      ({ email, password }) =>
+        email === get(data, "email") && password === get(data, "password")
+    );
+    if (!user) {
+      return refuse(401, "Invalid email or password");
+    }
+    const session = `session${newId()}`;
+    sessions.set(session, user.email);
+    return json(
+      200,
+      { user: { email: user.email } },
+      { cookies: { sid: session } }
+    );
+  };
+
   const answerTo = (call: SiteRequest): SiteAnswer => {
     const path = new URL(call.url).pathname;
     const isWrite = !["GET", "HEAD"].includes(call.method);
     if (path === "/api/auth/sign-in/email") {
-      const user = USERS.find(
-        ({ email, password }) =>
-          email === get(call.data, "email") &&
-          password === get(call.data, "password")
-      );
-      if (!user) {
-        return refuse(401, "Invalid email or password");
-      }
-      const session = `session${newId()}`;
-      sessions.set(session, user.email);
-      return json(
-        200,
-        { user: { email: user.email } },
-        { cookies: { sid: session } }
-      );
+      return signIn(call);
     }
     const caller = callerOf(call);
     const own = faults.before?.(call, caller?.user, { isWrite, path });

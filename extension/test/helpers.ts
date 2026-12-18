@@ -156,44 +156,38 @@ export const there = <T>(value: T, what: string): NonNullable<T> => {
 export const itemAt = <T>(list: readonly T[], index: number): NonNullable<T> =>
   there(list[index], `an item at ${index}`);
 
+const isPostData = (value: unknown): boolean =>
+  isObject(value) &&
+  isTextOrMissing(value.mimeType) &&
+  isTextOrMissing(value.text);
+const isRequest = (value: unknown): boolean =>
+  isObject(value) &&
+  isText(value.method) &&
+  isText(value.url) &&
+  isTextOrMissing(value.httpVersion) &&
+  isNamedValues(value.headers) &&
+  (value.postData === undefined || isPostData(value.postData));
+const isContent = (value: unknown): boolean =>
+  isObject(value) &&
+  isNumberOrMissing(value.size) &&
+  isTextOrMissing(value.mimeType) &&
+  isTextOrMissing(value.text) &&
+  isTextOrMissing(value.encoding);
+const isResponse = (value: unknown): boolean =>
+  isObject(value) &&
+  isNumberOrMissing(value.status) &&
+  isNamedValues(value.headers) &&
+  isNamedValues(value.cookies) &&
+  (value.content === undefined || isContent(value.content));
+
 /** True for an entry of a HAR file with the fields that `Entry` names, each of its type where it is there. */
-export const isEntry = (value: unknown): value is Entry => {
-  if (!isObject(value) || !isObject(value.request)) {
-    return false;
-  }
-  const { request, response } = value;
-  const isRequest =
-    isText(request.method) &&
-    isText(request.url) &&
-    isTextOrMissing(request.httpVersion) &&
-    isNamedValues(request.headers) &&
-    (request.postData === undefined ||
-      (isObject(request.postData) &&
-        isTextOrMissing(request.postData.mimeType) &&
-        isTextOrMissing(request.postData.text)));
-  const content = isObject(response) ? response.content : undefined;
-  const isContent =
-    content === undefined ||
-    (isObject(content) &&
-      isNumberOrMissing(content.size) &&
-      isTextOrMissing(content.mimeType) &&
-      isTextOrMissing(content.text) &&
-      isTextOrMissing(content.encoding));
-  const isResponse =
-    response === undefined ||
-    (isObject(response) &&
-      isNumberOrMissing(response.status) &&
-      isNamedValues(response.headers) &&
-      isNamedValues(response.cookies) &&
-      isContent);
-  return (
-    isRequest &&
-    isResponse &&
-    isTextOrMissing(value.startedDateTime) &&
-    isNumberOrMissing(value.time) &&
-    isTextOrMissing(value._resourceType)
-  );
-};
+export const isEntry = (value: unknown): value is Entry =>
+  isObject(value) &&
+  isRequest(value.request) &&
+  (value.response === undefined || isResponse(value.response)) &&
+  isTextOrMissing(value.startedDateTime) &&
+  isNumberOrMissing(value.time) &&
+  isTextOrMissing(value._resourceType);
 
 /** The entries of the HAR file in `text`. */
 export const entriesIn = (text: string, what: string): Entry[] => {

@@ -352,18 +352,24 @@ export const checkedCalls = ({
       )
     );
   };
+  // A read by POST, as a search or a GraphQL query is.
+  const isReadBySending = (index: number): boolean =>
+    !isWrite(index) && !READ_METHODS.has(itemAt(steps, index).method);
+  // How many of `calls` have the name of the call at `index`, next to those that nothing tells apart from it.
+  const sameNameCount = (
+    index: number,
+    calls: number[],
+    mixed: number[]
+  ): number =>
+    calls.filter(
+      (other) =>
+        other !== index && hasNameOf(index, other) && !mixed.includes(other)
+    ).length;
   const awaited = (index: number, at: number, list: number[]): CheckedCall => {
     const isFromBefore = openers[at] !== at;
     const { like, unlike, mixed } = toldApart(index, sinceOpened(index));
     const beside =
-      unlike.length === 0
-        ? 0
-        : itemAt(made, at).filter(
-            (other) =>
-              other !== index &&
-              hasNameOf(index, other) &&
-              !mixed.includes(other)
-          ).length;
+      unlike.length === 0 ? 0 : sameNameCount(index, itemAt(made, at), mixed);
     const nth =
       1 +
       mixed.filter(
@@ -371,12 +377,11 @@ export const checkedCalls = ({
       ).length;
     const isBefore = (other: number): boolean =>
       endOf(itemAt(kept, other)) <= startedAt(itemAt(kept, index));
-    const followed =
-      needed.has(index) && !isWrite(index)
-        ? list
-            .filter((other) => isWrite(other) && isBefore(other))
-            .toSorted((a, b) => endOf(itemAt(kept, b)) - endOf(itemAt(kept, a)))
-        : [];
+    const isNeededRead = needed.has(index) && !isWrite(index);
+    const writesBefore = list
+      .filter((other) => isWrite(other) && isBefore(other))
+      .toSorted((a, b) => endOf(itemAt(kept, b)) - endOf(itemAt(kept, a)));
+    const followed = isNeededRead ? writesBefore : [];
     const earlier = [...chosen].filter(
       (other) =>
         isWrite(other) &&
@@ -388,26 +393,23 @@ export const checkedCalls = ({
     );
     const took =
       (endOf(itemAt(kept, index)) - timeOf(itemAt(actions, at))) / 1000;
+    const isFresh =
+      isNeededRead &&
+      followed.length === 0 &&
+      earlier.length > 0 &&
+      earlier.every(isBefore);
     const neededSeconds = needed.has(index) && delay > 1 ? delay : 0;
     const seconds = took > SLOW_S ? Math.round(2 * took) : neededSeconds;
     return {
       index,
       ...(isFromBefore && nth > 1 ? { nth } : {}),
       ...(needed.has(index) && isFromBefore ? { isNeeded: true } : {}),
-      ...(needed.has(index) &&
-      !isWrite(index) &&
-      followed.length === 0 &&
-      earlier.length > 0 &&
-      earlier.every(isBefore)
-        ? { isFresh: true }
-        : {}),
+      ...(isFresh ? { isFresh } : {}),
       ...(followed.length > 0
         ? { after: list.indexOf(itemAt(followed, 0)) }
         : {}),
       ...(seconds > 0 ? { seconds } : {}),
-      ...(!isWrite(index) && !READ_METHODS.has(itemAt(steps, index).method)
-        ? { isRead: true }
-        : {}),
+      ...(isReadBySending(index) ? { isRead: true } : {}),
       ...(beside > 0 ? { beside } : {}),
       ...(unlike.length > 0 ? { like, unlike } : {}),
     };

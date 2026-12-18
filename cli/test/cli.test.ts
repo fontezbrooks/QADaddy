@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { GENERATORS, browserTest, chainOf, fromHar, refusalTest, toHar } from '../../extension/lib/recording.ts';
 import type { RecordedAction, Recording } from '../../extension/lib/types.ts';
-import { get, itemAt, listOf, messageOf, parse, portOf, recordOf, text, there } from '../../extension/test/helpers.ts';
+import { get, harEntry, itemAt, listOf, messageOf, parse, portOf, recordOf, text, there } from '../../extension/test/helpers.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = join(ROOT, 'dist/cli/qadaddy.js');
@@ -23,11 +23,12 @@ const USAGE = /^Usage: qadaddy generate <file> \[--format playwright\|typescript
 const POLL_MS = 50;
 const START_MS = 5_000;
 
-// Prints what it was started with. With FAKE_WAIT it stays until a signal comes, and writes down which one.
+// Prints what it was started with. With FAKE_WAIT it stays until a signal comes, and writes down which one. With FAKE_KILL it is killed at once.
 const FAKE_PLAYWRIGHT = `
 const { writeFileSync } = require('node:fs');
 console.log(JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));
 process.exitCode = Number(process.env.FAKE_EXIT ?? 0);
+if (process.env.FAKE_KILL) process.kill(process.pid, process.env.FAKE_KILL);
 if (process.env.FAKE_WAIT) {
   for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(name, () => { writeFileSync('signal.txt', name); process.exit(130); });
   setInterval(() => {}, 1000);
@@ -192,6 +193,15 @@ test('run ends with the exit code of Playwright', async () => {
   write(folder, 'a.har.json', saved());
 
   for (const code of [0, 1, 7]) assert.equal((await cli(['run', 'a.har.json'], { cwd: folder, env: { FAKE_EXIT: String(code) } })).code, code);
+});
+
+test('run ends with 128 and the number of the signal when Playwright was killed', { skip: process.platform === 'win32' ? 'no such signals' : false }, async () => {
+  const folder = makeProject();
+  write(folder, 'a.har.json', saved());
+
+  const { code } = await cli(['run', 'a.har.json'], { cwd: folder, env: { FAKE_KILL: 'SIGKILL' } });
+
+  assert.equal(code, 128 + 9);
 });
 
 test('run removes the tests it made before, and nothing else in its folder', async () => {
@@ -372,6 +382,22 @@ test('run --refusals without a second account runs the other tests and says what
   }
 });
 
+test('run --refusals without a second account speaks of one call when there is one', async () => {
+  const api = 'http://localhost:3000';
+  const headers = { Authorization: 'Bearer token-abc123def456' };
+  const entries = [
+    harEntry({ method: 'POST', url: `${api}/login`, body: { email: 'sam@example.com', password: 'secret-1' }, response: { accessToken: 'token-abc123def456' }, second: 1 }),
+    harEntry({ method: 'POST', url: `${api}/notes`, headers, body: { text: 'hi' }, response: { id: 'note-4f9a2c7e11' }, second: 2 }),
+    harEntry({ url: `${api}/notes/note-4f9a2c7e11`, headers, second: 3 }),
+  ];
+  const folder = makeProject();
+  write(folder, 'a.har.json', saved({ entries }));
+
+  const { stderr } = await cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x' } });
+
+  assert.match(stderr, /: NOT tested as another user: 1 call\. Set EMAIL_2 and PASSWORD_2 to a second test account\.\n$/);
+});
+
 test('run --refusals says when a recording has no sign-in for a second user, and which calls are not tested', async () => {
   const folder = makeProject();
   const { entries } = fromHar(saved());
@@ -441,7 +467,7 @@ test('a run that failed names an address whose certificate Node does not trust, 
   const folder = makeProject();
   const site = await ownCertificate(folder);
   write(folder, 'a.har.json', saved());
-  const run = (args: string[], env?: Record<string, string>) => cli(['run', ...args, 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_EXTRA_CA_CERTS: '', NODE_OPTIONS: '', ...SECOND, ...env } });
+  const run = (args: string[], env?: Record<string, string>) => cli(['run', ...args, 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_EXTRA_CA_CERTS: '', NODE_OPTIONS: undefined, ...SECOND, ...env } });
   try {
     for (const args of [[], ['--refusals']]) {
       const { code, stderr } = await run(args);
@@ -461,10 +487,10 @@ test('a run that failed names an address whose certificate Node does not trust, 
   }
 });
 
-test('a run that failed for another reason says nothing about certificates: no answer, a page without one, an address that is none', async () => {
+test('a run that failed for another reason says nothing about certificates: no answer, no such host, a page without one, an address that is none', async () => {
   const folder = makeProject();
   write(folder, 'a.har.json', saved());
-  for (const BASE_URL of ['https://127.0.0.1:1', 'http://127.0.0.1:1', 'not-an-address']) {
+  for (const BASE_URL of ['https://127.0.0.1:1', 'https://no-such-host.invalid', 'http://127.0.0.1:1', 'not-an-address']) {
     const { code, stderr } = await cli(['run', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL } });
 
     assert.deepEqual([code, stderr], [1, ''], BASE_URL);

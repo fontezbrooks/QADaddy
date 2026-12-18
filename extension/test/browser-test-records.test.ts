@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fromHar, toHar } from '../lib/recording.ts';
 import type { Entry } from '../lib/types.ts';
-import { ID, OTHER_ID, SITE, VERSION, byText, call, click, doneIn, fill, inRow, open, recordingOf, role, room, textOf, waits } from './browser-recordings.ts';
+import { ID, OTHER_ID, SITE, VERSION, at, byText, call, click, doneIn, fill, inRow, open, recordingOf, role, room, textOf, waits } from './browser-recordings.ts';
 import type { More } from './browser-recordings.ts';
 import { get, itemAt, listOf as listIn, parse, recordOf, there } from './helpers.ts';
 
@@ -102,6 +102,40 @@ test('a record is new in a list only for the same list and after a write that ca
   assert.match(open2(list(1.5, 'a', [OTHER_ID]), write({ name: 'Boardroom' }), list(5.5, 'a', [ID, OTHER_ID])), /newId\(/);
 });
 
+test('a record is new in a list that was empty before', () => {
+  const before = call(1.5, 'GET', '/api/rooms', { response: { data: null } });
+  const after = call(5.5, 'GET', '/api/rooms', { response: { data: [{ id: ID, name: 'Boardroom' }] } });
+
+  const text = textOf([before, call(5, 'POST', '/api/rooms', { status: 204, response: '' }), after], [open(1), click(4.9, 'Create'), click(9, 'Open', inRow(byText(ID)))]);
+
+  assert.match(text, /newId\(rooms\d, rooms\d, \["data",0,"id"\], 0\)/);
+});
+
+test('a record is new in a list when a form that was sent to another address had its typed name', () => {
+  const list = (seconds: number, ...names: string[]): Entry => call(seconds, 'GET', '/api/rooms', { response: { data: names.map((name) => ({ id: name === 'Boardroom' ? ID : OTHER_ID, name })) } });
+  const save = call(5, 'POST', '/save', { type: 'application/x-www-form-urlencoded', body: 'title=Boardroom' });
+
+  const text = textOf([list(1.5, 'Kitchen'), save, list(5.5, 'Boardroom', 'Kitchen')], [open(1), fill(3, 'Name', 'Boardroom'), click(4.9, 'Save'), click(9, 'Open', inRow(byText(ID)))]);
+
+  assert.match(text, /newId\(/);
+});
+
+test('a record of a list that nobody had read before a write to its address is found by its place in the list', () => {
+  const list = call(9, 'GET', '/api/rooms', { response: { data: [{ id: ID }] } });
+
+  const text = textOf([call(5, 'POST', '/api/rooms', { status: 204, response: '' }), list], [open(1), click(4.9, 'Create'), click(8.9, 'Rooms'), click(12, 'Open', inRow(byText(ID)))]);
+
+  assert.ok(text.includes('filter({ hasText: `${rooms2.data[0].id}` })'), text);
+});
+
+test('a read that an address needs is sent after the write that ended last, and not after the one that began last', () => {
+  const write = (seconds: number, path: string, time: number): Entry => ({ ...call(seconds, 'POST', path), time });
+
+  const text = textOf([write(5, '/api/rooms', 200), write(5.01, '/api/audit', 10), call(5.3, 'GET', '/api/rooms', { response: { data: [{ id: ID }] } }), call(19, 'DELETE', `/api/rooms/${ID}`)], [open(1), click(4.9, 'Create'), click(18.9, 'Delete')]);
+
+  assert.ok(text.includes('[`POST ${BASE_URL}/api/rooms`, `POST ${BASE_URL}/api/audit`, { call: `GET ${BASE_URL}/api/rooms`, isNeeded: true, after: 0 }]'), text);
+});
+
 test('a row of a slow list is awaited longer', () => {
   const slow = textOf([call(1.1, 'GET', '/api/rooms', { response: { data: [{ id: ID }] } })].map((entry) => ({ ...entry, time: 13_000 })), [open(1), click(20, 'Add', inRow(byText(ID)))]);
   assert.match(slow, /await showRow\(row, page\.locator\("li"\), 13, "ROOM_ID"\);/);
@@ -159,6 +193,15 @@ test('when nothing tells two calls apart, both are awaited, only what both answe
   assert.equal(there(doneIn(text, '2. POST /graphql Cards').match(/fieldChanges\(\[body\], (.*), ""\)/), 'the field check')[1], '{"data":{"name":"string","cards":"any"}}');
 });
 
+test('when nothing tells two calls apart that were answered differently, any of the recorded statuses will do, and no field is checked', () => {
+  const answered = (seconds: number, status: number): Entry => ({ ...ask(seconds, { at: at(seconds) }), response: { status, content: { mimeType: 'text/plain', text: 'ok' } } });
+
+  const text = textOf([answered(5, 200), answered(5.1, 202)], [open(1), click(4.9, 'Show')]);
+
+  assert.ok(text.includes('expect([200,202], await refusal(response)).toContain(response.status());'), text);
+  assert.doesNotMatch(text, /fieldChanges/);
+});
+
 test('no secret tells calls apart, also one under a plain name that was typed into a password field', () => {
   const events = [open(1), fill(2, 'Pin', '9-8-7-6', { isPassword: true, field: 'pin' }), click(4.9, 'Show')];
   for (const redact of [true, false]) {
@@ -180,6 +223,21 @@ test('a refresh and a timer are recognised when only a date, a random value or a
 });
 
 // ---------- records that were there before ----------
+
+test('an opened address with a record that may be new says so', () => {
+  const entries = [listOf(1.5, '/api/rooms', { id: OTHER_ID }), call(5, 'POST', '/api/visited', { body: { page: '/rooms' } }), listOf(5.5, '/api/rooms', { id: ID }, { id: OTHER_ID })];
+
+  const text = textOf(entries, [open(1), click(4.9, 'Go'), open(30, `${SITE}/rooms/${ID}`)]);
+
+  assert.match(text, /\/\/ This record was first seen after a write, .*\n\s*await page\.goto\(`\$\{BASE_URL\}\/rooms\/\$\{encodeURIComponent\(ROOM_ID\)\}`\);/);
+});
+
+test('a secret that was typed and stands in an opened address too has one variable', () => {
+  const text = textOf([call(3, 'POST', '/api/sign-in', { body: { password: 'hunter22-x' } })], [open(1), fill(2, 'Password', 'hunter22-x', { field: 'password', isPassword: true }), click(2.9, 'Sign in'), open(30, `${SITE}/welcome?password=hunter22-x`)]);
+
+  assert.equal(text.match(/const PASSWORD\w* = /g)?.length, 1);
+  assert.ok(text.includes('/welcome?password=${encodeURIComponent(PASSWORD)}`'), text);
+});
 
 /** The variables for records at the top of a test, as { name: recorded id }. */
 const recordsIn = (script: string) => Object.fromEntries([...script.matchAll(/^ {2}const (\w+) = recordId\("(\w+)", "(.*)"\);$/gm)].map(([, name, read, id]) => {

@@ -310,6 +310,13 @@ test('a left-out step and a call that got no answer are not awaited, and the cli
   assert.doesNotMatch(text, /keepAnswers|answersTo/, 'a helper that nothing uses is left out');
 });
 
+test('a call that came from an embedded frame is not awaited, and the count says so', () => {
+  const text = textOf([call(2.1, 'POST', '/api/pay')], [open(1), event('frame', 2, { element: { tag: 'iframe', name: 'Pay' } }), click(8, 'Done')]);
+
+  assert.doesNotMatch(text, /POST \$\{BASE_URL\}\/api\/pay/);
+  assert.match(text, /\/\/ Not checked: 1 of the 1 recorded calls\. 1 from an embedded frame\.\n/);
+});
+
 test('a redirect or a 304 may be another one now, and any other status is the recorded one', () => {
   const text = textOf([call(5, 'POST', '/api/go', { status: 303 }), call(9, 'POST', '/api/bad', { status: 422 })], [open(1), click(4.9, 'Go'), click(8.9, 'Bad')]);
 
@@ -431,6 +438,19 @@ test('a file saved before locators were recorded says so in a comment', () => {
 
   assert.equal(text, '// No browser test: 1 of the 2 recorded actions has no locator, which says how to find its element. An older QADaddy saved this file, or the page stopped the recorder. Record it again.\n');
   assert.equal(run, null);
+});
+
+test('when several actions have no locator, the comment says how many', () => {
+  const { text } = browserTest(recordingOf([], [open(1), click(2, 'Menu', { locator: undefined }), click(3, 'Add', { locator: undefined })]));
+
+  assert.match(text, /^\/\/ No browser test: 2 of the 2 recorded actions have no locator, /);
+});
+
+test('a token that an answer of the recording gave is no sign that somebody was signed in before it', () => {
+  const token = 'tok-99aa88bb77cc';
+  const entries = [call(1.1, 'GET', '/api/guest', { response: { token } }), call(1.5, 'GET', '/api/rooms', { headers: { Authorization: `Bearer ${token}` } })];
+
+  assert.equal(browserTest(recordingOf(entries, [open(1), click(5, 'Menu')])).note, '');
 });
 
 // ---------- B9: the file ----------

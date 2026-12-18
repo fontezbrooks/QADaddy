@@ -254,6 +254,44 @@ for (const fixture of FIXTURES) {
 
 const har = (entries: unknown[], field?: Record<string, unknown>): string => JSON.stringify({ log: { entries, ...(field ? { _QADaddy: field } : {}) } });
 
+// What a file can say of an answer without a word about cookies. Not each tool writes every list that HAR 1.2 asks for.
+const SILENT_ANSWERS: Record<string, unknown> = {
+  'no answer': undefined,
+  'an answer that is null': null,
+  'an answer without lists': {},
+  'an answer whose lists are null': { headers: null, cookies: null },
+};
+const EMPTY_LISTS = { headers: [], cookies: [] };
+
+/** A file in which a read and a Server Action, which the scripts leave out, have `answer`, before the calls in `more`. */
+const opensWith = (answer: unknown, more: Entry[]): Recording => fromHar(har([
+  { ...harEntry({ url: `${API}/start`, second: 1 }), response: answer },
+  { ...harEntry({ method: 'POST', url: `${API}/act`, headers: { 'Next-Action': 'a1' }, second: 2 }), response: answer },
+  ...more,
+]));
+const withSession = harEntry({ url: `${API}/me`, headers: { Cookie: 'sid=abc123def456' }, second: 4 });
+
+for (const [what, answer] of Object.entries(SILENT_ANSWERS)) {
+  test(`a file with ${what} opens, its calls set no cookie, and the scripts still keep the one that the sign-in sets`, () => {
+    const signIn = harEntry({ method: 'POST', url: `${API}/login`, responseHeaders: { 'Set-Cookie': 'sid=abc123def456' }, second: 3 });
+
+    const opened = opensWith(answer, [signIn, withSession]);
+
+    assert.deepEqual(chainOf(opened).steps.map(({ setCookies }) => setCookies), [[], [], ['sid'], []]);
+    assert.equal(cookieNote(chainOf(opened).steps), '', 'no COOKIE is asked for');
+    assert.deepEqual(shown(opened), shown(opensWith(EMPTY_LISTS, [signIn, withSession])));
+  });
+
+  test(`a file with ${what} opens, and the scripts still ask for the cookie that only a left-out step sets`, () => {
+    const action = harEntry({ method: 'POST', url: `${API}/login`, headers: { 'Next-Action': 'a1' }, responseHeaders: { 'Set-Cookie': 'sid=abc123def456' }, second: 3 });
+
+    const opened = opensWith(answer, [action, withSession]);
+
+    assert.match(cookieNote(chainOf(opened).steps), /^Step 3, which set a cookie, is left out of the script, so the script will need COOKIE\./);
+    assert.deepEqual(shown(opened), shown(opensWith(EMPTY_LISTS, [action, withSession])));
+  });
+}
+
 test('a file that is not a HAR is refused', () => {
   const good = harEntry({ url: API });
   const request = (more: Record<string, unknown>) => ({ ...good, request: { ...good.request, ...more } });

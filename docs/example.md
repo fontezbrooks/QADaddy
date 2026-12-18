@@ -1,10 +1,8 @@
 # An example: a recording and its script
 
-![The QADaddy panel after recording on the demo site: 15 requests starting with the sign-in, two of them left out of the script, then five detected links (two ids and the CSRF token header of each write) and the generated bash script. Above the list it says that the recording was saved and that 4 secrets were removed](panel.png)
+![The demo site on the left and the QADaddy panel on the right, while it records. Record clicks is ticked. The panel lists the clicks and typed values with the 14 requests they made, starting with the sign-in, two of them left out of the script. Below are two detected links (the CSRF token header of each write), the choice between TypeScript, bash, Playwright test, Browser test and Refusal test, and the generated TypeScript script](panel.png)
 
-The picture is older than three parts of the panel: **Record clicks**, **Browser test** and **Refusal test**.
-
-The panel above shows a recording made on the demo site: sign in, create a clock, create a room, add the clock to the room. With the list refreshes removed, the script it writes is:
+The panel above shows a recording made on the demo site: sign in, create a clock, create a room. Another recording also adds the clock to the room. With the list refreshes removed, the bash script it gives is:
 
 ```bash
 echo '1. POST /api/auth/sign-in/email' >&2

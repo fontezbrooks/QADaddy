@@ -1,20 +1,33 @@
 // What the tests of the command line tool share: the paths, the recordings they give it and what it must print for them.
 
-import { after } from 'node:test';
-import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { GENERATORS, browserTest, chainOf, fromHar, toHar } from '../../extension/lib/recording.ts';
-import type { RecordedAction, Recording } from '../../extension/lib/types.ts';
-import { itemAt } from '../../extension/test/helpers.ts';
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after } from "node:test";
+import { fileURLToPath } from "node:url";
 
-export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-export const CLI = join(ROOT, 'dist/cli/qadaddy.js');
-export const FIXTURES = join(ROOT, 'extension/test/fixtures');
-export const CSRF = join(FIXTURES, 'demo-csrf-chain.har.json');
+import {
+  GENERATORS,
+  browserTest,
+  chainOf,
+  fromHar,
+  toHar,
+} from "../../extension/lib/recording.ts";
+import type { RecordedAction, Recording } from "../../extension/lib/types.ts";
+import { itemAt } from "../../extension/test/helpers.ts";
+
+export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+export const CLI = join(ROOT, "dist/cli/qadaddy.js");
+export const FIXTURES = join(ROOT, "extension/test/fixtures");
+export const CSRF = join(FIXTURES, "demo-csrf-chain.har.json");
 
 // Prints what it was started with. With FAKE_WAIT it stays until a signal comes, and writes down which one. With FAKE_KILL it is killed at once.
 const FAKE_PLAYWRIGHT = `
@@ -40,59 +53,127 @@ const launch = async () => {
 module.exports = { chromium: { launch, executablePath: () => process.env.FAKE_HEADED ?? __filename } };
 `;
 
-export const dir = mkdtempSync(join(tmpdir(), 'qadaddy-cli-'));
+export const dir = mkdtempSync(join(tmpdir(), "qadaddy-cli-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A new folder, with the stand-in for Playwright unless `hasPlaywright` is false. */
-export function makeProject({ hasPlaywright = true }: { hasPlaywright?: boolean } = {}): string {
+export function makeProject({
+  hasPlaywright = true,
+}: { hasPlaywright?: boolean } = {}): string {
   const folder = join(dir, randomUUID());
-  const fake = join(folder, 'node_modules/@playwright/test');
+  const fake = join(folder, "node_modules/@playwright/test");
   mkdirSync(hasPlaywright ? fake : folder, { recursive: true });
   if (hasPlaywright) {
-    writeFileSync(join(fake, 'package.json'), '{"name":"@playwright/test","version":"1.66.0","exports":{".":"./index.js","./cli":"./cli.js"}}');
-    writeFileSync(join(fake, 'index.js'), FAKE_LIBRARY);
-    writeFileSync(join(fake, 'cli.js'), FAKE_PLAYWRIGHT);
+    writeFileSync(
+      join(fake, "package.json"),
+      '{"name":"@playwright/test","version":"1.66.0","exports":{".":"./index.js","./cli":"./cli.js"}}'
+    );
+    writeFileSync(join(fake, "index.js"), FAKE_LIBRARY);
+    writeFileSync(join(fake, "cli.js"), FAKE_PLAYWRIGHT);
   }
   return folder;
 }
 
 /** Runs the tool and returns how it ended. */
 /** How the tool ended: its exit code, or the error code when it could not start, and what it printed. */
-interface Ended { code: number | string | null | undefined; stdout: string; stderr: string }
-export const cli = (args: string[], { cwd = dir, env = {} }: { cwd?: string; env?: Record<string, string | undefined> } = {}) => new Promise<Ended>((resolve) => {
-  execFile(process.execPath, [CLI, ...args], { cwd, env: { ...process.env, ...env }, maxBuffer: 1e8 }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
-});
+interface Ended {
+  code: number | string | null | undefined;
+  stdout: string;
+  stderr: string;
+}
+export const cli = (
+  args: string[],
+  {
+    cwd = dir,
+    env = {},
+  }: { cwd?: string; env?: Record<string, string | undefined> } = {}
+) =>
+  new Promise<Ended>((resolve) => {
+    execFile(
+      process.execPath,
+      [CLI, ...args],
+      { cwd, env: { ...process.env, ...env }, maxBuffer: 1e8 },
+      (error, stdout, stderr) =>
+        resolve({ code: error ? error.code : 0, stdout, stderr })
+    );
+  });
 
 export const write = (folder: string, name: string, text: string): string => {
-  mkdirSync(join(folder, name, '..'), { recursive: true });
+  mkdirSync(join(folder, name, ".."), { recursive: true });
   writeFileSync(join(folder, name), text);
   return name;
 };
-const isFormat = (name: string): name is keyof typeof GENERATORS => Object.hasOwn(GENERATORS, name);
-export const scriptOf = (text: string, format: string, again?: string): string => {
-  if (!isFormat(format)) throw new TypeError(`Expected a format, got ${format}.`);
+const isFormat = (name: string): name is keyof typeof GENERATORS =>
+  Object.hasOwn(GENERATORS, name);
+export const scriptOf = (
+  text: string,
+  format: string,
+  again?: string
+): string => {
+  if (!isFormat(format)) {
+    throw new TypeError(`Expected a format, got ${format}.`);
+  }
   const recording = fromHar(text);
   const { steps, activeLinks } = chainOf(recording);
-  return GENERATORS[format](steps, activeLinks, { redact: true, skipFields: recording.skipFields, again });
+  return GENERATORS[format](steps, activeLinks, {
+    redact: true,
+    skipFields: recording.skipFields,
+    again,
+  });
 };
 /** The CSRF recording as the panel saves it, with choices. */
-export const saved = (more: Partial<Recording> = {}, options: { redact?: boolean } = {}): string => toHar({ ...fromHar(readFileSync(CSRF, 'utf8')), ...more }, { version: '0.1.0', ...options }).text;
+export const saved = (
+  more: Partial<Recording> = {},
+  options: { redact?: boolean } = {}
+): string =>
+  toHar(
+    { ...fromHar(readFileSync(CSRF, "utf-8")), ...more },
+    { version: "0.1.0", ...options }
+  ).text;
 
 /** The CSRF recording with clicks, as the panel saves it: the password is typed, then "Sign in" is pressed. */
-export const clicked = (more: Partial<Recording> = {}, options: { redact?: boolean } = {}): string => {
-  const { entries } = fromHar(readFileSync(CSRF, 'utf8'));
-  const signIn = entries.findIndex(({ request }) => request.url.includes('/sign-in'));
-  const at = (seconds: number): string => new Date(Date.parse(String(itemAt(entries, signIn).startedDateTime)) - seconds * 1000).toISOString();
-  const page = 'http://localhost:3000/sign-in';
+export const clicked = (
+  more: Partial<Recording> = {},
+  options: { redact?: boolean } = {}
+): string => {
+  const { entries } = fromHar(readFileSync(CSRF, "utf-8"));
+  const signIn = entries.findIndex(({ request }) =>
+    request.url.includes("/sign-in")
+  );
+  const at = (seconds: number): string =>
+    new Date(
+      Date.parse(String(itemAt(entries, signIn).startedDateTime)) -
+        seconds * 1000
+    ).toISOString();
+  const page = "http://localhost:3000/sign-in";
   const actions: RecordedAction[] = [
-    { at: at(9), page, kind: 'open' },
-    { at: at(2), page, kind: 'fill', element: { tag: 'input', name: 'Password' }, field: 'password', isPassword: true, value: 'demo-password', locator: { by: 'label', name: 'Password' } },
-    { at: at(0.1), page, kind: 'click', element: { tag: 'button', name: 'Sign in' }, locator: { by: 'role', role: 'button', name: 'Sign in' } },
+    { at: at(9), page, kind: "open" },
+    {
+      at: at(2),
+      page,
+      kind: "fill",
+      element: { tag: "input", name: "Password" },
+      field: "password",
+      isPassword: true,
+      value: "demo-password",
+      locator: { by: "label", name: "Password" },
+    },
+    {
+      at: at(0.1),
+      page,
+      kind: "click",
+      element: { tag: "button", name: "Sign in" },
+      locator: { by: "role", role: "button", name: "Sign in" },
+    },
   ];
   return saved({ actions, ...more }, options);
 };
-export const browserTextOf = (text: string, again?: string): string => browserTest(fromHar(text), { again }).text;
+export const browserTextOf = (text: string, again?: string): string =>
+  browserTest(fromHar(text), { again }).text;
 
 // ---------- run --refusals ----------
 
-export const SECOND = { QADADDY_EMAIL_2: 'second@example.com', QADADDY_PASSWORD_2: 'y' };
+export const SECOND = {
+  QADADDY_EMAIL_2: "second@example.com",
+  QADADDY_PASSWORD_2: "y",
+};

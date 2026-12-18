@@ -1,19 +1,33 @@
 // The build of the panel and the tool into dist/, and the git hook that starts it after a pull. Each runs in a folder of its own.
 
-import { after, before, test } from 'node:test';
-import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const HOOK = '.githooks/post-merge';
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const HOOK = ".githooks/post-merge";
 
-let dir = '';
-before(() => { dir = mkdtempSync(join(tmpdir(), 'qadaddy-build-')); });
+let dir = "";
+before(() => {
+  dir = mkdtempSync(join(tmpdir(), "qadaddy-build-"));
+});
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const newFolder = (): string => {
@@ -23,121 +37,232 @@ const newFolder = (): string => {
 };
 
 // In a terminal `node --test` sets FORCE_COLOR for each test file. Set here too, so that these tests run the same everywhere.
-process.env['FORCE_COLOR'] = '1';
+process.env["FORCE_COLOR"] = "1";
 
 // Without what npm and git tell the processes they start: these tests also run inside `npm publish` and could run in a hook.
 // Without FORCE_COLOR too: tsc would put colour codes inside the message that a test looks for.
-const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(npm_|git_|force_color$)/i.test(name)));
+const cleanEnv = Object.fromEntries(
+  Object.entries(process.env).filter(
+    ([name]) => !/^(npm_|git_|force_color$)/i.test(name)
+  )
+);
 
 // ---------- npm run build ----------
 
 /** A copy of what the build reads. */
 function copyOfSources(): string {
   const folder = newFolder();
-  for (const name of ['package.json', 'tsconfig.json', 'tsconfig.build.json', 'cli', 'extension']) cpSync(join(ROOT, name), join(folder, name), { recursive: true });
-  symlinkSync(join(ROOT, 'node_modules'), join(folder, 'node_modules'));
+  for (const name of [
+    "package.json",
+    "tsconfig.json",
+    "tsconfig.build.json",
+    "cli",
+    "extension",
+  ]) {
+    cpSync(join(ROOT, name), join(folder, name), { recursive: true });
+  }
+  symlinkSync(join(ROOT, "node_modules"), join(folder, "node_modules"));
   return folder;
 }
 
-const build = (folder: string) => spawnSync('npm', ['run', 'build'], { cwd: folder, env: cleanEnv, encoding: 'utf8' });
-const filesIn = (folder: string): string[] => readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((file) => statSync(join(folder, file)).isFile()).sort();
+const build = (folder: string) =>
+  spawnSync("npm", ["run", "build"], {
+    cwd: folder,
+    env: cleanEnv,
+    encoding: "utf-8",
+  });
+const filesIn = (folder: string): string[] =>
+  readdirSync(folder, { recursive: true, encoding: "utf-8" })
+    .filter((file) => statSync(join(folder, file)).isFile())
+    .sort();
 
-test('the build makes the folder that Chrome loads and the tool, with nothing in it of an earlier build and no tests', () => {
+test("the build makes the folder that Chrome loads and the tool, with nothing in it of an earlier build and no tests", () => {
   const folder = copyOfSources();
-  mkdirSync(join(folder, 'dist/extension'), { recursive: true });
-  writeFileSync(join(folder, 'dist/extension/renamed.js'), '');
+  mkdirSync(join(folder, "dist/extension"), { recursive: true });
+  writeFileSync(join(folder, "dist/extension/renamed.js"), "");
 
   const { status, stdout, stderr } = build(folder);
 
   assert.equal(status, 0, stdout + stderr);
-  const lib = readdirSync(join(ROOT, 'extension/lib')).map((file) => file.replace(/\.[jt]s$/, ''));
-  const modules = ['cli/qadaddy', 'extension/devtools', 'extension/panel', 'extension/panel-parts', ...lib.map((name) => `extension/lib/${name}`)];
-  const pages = ['extension/devtools.html', 'extension/manifest.json', 'extension/panel.html'];
-  assert.deepEqual(filesIn(join(folder, 'dist')), [...modules.flatMap((name) => [`${name}.js`, `${name}.d.ts`]), ...pages].sort());
-  for (const page of pages) assert.equal(readFileSync(join(folder, 'dist', page), 'utf8'), readFileSync(join(ROOT, page), 'utf8'), page);
-  assert.equal(existsSync(join(folder, 'dist.new')), false);
+  const lib = readdirSync(join(ROOT, "extension/lib")).map((file) =>
+    file.replace(/\.[jt]s$/, "")
+  );
+  const modules = [
+    "cli/qadaddy",
+    "extension/devtools",
+    "extension/panel",
+    "extension/panel-parts",
+    ...lib.map((name) => `extension/lib/${name}`),
+  ];
+  const pages = [
+    "extension/devtools.html",
+    "extension/manifest.json",
+    "extension/panel.html",
+  ];
+  assert.deepEqual(
+    filesIn(join(folder, "dist")),
+    [
+      ...modules.flatMap((name) => [`${name}.js`, `${name}.d.ts`]),
+      ...pages,
+    ].sort()
+  );
+  for (const page of pages) {
+    assert.equal(
+      readFileSync(join(folder, "dist", page), "utf-8"),
+      readFileSync(join(ROOT, page), "utf-8"),
+      page
+    );
+  }
+  assert.equal(existsSync(join(folder, "dist.new")), false);
 });
 
-test('a build that fails says so and leaves the panel of the build before in place', () => {
+test("a build that fails says so and leaves the panel of the build before in place", () => {
   const folder = copyOfSources();
-  mkdirSync(join(folder, 'dist/extension'), { recursive: true });
-  writeFileSync(join(folder, 'dist/extension/panel.js'), 'the old panel');
-  writeFileSync(join(folder, 'extension/lib/broken.ts'), "export const count: number = 'one';\n");
+  mkdirSync(join(folder, "dist/extension"), { recursive: true });
+  writeFileSync(join(folder, "dist/extension/panel.js"), "the old panel");
+  writeFileSync(
+    join(folder, "extension/lib/broken.ts"),
+    "export const count: number = 'one';\n"
+  );
 
   const { status, stdout } = build(folder);
 
   assert.notEqual(status, 0);
   assert.match(stdout, /broken\.ts.*error TS2322/);
-  assert.deepEqual(filesIn(join(folder, 'dist')), ['extension/panel.js']);
-  assert.equal(readFileSync(join(folder, 'dist/extension/panel.js'), 'utf8'), 'the old panel');
+  assert.deepEqual(filesIn(join(folder, "dist")), ["extension/panel.js"]);
+  assert.equal(
+    readFileSync(join(folder, "dist/extension/panel.js"), "utf-8"),
+    "the old panel"
+  );
 });
 
 // ---------- the hook ----------
 
 // Stands in for npm: writes down what it was asked, and fails for the command in FAIL.
-const FAKE_NPM = '#!/bin/sh\necho "$*" >> "$NPM_LOG"\ncase "$*" in "$FAIL"*) exit 1;; esac\n[ "$1" = ci ] && mkdir -p node_modules && touch node_modules/.package-lock.json\nexit 0\n';
+const FAKE_NPM =
+  '#!/bin/sh\necho "$*" >> "$NPM_LOG"\ncase "$*" in "$FAIL"*) exit 1;; esac\n[ "$1" = ci ] && mkdir -p node_modules && touch node_modules/.package-lock.json\nexit 0\n';
 const gitEnv = {
-  ...cleanEnv, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
-  GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com',
+  ...cleanEnv,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "test@example.com",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "test@example.com",
 };
-const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf8', stdio: 'pipe' });
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync("git", args, {
+    cwd,
+    env: gitEnv,
+    encoding: "utf-8",
+    stdio: "pipe",
+  });
 
 /** Pulls a commit that changes `changed` into a clone with the hook on. Returns what npm was asked and what the pull printed. */
-function pull({ changed, isInstalled = true, fail = 'nothing' }: { changed: string; isInstalled?: boolean; fail?: string }): { asked: string[]; printed: string; status: number | null } {
+function pull({
+  changed,
+  isInstalled = true,
+  fail = "nothing",
+}: {
+  changed: string;
+  isInstalled?: boolean;
+  fail?: string;
+}): { asked: string[]; printed: string; status: number | null } {
   const folder = newFolder();
-  const [origin, clone, bin, log] = [join(folder, 'origin'), join(folder, 'clone'), join(folder, 'bin'), join(folder, 'npm.log')];
-  mkdirSync(join(origin, '.githooks'), { recursive: true });
+  const [origin, clone, bin, log] = [
+    join(folder, "origin"),
+    join(folder, "clone"),
+    join(folder, "bin"),
+    join(folder, "npm.log"),
+  ];
+  mkdirSync(join(origin, ".githooks"), { recursive: true });
   mkdirSync(bin);
-  writeFileSync(join(bin, 'npm'), FAKE_NPM, { mode: 0o755 });
-  writeFileSync(log, '');
+  writeFileSync(join(bin, "npm"), FAKE_NPM, { mode: 0o755 });
+  writeFileSync(log, "");
   copyFileSync(join(ROOT, HOOK), join(origin, HOOK));
-  for (const name of ['package-lock.json', 'panel.ts']) writeFileSync(join(origin, name), 'old');
-  writeFileSync(join(origin, '.gitignore'), 'node_modules\n');
-  git(origin, 'init', '--quiet', '--initial-branch=main');
-  git(origin, 'add', '.');
-  git(origin, 'commit', '--quiet', '-m', 'one');
-  git(folder, 'clone', '--quiet', origin, clone);
-  git(clone, 'config', 'core.hooksPath', '.githooks');
-  if (isInstalled) {
-    mkdirSync(join(clone, 'node_modules'));
-    writeFileSync(join(clone, 'node_modules/.package-lock.json'), '{}');
+  for (const name of ["package-lock.json", "panel.ts"]) {
+    writeFileSync(join(origin, name), "old");
   }
-  writeFileSync(join(origin, changed), 'new');
-  git(origin, 'commit', '--quiet', '-am', 'two');
+  writeFileSync(join(origin, ".gitignore"), "node_modules\n");
+  git(origin, "init", "--quiet", "--initial-branch=main");
+  git(origin, "add", ".");
+  git(origin, "commit", "--quiet", "-m", "one");
+  git(folder, "clone", "--quiet", origin, clone);
+  git(clone, "config", "core.hooksPath", ".githooks");
+  if (isInstalled) {
+    mkdirSync(join(clone, "node_modules"));
+    writeFileSync(join(clone, "node_modules/.package-lock.json"), "{}");
+  }
+  writeFileSync(join(origin, changed), "new");
+  git(origin, "commit", "--quiet", "-am", "two");
 
-  const { status, stdout, stderr } = spawnSync('git', ['pull', '--quiet'], { cwd: clone, encoding: 'utf8', env: { ...gitEnv, PATH: `${bin}${delimiter}${process.env['PATH']}`, NPM_LOG: log, FAIL: fail } });
-  assert.equal(readFileSync(join(clone, changed), 'utf8'), 'new', 'the pull itself went through');
-  return { asked: readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => line.split(' --')[0] ?? ''), printed: stdout + stderr, status };
+  const { status, stdout, stderr } = spawnSync("git", ["pull", "--quiet"], {
+    cwd: clone,
+    encoding: "utf-8",
+    env: {
+      ...gitEnv,
+      PATH: `${bin}${delimiter}${process.env["PATH"]}`,
+      NPM_LOG: log,
+      FAIL: fail,
+    },
+  });
+  assert.equal(
+    readFileSync(join(clone, changed), "utf-8"),
+    "new",
+    "the pull itself went through"
+  );
+  return {
+    asked: readFileSync(log, "utf-8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split(" --")[0] ?? ""),
+    printed: stdout + stderr,
+    status,
+  };
 }
 
-const FAILED = /^QADaddy: the panel was not built, dist\/ is as it was before\. [^\n]*npm ci && npm run build[^\n]*\n$/m;
+const FAILED =
+  /^QADaddy: the panel was not built, dist\/ is as it was before\. [^\n]*npm ci && npm run build[^\n]*\n$/m;
 
-test('git can start the hook: it is marked as a program', () => {
-  assert.match(git(ROOT, 'ls-files', '--stage', HOOK), /^100755 /);
+test("git can start the hook: it is marked as a program", () => {
+  assert.match(git(ROOT, "ls-files", "--stage", HOOK), /^100755 /);
 });
 
-test('a pull builds the panel, and says nothing when that works', () => {
-  assert.deepEqual(pull({ changed: 'panel.ts' }), { asked: ['run build'], printed: '', status: 0 });
+test("a pull builds the panel, and says nothing when that works", () => {
+  assert.deepEqual(pull({ changed: "panel.ts" }), {
+    asked: ["run build"],
+    printed: "",
+    status: 0,
+  });
 });
 
-test('a pull that changes package-lock.json installs before it builds', () => {
-  assert.deepEqual(pull({ changed: 'package-lock.json' }).asked, ['ci', 'run build']);
+test("a pull that changes package-lock.json installs before it builds", () => {
+  assert.deepEqual(pull({ changed: "package-lock.json" }).asked, [
+    "ci",
+    "run build",
+  ]);
 });
 
-test('a pull installs first when nothing is installed, for example after an install that failed', () => {
-  assert.deepEqual(pull({ changed: 'panel.ts', isInstalled: false }).asked, ['ci', 'run build']);
+test("a pull installs first when nothing is installed, for example after an install that failed", () => {
+  assert.deepEqual(pull({ changed: "panel.ts", isInstalled: false }).asked, [
+    "ci",
+    "run build",
+  ]);
 });
 
-test('a build that fails after a pull is said in one line, and the pull stands', () => {
-  const { asked, printed, status } = pull({ changed: 'panel.ts', fail: 'run' });
+test("a build that fails after a pull is said in one line, and the pull stands", () => {
+  const { asked, printed, status } = pull({ changed: "panel.ts", fail: "run" });
 
-  assert.deepEqual([asked, status], [['run build'], 0]);
+  assert.deepEqual([asked, status], [["run build"], 0]);
   assert.match(printed, FAILED);
 });
 
-test('an install that fails after a pull is said in the same line, and nothing is built', () => {
-  const { asked, printed, status } = pull({ changed: 'package-lock.json', fail: 'ci' });
+test("an install that fails after a pull is said in the same line, and nothing is built", () => {
+  const { asked, printed, status } = pull({
+    changed: "package-lock.json",
+    fail: "ci",
+  });
 
-  assert.deepEqual([asked, status], [['ci'], 0]);
+  assert.deepEqual([asked, status], [["ci"], 0]);
   assert.match(printed, FAILED);
 });

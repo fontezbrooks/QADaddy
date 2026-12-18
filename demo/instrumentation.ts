@@ -2,7 +2,12 @@
 // imported only in the Node runtime, and skipped while `next build` runs.
 
 export async function register(): Promise<void> {
-  if (process.env.NEXT_RUNTIME !== 'nodejs' || process.env.NEXT_PHASE === 'phase-production-build') return;
-  const { prepareServer } = await import('./lib/auth');
+  if (
+    process.env.NEXT_RUNTIME !== "nodejs" ||
+    process.env.NEXT_PHASE === "phase-production-build"
+  ) {
+    return;
+  }
+  const { prepareServer } = await import("./lib/auth");
   await prepareServer();
 }

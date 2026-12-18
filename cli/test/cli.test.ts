@@ -1,71 +1,110 @@
 // The command line tool as `npm run build` makes it, started as a person starts it. `run` is tried here with a stand-in for Playwright that
 // says how it was started; demo/tests/cli.spec.mjs runs it with the real one against the built demo site.
 
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { GENERATORS, chainOf, fromHar } from '../../extension/lib/recording.ts';
-import { get, itemAt, parse } from '../../extension/test/helpers.ts';
-import { CLI, FIXTURES, makeProject, cli, write, scriptOf, saved, clicked, browserTextOf } from './tool.ts';
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { GENERATORS, chainOf, fromHar } from "../../extension/lib/recording.ts";
+import { get, itemAt, parse } from "../../extension/test/helpers.ts";
+import {
+  CLI,
+  FIXTURES,
+  makeProject,
+  cli,
+  write,
+  scriptOf,
+  saved,
+  clicked,
+  browserTextOf,
+} from "./tool.ts";
 
 const POLL_MS = 50;
-const START_MS = 5_000;
+const START_MS = 5000;
 
 // ---------- generate ----------
 
 for (const fixture of readdirSync(FIXTURES)) {
   test(`generate prints the script of ${fixture} in each format, Playwright by default`, async () => {
     const file = join(FIXTURES, fixture);
-    for (const [args, format] of [[[], 'playwright'], ...Object.keys(GENERATORS).map((name): [string[], string] => [['--format', name], name])] satisfies [string[], string][]) {
-      const { code, stdout, stderr } = await cli(['generate', file, ...args]);
+    for (const [args, format] of [
+      [[], "playwright"],
+      ...Object.keys(GENERATORS).map((name): [string[], string] => [
+        ["--format", name],
+        name,
+      ]),
+    ] satisfies [string[], string][]) {
+      const { code, stdout, stderr } = await cli(["generate", file, ...args]);
 
-      assert.deepEqual([code, stderr], [0, ''], format);
-      assert.equal(stdout, scriptOf(readFileSync(file, 'utf8'), format), format);
+      assert.deepEqual([code, stderr], [0, ""], format);
+      assert.equal(
+        stdout,
+        scriptOf(readFileSync(file, "utf-8"), format),
+        format
+      );
     }
   });
 }
 
-test('generate follows the choices in the file: the origins, the unticked links and the fields not to check', async () => {
+test("generate follows the choices in the file: the origins, the unticked links and the fields not to check", async () => {
   const all = saved();
   const link = itemAt(chainOf(fromHar(all)).links, 0);
-  const text = saved({ origins: ['http://localhost:3000'], untickedLinks: [link.key], skipFields: ['data.assetIds'] });
+  const text = saved({
+    origins: ["http://localhost:3000"],
+    untickedLinks: [link.key],
+    skipFields: ["data.assetIds"],
+  });
   const folder = makeProject();
 
-  const { stdout } = await cli(['generate', write(folder, 'rooms.har.json', text)], { cwd: folder });
+  const { stdout } = await cli(
+    ["generate", write(folder, "rooms.har.json", text)],
+    { cwd: folder }
+  );
 
-  assert.equal(stdout, scriptOf(text, 'playwright'));
-  assert.notEqual(stdout, scriptOf(all, 'playwright'));
+  assert.equal(stdout, scriptOf(text, "playwright"));
+  assert.notEqual(stdout, scriptOf(all, "playwright"));
 });
 
-test('a file that holds its secrets gives scripts without them', async () => {
+test("a file that holds its secrets gives scripts without them", async () => {
   const folder = makeProject();
-  const file = write(folder, 'kept.har.json', saved({}, { redact: false }));
-  assert.match(readFileSync(join(folder, file), 'utf8'), /demo-password/);
+  const file = write(folder, "kept.har.json", saved({}, { redact: false }));
+  assert.match(readFileSync(join(folder, file), "utf-8"), /demo-password/);
 
   for (const format of Object.keys(GENERATORS)) {
-    const { code, stdout } = await cli(['generate', file, '--format', format], { cwd: folder });
+    const { code, stdout } = await cli(["generate", file, "--format", format], {
+      cwd: folder,
+    });
 
     assert.equal(code, 0);
     assert.doesNotMatch(stdout, /demo-password|session_token=/);
   }
 });
 
-test('a file that starts with a byte order mark opens, as it does in the panel', async () => {
+test("a file that starts with a byte order mark opens, as it does in the panel", async () => {
   const folder = makeProject();
-  write(folder, 'a.har', `\uFEFF${saved()}`);
+  write(folder, "a.har", `\uFEFF${saved()}`);
 
-  assert.equal((await cli(['generate', 'a.har'], { cwd: folder })).stdout, scriptOf(saved(), 'playwright'));
+  assert.equal(
+    (await cli(["generate", "a.har"], { cwd: folder })).stdout,
+    scriptOf(saved(), "playwright")
+  );
 });
 
-test('generate --format browser prints the browser test that the panel shows with Redact secrets on, also for a file that holds its secrets', async () => {
+test("generate --format browser prints the browser test that the panel shows with Redact secrets on, also for a file that holds its secrets", async () => {
   const folder = makeProject();
-  for (const [name, text] of [['cleaned.har.json', clicked()], ['kept.har.json', clicked({}, { redact: false })]] satisfies [string, string][]) {
-    const { code, stdout, stderr } = await cli(['generate', write(folder, name, text), '--format', 'browser'], { cwd: folder });
+  for (const [name, text] of [
+    ["cleaned.har.json", clicked()],
+    ["kept.har.json", clicked({}, { redact: false })],
+  ] satisfies [string, string][]) {
+    const { code, stdout, stderr } = await cli(
+      ["generate", write(folder, name, text), "--format", "browser"],
+      { cwd: folder }
+    );
 
-    assert.deepEqual([code, stderr], [0, ''], name);
+    assert.deepEqual([code, stderr], [0, ""], name);
     assert.equal(stdout, browserTextOf(text), name);
     assert.match(stdout, /test\('repeats the recorded clicks'/);
     assert.doesNotMatch(stdout, /demo-password|session_token=/, name);
@@ -74,85 +113,183 @@ test('generate --format browser prints the browser test that the panel shows wit
 
 // ---------- run ----------
 
-test('run writes one test per file and starts the Playwright of the project with them', async () => {
+test("run writes one test per file and starts the Playwright of the project with them", async () => {
   const folder = makeProject();
-  const files = [write(folder, 'recordings/rooms.har.json', saved()), write(folder, 'recordings/my room (2).har', saved()), write(folder, 'other/plain.json', saved())];
+  const files = [
+    write(folder, "recordings/rooms.har.json", saved()),
+    write(folder, "recordings/my room (2).har", saved()),
+    write(folder, "other/plain.json", saved()),
+  ];
 
-  const { code, stdout, stderr } = await cli(['run', ...files, '--', '--reporter=junit', '--retries', '2'], { cwd: folder });
+  const { code, stdout, stderr } = await cli(
+    ["run", ...files, "--", "--reporter=junit", "--retries", "2"],
+    { cwd: folder }
+  );
 
-  assert.deepEqual([code, stderr], [0, '']);
+  assert.deepEqual([code, stderr], [0, ""]);
   const started = parse(stdout);
-  assert.deepEqual(get(started, 'args'), ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--reporter=junit', '--retries', '2']);
-  assert.deepEqual(readdirSync(join(folder, '.qadaddy')).sort(), ['.gitignore', 'my-room-2.spec.ts', 'plain.spec.ts', 'playwright.config.mjs', 'rooms.spec.ts']);
-  const [first, ...rest] = readFileSync(join(folder, '.qadaddy/rooms.spec.ts'), 'utf8').split('\n');
-  assert.equal(first, '// Made by "qadaddy run" from recordings/rooms.har.json, and made again on each run.');
-  assert.equal(rest.join('\n'), scriptOf(saved(), 'playwright', 'npx qadaddy run recordings/rooms.har.json -- --reporter=junit --retries 2'));
-  assert.match(readFileSync(join(folder, '.qadaddy/.gitignore'), 'utf8'), /^\*$/m);
-  const config = get(await import(join(folder, '.qadaddy/playwright.config.mjs')), 'default');
-  assert.deepEqual(config, { testDir: '.', testMatch: ['rooms.spec.ts', 'my-room-2.spec.ts', 'plain.spec.ts'], workers: 1, outputDir: './results', use: { trace: 'off' } });
+  assert.deepEqual(get(started, "args"), [
+    "test",
+    "--config",
+    join(".qadaddy", "playwright.config.mjs"),
+    "--reporter=junit",
+    "--retries",
+    "2",
+  ]);
+  assert.deepEqual(readdirSync(join(folder, ".qadaddy")).sort(), [
+    ".gitignore",
+    "my-room-2.spec.ts",
+    "plain.spec.ts",
+    "playwright.config.mjs",
+    "rooms.spec.ts",
+  ]);
+  const [first, ...rest] = readFileSync(
+    join(folder, ".qadaddy/rooms.spec.ts"),
+    "utf-8"
+  ).split("\n");
+  assert.equal(
+    first,
+    '// Made by "qadaddy run" from recordings/rooms.har.json, and made again on each run.'
+  );
+  assert.equal(
+    rest.join("\n"),
+    scriptOf(
+      saved(),
+      "playwright",
+      "npx qadaddy run recordings/rooms.har.json -- --reporter=junit --retries 2"
+    )
+  );
+  assert.match(
+    readFileSync(join(folder, ".qadaddy/.gitignore"), "utf-8"),
+    /^\*$/m
+  );
+  const config = get(
+    await import(join(folder, ".qadaddy/playwright.config.mjs")),
+    "default"
+  );
+  assert.deepEqual(config, {
+    testDir: ".",
+    testMatch: ["rooms.spec.ts", "my-room-2.spec.ts", "plain.spec.ts"],
+    workers: 1,
+    outputDir: "./results",
+    use: { trace: "off" },
+  });
 });
 
-test('run ends with the exit code of Playwright', async () => {
+test("run ends with the exit code of Playwright", async () => {
   const folder = makeProject();
-  write(folder, 'a.har.json', saved());
+  write(folder, "a.har.json", saved());
 
-  for (const code of [0, 1, 7]) assert.equal((await cli(['run', 'a.har.json'], { cwd: folder, env: { FAKE_EXIT: String(code) } })).code, code);
-});
-
-test('run ends with 128 and the number of the signal when Playwright was killed', { skip: process.platform === 'win32' ? 'no such signals' : false }, async () => {
-  const folder = makeProject();
-  write(folder, 'a.har.json', saved());
-
-  const { code } = await cli(['run', 'a.har.json'], { cwd: folder, env: { FAKE_KILL: 'SIGKILL' } });
-
-  assert.equal(code, 128 + 9);
-});
-
-test('run removes the tests it made before, and nothing else in its folder', async () => {
-  const folder = makeProject();
-  for (const name of ['a.har.json', 'b.har.json']) write(folder, name, saved());
-  await cli(['run', 'a.har.json'], { cwd: folder });
-  const theirs = { 'mine.spec.ts': "import { test } from '@playwright/test';", 'copied.spec.ts': scriptOf(saved(), 'playwright'), 'notes.md': 'x', 'deep/c.spec.ts': 'y', '.gitignore': 'their own' };
-  for (const [name, text] of Object.entries(theirs)) write(folder, `.qadaddy/${name}`, text);
-
-  const { code } = await cli(['run', 'b.har.json'], { cwd: folder });
-
-  assert.equal(code, 0);
-  assert.equal(existsSync(join(folder, '.qadaddy/a.spec.ts')), false);
-  assert.equal(existsSync(join(folder, '.qadaddy/b.spec.ts')), true);
-  for (const [name, text] of Object.entries(theirs)) assert.equal(readFileSync(join(folder, '.qadaddy', name), 'utf8'), text, name);
-});
-
-test('run does not write over a file it did not make: it says so and starts nothing', async () => {
-  for (const name of ['a.spec.ts', 'playwright.config.mjs']) {
-    const folder = makeProject();
-    write(folder, 'a.har.json', saved());
-    write(folder, `.qadaddy/${name}`, 'their own');
-
-    const { code, stdout, stderr } = await cli(['run', 'a.har.json'], { cwd: folder });
-
-    assert.deepEqual([code, stdout], [2, '']);
-    assert.equal(stderr, `qadaddy: ${join('.qadaddy', name)} is not a file that qadaddy made. Move it away first.\n`);
-    assert.deepEqual(readdirSync(join(folder, '.qadaddy')), [name]);
-    assert.equal(readFileSync(join(folder, '.qadaddy', name), 'utf8'), 'their own');
+  for (const code of [0, 1, 7]) {
+    assert.equal(
+      (
+        await cli(["run", "a.har.json"], {
+          cwd: folder,
+          env: { FAKE_EXIT: String(code) },
+        })
+      ).code,
+      code
+    );
   }
 });
 
-test('a test made from a file that holds its secrets has none on disk', async () => {
-  const folder = makeProject();
-  write(folder, 'kept.har.json', saved({}, { redact: false }));
-  await cli(['run', 'kept.har.json'], { cwd: folder });
+test(
+  "run ends with 128 and the number of the signal when Playwright was killed",
+  { skip: process.platform === "win32" ? "no such signals" : false },
+  async () => {
+    const folder = makeProject();
+    write(folder, "a.har.json", saved());
 
-  for (const name of readdirSync(join(folder, '.qadaddy'))) assert.doesNotMatch(readFileSync(join(folder, '.qadaddy', name), 'utf8'), /demo-password|session_token=/, name);
+    const { code } = await cli(["run", "a.har.json"], {
+      cwd: folder,
+      env: { FAKE_KILL: "SIGKILL" },
+    });
+
+    assert.equal(code, 128 + 9);
+  }
+);
+
+test("run removes the tests it made before, and nothing else in its folder", async () => {
+  const folder = makeProject();
+  for (const name of ["a.har.json", "b.har.json"]) {
+    write(folder, name, saved());
+  }
+  await cli(["run", "a.har.json"], { cwd: folder });
+  const theirs = {
+    "mine.spec.ts": "import { test } from '@playwright/test';",
+    "copied.spec.ts": scriptOf(saved(), "playwright"),
+    "notes.md": "x",
+    "deep/c.spec.ts": "y",
+    ".gitignore": "their own",
+  };
+  for (const [name, text] of Object.entries(theirs)) {
+    write(folder, `.qadaddy/${name}`, text);
+  }
+
+  const { code } = await cli(["run", "b.har.json"], { cwd: folder });
+
+  assert.equal(code, 0);
+  assert.equal(existsSync(join(folder, ".qadaddy/a.spec.ts")), false);
+  assert.equal(existsSync(join(folder, ".qadaddy/b.spec.ts")), true);
+  for (const [name, text] of Object.entries(theirs)) {
+    assert.equal(
+      readFileSync(join(folder, ".qadaddy", name), "utf-8"),
+      text,
+      name
+    );
+  }
+});
+
+test("run does not write over a file it did not make: it says so and starts nothing", async () => {
+  for (const name of ["a.spec.ts", "playwright.config.mjs"]) {
+    const folder = makeProject();
+    write(folder, "a.har.json", saved());
+    write(folder, `.qadaddy/${name}`, "their own");
+
+    const { code, stdout, stderr } = await cli(["run", "a.har.json"], {
+      cwd: folder,
+    });
+
+    assert.deepEqual([code, stdout], [2, ""]);
+    assert.equal(
+      stderr,
+      `qadaddy: ${join(".qadaddy", name)} is not a file that qadaddy made. Move it away first.\n`
+    );
+    assert.deepEqual(readdirSync(join(folder, ".qadaddy")), [name]);
+    assert.equal(
+      readFileSync(join(folder, ".qadaddy", name), "utf-8"),
+      "their own"
+    );
+  }
+});
+
+test("a test made from a file that holds its secrets has none on disk", async () => {
+  const folder = makeProject();
+  write(folder, "kept.har.json", saved({}, { redact: false }));
+  await cli(["run", "kept.har.json"], { cwd: folder });
+
+  for (const name of readdirSync(join(folder, ".qadaddy"))) {
+    assert.doesNotMatch(
+      readFileSync(join(folder, ".qadaddy", name), "utf-8"),
+      /demo-password|session_token=/,
+      name
+    );
+  }
 });
 
 /** The process of the stand-in, once it has started. */
 async function startedPid(folder: string): Promise<number> {
-  const file = join(folder, 'started.txt');
-  for (const deadline = Date.now() + START_MS; Date.now() < deadline; await sleep(POLL_MS)) {
-    if (existsSync(file) && readFileSync(file, 'utf8') !== '') return Number(readFileSync(file, 'utf8'));
+  const file = join(folder, "started.txt");
+  for (
+    const deadline = Date.now() + START_MS;
+    Date.now() < deadline;
+    await sleep(POLL_MS)
+  ) {
+    if (existsSync(file) && readFileSync(file, "utf-8") !== "") {
+      return Number(readFileSync(file, "utf-8"));
+    }
   }
-  throw new Error('Playwright was not started');
+  throw new Error("Playwright was not started");
 }
 
 const isAlive = (pid: number): boolean => {
@@ -164,18 +301,30 @@ const isAlive = (pid: number): boolean => {
   }
 };
 
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] satisfies NodeJS.Signals[]) {
-  test(`${signal} in the middle of a run is passed on to Playwright, and no process stays behind`, { skip: process.platform === 'win32' ? 'no such signals' : false }, async () => {
-    const folder = makeProject();
-    write(folder, 'a.har.json', saved());
-    const child = spawn(process.execPath, [CLI, 'run', 'a.har.json'], { cwd: folder, env: { ...process.env, FAKE_WAIT: '1' }, stdio: 'ignore' });
-    const ended = new Promise((resolve) => child.once('exit', resolve));
-    const playwright = await startedPid(folder);
+for (const signal of [
+  "SIGINT",
+  "SIGTERM",
+  "SIGHUP",
+] satisfies NodeJS.Signals[]) {
+  test(
+    `${signal} in the middle of a run is passed on to Playwright, and no process stays behind`,
+    { skip: process.platform === "win32" ? "no such signals" : false },
+    async () => {
+      const folder = makeProject();
+      write(folder, "a.har.json", saved());
+      const child = spawn(process.execPath, [CLI, "run", "a.har.json"], {
+        cwd: folder,
+        env: { ...process.env, FAKE_WAIT: "1" },
+        stdio: "ignore",
+      });
+      const ended = new Promise((resolve) => child.once("exit", resolve));
+      const playwright = await startedPid(folder);
 
-    child.kill(signal);
+      child.kill(signal);
 
-    assert.equal(await ended, 130);
-    assert.equal(readFileSync(join(folder, 'signal.txt'), 'utf8'), signal);
-    assert.equal(isAlive(playwright), false);
-  });
+      assert.equal(await ended, 130);
+      assert.equal(readFileSync(join(folder, "signal.txt"), "utf-8"), signal);
+      assert.equal(isAlive(playwright), false);
+    }
+  );
 }

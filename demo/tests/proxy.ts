@@ -1,74 +1,137 @@
 // Small servers for the spec files: one that answers as a test says, and one that stands before the demo site and
 // changes its answers.
 
-import { readdirSync } from 'node:fs';
-import { createServer, request as httpRequest } from 'node:http';
-import type { IncomingHttpHeaders, IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
-import { join } from 'node:path';
-import { get, parse, portOf, text, there } from '../../extension/test/helpers.ts';
-import { type Item, itemOf } from './reading.ts';
-import type { Site } from './site.ts';
+import { readdirSync } from "node:fs";
+import { createServer, request as httpRequest } from "node:http";
+import type {
+  IncomingHttpHeaders,
+  IncomingMessage,
+  OutgoingHttpHeaders,
+  ServerResponse,
+} from "node:http";
+import { join } from "node:path";
+
+import {
+  get,
+  parse,
+  portOf,
+  text,
+  there,
+} from "../../extension/test/helpers.ts";
+import { itemOf } from "./reading.ts";
+import type { Item } from "./reading.ts";
+import type { Site } from "./site.ts";
 
 /** A call that a server got. */
-export interface Call { method: string; url: string; headers: IncomingHttpHeaders; body: string }
+export interface Call {
+  method: string;
+  url: string;
+  headers: IncomingHttpHeaders;
+  body: string;
+}
 /** A small server with the calls it got so far. */
-export interface Listening extends Site { received: Call[] }
+export interface Listening extends Site {
+  received: Call[];
+}
 /** One that stands before the demo site. `answers` are the texts and the cookies it gave. */
-export interface Proxy extends Listening { answers: string[] }
+export interface Proxy extends Listening {
+  answers: string[];
+}
 
 /** All of a request or an answer. */
 async function bodyOf(message: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
-  for await (const chunk of message) chunks.push(Buffer.from(chunk));
+  for await (const chunk of message) {
+    chunks.push(Buffer.from(chunk));
+  }
   return Buffer.concat(chunks);
 }
 
 /** Starts a server for `handle(call, response)` and returns its address, the calls it got, and `stop`. */
-export async function listen(handle: (call: Call, response: ServerResponse) => void): Promise<Listening> {
+export async function listen(
+  handle: (call: Call, response: ServerResponse) => void
+): Promise<Listening> {
   const received: Call[] = [];
   const server = createServer(async (request, response) => {
     const body = (await bodyOf(request)).toString();
-    const call = { method: there(request.method, 'a method'), url: there(request.url, 'an address'), headers: request.headers, body };
+    const call = {
+      method: there(request.method, "a method"),
+      url: there(request.url, "an address"),
+      headers: request.headers,
+      body,
+    };
     received.push(call);
     handle(call, response);
   });
-  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
-  const stop = () => new Promise<void>((resolve) => {
-    server.close(() => resolve());
-    server.closeAllConnections();
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
   });
+  const stop = () =>
+    new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
   return { base: `http://127.0.0.1:${portOf(server)}`, received, stop };
 }
 
 /** A proxy in front of `site` that passes each JSON answer through `change(call, json)`, and a page or a script as it is. `answers` are the JSON texts and the cookies it gave. */
-export async function changedSite(site: Pick<Site, 'base'>, change: (call: Call, json: unknown) => unknown): Promise<Proxy> {
+export async function changedSite(
+  site: Pick<Site, "base">,
+  change: (call: Call, json: unknown) => unknown
+): Promise<Proxy> {
   const { hostname, port, host } = new URL(site.base);
   const answers: string[] = [];
   const proxy = await listen((call, response) => {
     // The site trusts its own address only.
-    const headers = { ...call.headers, host, 'accept-encoding': 'identity', ...(call.headers.origin ? { origin: site.base } : {}) };
-    const forwarded = httpRequest({ hostname, port, path: call.url, method: call.method, headers }, async (answer) => {
-      const given = await bodyOf(answer);
-      const { 'content-length': ignored, 'transfer-encoding': alsoIgnored, ...kept } = answer.headers;
-      const isJson = /json/.test(kept['content-type'] ?? '');
-      const changed = isJson ? JSON.stringify(change(call, parse(given.toString()))) : null;
-      answers.push(...(changed === null ? [] : [changed]), ...(kept['set-cookie'] ?? []));
-      response.writeHead(statusOf(answer), kept).end(changed ?? given);
-    });
+    const headers = {
+      ...call.headers,
+      host,
+      "accept-encoding": "identity",
+      ...(call.headers.origin ? { origin: site.base } : {}),
+    };
+    const forwarded = httpRequest(
+      { hostname, port, path: call.url, method: call.method, headers },
+      async (answer) => {
+        const given = await bodyOf(answer);
+        const {
+          "content-length": ignored,
+          "transfer-encoding": alsoIgnored,
+          ...kept
+        } = answer.headers;
+        const isJson = /json/.test(kept["content-type"] ?? "");
+        const changed = isJson
+          ? JSON.stringify(change(call, parse(given.toString())))
+          : null;
+        answers.push(
+          ...(changed === null ? [] : [changed]),
+          ...(kept["set-cookie"] ?? [])
+        );
+        response.writeHead(statusOf(answer), kept).end(changed ?? given);
+      }
+    );
     forwarded.end(call.body);
   });
   return { ...proxy, answers };
 }
 
-const statusOf = (answer: IncomingMessage): number => there(answer.statusCode, 'a status');
-const isWrite = ({ method }: Call): boolean => !['GET', 'HEAD'].includes(method);
+const statusOf = (answer: IncomingMessage): number =>
+  there(answer.statusCode, "a status");
+const isWrite = ({ method }: Call): boolean =>
+  !["GET", "HEAD"].includes(method);
 const ROOM = /^\/api\/rooms\/([^/]+)/;
 
 /** Who makes a call: a session by its cookie, or a key. */
-interface Who { cookie?: string | undefined; 'x-api-key'?: string | string[] | undefined }
-interface Answer { status: number; headers: IncomingHttpHeaders; body: string }
+interface Who {
+  cookie?: string | undefined;
+  "x-api-key"?: string | string[] | undefined;
+}
+interface Answer {
+  status: number;
+  headers: IncomingHttpHeaders;
+  body: string;
+}
 /** 'none' is the site as it is. */
-export type Fault = 'sign-in' | 'token' | 'read' | 'write' | 'none';
+export type Fault = "sign-in" | "token" | "read" | "write" | "none";
 
 /**
  * The demo site with one fault, for the refusal tests. The site itself has none of them: this proxy asks it again as
@@ -78,59 +141,134 @@ export type Fault = 'sign-in' | 'token' | 'read' | 'write' | 'none';
  *   'read'     everybody can read a room when they know its id
  *   'write'    everybody can change a room when they know its id, with a token of their own and their own assets
  */
-export async function brokenSite(site: Pick<Site, 'base'>, fault: Fault): Promise<Proxy> {
+export async function brokenSite(
+  site: Pick<Site, "base">,
+  fault: Fault
+): Promise<Proxy> {
   const { hostname, port, host } = new URL(site.base);
   const tokens = new Map<string | undefined, string>(); // the cookie of a session -> its CSRF token
   const owners = new Map<string | undefined, { who: Who; room: Item }>(); // the id of a room -> { cookie, room }, or its key in place of the cookie
   const given: string[] = [];
   let session: string | null = null; // the cookie of the last session that was given out
 
-  const ask = (call: Call, changed: OutgoingHttpHeaders = {}) => new Promise<Answer>((resolve) => {
-    const { 'content-length': ignored, ...headers }: OutgoingHttpHeaders = { ...call.headers, ...changed, host, 'accept-encoding': 'identity' };
-    if (headers.origin) headers.origin = site.base;
-    const forwarded = httpRequest({ hostname, port, path: call.url, method: call.method, headers }, async (answer) => {
-      resolve({ status: statusOf(answer), headers: answer.headers, body: (await bodyOf(answer)).toString() });
+  const ask = (call: Call, changed: OutgoingHttpHeaders = {}) =>
+    new Promise<Answer>((resolve) => {
+      const { "content-length": ignored, ...headers }: OutgoingHttpHeaders = {
+        ...call.headers,
+        ...changed,
+        host,
+        "accept-encoding": "identity",
+      };
+      if (headers.origin) {
+        headers.origin = site.base;
+      }
+      const forwarded = httpRequest(
+        { hostname, port, path: call.url, method: call.method, headers },
+        async (answer) => {
+          resolve({
+            status: statusOf(answer),
+            headers: answer.headers,
+            body: (await bodyOf(answer)).toString(),
+          });
+        }
+      );
+      forwarded.end(call.body);
     });
-    forwarded.end(call.body);
-  });
-  const readAs = async (who: Who, url: string): Promise<boolean> => (await ask({ method: 'GET', url, headers: { ...who }, body: '' })).status === 200;
-  const whoIs = ({ cookie, 'x-api-key': key }: IncomingHttpHeaders): Who => (key ? { 'x-api-key': key } : { cookie });
+  const readAs = async (who: Who, url: string): Promise<boolean> =>
+    (await ask({ method: "GET", url, headers: { ...who }, body: "" }))
+      .status === 200;
+  const whoIs = ({ cookie, "x-api-key": key }: IncomingHttpHeaders): Who =>
+    key ? { "x-api-key": key } : { cookie };
 
   async function answerTo(call: Call): Promise<Answer> {
-    const { cookie, 'x-api-key': key, 'x-csrf-token': token } = call.headers;
-    const isApi = !call.url.startsWith('/api/auth/');
+    const { cookie, "x-api-key": key, "x-csrf-token": token } = call.headers;
+    const isApi = !call.url.startsWith("/api/auth/");
     const [, id] = ROOM.exec(call.url) ?? [];
     const owner = owners.get(id);
-    if (fault === 'sign-in' && isApi && !cookie && !key && session !== null) {
+    if (fault === "sign-in" && isApi && !cookie && !key && session !== null) {
       const who = owner?.who ?? { cookie: session };
-      return ask(call, { ...who, ...(tokens.has(who.cookie) ? { 'x-csrf-token': tokens.get(who.cookie) } : {}) });
+      return ask(call, {
+        ...who,
+        ...(tokens.has(who.cookie)
+          ? { "x-csrf-token": tokens.get(who.cookie) }
+          : {}),
+      });
     }
-    if (fault === 'token' && isApi && isWrite(call) && cookie && !key && !token) return ask(call, { 'x-csrf-token': tokens.get(cookie) });
+    if (
+      fault === "token" &&
+      isApi &&
+      isWrite(call) &&
+      cookie &&
+      !key &&
+      !token
+    ) {
+      return ask(call, { "x-csrf-token": tokens.get(cookie) });
+    }
 
     const answer = await ask(call);
-    if (answer.status !== 404 || owner === undefined || JSON.stringify(owner.who) === JSON.stringify(whoIs(call.headers))) return answer;
-    if (fault === 'read' && !isWrite(call)) return ask(call, { ...owner.who });
-    if (fault !== 'write' || !isWrite(call)) return answer;
-    if (!call.url.endsWith('/assets')) return ask(call, { ...owner.who, 'x-csrf-token': tokens.get(owner.who.cookie) });
-    const assetId = text(get(parse(call.body), 'assetId'), 'the id of the asset');
-    if (!(await readAs(whoIs(call.headers), `/api/assets/${assetId}`))) return answer;
-    return { status: 201, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: { ...owner.room, assetIds: [assetId] } }) };
+    if (
+      answer.status !== 404 ||
+      owner === undefined ||
+      JSON.stringify(owner.who) === JSON.stringify(whoIs(call.headers))
+    ) {
+      return answer;
+    }
+    if (fault === "read" && !isWrite(call)) {
+      return ask(call, { ...owner.who });
+    }
+    if (fault !== "write" || !isWrite(call)) {
+      return answer;
+    }
+    if (!call.url.endsWith("/assets")) {
+      return ask(call, {
+        ...owner.who,
+        "x-csrf-token": tokens.get(owner.who.cookie),
+      });
+    }
+    const assetId = text(
+      get(parse(call.body), "assetId"),
+      "the id of the asset"
+    );
+    if (!(await readAs(whoIs(call.headers), `/api/assets/${assetId}`))) {
+      return answer;
+    }
+    return {
+      status: 201,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ data: { ...owner.room, assetIds: [assetId] } }),
+    };
   }
 
   const proxy = await listen(async (call, response) => {
     const answer = await answerTo(call);
-    if (call.url === '/api/auth/sign-in/email' && answer.status === 200) session = there(answer.headers['set-cookie'], 'the cookie of the session').map((line) => line.split(';')[0]).join('; ');
-    given.push(answer.body, ...(answer.headers['set-cookie'] ?? []));
-    if (call.url === '/api/csrf' && answer.status === 200) tokens.set(call.headers.cookie, text(get(parse(answer.body), 'data', 'csrfToken'), 'the CSRF token'));
-    if (call.url === '/api/rooms' && answer.status === 201) {
-      const room = itemOf(get(parse(answer.body), 'data'));
+    if (call.url === "/api/auth/sign-in/email" && answer.status === 200) {
+      session = there(answer.headers["set-cookie"], "the cookie of the session")
+        .map((line) => line.split(";")[0])
+        .join("; ");
+    }
+    given.push(answer.body, ...(answer.headers["set-cookie"] ?? []));
+    if (call.url === "/api/csrf" && answer.status === 200) {
+      tokens.set(
+        call.headers.cookie,
+        text(get(parse(answer.body), "data", "csrfToken"), "the CSRF token")
+      );
+    }
+    if (call.url === "/api/rooms" && answer.status === 201) {
+      const room = itemOf(get(parse(answer.body), "data"));
       owners.set(room.id, { who: whoIs(call.headers), room });
     }
-    const { 'content-length': ignored, 'transfer-encoding': alsoIgnored, ...kept } = answer.headers;
+    const {
+      "content-length": ignored,
+      "transfer-encoding": alsoIgnored,
+      ...kept
+    } = answer.headers;
     response.writeHead(answer.status, kept).end(answer.body);
   });
   return { ...proxy, answers: given };
 }
 
 /** The paths of all files in a folder and the folders in it. */
-export const filesUnder = (folder: string): string[] => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+export const filesUnder = (folder: string): string[] =>
+  readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));

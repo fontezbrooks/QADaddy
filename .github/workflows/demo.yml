@@ -4,7 +4,7 @@ name: Demo tests
 on:
   schedule:
     # Mondays at 09:23 UTC, which is 4:23 am Eastern time in winter and 5:23 am in summer.
-    - cron: '23 9 * * 1'
+    - cron: "23 9 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26'
+          node-version: "26"
       # The tests build the extension and the command line tool with the TypeScript of the root.
       - run: npm ci
       - run: npm ci

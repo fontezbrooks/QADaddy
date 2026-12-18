@@ -1,33 +1,46 @@
 // What the command line tool says when it is called in a wrong way, and its help.
 
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fromHar } from '../../extension/lib/recording.ts';
-import { get, listOf, parse, recordOf } from '../../extension/test/helpers.ts';
-import { FIXTURES, makeProject, cli, write, saved, clicked } from './tool.ts';
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 
-const USAGE = /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\] <file\.\.\.> \[-- <Playwright options>\]\n$/;
+import { fromHar } from "../../extension/lib/recording.ts";
+import { get, listOf, parse, recordOf } from "../../extension/test/helpers.ts";
+import { FIXTURES, makeProject, cli, write, saved, clicked } from "./tool.ts";
+
+const USAGE =
+  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\] <file\.\.\.> \[-- <Playwright options>\]\n$/;
 /** A recording of step 1, when the clicks had no locators yet. */
 const withoutLocators = (): string => {
-  const log = recordOf(get(parse(clicked()), 'log'), 'the log');
-  const field = recordOf(log._QADaddy, 'the field of QADaddy');
-  return JSON.stringify({ log: { ...log, _QADaddy: { ...field, actions: listOf(field.actions, 'the actions').map((action) => {
-    const { locator, ...rest } = recordOf(action, 'an action');
-    return rest;
-  }) } } });
+  const log = recordOf(get(parse(clicked()), "log"), "the log");
+  const field = recordOf(log._QADaddy, "the field of QADaddy");
+  return JSON.stringify({
+    log: {
+      ...log,
+      _QADaddy: {
+        ...field,
+        actions: listOf(field.actions, "the actions").map((action) => {
+          const { locator, ...rest } = recordOf(action, "an action");
+          return rest;
+        }),
+      },
+    },
+  });
 };
 
 // ---------- a certificate that Node does not trust ----------
 
-test('the help says what each command sends, and that refusal tests belong on a test system', async () => {
-  for (const word of ['--help', '-h', 'help']) {
+test("the help says what each command sends, and that refusal tests belong on a test system", async () => {
+  for (const word of ["--help", "-h", "help"]) {
     const { code, stdout, stderr } = await cli([word]);
 
-    assert.deepEqual([code, stderr], [0, '']);
-    assert.match(stdout.split('\n')[0] + '\n', USAGE);
-    assert.match(stdout, /--refusals .*must refuse.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2.*test system only, with accounts made for testing/s);
+    assert.deepEqual([code, stderr], [0, ""]);
+    assert.match(`${stdout.split("\n")[0]}\n`, USAGE);
+    assert.match(
+      stdout,
+      /--refusals .*must refuse.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2.*test system only, with accounts made for testing/s
+    );
   }
 });
 
@@ -38,72 +51,203 @@ const NO_STEPS = JSON.stringify({ log: { entries: [] } });
 // [what is wrong, the arguments, what the tool says]. The files are made below.
 type Wrong = [reason: string, args: string[], message: RegExp];
 const WRONG: Wrong[] = [
-  ['no command', [], USAGE],
-  ['an unknown command', ['play', 'a.har.json'], USAGE],
-  ['generate without a file', ['generate'], USAGE],
-  ['generate with two files', ['generate', 'a.har.json', 'b.har.json'], USAGE],
-  ['run without a file', ['run'], USAGE],
-  ['run with Playwright options only', ['run', '--', '--headed'], USAGE],
-  ['an unknown format', ['generate', 'a.har.json', '--format', 'python'], /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash, browser or refusals\.\n$/],
-  ['a format without a value', ['generate', 'a.har.json', '--format'], /^qadaddy: .*--format.*\n$/],
-  ['a name every object has', ['generate', 'a.har.json', '--format', 'constructor'], /^qadaddy: Unknown format "constructor"/],
-  ['an unknown option', ['generate', 'a.har.json', '--fast'], /^qadaddy: .*--fast.*\n$/],
-  ['a Playwright option without "--"', ['run', 'a.har.json', '--headed'], /^qadaddy: .*--headed.*\n$/],
-  ['an option for Playwright before "--", with --browser', ['run', '--browser', 'clicks.har.json', '--headed'], /^qadaddy: .*--headed.*\n$/],
-  ...[['generate', '--format', 'browser'], ['run', '--browser']].flatMap((command): Wrong[] => [
-    [`${command.join(' ')}: a file without clicks`, [...command, 'a.har.json'], /^qadaddy: a\.har\.json: No browser test: no clicks were recorded\. Tick "Record clicks" and record again\.\n$/],
-    [`${command.join(' ')}: clicks from before there were locators`, [...command, 'old.har.json'], /^qadaddy: old\.har\.json: No browser test: 2 of the 2 recorded actions have no locator, .* Record it again\.\n$/],
-    [`${command.join(' ')}: a file that is not a HAR`, [...command, 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
+  ["no command", [], USAGE],
+  ["an unknown command", ["play", "a.har.json"], USAGE],
+  ["generate without a file", ["generate"], USAGE],
+  ["generate with two files", ["generate", "a.har.json", "b.har.json"], USAGE],
+  ["run without a file", ["run"], USAGE],
+  ["run with Playwright options only", ["run", "--", "--headed"], USAGE],
+  [
+    "an unknown format",
+    ["generate", "a.har.json", "--format", "python"],
+    /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash, browser or refusals\.\n$/,
+  ],
+  [
+    "a format without a value",
+    ["generate", "a.har.json", "--format"],
+    /^qadaddy: .*--format.*\n$/,
+  ],
+  [
+    "a name every object has",
+    ["generate", "a.har.json", "--format", "constructor"],
+    /^qadaddy: Unknown format "constructor"/,
+  ],
+  [
+    "an unknown option",
+    ["generate", "a.har.json", "--fast"],
+    /^qadaddy: .*--fast.*\n$/,
+  ],
+  [
+    'a Playwright option without "--"',
+    ["run", "a.har.json", "--headed"],
+    /^qadaddy: .*--headed.*\n$/,
+  ],
+  [
+    'an option for Playwright before "--", with --browser',
+    ["run", "--browser", "clicks.har.json", "--headed"],
+    /^qadaddy: .*--headed.*\n$/,
+  ],
+  ...[
+    ["generate", "--format", "browser"],
+    ["run", "--browser"],
+  ].flatMap((command): Wrong[] => [
+    [
+      `${command.join(" ")}: a file without clicks`,
+      [...command, "a.har.json"],
+      /^qadaddy: a\.har\.json: No browser test: no clicks were recorded\. Tick "Record clicks" and record again\.\n$/,
+    ],
+    [
+      `${command.join(" ")}: clicks from before there were locators`,
+      [...command, "old.har.json"],
+      /^qadaddy: old\.har\.json: No browser test: 2 of the 2 recorded actions have no locator, .* Record it again\.\n$/,
+    ],
+    [
+      `${command.join(" ")}: a file that is not a HAR`,
+      [...command, "not.har.json"],
+      /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/,
+    ],
   ]),
-  ...[['generate', '--format', 'refusals'], ['run', '--refusals']].flatMap((command): Wrong[] => [
-    [`${command.join(' ')}: a file in which nobody is signed in`, [...command, 'open.har.json'], /^qadaddy: open\.har\.json: No refusal test: no call was sent with a session, a token or a key after a sign-in\.\n$/],
-    [`${command.join(' ')}: a file with no requests`, [...command, 'none.har.json'], /^qadaddy: none\.har\.json: No requests to replay: [^\n]*\n$/],
-    [`${command.join(' ')}: a file that is not a HAR`, [...command, 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
+  ...[
+    ["generate", "--format", "refusals"],
+    ["run", "--refusals"],
+  ].flatMap((command): Wrong[] => [
+    [
+      `${command.join(" ")}: a file in which nobody is signed in`,
+      [...command, "open.har.json"],
+      /^qadaddy: open\.har\.json: No refusal test: no call was sent with a session, a token or a key after a sign-in\.\n$/,
+    ],
+    [
+      `${command.join(" ")}: a file with no requests`,
+      [...command, "none.har.json"],
+      /^qadaddy: none\.har\.json: No requests to replay: [^\n]*\n$/,
+    ],
+    [
+      `${command.join(" ")}: a file that is not a HAR`,
+      [...command, "not.har.json"],
+      /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/,
+    ],
   ]),
-  ['run --refusals: a file without a refusal test after a good one', ['run', '--refusals', 'a.har.json', 'open.har.json'], /^qadaddy: open\.har\.json: No refusal test/],
-  ['run with --browser and --refusals', ['run', '--browser', '--refusals', 'clicks.har.json'], /^qadaddy: Use --browser or --refusals, not both\.\n$/],
-  ['run --browser: a file without clicks after a good one', ['run', '--browser', 'clicks.har.json', 'a.har.json'], /^qadaddy: a\.har\.json: No browser test: no clicks/],
-  ['run --browser: two files of one name', ['run', '--browser', 'clicks.har.json', 'folder/clicks.har.json'], /would both become clicks\.spec\.ts/],
-  ...['generate', 'run'].flatMap((command): Wrong[] => [
-    [`${command}: a file that is missing`, [command, 'recordings/*.har.json'], /^qadaddy: recordings\/\*\.har\.json: There is no such file\.\n$/],
-    [`${command}: a folder`, [command, 'folder'], /^qadaddy: folder: This is a folder, not a file\.\n$/],
-    [`${command}: a file that is not a HAR`, [command, 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
-    [`${command}: a file of a newer QADaddy`, [command, 'newer.har.json'], /^qadaddy: newer\.har\.json: This file was made by a newer QADaddy\.\n$/],
-    [`${command}: a file with no requests`, [command, 'none.har.json'], /^qadaddy: none\.har\.json: There are no requests to replay in this file\.\n$/],
-    [`${command}: a file with left-out requests only`, [command, 'left-out.har.json'], /^qadaddy: left-out\.har\.json: There are no requests to replay in this file\.\n$/],
+  [
+    "run --refusals: a file without a refusal test after a good one",
+    ["run", "--refusals", "a.har.json", "open.har.json"],
+    /^qadaddy: open\.har\.json: No refusal test/,
+  ],
+  [
+    "run with --browser and --refusals",
+    ["run", "--browser", "--refusals", "clicks.har.json"],
+    /^qadaddy: Use --browser or --refusals, not both\.\n$/,
+  ],
+  [
+    "run --browser: a file without clicks after a good one",
+    ["run", "--browser", "clicks.har.json", "a.har.json"],
+    /^qadaddy: a\.har\.json: No browser test: no clicks/,
+  ],
+  [
+    "run --browser: two files of one name",
+    ["run", "--browser", "clicks.har.json", "folder/clicks.har.json"],
+    /would both become clicks\.spec\.ts/,
+  ],
+  ...["generate", "run"].flatMap((command): Wrong[] => [
+    [
+      `${command}: a file that is missing`,
+      [command, "recordings/*.har.json"],
+      /^qadaddy: recordings\/\*\.har\.json: There is no such file\.\n$/,
+    ],
+    [
+      `${command}: a folder`,
+      [command, "folder"],
+      /^qadaddy: folder: This is a folder, not a file\.\n$/,
+    ],
+    [
+      `${command}: a file that is not a HAR`,
+      [command, "not.har.json"],
+      /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/,
+    ],
+    [
+      `${command}: a file of a newer QADaddy`,
+      [command, "newer.har.json"],
+      /^qadaddy: newer\.har\.json: This file was made by a newer QADaddy\.\n$/,
+    ],
+    [
+      `${command}: a file with no requests`,
+      [command, "none.har.json"],
+      /^qadaddy: none\.har\.json: There are no requests to replay in this file\.\n$/,
+    ],
+    [
+      `${command}: a file with left-out requests only`,
+      [command, "left-out.har.json"],
+      /^qadaddy: left-out\.har\.json: There are no requests to replay in this file\.\n$/,
+    ],
   ]),
-  ['run: a wrong file after a good one', ['run', 'a.har.json', 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
-  ['run: two files of one name', ['run', 'a.har.json', 'folder/a.har.json'], /^qadaddy: a\.har\.json and folder\/a\.har\.json would both become a\.spec\.ts\. Rename one\.\n$/],
-  ['run: names that differ only in case or in signs', ['run', 'my room.har.json', 'folder/My-Room.har'], /^qadaddy: my room\.har\.json and folder\/My-Room\.har would both become My-Room\.spec\.ts\. Rename one\.\n$/],
+  [
+    "run: a wrong file after a good one",
+    ["run", "a.har.json", "not.har.json"],
+    /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/,
+  ],
+  [
+    "run: two files of one name",
+    ["run", "a.har.json", "folder/a.har.json"],
+    /^qadaddy: a\.har\.json and folder\/a\.har\.json would both become a\.spec\.ts\. Rename one\.\n$/,
+  ],
+  [
+    "run: names that differ only in case or in signs",
+    ["run", "my room.har.json", "folder/My-Room.har"],
+    /^qadaddy: my room\.har\.json and folder\/My-Room\.har would both become My-Room\.spec\.ts\. Rename one\.\n$/,
+  ],
 ];
 
 for (const [reason, args, message] of WRONG) {
   test(`${reason}: one line, code 2, and nothing is written`, async () => {
     const folder = makeProject();
-    const leftOut = fromHar(readFileSync(join(FIXTURES, 'demo-action-chain.har.json'), 'utf8')).entries.filter(({ request }) => request.url.includes('_rsc'));
+    const leftOut = fromHar(
+      readFileSync(join(FIXTURES, "demo-action-chain.har.json"), "utf-8")
+    ).entries.filter(({ request }) => request.url.includes("_rsc"));
     const files: Record<string, string> = {
-      'a.har.json': saved(), 'b.har.json': saved(), 'folder/a.har.json': saved(), 'my room.har.json': saved(), 'folder/My-Room.har': saved(), 'not.har.json': 'hello',
-      'clicks.har.json': clicked(), 'folder/clicks.har.json': clicked(), 'old.har.json': withoutLocators(),
-      'open.har.json': saved({ entries: fromHar(saved()).entries.filter(({ request }) => request.url.includes('/sign-in')) }),
-      'newer.har.json': '{"log":{"entries":[],"_QADaddy":{"version":2}}}', 'none.har.json': NO_STEPS, 'left-out.har.json': JSON.stringify({ log: { entries: leftOut } }),
+      "a.har.json": saved(),
+      "b.har.json": saved(),
+      "folder/a.har.json": saved(),
+      "my room.har.json": saved(),
+      "folder/My-Room.har": saved(),
+      "not.har.json": "hello",
+      "clicks.har.json": clicked(),
+      "folder/clicks.har.json": clicked(),
+      "old.har.json": withoutLocators(),
+      "open.har.json": saved({
+        entries: fromHar(saved()).entries.filter(({ request }) =>
+          request.url.includes("/sign-in")
+        ),
+      }),
+      "newer.har.json": '{"log":{"entries":[],"_QADaddy":{"version":2}}}',
+      "none.har.json": NO_STEPS,
+      "left-out.har.json": JSON.stringify({ log: { entries: leftOut } }),
     };
-    for (const [name, text] of Object.entries(files)) write(folder, name, text);
+    for (const [name, text] of Object.entries(files)) {
+      write(folder, name, text);
+    }
 
-    const { code, stdout, stderr } = await cli(args, { cwd: folder, env: { QADADDY_PASSWORD: 'x' } });
+    const { code, stdout, stderr } = await cli(args, {
+      cwd: folder,
+      env: { QADADDY_PASSWORD: "x" },
+    });
 
-    assert.deepEqual([code, stdout], [2, ''], stderr);
+    assert.deepEqual([code, stdout], [2, ""], stderr);
     assert.match(stderr, message);
-    assert.equal(existsSync(join(folder, '.qadaddy')), false);
+    assert.equal(existsSync(join(folder, ".qadaddy")), false);
   });
 }
 
-test('run in a folder without @playwright/test: one line, code 2, and nothing is written', async () => {
+test("run in a folder without @playwright/test: one line, code 2, and nothing is written", async () => {
   const folder = makeProject({ hasPlaywright: false });
-  write(folder, 'a.har.json', saved());
+  write(folder, "a.har.json", saved());
 
-  const { code, stdout, stderr } = await cli(['run', 'a.har.json'], { cwd: folder });
+  const { code, stdout, stderr } = await cli(["run", "a.har.json"], {
+    cwd: folder,
+  });
 
-  assert.deepEqual([code, stdout], [2, '']);
-  assert.equal(stderr, 'qadaddy: @playwright/test is not installed here. Run: npm install -D @playwright/test\n');
-  assert.equal(existsSync(join(folder, '.qadaddy')), false);
+  assert.deepEqual([code, stdout], [2, ""]);
+  assert.equal(
+    stderr,
+    "qadaddy: @playwright/test is not installed here. Run: npm install -D @playwright/test\n"
+  );
+  assert.equal(existsSync(join(folder, ".qadaddy")), false);
 });

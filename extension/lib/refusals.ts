@@ -3,35 +3,58 @@
 // A refusal that comes for another reason proves nothing, so a call that cannot be sent with one thing wrong only is
 // left out, and `notes` says why.
 
-import { isGraphql, isRead, itemAt } from './browser-plan.ts';
-import { fieldKey } from './codegen.ts';
-import { isObject } from './correlate.ts';
-import type { Choices, Link, Place, Plan, Step } from './types.ts';
-import { CSRF, ASP_NET_TOKEN, SIGN_OUT, hasWorked, hasGraphqlAnswer, readSteps } from './refusal-steps.ts';
-import type { Facts } from './refusal-steps.ts';
-export type { SignIn } from './refusal-steps.ts';
+import { isGraphql, isRead, itemAt } from "./browser-plan.ts";
+import { fieldKey } from "./codegen.ts";
+import { isObject } from "./correlate.ts";
+import {
+  CSRF,
+  ASP_NET_TOKEN,
+  SIGN_OUT,
+  hasWorked,
+  hasGraphqlAnswer,
+  readSteps,
+} from "./refusal-steps.ts";
+import type { Facts } from "./refusal-steps.ts";
+import type { Choices, Link, Place, Plan, Step } from "./types.ts";
+
+export type { SignIn } from "./refusal-steps.ts";
 
 // `mark` is what a failure prints and "Calls not to check" takes.
 export const KINDS = [
-  { id: 'noSignIn', mark: 'no sign-in' },
-  { id: 'noToken', mark: 'no CSRF token' },
-  { id: 'otherUser', mark: 'other user' },
+  { id: "noSignIn", mark: "no sign-in" },
+  { id: "noToken", mark: "no CSRF token" },
+  { id: "otherUser", mark: "other user" },
 ] as const;
 const [NO_SIGN_IN, NO_TOKEN, OTHER_USER] = KINDS;
 type Kind = (typeof KINDS)[number];
-export type Mark = Kind['mark'];
-export const DEFAULT_STATUSES: Record<Kind['id'], number[]> = { noSignIn: [401, 403], noToken: [403, 419], otherUser: [403, 404] };
+export type Mark = Kind["mark"];
+export const DEFAULT_STATUSES: Record<Kind["id"], number[]> = {
+  noSignIn: [401, 403],
+  noToken: [403, 419],
+  otherUser: [403, 404],
+};
 
 // ---------- the choices of the person ----------
 
 // What a site answers when the call was wrong in another way, too early, or when it broke.
-const PROVES_NOTHING = [400, 408, 422, 429];
-const canRefuse = (status: unknown): status is number => typeof status === 'number' && Number.isInteger(status) && status >= 300 && status < 500 && !PROVES_NOTHING.includes(status);
+const PROVES_NOTHING = new Set([400, 408, 422, 429]);
+const canRefuse = (status: unknown): status is number =>
+  typeof status === "number" &&
+  Number.isInteger(status) &&
+  status >= 300 &&
+  status < 500 &&
+  !PROVES_NOTHING.has(status);
 
 /** "401, 404" as { statuses, invalid }. `invalid` are the words that are no status of a refusal. */
-export function parseStatuses(text: string): { statuses: number[]; invalid: string[] } {
+export function parseStatuses(text: string): {
+  statuses: number[];
+  invalid: string[];
+} {
   const words = text.split(/[\s,]+/).filter(Boolean);
-  return { statuses: [...new Set(words.map(Number).filter(canRefuse))], invalid: words.filter((word) => !canRefuse(Number(word))) };
+  return {
+    statuses: [...new Set(words.map(Number).filter(canRefuse))],
+    invalid: words.filter((word) => !canRefuse(Number(word))),
+  };
 }
 
 /** No choice made: `statuses` holds only the kinds whose statuses differ from the default. */
@@ -39,26 +62,38 @@ export const NO_CHOICES: Choices = { statuses: {}, openCalls: [] };
 
 /** The choices in a saved file. What is no choice is left out. */
 export function readChoices(field: unknown): Choices {
-  const { openCalls: marks, statuses: lists }: Record<string, unknown> = isObject(field) ? field : {};
-  const openCalls = Array.isArray(marks) ? marks.filter((call) => typeof call === 'string') : [];
-  const statuses = KINDS.flatMap(({ id }): [id: Kind['id'], statuses: number[]][] => {
-    const list = isObject(lists) ? lists[id] : undefined;
-    const usable = Array.isArray(list) ? list.filter(canRefuse) : [];
-    return usable.length === 0 ? [] : [[id, usable]];
-  });
+  const { openCalls: marks, statuses: lists }: Record<string, unknown> =
+    isObject(field) ? field : {};
+  const openCalls = Array.isArray(marks)
+    ? marks.filter((call) => typeof call === "string")
+    : [];
+  const statuses = KINDS.flatMap(
+    ({ id }): [id: Kind["id"], statuses: number[]][] => {
+      const list = isObject(lists) ? lists[id] : undefined;
+      const usable = Array.isArray(list) ? list.filter(canRefuse) : [];
+      return usable.length === 0 ? [] : [[id, usable]];
+    }
+  );
   return { statuses: Object.fromEntries(statuses), openCalls };
 }
 
-export const hasChoices = ({ statuses, openCalls }: Choices): boolean => openCalls.length > 0 || Object.keys(statuses).length > 0;
+export const hasChoices = ({ statuses, openCalls }: Choices): boolean =>
+  openCalls.length > 0 || Object.keys(statuses).length > 0;
 
-const plain = (call: string): string => call.replace(/\s+/g, ' ').trim();
+const plain = (call: string): string => call.replaceAll(/\s+/g, " ").trim();
 
 // ---------- another user ----------
 
 // The steps that made the records under which the record of a step was made: the room of an invite.
-function stepsAbove(index: number, recordLinks: Link[][], seen = new Set<number>()): Set<number> {
+function stepsAbove(
+  index: number,
+  recordLinks: Link[][],
+  seen = new Set<number>()
+): Set<number> {
   for (const { fromStep } of itemAt(recordLinks, index)) {
-    if (seen.has(fromStep)) continue;
+    if (seen.has(fromStep)) {
+      continue;
+    }
     seen.add(fromStep);
     stepsAbove(fromStep, recordLinks, seen);
   }
@@ -66,11 +101,23 @@ function stepsAbove(index: number, recordLinks: Link[][], seen = new Set<number>
 }
 
 /** True when a write can change a record that the run did not make. The room in the address of an invite that the run made is not changed. */
-function changesOldRecord(index: number, { recordLinks, hasOldId, isMade, makesRecord }: Facts): boolean {
+function changesOldRecord(
+  index: number,
+  { recordLinks, hasOldId, isMade, makesRecord }: Facts
+): boolean {
   const own = itemAt(recordLinks, index);
-  if (hasOldId[index]) return true;
-  const isBelowOld = ({ fromStep }: Link): boolean => own.some((link) => isMade(link) && stepsAbove(link.fromStep, recordLinks).has(fromStep));
-  return !makesRecord(index) && own.some((link) => !isMade(link) && !isBelowOld(link));
+  if (hasOldId[index]) {
+    return true;
+  }
+  const isBelowOld = ({ fromStep }: Link): boolean =>
+    own.some(
+      (link) =>
+        isMade(link) && stepsAbove(link.fromStep, recordLinks).has(fromStep)
+    );
+  return (
+    !makesRecord(index) &&
+    own.some((link) => !isMade(link) && !isBelowOld(link))
+  );
 }
 
 /**
@@ -78,109 +125,245 @@ function changesOldRecord(index: number, { recordLinks, hasOldId, isMade, makesR
  * wrong one, with those it hangs under: an invite with its room. All others are the second user's own. A room
  * without its own invite is not asked for, because such a pair is never found.
  */
-function foreignSets(index: number, { recordLinks, isMade }: Facts): number[][] {
+function foreignSets(
+  index: number,
+  { recordLinks, isMade }: Facts
+): number[][] {
   const above = (at: number): Set<number> => stepsAbove(at, recordLinks);
   const own = itemAt(recordLinks, index);
   const here = [...new Set(own.map(({ fromStep }) => fromStep))];
-  const made = here.filter((step) => own.filter(({ fromStep }) => fromStep === step).every(isMade));
-  const withParents = (step: number): number[] => [...here.filter((other) => above(step).has(other)), step];
-  const singles = made.filter((step) => !here.some((other) => above(other).has(step))).flatMap((step) => [withParents(step), [step]]);
+  const made = here.filter((step) =>
+    own.filter(({ fromStep }) => fromStep === step).every(isMade)
+  );
+  const withParents = (step: number): number[] => [
+    ...here.filter((other) => above(step).has(other)),
+    step,
+  ];
+  const singles = made
+    .filter((step) => !here.some((other) => above(other).has(step)))
+    .flatMap((step) => [withParents(step), [step]]);
   const all = [...new Set(made.flatMap(withParents))];
-  const sets = (made.length === 0 ? [] : [all, ...singles]).map((set) => set.toSorted((a, b) => a - b));
-  return [...new Map(sets.map((set): [steps: string, set: number[]] => [set.join(), set])).values()];
+  const sets = (made.length === 0 ? [] : [all, ...singles]).map((set) =>
+    set.toSorted((a, b) => a - b)
+  );
+  return [
+    ...new Map(
+      sets.map((set): [steps: string, set: number[]] => [set.join(","), set])
+    ).values(),
+  ];
 }
 
 /** Why the second user cannot send a step itself, or ''. */
 function secondCannot(index: number, facts: Facts, steps: Step[]): string {
   const { start, hasOldId, headersOf, secretsIn } = facts;
-  const unknown = headersOf(index, 'token', 'identity').find(({ name, ref }) => ref === undefined && !facts.isApps(itemAt(steps, index).headers.find((header) => header.name === name)?.value));
-  if (unknown) return `sends ${unknown.name}, and no recorded answer gave its value`;
-  if (index === start) return '';
-  if (hasOldId[index]) return 'sends an id from the recording, and that record is the first user\'s';
-  if ([...secretsIn(index, true), ...secretsIn(index, false)].some(({ link }) => !link)) return 'sends a password or a token that no recorded answer gave';
-  return '';
+  const unknown = headersOf(index, "token", "identity").find(
+    ({ name, ref }) =>
+      ref === undefined &&
+      !facts.isApps(
+        itemAt(steps, index).headers.find((header) => header.name === name)
+          ?.value
+      )
+  );
+  if (unknown) {
+    return `sends ${unknown.name}, and no recorded answer gave its value`;
+  }
+  if (index === start) {
+    return "";
+  }
+  if (hasOldId[index]) {
+    return "sends an id from the recording, and that record is the first user's";
+  }
+  if (
+    [...secretsIn(index, true), ...secretsIn(index, false)].some(
+      ({ link }) => !link
+    )
+  ) {
+    return "sends a password or a token that no recorded answer gave";
+  }
+  return "";
 }
 
 // Every step that has to come first, so that `index` can be sent: those whose answers it takes values from.
-function neededBy(index: number, linksOf: Link[][], seen = new Set<number>()): Set<number> {
-  if (seen.has(index)) return seen;
+function neededBy(
+  index: number,
+  linksOf: Link[][],
+  seen = new Set<number>()
+): Set<number> {
+  if (seen.has(index)) {
+    return seen;
+  }
   seen.add(index);
-  for (const { fromStep } of itemAt(linksOf, index)) neededBy(fromStep, linksOf, seen);
+  for (const { fromStep } of itemAt(linksOf, index)) {
+    neededBy(fromStep, linksOf, seen);
+  }
   return seen;
 }
 
-const NO_SECOND_SIGN_IN = 'the recording has no sign-in call with an address and a password. Record again from the sign-in page.';
-const NO_RECORDS = 'no call sends the id of a record that an earlier call of the recording made.';
+const NO_SECOND_SIGN_IN =
+  "the recording has no sign-in call with an address and a password. Record again from the sign-in page.";
+const NO_RECORDS =
+  "no call sends the id of a record that an earlier call of the recording made.";
 
 // Why no step can be sent by a second user, or ''.
 function whyNoSecond(facts: Facts, plan: Plan, steps: Step[]): string {
-  if (facts.signIn === null) return NO_SECOND_SIGN_IN;
+  if (facts.signIn === null) {
+    return NO_SECOND_SIGN_IN;
+  }
   const reason = secondCannot(facts.signIn.index, facts, steps);
-  if (reason !== '') return `the sign-in ${reason}.`;
-  const taken = plan.secrets.find(({ name }) => ['QADADDY_EMAIL_2', 'QADADDY_PASSWORD_2'].includes(name));
-  return taken ? `the recording itself signs in with two accounts and needs ${taken.name}.` : '';
+  if (reason !== "") {
+    return `the sign-in ${reason}.`;
+  }
+  const taken = plan.secrets.find(({ name }) =>
+    ["QADADDY_EMAIL_2", "QADADDY_PASSWORD_2"].includes(name)
+  );
+  return taken
+    ? `the recording itself signs in with two accounts and needs ${taken.name}.`
+    : "";
 }
 
 // ---------- all of it ----------
 
-const OLD_RECORD = 'it changes a record that was there before the run, and only records that the run made are used';
+const OLD_RECORD =
+  "it changes a record that was there before the run, and only records that the run made are used";
 
-const NO_RECORD = 'it names no record that the run made, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting';
+const NO_RECORD =
+  "it names no record that the run made, and its answer gave no id of a new one, so it can change something that was there before the run, such as a setting";
 
-const ASP_NET = 'ASP.NET answers 400 when the token is missing, and a site answers the same to a call that is wrong in another way';
+const ASP_NET =
+  "ASP.NET answers 400 when the token is missing, and a site answers the same to a call that is wrong in another way";
 
 // Why a call cannot be sent without sign-in, or ''.
 function whyNotAlone(index: number, { secretsIn, names }: Facts): string {
-  if (secretsIn(index, false).length > 0) return 'it has a password or a token in its body';
-  return SIGN_OUT.test(itemAt(names, index)) ? 'it ends the session, and most sites answer the same without one' : '';
+  if (secretsIn(index, false).length > 0) {
+    return "it has a password or a token in its body";
+  }
+  return SIGN_OUT.test(itemAt(names, index))
+    ? "it ends the session, and most sites answer the same without one"
+    : "";
 }
 
-const BEFORE_SIGN_IN = 'the page itself sent it before it had a token, with no more than a cookie that everybody gets, so it looks open on purpose';
+const BEFORE_SIGN_IN =
+  "the page itself sent it before it had a token, with no more than a cookie that everybody gets, so it looks open on purpose";
 
 // Why no refusal of a call could be told from its real answer, or ''.
 function whyUnusable(step: Step): string {
-  if (!hasWorked(step)) return `it was recorded with the status ${step.status}, so nothing shows that the call is right`;
-  if (step.status >= 300 && step.status !== 304) return 'it was recorded with a redirect, and a refusal can look the same';
-  return isGraphql(step) && !hasGraphqlAnswer(step) ? 'its recorded answer held no data, an empty list for example, so a refusal would look the same. A hole here stays unseen. Record it again when there is something in it, and it is tested' : '';
+  if (!hasWorked(step)) {
+    return `it was recorded with the status ${step.status}, so nothing shows that the call is right`;
+  }
+  if (step.status >= 300 && step.status !== 304) {
+    return "it was recorded with a redirect, and a refusal can look the same";
+  }
+  return isGraphql(step) && !hasGraphqlAnswer(step)
+    ? "its recorded answer held no data, an empty list for example, so a refusal would look the same. A hole here stays unseen. Record it again when there is something in it, and it is tested"
+    : "";
 }
 
 /** A kind of refusal that fits a step. `reason` is why it cannot be tested, or ''. `sets` has an item for each call to send, see foreignSets(). */
-interface FittingKind { kind: Kind; reason: string; sets: (number[] | undefined)[] }
+interface FittingKind {
+  kind: Kind;
+  reason: string;
+  sets: (number[] | undefined)[];
+}
 
 /** The kinds of refusal that fit the step at `index`. */
-function kindsAt(index: number, steps: Step[], facts: Facts, noSecond: string): FittingKind[] {
+function kindsAt(
+  index: number,
+  steps: Step[],
+  facts: Facts,
+  noSecond: string
+): FittingKind[] {
   const { headersOf, fieldsOf, hasOldId, recordLinks, linksOf } = facts;
   const isWrite = !isRead(itemAt(steps, index));
-  const old = isWrite && changesOldRecord(index, facts) ? OLD_RECORD : '';
-  const unnamed = isWrite && facts.namesNoRecord(index) ? NO_RECORD : '';
-  const hasTokenTwice = fieldsOf(index).some(({ keys }) => keys.some((key) => CSRF.test(key)));
-  const isAspNet = headersOf(index, 'token').every(({ name }) => ASP_NET_TOKEN.test(name));
-  const noToken: FittingKind[] = isWrite && headersOf(index, 'token').length > 0 ? [{ kind: NO_TOKEN, reason: old || (hasTokenTwice ? 'it has the token in its address or its body too' : isAspNet ? ASP_NET : unnamed), sets: [undefined] }] : [];
+  const old = isWrite && changesOldRecord(index, facts) ? OLD_RECORD : "";
+  const unnamed = isWrite && facts.namesNoRecord(index) ? NO_RECORD : "";
+  const hasTokenTwice = fieldsOf(index).some(({ keys }) =>
+    keys.some((key) => CSRF.test(key))
+  );
+  const isAspNet = headersOf(index, "token").every(({ name }) =>
+    ASP_NET_TOKEN.test(name)
+  );
+  const noToken: FittingKind[] =
+    isWrite && headersOf(index, "token").length > 0
+      ? [
+          {
+            kind: NO_TOKEN,
+            reason:
+              old ||
+              (hasTokenTwice
+                ? "it has the token in its address or its body too"
+                : isAspNet
+                  ? ASP_NET
+                  : unnamed),
+            sets: [undefined],
+          },
+        ]
+      : [];
 
-  const blocked = [...neededBy(index, linksOf)].map((at): [step: number, reason: string] => [at, noSecond === '' ? secondCannot(at, facts, steps) : '']).find(([, reason]) => reason !== '');
+  const blocked = [...neededBy(index, linksOf)]
+    .map((at): [step: number, reason: string] => [
+      at,
+      noSecond === "" ? secondCannot(at, facts, steps) : "",
+    ])
+    .find(([, reason]) => reason !== "");
   const sets = foreignSets(index, facts);
-  const reason = blocked ? `step ${blocked[0] + 1} ${blocked[1]}` : sets.length === 0 ? 'no POST of this recording gave its id, so nothing shows whose record it is' : unnamed;
+  const reason = blocked
+    ? `step ${blocked[0] + 1} ${blocked[1]}`
+    : sets.length === 0
+      ? "no POST of this recording gave its id, so nothing shows whose record it is"
+      : unnamed;
   const hasId = itemAt(recordLinks, index).length > 0 || hasOldId[index];
-  return [{ kind: NO_SIGN_IN, reason: old || whyNotAlone(index, facts) || (facts.isBeforeSignIn(index) ? BEFORE_SIGN_IN : unnamed), sets: [undefined] }, ...noToken, ...(hasId && noSecond === '' ? [{ kind: OTHER_USER, reason, sets }] : [])];
+  return [
+    {
+      kind: NO_SIGN_IN,
+      reason:
+        old ||
+        whyNotAlone(index, facts) ||
+        (facts.isBeforeSignIn(index) ? BEFORE_SIGN_IN : unnamed),
+      sets: [undefined],
+    },
+    ...noToken,
+    ...(hasId && noSecond === "" ? [{ kind: OTHER_USER, reason, sets }] : []),
+  ];
 }
 
 // The steps that the second user sends itself, so that it can send those at `indexes`.
 function ownSteps(indexes: number[], steps: Step[], facts: Facts): Set<number> {
   const last = indexes.at(-1);
-  if (last === undefined) return new Set();
+  if (last === undefined) {
+    return new Set();
+  }
   const { start, linksOf } = facts;
   // A step that sets a cookie can be a part of the sign-in, or choose what the session sees.
-  const setsCookie = steps.flatMap((step, index) => (index < last && hasWorked(step) && step.setCookies.length > 0 ? [index] : []))
-    .filter((index) => [...neededBy(index, linksOf)].every((at) => secondCannot(at, facts, steps) === ''));
-  return new Set([start, ...setsCookie, ...indexes].flatMap((index) => [...neededBy(index, linksOf)]));
+  const setsCookie = steps
+    .flatMap((step, index) =>
+      index < last && hasWorked(step) && step.setCookies.length > 0
+        ? [index]
+        : []
+    )
+    .filter((index) =>
+      [...neededBy(index, linksOf)].every(
+        (at) => secondCannot(at, facts, steps) === ""
+      )
+    );
+  return new Set(
+    [start, ...setsCookie, ...indexes].flatMap((index) => [
+      ...neededBy(index, linksOf),
+    ])
+  );
 }
 
 // The calls that a person marked as open. `isOpen` notes which marks were used.
-function readMarks(openCalls: string[]): { marks: string[]; used: Set<string>; isOpen: (kind: Kind, call: string) => boolean } {
+function readMarks(openCalls: string[]): {
+  marks: string[];
+  used: Set<string>;
+  isOpen: (kind: Kind, call: string) => boolean;
+} {
   const marks = openCalls.map(plain).filter(Boolean);
   const used = new Set<string>();
   const isOpen = (kind: Kind, call: string): boolean => {
-    const fitting = marks.filter((mark) => [call, `${kind.mark}: ${call}`].includes(mark));
+    const fitting = marks.filter((mark) =>
+      [call, `${kind.mark}: ${call}`].includes(mark)
+    );
     fitting.forEach((mark) => used.add(mark));
     return fitting.length > 0;
   };
@@ -188,16 +371,36 @@ function readMarks(openCalls: string[]): { marks: string[]; used: Set<string>; i
 }
 
 // What can become of a recorded step. Each step is one of these, so the numbers add up.
-type State = 'tested' | 'repeated' | 'leftOut' | 'open' | 'early' | 'notSignedIn' | 'notReplayed';
+type State =
+  | "tested"
+  | "repeated"
+  | "leftOut"
+  | "open"
+  | "early"
+  | "notSignedIn"
+  | "notReplayed";
 /** How many steps there are, and how many became what. */
-export type Counts = Record<'steps' | State, number>;
+export type Counts = Record<"steps" | State, number>;
 
 /** A call that must be refused. `index` is the place in the steps, and `foreign` are the steps whose records are the first user's. */
-export interface RefusedCall { index: number; kind: Mark; call: string; foreign: number[] | undefined }
+export interface RefusedCall {
+  index: number;
+  kind: Mark;
+  call: string;
+  foreign: number[] | undefined;
+}
 /** The tests and the notes for a step, or with `state` why it has none. */
-interface FoundStep { tests: RefusedCall[]; notes: string[]; isMarked: boolean; state?: State }
+interface FoundStep {
+  tests: RefusedCall[];
+  notes: string[];
+  isMarked: boolean;
+  state?: State;
+}
 /** What planRefusals() gives. */
-export interface Refusals extends Pick<Facts, 'signIn' | 'names' | 'headersOf' | 'isAlsoBefore'> {
+export interface Refusals extends Pick<
+  Facts,
+  "signIn" | "names" | "headersOf" | "isAlsoBefore"
+> {
   calls: RefusedCall[];
   own: Set<number>;
   notes: string[];
@@ -205,14 +408,25 @@ export interface Refusals extends Pick<Facts, 'signIn' | 'names' | 'headersOf' |
   isAllOpen: boolean;
   second: { calls: number; reason: string };
   queryTokens: (index: number) => string[];
-  fieldKey: (index: number, field: { where: Place['where']; at: Place['at'] }) => string;
+  fieldKey: (
+    index: number,
+    field: { where: Place["where"]; at: Place["at"] }
+  ) => string;
 }
 
 /** Each note once, with the steps that it is about when they are several. */
 function countedNotes(found: FoundStep[]): string[] {
   const numbers = new Map<string, number[]>();
-  found.forEach(({ notes }, index) => notes.forEach((note) => numbers.set(note, [...numbers.get(note) ?? [], index + 1])));
-  return [...numbers].map(([note, at]) => (at.length === 1 ? note : `${note} (${at.length} calls: steps ${at.slice(0, -1).join(', ')} and ${at.at(-1)})`));
+  found.forEach(({ notes }, index) =>
+    notes.forEach((note) =>
+      numbers.set(note, [...(numbers.get(note) ?? []), index + 1])
+    )
+  );
+  return [...numbers].map(([note, at]) =>
+    at.length === 1
+      ? note
+      : `${note} (${at.length} calls: steps ${at.slice(0, -1).join(", ")} and ${at.at(-1)})`
+  );
 }
 
 /**
@@ -221,27 +435,57 @@ function countedNotes(found: FoundStep[]): string[] {
  * sends itself. `second` is { calls, reason }: how many calls need the second account, and why none can be made.
  * `notes` are the calls that are not tested, with the reason. `counts` says how many steps became what, see State.
  */
-export function planRefusals(steps: Step[], links: Link[], plan: Plan, { openCalls }: Choices = NO_CHOICES): Refusals {
+export function planRefusals(
+  steps: Step[],
+  links: Link[],
+  plan: Plan,
+  { openCalls }: Choices = NO_CHOICES
+): Refusals {
   const facts = readSteps(steps, links, plan);
   const { signIn, start, names, headersOf, sendsSession, secretsIn } = facts;
   const { marks, used, isOpen } = readMarks(openCalls);
   const noSecond = whyNoSecond(facts, plan, steps);
-  const isSignedIn = (index: number): boolean => headersOf(index, 'identity').length > 0 || secretsIn(index, true).length > 0 || sendsSession(index);
+  const isSignedIn = (index: number): boolean =>
+    headersOf(index, "identity").length > 0 ||
+    secretsIn(index, true).length > 0 ||
+    sendsSession(index);
 
   // What becomes of each step: the tests and the notes for it, or why it has none.
   const found = steps.map((step, index): FoundStep => {
     const name = itemAt(names, index);
     const none = { tests: [], notes: [], isMarked: false };
-    if (step.leftOut) return { ...none, state: 'notReplayed' };
-    if (index <= start) return { ...none, state: 'early' };
-    if (!isSignedIn(index)) return { ...none, state: 'notSignedIn' };
+    if (step.leftOut) {
+      return { ...none, state: "notReplayed" };
+    }
+    if (index <= start) {
+      return { ...none, state: "early" };
+    }
+    if (!isSignedIn(index)) {
+      return { ...none, state: "notSignedIn" };
+    }
     const unusable = whyUnusable(step);
-    if (unusable !== '') return { ...none, notes: [`${name}: ${unusable}`] };
-    const kinds = kindsAt(index, steps, facts, noSecond).map((one) => ({ ...one, isMarked: isOpen(one.kind, name) }));
+    if (unusable !== "") {
+      return { ...none, notes: [`${name}: ${unusable}`] };
+    }
+    const kinds = kindsAt(index, steps, facts, noSecond).map((one) => ({
+      ...one,
+      isMarked: isOpen(one.kind, name),
+    }));
     const used = kinds.filter((one) => !one.isMarked);
     return {
-      tests: used.filter(({ reason }) => reason === '').flatMap(({ kind, sets }) => sets.map((foreign) => ({ index, kind: kind.mark, call: name, foreign }))),
-      notes: used.filter(({ reason }) => reason !== '').map(({ kind, reason }) => `${kind.mark}: ${name}: ${reason}`),
+      tests: used
+        .filter(({ reason }) => reason === "")
+        .flatMap(({ kind, sets }) =>
+          sets.map((foreign) => ({
+            index,
+            kind: kind.mark,
+            call: name,
+            foreign,
+          }))
+        ),
+      notes: used
+        .filter(({ reason }) => reason !== "")
+        .map(({ kind, reason }) => `${kind.mark}: ${name}: ${reason}`),
       isMarked: used.length < kinds.length,
     };
   });
@@ -254,22 +498,56 @@ export function planRefusals(steps: Step[], links: Link[], plan: Plan, { openCal
   });
   const calls = tested.filter((_, at) => keys.indexOf(itemAt(keys, at)) === at);
   const testedSteps = new Set(calls.map(({ index }) => index));
-  const stateOf = ({ state, tests, notes }: FoundStep, index: number): State => state ?? (testedSteps.has(index) ? 'tested' : tests.length > 0 ? 'repeated' : notes.length > 0 ? 'leftOut' : 'open');
+  const stateOf = ({ state, tests, notes }: FoundStep, index: number): State =>
+    state ??
+    (testedSteps.has(index)
+      ? "tested"
+      : tests.length > 0
+        ? "repeated"
+        : notes.length > 0
+          ? "leftOut"
+          : "open");
   const states = found.map(stateOf);
-  const numberOf = (state: State): number => states.filter((one) => one === state).length;
+  const numberOf = (state: State): number =>
+    states.filter((one) => one === state).length;
   const counts = {
-    steps: steps.length, tested: numberOf('tested'), repeated: numberOf('repeated'), leftOut: numberOf('leftOut'), open: numberOf('open'),
-    early: numberOf('early'), notSignedIn: numberOf('notSignedIn'), notReplayed: numberOf('notReplayed'),
+    steps: steps.length,
+    tested: numberOf("tested"),
+    repeated: numberOf("repeated"),
+    leftOut: numberOf("leftOut"),
+    open: numberOf("open"),
+    early: numberOf("early"),
+    notSignedIn: numberOf("notSignedIn"),
+    notReplayed: numberOf("notReplayed"),
   };
   const others = calls.filter(({ foreign }) => foreign !== undefined);
-  const unused = marks.filter((mark) => !used.has(mark)).map((mark) => `"${mark}" in "Calls not to check" fits no call.`);
-  const isMarked = [...used].some((mark) => ![NO_SIGN_IN, NO_TOKEN].some((kind) => mark.startsWith(`${kind.mark}:`)));
+  const unused = marks
+    .filter((mark) => !used.has(mark))
+    .map((mark) => `"${mark}" in "Calls not to check" fits no call.`);
+  const isMarked = [...used].some(
+    (mark) =>
+      ![NO_SIGN_IN, NO_TOKEN].some((kind) => mark.startsWith(`${kind.mark}:`))
+  );
   return {
-    calls, own: ownSteps(others.map(({ index }) => index), steps, facts), signIn, names, headersOf,
-    notes: [...countedNotes(found), ...unused], counts, isAlsoBefore: facts.isAlsoBefore,
+    calls,
+    own: ownSteps(
+      others.map(({ index }) => index),
+      steps,
+      facts
+    ),
+    signIn,
+    names,
+    headersOf,
+    notes: [...countedNotes(found), ...unused],
+    counts,
+    isAlsoBefore: facts.isAlsoBefore,
     isAllOpen: calls.length === 0 && used.size > 0,
-    second: { calls: others.length, reason: noSecond || (others.length === 0 && !isMarked ? NO_RECORDS : '') },
-    queryTokens: (index) => secretsIn(index, true).map(({ keys }) => itemAt(keys, 0)),
+    second: {
+      calls: others.length,
+      reason: noSecond || (others.length === 0 && !isMarked ? NO_RECORDS : ""),
+    },
+    queryTokens: (index) =>
+      secretsIn(index, true).map(({ keys }) => itemAt(keys, 0)),
     fieldKey: (index, { where, at }) => fieldKey(index, where, at),
   };
 }

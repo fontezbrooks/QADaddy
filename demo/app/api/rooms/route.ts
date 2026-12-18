@@ -1,6 +1,6 @@
-import { readJsonBody, route } from '../../../lib/http';
-import { createRoom, listRooms } from '../../../lib/store';
-import { requireName } from '../../../lib/validation';
+import { readJsonBody, route } from "../../../lib/http";
+import { createRoom, listRooms } from "../../../lib/store";
+import { requireName } from "../../../lib/validation";
 
 export const GET = route(({ userId }) => [200, listRooms(userId)]);
 

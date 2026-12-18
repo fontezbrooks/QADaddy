@@ -45,7 +45,7 @@ Run it again: you get a second clock and a second room with new ids.
 ## The panel
 
 | Control | What it does |
-|---|---|
+| --- | --- |
 | Origins to keep | Comma separated origins, for example `https://api.example.com, https://example.com`. Only fetch/XHR calls to these are kept. Empty keeps every origin. `https://` may be left out. It starts with the address of the page. You can change it after recording. |
 | Hidden requests, **Keep** | Recorded calls to an address that is not in **Origins to keep**, counted per address. They are not in the script. **Keep** adds the address, and its calls appear at once. |
 | Stop after | Optional timer in seconds. Empty means record until you click Stop. |
@@ -70,7 +70,7 @@ Run it again: you get a second clock and a second room with new ids.
 While **Record clicks** is on, the list shows your actions, and under each the calls that came after it and before the next one. The requests keep their numbers, so they agree with the script. [The browser test](#the-browser-test) is written from the actions. The other outputs do not use them.
 
 | In the list | When |
-|---|---|
+| --- | --- |
 | `Open http://localhost:3000/sign-in` | The page where recording started, and each later page that no click of yours loaded: an address you typed, a reload, the Back button |
 | `Click "Create room"` | A click, or Enter in a form: the browser then clicks the button of the form. Also a press on a list, an option or a tab that acts before the button is up. The name is the one a person sees or a screen reader says |
 | `Type "Lobby clock" in "Name"` | A text, once, with its final value, when you leave the field |
@@ -118,7 +118,7 @@ This is for the three outputs that send the calls themselves. Where the Playwrig
 A recording holds the headers that the page added to a call next to those that the browser added, and does not say which is which. A script sends all but the ones that a browser adds by itself, each under its recorded name and in its recorded place.
 
 | Header | What a script does |
-|---|---|
+| --- | --- |
 | One whose value an earlier answer gave, such as a CSRF token | Sends the value that the answer gives in this run, after its scheme word if it had one (`Bearer`) |
 | `Authorization`, `Cookie`, and an `X-...` header with `token`, `key`, `secret`, `auth` or `csrf` in its name | Reads it from a variable. Cookies that a recorded answer set need none |
 | Any other `X-...` header, `Content-Type`, and `Accept` unless it is `*/*` | Sends it as it was recorded |
@@ -142,6 +142,7 @@ A recording holds the headers that the page added to a call next to those that t
 - the names of HTTP/2 that begin with `:`
 
 If your page sets `Accept-Language` itself, add it to the script: the recording cannot tell that.
+
 ## Saved recordings
 
 **Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked, the fields not to check, and the statuses and open calls of the refusal test. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all outputs are the same as before, byte for byte.
@@ -201,7 +202,7 @@ Each step whose recorded response was JSON checks that the recorded fields are s
 ```
 
 | Recorded | What is checked |
-|---|---|
+| --- | --- |
 | A text, a number, true or false | The field is there with the same type. `5` and `"5"` differ. `null` fails too |
 | `null` | The field is there. Its type can be anything, because `null` does not say what else it can be |
 | An object | Each recorded field. New fields are fine |
@@ -233,7 +234,7 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 [`qadaddy run`](../docs/command-line.md) writes into `.qadaddy/`, in the folder you start it in:
 
 | File | What it is |
-|---|---|
+| --- | --- |
 | `<name>.spec.ts` | One test per recording, named after the file: `my room.har.json` becomes `my-room.spec.ts`. The first line says which recording it comes from |
 | `playwright.config.mjs` | One worker, tracing off, and only the tests of this run |
 | `results/` | What Playwright writes about a failure. Playwright empties it at the start of each run |
@@ -257,7 +258,7 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 **One thing is wrong at a time.** At each step the refused calls go out first, then the real call, then the same call by the second user with its own records. When the real call fails, its refusals prove nothing and the run fails at that step.
 
 | Kind | What is sent | Which steps |
-|---|---|---|
+| --- | --- | --- |
 | Without sign-in | No cookie, no `Authorization`, no key or token in a header or in the address. The CSRF token stays, so that the site cannot refuse because of that. So does a key that the sign-in call sent too, such as the `apikey` of a project: it belongs to the app. A key that the sign-in call did not send, or any key when no sign-in was recorded, is taken away | Those after the sign-in that were sent with a session, a token or a key. The same call is tested once |
 | Without the CSRF token | The first user's cookies and headers, without the header whose name has `csrf` or `xsrf` in it | Writes that were recorded with such a header. Not those with the `RequestVerificationToken` of ASP.NET: it answers 400 when that is missing, as to any wrong call, and the test says so |
 | As another user | The second user's own call, with its own session, token or key, and one id of the first user in it: in the address, the query, a JSON body or a form. An invite goes together with its room, and also alone into the second user's own room | Those with the id of a record that an earlier `POST` of the chain made |
@@ -265,7 +266,7 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 **What counts as refused.** The panel has a box for each kind:
 
 | Answer | Result |
-|---|---|
+| --- | --- |
 | 401 or 403 without sign-in, 403 or 419 without the token, 403 or 404 as another user, or the statuses you set | Refused |
 | A redirect to an address with `login`, `sign-in`, `auth`, `sso` or the like in it, without sign-in | Refused. The test does not follow it |
 | 2xx | **Let through:** `was NOT refused` |

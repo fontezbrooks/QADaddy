@@ -159,7 +159,7 @@ function cameAfterALeak(run: Run, step: number, status: number, wanted: string):
   report('not checked', 'Step ' + step + ' itself then answered ' + status + ' instead of ' + wanted + '. ' + afterLeaks(here.length > 0 ? { ...run, leaks: here } : run) + ' Repair that first.');
   return true;
 }
-`.split('\n');
+`.split("\n");
 
 export const SECOND_HELPERS = String.raw`
 // The second user asks for records of the first one. False when it could not ask, because it has no values of its own to do so.
@@ -190,4 +190,4 @@ async function asSecond(run: Run, call: Call, needs: unknown[], send: () => Prom
   run.problem ||= 'The second user could not do step ' + call.step + ' (' + call.call + ') itself: ' + why;
   return undefined;
 }
-`.split('\n');
+`.split("\n");

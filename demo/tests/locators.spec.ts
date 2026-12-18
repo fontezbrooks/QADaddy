@@ -1,23 +1,26 @@
-// The locators that lib/recorder.js chooses, checked with the real Playwright: each one, as the browser test writes it, has to
-// find exactly one element, the one that was used. demo/tests/browser.spec.mjs does the same on the demo site.
-// Run alone:   node --test tests/locators.spec.mjs
+// The locators that lib/recorder.ts chooses, checked with the real Playwright: each one, as the browser test writes it, has to
+// find exactly one element, the one that was used. demo/tests/browser.spec.ts does the same on the demo site.
+// Run alone:   node --test tests/locators.spec.ts
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
-import { recordOn } from './clicks-page.mjs';
-import { executablePath, skip } from './panel-page.mjs';
+import { type Browser, chromium } from 'playwright-core';
+import type { Locator } from '../../extension/lib/types.ts';
+import { itemAt, there } from '../../extension/test/helpers.ts';
+import { type RecorderInPage, recordOn } from './clicks-page.ts';
+import { executablePath, skip } from './panel-page.ts';
 
 const ID = 'e2fe888e-b0ad-48c1-b6a4-d3d28369bea6';
-const role = (kind, name) => ({ by: 'role', role: kind, name });
+const role = (kind: string, name: string): Locator => ({ by: 'role', role: kind, name });
 
-let browser;
+let browser: Browser;
 before(async () => { if (!skip) browser = await chromium.launch({ executablePath }); });
 after(() => browser?.close());
 
-const record = (...args) => recordOn(browser, ...args);
+type Recorded = Parameters<typeof recordOn>;
+const record = (html: string, use: Recorded[2], check: Recorded[3]): Promise<void> => recordOn(browser, html, use, check);
 
 // What the case shows: [the page, the element that is clicked, its locator, the element that is meant when it is another one].
-const CASES = {
+const CASES: Record<string, [html: string, target: string, expected: Locator, meant?: string]> = {
   'a test id comes first': ['<button data-testid="save">Save</button>', 'button', { by: 'testid', name: 'save' }],
   'a test id with an id of a record in it is not used: another run has another one': [`<button data-testid="save-${ID}">Save</button>`, 'button', role('button', 'Save')],
   'a button by its text, also when an icon and a span are in it': ['<button><svg width="9" height="9"></svg> <span>Save\n all</span></button>', 'button', role('button', 'Save all')],
@@ -64,7 +67,7 @@ const CASES = {
 for (const [name, [html, target, expected, meant = target]] of Object.entries(CASES)) {
   test(`${name}`, { skip }, async () => {
     await record(html, (page) => (target === 'select' ? page.locator(target).press('v') : page.locator(target).click()), async (events, find, page) => {
-      const { locator } = events.at(-1);
+      const { locator } = there(events.at(-1), 'an event');
       assert.deepEqual(locator, expected);
       const found = find(locator);
       assert.equal(await found.count(), 1);
@@ -77,7 +80,12 @@ test('a locator can be looked up as if there were no test ids, and that changes 
   const html = '<button data-testid="save" data-cy="go">Save</button><button data-testid="icon" data-cy="icon"></button><button></button>';
   await record(html, async (page) => {
     const before = await page.content();
-    const lookUp = (at, options) => page.evaluate(([index, more]) => window[Symbol.for('QADaddy recorder')].lookUp(document.querySelectorAll('button')[index], more).locator, [at, options]);
+    const lookUp = (at: number, options?: { hasTestIds: boolean }) => page.evaluate(([index, more]) => {
+      const recorder: RecorderInPage = Reflect.get(window, Symbol.for('QADaddy recorder'));
+      const button = document.querySelectorAll('button')[index];
+      if (button === undefined) throw new TypeError(`No button ${index}`);
+      return recorder.lookUp(button, more).locator;
+    }, [at, options] as const);
 
     assert.deepEqual(await lookUp(0), { by: 'testid', name: 'save' });
     assert.deepEqual(await lookUp(0, { hasTestIds: false }), role('button', 'Save'));
@@ -89,23 +97,25 @@ test('a locator can be looked up as if there were no test ids, and that changes 
 test('a hidden copy is no look-alike, and an element that is itself in a hidden part is still found', { skip }, async () => {
   const id = '00000001-1111-4222-8333-444455556666';
   const list = `<ul><li>${id} <button>Open</button><a>More</a></li><li>x <button>Open</button><a>More</a></li></ul>`;
-  for (const [mark, where, nth] of [['aria-hidden="true"', '#real', 1], ['inert', '#real', 1], ['aria-hidden="true"', '#copy', 0]]) {
+  for (const [mark, where, nth] of [['aria-hidden="true"', '#real', 1], ['inert', '#real', 1], ['aria-hidden="true"', '#copy', 0]] as const) {
     await record(`<div id="copy" ${where === '#copy' ? 'aria-hidden="true"' : mark}>${list}</div><div id="real">${list}</div>`, async (page) => {
       for (const target of ['li >> nth=0 >> button', 'a >> nth=1']) await page.locator(`${where} ${target}`).click();
     }, async (events, find, page) => {
-      const [open, more] = events;
+      const [open, more] = [itemAt(events, 0), itemAt(events, 1)];
       const real = page.locator(`${where} a`).nth(1);
       assert.equal(await find(more.locator).evaluate((one, used) => one === used, await real.elementHandle()), true, JSON.stringify(more.locator));
       if (where === '#copy') return;
-      assert.deepEqual([more.locator.nth, more.locator.of, more.locator.isShown], [nth, 2, true]);
-      assert.deepEqual(open.ways[0].rows, [{ kind: 'li', in: 'text', id, isShown: true }]);
+      assert.deepEqual([more.locator?.nth, more.locator?.of, more.locator?.isShown], [nth, 2, true]);
+      assert.deepEqual(open.ways?.[0]?.rows, [{ kind: 'li', in: 'text', id, isShown: true }]);
     });
   }
 });
 
 test('a drawn checkbox can be ticked and unticked with the locator that is written', { skip }, async () => {
   for (const name of Object.keys(CASES).filter((title) => title.includes('drawn with CSS') || title.includes('under the drawing'))) {
-    await record(CASES[name][0], (page) => page.locator('span').click(), async ([{ locator, kind }], find, page) => {
+    const [html] = there(CASES[name], name);
+    await record(html, (page) => page.locator('span').click(), async (events, find, page) => {
+      const { locator, kind } = itemAt(events, 0);
       assert.equal(kind, 'check');
       await find(locator).uncheck({ timeout: 2_000 });
       assert.equal(await page.locator('input').isChecked(), false);
@@ -159,7 +169,7 @@ test('the locator of a field is the one from before the typing', { skip }, async
     await page.keyboard.type('ab');
     await page.locator('button').click();
   }, (events) => {
-    assert.deepEqual(events.map(({ kind, locator }) => [kind, locator.name]), [['click', 'Search'], ['fill', 'Search'], ['click', 'Go']]);
+    assert.deepEqual(events.map(({ kind, locator }) => [kind, locator?.name]), [['click', 'Search'], ['fill', 'Search'], ['click', 'Go']]);
   });
 });
 
@@ -168,6 +178,6 @@ test('a page that breaks what the rules need loses the locator, not the click', 
     await page.evaluate(() => { window.getComputedStyle = () => { throw new Error('mine'); }; });
     await page.locator('button').click();
   }, (events) => {
-    assert.deepEqual(events.map(({ kind, element, locator }) => [kind, element.name, locator]), [['click', 'Save', undefined]]);
+    assert.deepEqual(events.map(({ kind, element, locator }) => [kind, element?.name, locator]), [['click', 'Save', undefined]]);
   });
 });

@@ -101,7 +101,7 @@ export const loadEntries = (): Entry[] => loadFixture('clock-room-chain.har.json
 export const loadSteps = (): Step[] => toSteps(loadEntries(), [DEMO_ORIGIN]);
 
 /**
- * HAR entries recorded on demo/ (the Next.js site) by demo/tests/record-fixture.mjs:
+ * HAR entries recorded on demo/ (the Next.js site) by demo/tests/record-fixture.ts:
  * sign in -> create clock -> create room -> add clock to room, plus noise.
  */
 export const loadDemoEntries = (): Entry[] => loadFixture('demo-signin-chain.har.json');

@@ -1,5 +1,5 @@
 // Builds the demo and starts `next start` for the spec files and the fixture recorder.
-// Run as a script (`node tests/site.mjs`) it only builds: `npm test` does that once, so
+// Run as a script (`node tests/site.ts`) it only builds: `npm test` does that once, so
 // the spec files, which run side by side, do not each write to .next.
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -7,6 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { portOf } from '../../extension/test/helpers.ts';
+
+/** The site as it runs: its address, and a function that stops it. */
+export interface Site { base: string; stop: () => Promise<void> }
 
 const DEMO_DIR = fileURLToPath(new URL('..', import.meta.url));
 const NEXT_BIN = join(DEMO_DIR, 'node_modules/next/dist/bin/next');
@@ -16,7 +20,7 @@ const POLL_MS = 100;
 // Signs session cookies for the test servers only.
 const TEST_SECRET = 'test-only-secret-not-used-anywhere-else';
 
-const serverEnv = (dbFile, base) => ({
+const serverEnv = (dbFile: string, base: string): NodeJS.ProcessEnv => ({
   ...process.env,
   DATABASE_FILE: dbFile,
   BETTER_AUTH_SECRET: TEST_SECRET,
@@ -24,7 +28,7 @@ const serverEnv = (dbFile, base) => ({
 });
 
 /** Runs `next build`. The build never opens the database; `dbFile` only has to be a path. */
-export function build(dbFile = join(tmpdir(), 'qadaddy-demo-build.db')) {
+export function build(dbFile = join(tmpdir(), 'qadaddy-demo-build.db')): void {
   const result = spawnSync(process.execPath, [NEXT_BIN, 'build'], {
     cwd: DEMO_DIR,
     env: serverEnv(dbFile, `http://${HOST}:3000`),
@@ -33,12 +37,12 @@ export function build(dbFile = join(tmpdir(), 'qadaddy-demo-build.db')) {
   if (result.status !== 0) throw new Error(`next build failed:\n${result.stdout}\n${result.stderr}`);
 }
 
-export function freePort() {
+export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = createServer();
     probe.once('error', reject);
     probe.listen(0, HOST, () => {
-      const { port } = probe.address();
+      const port = portOf(probe);
       probe.close(() => resolve(port));
     });
   });
@@ -48,7 +52,7 @@ export function freePort() {
  * Starts `next start` on a free port with its own database file. Rejects if the server exits first.
  * `env` is added to the server's environment, e.g. `{ AUTH_RATE_LIMIT: 'off' }`.
  */
-export async function start(dbFile, env = {}) {
+export async function start(dbFile: string, env: NodeJS.ProcessEnv = {}): Promise<Site> {
   const port = await freePort();
   const base = `http://${HOST}:${port}`;
   const child = spawn(process.execPath, [NEXT_BIN, 'start', '-H', HOST, '-p', String(port)], {
@@ -60,7 +64,7 @@ export async function start(dbFile, env = {}) {
   child.stdout.on('data', (chunk) => { output += chunk; });
   child.stderr.on('data', (chunk) => { output += chunk; });
   const exited = new Promise((resolve) => child.once('exit', resolve));
-  const stop = async () => {
+  const stop = async (): Promise<void> => {
     child.kill();
     await exited;
   };

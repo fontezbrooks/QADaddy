@@ -1,33 +1,35 @@
 // `qadaddy run --browser` with the real Playwright: clicks are recorded on the demo site in a real Chromium, saved as the
 // panel saves them, and run from the command line as a CI job runs them. What the tool says about wrong calls is in
-// cli/test/cli.test.ts, and what the test itself does in browser.spec.mjs. Run alone:
-//   node --test tests/cli-browser.spec.mjs
+// cli/test/cli.test.ts, and what the test itself does in browser.spec.ts. Run alone:
+//   node --test tests/cli-browser.spec.ts
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
-import * as clicksPage from './clicks-page.mjs';
-import { executablePath, serveExtension, skip } from './panel-page.mjs';
-import { filesUnder, listen } from './proxy.mjs';
-import { build, start } from './site.mjs';
+import { type Browser, type Locator, type Page, chromium } from 'playwright-core';
+import { get, there } from '../../extension/test/helpers.ts';
+import * as clicksPage from './clicks-page.ts';
+import { executablePath, serveExtension, skip } from './panel-page.ts';
+import { filesUnder, listen } from './proxy.ts';
+import { itemsOf } from './reading.ts';
+import { type Site, build, start } from './site.ts';
 
 const { PASSWORD, create, signIn, until } = clicksPage;
 const CLI = fileURLToPath(new URL('../../dist/cli/qadaddy.js', import.meta.url));
 const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
 const { PASSWORD: ignored, EMAIL: ignoredEmail, BASE_URL: ignoredBase, ROOM_ID: ignoredRoom, CI: ignoredCi, ...cleanEnv } = process.env;
 
-const startSite = (name) => start(join(dir, `${name}.db`), { AUTH_RATE_LIMIT: 'off' });
+const startSite = (name: string): Promise<Site> => start(join(dir, `${name}.db`), { AUTH_RATE_LIMIT: 'off' });
 
-let dir;
-let app;
-let extension;
-let browser;
+let dir: string;
+let app: Site;
+let extension: Site;
+let browser: Browser;
 
 before(async () => {
   if (skip) return;
@@ -43,8 +45,8 @@ after(async () => {
 });
 
 /** What the panel saves of `use` on the demo site, which begins at the sign-in. */
-async function record(site, use) {
-  let text;
+async function record(site: Site, use: (page: Page) => Promise<void>): Promise<string> {
+  let text: string | undefined;
   await clicksPage.withPage({ browser, extension }, `${site.base}/sign-in`, async ({ page, panel, begin, toggle, save }) => {
     await begin();
     await signIn(page);
@@ -54,22 +56,22 @@ async function record(site, use) {
     await until(() => panel.locator('#save').isEnabled(), 'the last click');
     text = await save();
   });
-  return text;
+  return there<string | undefined>(text, 'the saved file');
 }
 
-const cardOf = (page, name) => page.locator('li.card', { hasText: name });
-async function addTo(page, name) {
+const cardOf = (page: Page, name: string): Locator => page.locator('li.card', { hasText: name });
+async function addTo(page: Page, name: string): Promise<void> {
   await cardOf(page, name).getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByText(`Added to ${name}`).waitFor();
 }
-const newRoom = async (page) => {
+const newRoom = async (page: Page): Promise<void> => {
   await create(page, 'Lobby clock', 'Create asset');
   await create(page, 'Boardroom', 'Create room');
   await addTo(page, 'Boardroom');
 };
 
 /** Makes a room and a clock on the site without recording it. Returns the id of the room. */
-async function makeRoom(site, name) {
+async function makeRoom(site: Site, name: string): Promise<string> {
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
@@ -77,14 +79,15 @@ async function makeRoom(site, name) {
     await signIn(page);
     await create(page, 'Wall clock', 'Create asset');
     await create(page, name, 'Create room');
-    return (await page.evaluate(async () => (await fetch('/api/rooms')).json())).data.find((room) => room.name === name).id;
+    const rooms = itemsOf(get(await page.evaluate(async (): Promise<unknown> => (await fetch('/api/rooms')).json()), 'data'));
+    return there(rooms.find((room) => room.name === name), 'the new room').id;
   } finally {
     await context.close();
   }
 }
 
 /** A project with Playwright and `recordings`, { name: text }. */
-function makeProject(recordings) {
+function makeProject(recordings: Record<string, string>): string {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   symlinkSync(NODE_MODULES, join(folder, 'node_modules'));
@@ -93,15 +96,17 @@ function makeProject(recordings) {
   return folder;
 }
 
+interface Ended { code: number | null; printed: string }
+
 /** Starts the tool in `folder`. `ended` gives its exit code and what it printed. */
-function startRun(folder, args, env) {
+function startRun(folder: string, args: string[], env: NodeJS.ProcessEnv): { child: ChildProcess; ended: Promise<Ended> } {
   const child = spawn(process.execPath, [CLI, 'run', '--browser', ...args], { cwd: folder, env: { ...cleanEnv, PLAYWRIGHT_HTML_OPEN: 'never', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let printed = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { printed += chunk; });
-  return { child, ended: new Promise((resolve) => child.once('close', (code) => resolve({ code, printed }))) };
+  return { child, ended: new Promise<Ended>((resolve) => child.once('close', (code) => resolve({ code, printed }))) };
 }
-const runTool = (folder, args, env) => startRun(folder, args, env).ended;
-const writtenIn = (folder) => ['.qadaddy', 'playwright-report'].map((name) => join(folder, name)).filter(existsSync).flatMap(filesUnder).map((file) => readFileSync(file, 'latin1')).join('\n');
+const runTool = (folder: string, args: string[], env: NodeJS.ProcessEnv): Promise<Ended> => startRun(folder, args, env).ended;
+const writtenIn = (folder: string): string => ['.qadaddy', 'playwright-report'].map((name) => join(folder, name)).filter(existsSync).flatMap(filesUnder).map((file) => readFileSync(file, 'latin1')).join('\n');
 
 test('two recordings run twice in a browser with only PASSWORD and BASE_URL set, and the password is in no output, report or file', { skip }, async () => {
   const folder = makeProject({ rooms: await record(app, newRoom), clocks: await record(app, (page) => create(page, 'Door clock', 'Create asset')) });
@@ -117,8 +122,8 @@ test('two recordings run twice in a browser with only PASSWORD and BASE_URL set,
 });
 
 /** The data of the HTML report as text: it is a ZIP file in the page. */
-function reportOf(folder) {
-  const [, zip] = /data:application\/zip;base64,([^"<]+)/.exec(readFileSync(join(folder, 'playwright-report/index.html'), 'utf8'));
+function reportOf(folder: string): string {
+  const zip = there(/data:application\/zip;base64,([^"<]+)/.exec(readFileSync(join(folder, 'playwright-report/index.html'), 'utf8'))?.[1], 'the data of the report');
   writeFileSync(join(folder, 'report.zip'), Buffer.from(zip, 'base64'));
   const text = execFileSync('unzip', ['-p', 'report.zip'], { cwd: folder, encoding: 'utf8' });
   assert.match(text, /Sign in/, 'the steps are in it');
@@ -158,26 +163,26 @@ test('a room that was there before: on another database its id is set from the e
 });
 
 /** The running processes as { pid: parent pid }. */
-const processes = () => Object.fromEntries(execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((line) => line.trim().split(/\s+/)));
-function startedBy(pid, all = processes()) {
+const processes = (): Record<string, string | undefined> => Object.fromEntries(execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((line) => line.trim().split(/\s+/)));
+function startedBy(pid: number | string, all = processes()): string[] {
   const children = Object.keys(all).filter((child) => all[child] === String(pid));
   return children.flatMap((child) => [child, ...startedBy(child, all)]);
 }
 
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   test(`${signal} in the middle of a run ends Playwright, its worker and the browser`, { skip: skip || (process.platform === 'win32' ? 'needs ps' : false) }, async () => {
     const folder = makeProject({ clocks: await record(app, (page) => create(page, 'Door clock', 'Create asset')) });
     const silent = await listen(() => {}); // never answers, so the run hangs at the first page
     try {
       const { child, ended } = startRun(folder, ['clocks.har.json'], { PASSWORD, BASE_URL: silent.base });
       await until(() => silent.received.length > 0, 'the browser asks for the page');
-      const started = startedBy(child.pid);
+      const started = startedBy(there(child.pid, 'the number of the process'));
       assert.ok(started.length >= 4, 'Playwright, its worker and the processes of the browser run');
 
       child.kill(signal);
       const { code, printed } = await ended;
 
-      assert.ok(code >= 128, `${code} ${printed}`);
+      assert.ok(code !== null && code >= 128, `${code} ${printed}`);
       const areGone = () => started.every((pid) => processes()[pid] === undefined);
       await until(areGone, 'the end of all of them');
       assert.ok(!(printed + writtenIn(folder)).includes(PASSWORD));

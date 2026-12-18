@@ -10,8 +10,9 @@
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
-    "test": "npm --prefix .. run build && node tests/site.mjs && SKIP_BUILD=1 node --test tests/*.spec.mjs",
-    "record": "npm --prefix .. run build && node tests/record-fixture.mjs",
+    "typecheck": "tsc -p tests",
+    "test": "npm run typecheck && npm --prefix .. run build && node tests/site.ts && SKIP_BUILD=1 node --test \"tests/*.spec.ts\"",
+    "record": "npm --prefix .. run build && node tests/record-fixture.ts",
     "db:generate": "drizzle-kit generate"
   },
   "devDependencies": {

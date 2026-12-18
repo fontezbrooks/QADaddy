@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { build, start } from './site.mjs';
+import { get, parse, text as textOf } from '../../extension/test/helpers.ts';
+import { type Item, itemOf, itemsOf } from './reading.ts';
+import { type Site, build, start } from './site.ts';
 
 // The seeded user. Local test credentials, printed in the README; not a secret.
 const DEMO_USER = { email: 'demo@example.com', password: 'demo-password' };
@@ -15,56 +17,63 @@ const PASSWORD = 'correct-horse-battery';
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-function parseJson(text) {
+/** An answer of the site. `json` is null when its body is none. */
+interface Answer { status: number; json: unknown; setCookie: string[] }
+/** Sends a call and gives the answer. `body` is sent as JSON, or as it is when it is text. */
+type Client = (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<Answer>;
+
+const errorOf = ({ json }: Answer): string => textOf(get(json, 'error'), 'the error');
+
+function parseJson(text: string): unknown {
   try {
-    return JSON.parse(text);
+    return parse(text);
   } catch {
     return null; // Next.js answers 405 and unknown routes without a JSON body
   }
 }
 
-async function request(base, method, path, body, headers) {
+async function request(base: string, method: string, path: string, body: unknown, headers: Record<string, string>): Promise<Answer> {
   const hasBody = body !== undefined;
   const response = await fetch(base + path, {
     method,
     // A browser sends Origin on every POST; Better Auth checks it.
     headers: { Origin: base, ...headers, ...(hasBody ? { 'Content-Type': 'application/json' } : {}) },
-    body: hasBody ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
+    ...(hasBody ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}),
   });
   return { status: response.status, json: parseJson(await response.text()), setCookie: response.headers.getSetCookie() };
 }
 
 /** Sends the session cookie, and the CSRF token when one is given. Without the token only reads work. */
-const makeClient = (base, cookie, csrfToken) => {
-  const defaults = { ...(cookie ? { Cookie: cookie } : {}), ...(csrfToken === undefined ? {} : { 'X-CSRF-Token': csrfToken }) };
+const makeClient = (base: string, cookie: string | null, csrfToken?: string): Client => {
+  const defaults: Record<string, string> = { ...(cookie ? { Cookie: cookie } : {}), ...(csrfToken === undefined ? {} : { 'X-CSRF-Token': csrfToken }) };
   return (method, path, body, headers = defaults) => request(base, method, path, body, headers);
 };
 
-async function fetchCsrfToken(base, cookie) {
+async function fetchCsrfToken(base: string, cookie: string): Promise<string> {
   const { status, json } = await makeClient(base, cookie)('GET', '/api/csrf');
   assert.equal(status, 200, `no CSRF token: ${JSON.stringify(json)}`);
-  return json.data.csrfToken;
+  return textOf(get(json, 'data', 'csrfToken'), 'the CSRF token');
 }
 
 /** A client that can write: it sends the session's own CSRF token. */
-const clientFor = async (base, cookie) => makeClient(base, cookie, await fetchCsrfToken(base, cookie));
+const clientFor = async (base: string, cookie: string): Promise<Client> => makeClient(base, cookie, await fetchCsrfToken(base, cookie));
 
 /** Calls a Better Auth endpoint and returns the cookies it set as a Cookie header value. */
-async function auth(base, path, body, headers = {}) {
+async function auth(base: string, path: string, body: unknown, headers: Record<string, string> = {}): Promise<Answer & { cookie: string }> {
   const result = await request(base, 'POST', `/api/auth${path}`, body, headers);
   return { ...result, cookie: result.setCookie.map((line) => line.split(';')[0]).join('; ') };
 }
 
-async function signUp(base, email) {
+async function signUp(base: string, email: string): Promise<string> {
   const result = await auth(base, '/sign-up/email', { name: email.split('@')[0], email, password: PASSWORD });
   assert.equal(result.status, 200, `sign-up failed: ${JSON.stringify(result.json)}`);
   return result.cookie;
 }
 
-let dir;
-let app;
-let cookie;
-let api;
+let dir: string;
+let app: Site;
+let cookie: string;
+let api: Client;
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-demo-'));
@@ -84,16 +93,16 @@ const CLOCK = { type: 'clock', name: 'Lobby clock', timezone: 'America/Chicago' 
 const STREAM = { type: 'ip_stream', name: 'Door camera', url: 'rtsp://10.0.0.5/stream1' };
 const VIDEO = { type: 'video', name: 'Welcome loop', url: 'https://example.com/welcome.mp4', durationSeconds: 90 };
 
-async function createAsset(body = CLOCK, client = api) {
+async function createAsset(body: object = CLOCK, client = api): Promise<Item> {
   const { status, json } = await client('POST', '/api/assets', body);
   assert.equal(status, 201);
-  return json.data;
+  return itemOf(get(json, 'data'));
 }
 
-async function createRoom(name = 'Boardroom', client = api) {
+async function createRoom(name = 'Boardroom', client = api): Promise<Item> {
   const { status, json } = await client('POST', '/api/rooms', { name });
   assert.equal(status, 201);
-  return json.data;
+  return itemOf(get(json, 'data'));
 }
 
 // ---------- pages and sign-in ----------
@@ -101,12 +110,12 @@ async function createRoom(name = 'Boardroom', client = api) {
 test('serves the sign-in page to anyone and the app page only with a session', async () => {
   const signIn = await fetch(`${app.base}/sign-in`);
   assert.equal(signIn.status, 200);
-  assert.match(signIn.headers.get('content-type'), /text\/html/);
+  assert.match(signIn.headers.get('content-type') ?? '', /text\/html/);
   assert.match(await signIn.text(), /<title>/);
 
   const anonymous = await fetch(`${app.base}/`, { redirect: 'manual' });
   assert.equal(anonymous.status, 307);
-  assert.match(anonymous.headers.get('location'), /\/sign-in$/);
+  assert.match(anonymous.headers.get('location') ?? '', /\/sign-in$/);
 
   const home = await fetch(`${app.base}/`, { headers: { Cookie: cookie }, redirect: 'manual' });
   assert.equal(home.status, 200);
@@ -117,7 +126,7 @@ test('rejects API calls without a valid session cookie', async () => {
   const anonymous = makeClient(app.base, null);
   const missing = await anonymous('GET', '/api/assets');
   assert.equal(missing.status, 401);
-  assert.equal(typeof missing.json.error, 'string');
+  assert.equal(typeof get(missing.json, 'error'), 'string');
   assert.equal((await anonymous('POST', '/api/rooms', { name: 'Nope' })).status, 401);
 
   const forged = cookie.replace(/=.*/, '=forged-token.forged-signature');
@@ -155,7 +164,7 @@ test('a write without the CSRF token is 403; reads need no token', async () => {
   assert.equal((await noToken('GET', '/api/assets')).status, 200);
   assert.equal((await noToken('GET', `/api/rooms/${room.id}`)).status, 200);
 
-  const writes = [
+  const writes: [method: string, path: string, body?: object][] = [
     ['POST', '/api/assets', CLOCK],
     ['POST', '/api/rooms', { name: 'No token' }],
     ['POST', `/api/rooms/${room.id}/assets`, { assetId: asset.id }],
@@ -166,9 +175,9 @@ test('a write without the CSRF token is 403; reads need no token', async () => {
   for (const [method, path, body] of writes) {
     const refused = await noToken(method, path, body);
     assert.equal(refused.status, 403, `expected 403 for ${method} ${path}`);
-    assert.match(refused.json.error, /X-CSRF-Token/);
+    assert.match(errorOf(refused), /X-CSRF-Token/);
   }
-  assert.deepEqual((await api('GET', `/api/rooms/${room.id}`)).json.data, room, 'nothing was changed');
+  assert.deepEqual(get((await api('GET', `/api/rooms/${room.id}`)).json, 'data'), room, 'nothing was changed');
   assert.equal((await api('GET', `/api/assets/${asset.id}`)).status, 200);
 });
 
@@ -190,7 +199,7 @@ test("another session's CSRF token, or one that is not a token, is refused", asy
     const refused = await makeClient(app.base, cookie, wrong)('POST', '/api/rooms', { name: 'Wrong token' });
     assert.equal(refused.status, 403, `expected 403 for the token ${JSON.stringify(wrong)}`);
   }
-  assert.ok(!(await api('GET', '/api/rooms')).json.data.some((room) => room.name === 'Wrong token'));
+  assert.ok(!itemsOf(get((await api('GET', '/api/rooms')).json, 'data')).some((room) => room.name === 'Wrong token'));
 });
 
 test('a stale CSRF token, from a session that has ended, is refused in the next session', async () => {
@@ -239,16 +248,16 @@ test('lists assets, filters by type and fetches one by id', async () => {
   const video = await createAsset(VIDEO);
 
   const all = await api('GET', '/api/assets');
-  const ids = all.json.data.map((asset) => asset.id);
+  const ids = itemsOf(get(all.json, 'data')).map((asset) => asset.id);
   assert.ok(ids.includes(clock.id) && ids.includes(video.id));
 
   const videos = await api('GET', '/api/assets?type=video');
-  assert.ok(videos.json.data.length > 0);
-  assert.ok(videos.json.data.every((asset) => asset.type === 'video'));
+  assert.ok(itemsOf(get(videos.json, 'data')).length > 0);
+  assert.ok(itemsOf(get(videos.json, 'data')).every((asset) => asset.type === 'video'));
 
   const one = await api('GET', `/api/assets/${clock.id}`);
   assert.equal(one.status, 200);
-  assert.deepEqual(one.json.data, clock);
+  assert.deepEqual(get(one.json, 'data'), clock);
 
   const badFilter = await api('GET', '/api/assets?type=toaster');
   assert.equal(badFilter.status, 400);
@@ -275,7 +284,7 @@ test('rejects invalid asset input with 400', async () => {
   for (const body of invalidBodies) {
     const { status, json } = await api('POST', '/api/assets', body);
     assert.equal(status, 400, `expected 400 for ${JSON.stringify(body)}`);
-    assert.equal(typeof json.error, 'string');
+    assert.equal(typeof get(json, 'error'), 'string');
   }
 });
 
@@ -295,14 +304,14 @@ test('creates, lists, fetches and deletes rooms', async () => {
   assert.deepEqual(room.assetIds, []);
 
   const list = await api('GET', '/api/rooms');
-  assert.ok(list.json.data.some((item) => item.id === room.id));
+  assert.ok(itemsOf(get(list.json, 'data')).some((item) => item.id === room.id));
 
   const one = await api('GET', `/api/rooms/${room.id}`);
-  assert.deepEqual(one.json.data, room);
+  assert.deepEqual(get(one.json, 'data'), room);
 
   const removed = await api('DELETE', `/api/rooms/${room.id}`);
   assert.equal(removed.status, 200);
-  assert.equal(removed.json.data.id, room.id);
+  assert.equal(get(removed.json, 'data', 'id'), room.id);
   assert.equal((await api('GET', `/api/rooms/${room.id}`)).status, 404);
 });
 
@@ -319,14 +328,14 @@ test('chain: create asset -> create room -> add asset to room', async () => {
 
   const added = await api('POST', `/api/rooms/${room.id}/assets`, { assetId: asset.id });
   assert.equal(added.status, 201);
-  assert.deepEqual(added.json.data.assetIds, [asset.id]);
+  assert.deepEqual(get(added.json, 'data', 'assetIds'), [asset.id]);
 
   const roomAssets = await api('GET', `/api/rooms/${room.id}/assets`);
   assert.equal(roomAssets.status, 200);
-  assert.deepEqual(roomAssets.json.data, [asset]);
+  assert.deepEqual(get(roomAssets.json, 'data'), [asset]);
 
   const fetched = await api('GET', `/api/rooms/${room.id}`);
-  assert.deepEqual(fetched.json.data.assetIds, [asset.id]);
+  assert.deepEqual(get(fetched.json, 'data', 'assetIds'), [asset.id]);
 });
 
 test('one asset can be in several rooms and a room can hold several assets', async () => {
@@ -340,8 +349,8 @@ test('one asset can be in several rooms and a room can hold several assets', asy
   }
   assert.equal((await api('POST', `/api/rooms/${first.id}/assets`, { assetId: video.id })).status, 201);
 
-  assert.deepEqual((await api('GET', `/api/rooms/${first.id}`)).json.data.assetIds, [clock.id, video.id]);
-  assert.deepEqual((await api('GET', `/api/rooms/${second.id}`)).json.data.assetIds, [clock.id]);
+  assert.deepEqual(get((await api('GET', `/api/rooms/${first.id}`)).json, 'data', 'assetIds'), [clock.id, video.id]);
+  assert.deepEqual(get((await api('GET', `/api/rooms/${second.id}`)).json, 'data', 'assetIds'), [clock.id]);
 });
 
 test('adding to a room fails clearly for unknown ids, bad input and duplicates', async () => {
@@ -350,11 +359,11 @@ test('adding to a room fails clearly for unknown ids, bad input and duplicates',
 
   const unknownRoom = await api('POST', `/api/rooms/${UNKNOWN_ID}/assets`, { assetId: asset.id });
   assert.equal(unknownRoom.status, 404);
-  assert.match(unknownRoom.json.error, /room/i);
+  assert.match(errorOf(unknownRoom), /room/i);
 
   const unknownAsset = await api('POST', `/api/rooms/${room.id}/assets`, { assetId: UNKNOWN_ID });
   assert.equal(unknownAsset.status, 404);
-  assert.match(unknownAsset.json.error, /asset/i);
+  assert.match(errorOf(unknownAsset), /asset/i);
 
   assert.equal((await api('POST', `/api/rooms/${room.id}/assets`, {})).status, 400);
   assert.equal((await api('POST', `/api/rooms/${room.id}/assets`, { assetId: 7 })).status, 400);
@@ -370,7 +379,7 @@ test('removes an asset from a room without deleting the asset', async () => {
 
   const removed = await api('DELETE', `/api/rooms/${room.id}/assets/${asset.id}`);
   assert.equal(removed.status, 200);
-  assert.deepEqual(removed.json.data.assetIds, []);
+  assert.deepEqual(get(removed.json, 'data', 'assetIds'), []);
   assert.equal((await api('GET', `/api/assets/${asset.id}`)).status, 200);
 
   const again = await api('DELETE', `/api/rooms/${room.id}/assets/${asset.id}`);
@@ -387,9 +396,9 @@ test('deleting an asset removes it from every room', async () => {
 
   const removed = await api('DELETE', `/api/assets/${asset.id}`);
   assert.equal(removed.status, 200);
-  assert.equal(removed.json.data.id, asset.id);
+  assert.equal(get(removed.json, 'data', 'id'), asset.id);
   assert.equal((await api('GET', `/api/assets/${asset.id}`)).status, 404);
-  assert.deepEqual((await api('GET', `/api/rooms/${room.id}`)).json.data.assetIds, [keep.id]);
+  assert.deepEqual(get((await api('GET', `/api/rooms/${room.id}`)).json, 'data', 'assetIds'), [keep.id]);
 });
 
 test('returns 404 for unknown ids and routes, 405 for unsupported methods', async () => {
@@ -410,8 +419,8 @@ test("a user cannot see, change or use another user's assets and rooms", async (
   await api('POST', `/api/rooms/${room.id}/assets`, { assetId: asset.id });
 
   const bob = await clientFor(app.base, await signUp(app.base, 'bob@example.com'));
-  assert.deepEqual((await bob('GET', '/api/assets')).json.data, []);
-  assert.deepEqual((await bob('GET', '/api/rooms')).json.data, []);
+  assert.deepEqual(get((await bob('GET', '/api/assets')).json, 'data'), []);
+  assert.deepEqual(get((await bob('GET', '/api/rooms')).json, 'data'), []);
 
   assert.equal((await bob('GET', `/api/assets/${asset.id}`)).status, 404);
   assert.equal((await bob('DELETE', `/api/assets/${asset.id}`)).status, 404);
@@ -426,8 +435,8 @@ test("a user cannot see, change or use another user's assets and rooms", async (
   assert.equal((await bob('POST', `/api/rooms/${room.id}/assets`, { assetId: bobAsset.id })).status, 404);
   assert.equal((await bob('POST', `/api/rooms/${bobRoom.id}/assets`, { assetId: asset.id })).status, 404);
 
-  assert.deepEqual((await api('GET', `/api/rooms/${room.id}`)).json.data.assetIds, [asset.id]);
-  assert.ok(!(await api('GET', '/api/assets')).json.data.some((item) => item.id === bobAsset.id));
+  assert.deepEqual(get((await api('GET', `/api/rooms/${room.id}`)).json, 'data', 'assetIds'), [asset.id]);
+  assert.ok(!itemsOf(get((await api('GET', '/api/assets')).json, 'data')).some((item) => item.id === bobAsset.id));
 });
 
 // ---------- API keys ----------
@@ -439,16 +448,16 @@ const KEY_PATTERN = /^[0-9a-f]{64}$/;
 const UNKNOWN_KEY = 'f'.repeat(64);
 const KEY_CALLS_IN_A_ROW = 12; // more than the plugin's default limit of 10 requests a day for one key
 
-async function createKey(sessionCookie = cookie, name = 'Test key') {
+async function createKey(sessionCookie = cookie, name = 'Test key'): Promise<Item & { key: string }> {
   const result = await auth(app.base, '/api-key/create', { name }, { Cookie: sessionCookie });
   assert.equal(result.status, 200, `no API key: ${JSON.stringify(result.json)}`);
-  return result.json;
+  return { ...itemOf(result.json), key: textOf(get(result.json, 'key'), 'the key') };
 }
 
-const revokeKey = (keyId, sessionCookie = cookie) => auth(app.base, '/api-key/delete', { keyId }, { Cookie: sessionCookie });
+const revokeKey = (keyId: string, sessionCookie = cookie) => auth(app.base, '/api-key/delete', { keyId }, { Cookie: sessionCookie });
 
 /** Sends the key, with no cookie and no CSRF token. `extra` adds headers. */
-const keyClient = (key, extra = {}, base = app.base) => (method, path, body) =>
+const keyClient = (key: string, extra: Record<string, string> = {}, base = app.base): Client => (method, path, body) =>
   request(base, method, path, body, { 'X-Api-Key': key, ...extra });
 
 test('a signed-in user creates an API key, which is returned once and never listed', async () => {
@@ -459,7 +468,7 @@ test('a signed-in user creates an API key, which is returned once and never list
   assert.equal(created.name, 'Shown once');
   const list = await request(app.base, 'GET', '/api/auth/api-key/list', undefined, { Cookie: cookie });
   assert.equal(list.status, 200);
-  assert.ok(list.json.apiKeys.some((item) => item.id === created.id && item.name === 'Shown once'));
+  assert.ok(itemsOf(get(list.json, 'apiKeys')).some((item) => item.id === created.id && item.name === 'Shown once'));
   assert.ok(!JSON.stringify(list.json).includes(created.key), 'the list does not hold the key');
   assert.equal((await auth(app.base, '/api-key/create', { name: 'No session' })).status, 401);
 });
@@ -469,13 +478,13 @@ test('an API key with no cookie reads and writes its owner\'s data, and needs no
 
   const asset = await withKey('POST', '/api/assets', CLOCK);
   const room = await withKey('POST', '/api/rooms', { name: 'Made with a key' });
-  const added = await withKey('POST', `/api/rooms/${room.json.data.id}/assets`, { assetId: asset.json.data.id });
+  const added = await withKey('POST', `/api/rooms/${get(room.json, 'data', 'id')}/assets`, { assetId: get(asset.json, 'data', 'id') });
 
   assert.deepEqual([asset.status, room.status, added.status], [201, 201, 201]);
   assert.deepEqual(asset.setCookie, [], 'a key does not start a session');
-  assert.deepEqual((await api('GET', `/api/rooms/${room.json.data.id}`)).json.data.assetIds, [asset.json.data.id]);
-  assert.equal((await withKey('DELETE', `/api/rooms/${room.json.data.id}`)).status, 200);
-  assert.ok((await withKey('GET', '/api/assets')).json.data.some((item) => item.id === asset.json.data.id));
+  assert.deepEqual(get((await api('GET', `/api/rooms/${get(room.json, 'data', 'id')}`)).json, 'data', 'assetIds'), [get(asset.json, 'data', 'id')]);
+  assert.equal((await withKey('DELETE', `/api/rooms/${get(room.json, 'data', 'id')}`)).status, 200);
+  assert.ok(itemsOf(get((await withKey('GET', '/api/assets')).json, 'data')).some((item) => item.id === get(asset.json, 'data', 'id')));
 });
 
 test('one key works for many calls in a row', async () => {
@@ -492,14 +501,14 @@ test('an unknown key, an empty key and a revoked key are 401', async () => {
   for (const wrong of [UNKNOWN_KEY, '', created.key.slice(0, -1), `${created.key}0`]) {
     const refused = await keyClient(wrong)('GET', '/api/assets');
     assert.equal(refused.status, 401, `key "${wrong}"`);
-    assert.match(refused.json.error, /API key/);
+    assert.match(errorOf(refused), /API key/);
   }
   assert.equal((await keyClient(UNKNOWN_KEY)('POST', '/api/rooms', { name: 'Unknown key' })).status, 401);
 
   assert.equal((await revokeKey(created.id)).status, 200);
   assert.equal((await withKey('GET', '/api/assets')).status, 401);
   assert.equal((await withKey('POST', '/api/rooms', { name: 'Revoked key' })).status, 401);
-  assert.ok(!(await api('GET', '/api/rooms')).json.data.some((room) => /key$/.test(room.name)), 'nothing was created');
+  assert.ok(!itemsOf(get((await api('GET', '/api/rooms')).json, 'data')).some((room) => /key$/.test(String(room.name))), 'nothing was created');
 });
 
 test("a key sees and changes only its owner's data", async () => {
@@ -508,16 +517,16 @@ test("a key sees and changes only its owner's data", async () => {
   const carolCookie = await signUp(app.base, 'key-carol@example.com');
   const carol = keyClient((await createKey(carolCookie)).key);
 
-  assert.deepEqual((await carol('GET', '/api/assets')).json.data, []);
-  assert.deepEqual((await carol('GET', '/api/rooms')).json.data, []);
+  assert.deepEqual(get((await carol('GET', '/api/assets')).json, 'data'), []);
+  assert.deepEqual(get((await carol('GET', '/api/rooms')).json, 'data'), []);
   assert.equal((await carol('GET', `/api/assets/${asset.id}`)).status, 404);
   assert.equal((await carol('DELETE', `/api/assets/${asset.id}`)).status, 404);
   assert.equal((await carol('DELETE', `/api/rooms/${room.id}`)).status, 404);
-  const carolAsset = (await carol('POST', '/api/assets', VIDEO)).json.data;
+  const carolAsset = itemOf(get((await carol('POST', '/api/assets', VIDEO)).json, 'data'));
   assert.equal((await carol('POST', `/api/rooms/${room.id}/assets`, { assetId: carolAsset.id })).status, 404);
 
-  assert.deepEqual((await carol('GET', '/api/assets')).json.data.map((item) => item.id), [carolAsset.id]);
-  assert.ok(!(await api('GET', '/api/assets')).json.data.some((item) => item.id === carolAsset.id));
+  assert.deepEqual(itemsOf(get((await carol('GET', '/api/assets')).json, 'data')).map((item) => item.id), [carolAsset.id]);
+  assert.ok(!itemsOf(get((await api('GET', '/api/assets')).json, 'data')).some((item) => item.id === carolAsset.id));
   assert.equal((await api('GET', `/api/assets/${asset.id}`)).status, 200);
 });
 
@@ -529,7 +538,7 @@ test("a user cannot list or revoke another user's key", async () => {
   const list = await request(app.base, 'GET', '/api/auth/api-key/list', undefined, { Cookie: erin });
 
   assert.equal(revoked.status, 404);
-  assert.deepEqual(list.json.apiKeys, []);
+  assert.deepEqual(get(list.json, 'apiKeys'), []);
   assert.equal((await keyClient(created.key)('GET', '/api/assets')).status, 200, 'the key still works');
 });
 
@@ -545,23 +554,23 @@ test('the calls that manage keys take the session cookie from this origin only, 
   assert.equal((await request(app.base, 'GET', '/api/auth/api-key/list', undefined, { 'X-Api-Key': created.key })).status, 401);
 
   const list = await request(app.base, 'GET', '/api/auth/api-key/list', undefined, { Cookie: cookie });
-  assert.ok(list.json.apiKeys.some((item) => item.id === created.id), 'the key was not deleted');
-  assert.ok(!list.json.apiKeys.some((item) => ['Forged', 'By key'].includes(item.name)), 'no key was made');
+  assert.ok(itemsOf(get(list.json, 'apiKeys')).some((item) => item.id === created.id), 'the key was not deleted');
+  assert.ok(!itemsOf(get(list.json, 'apiKeys')).some((item) => ['Forged', 'By key'].includes(String(item.name))), 'no key was made');
 });
 
 test('a write with the cookie and no key still needs the CSRF token, also for a user who has a key', async () => {
   await createKey();
   const noToken = makeClient(app.base, cookie);
-  const before = (await api('GET', '/api/rooms')).json.data;
+  const before = get((await api('GET', '/api/rooms')).json, 'data');
 
   assert.equal((await noToken('POST', '/api/rooms', { name: 'Cookie, no token' })).status, 403);
-  assert.deepEqual((await api('GET', '/api/rooms')).json.data, before);
+  assert.deepEqual(get((await api('GET', '/api/rooms')).json, 'data'), before);
 });
 
 test('when a key is sent it decides alone: the cookie next to it is not looked at', async () => {
   const frank = await signUp(app.base, 'key-frank@example.com');
   const frankKey = (await createKey(frank)).key;
-  const before = (await api('GET', '/api/rooms')).json.data;
+  const before = get((await api('GET', '/api/rooms')).json, 'data');
 
   // Alice's cookie with Frank's key and no CSRF token: the room is Frank's, as the key says.
   const made = await keyClient(frankKey, { Cookie: cookie })('POST', '/api/rooms', { name: "Frank's, by key" });
@@ -571,17 +580,17 @@ test('when a key is sent it decides alone: the cookie next to it is not looked a
   const refusedWrite = await keyClient(UNKNOWN_KEY, { Cookie: cookie, 'X-CSRF-Token': await fetchCsrfToken(app.base, cookie) })('POST', '/api/rooms', { name: 'Bad key' });
 
   assert.equal(made.status, 201);
-  assert.deepEqual((await keyClient(frankKey)('GET', '/api/rooms')).json.data.map((room) => room.id), [made.json.data.id]);
+  assert.deepEqual(itemsOf(get((await keyClient(frankKey)('GET', '/api/rooms')).json, 'data')).map((room) => room.id), [get(made.json, 'data', 'id')]);
   assert.equal(refused.status, 401);
   assert.equal(refusedWrite.status, 401);
-  assert.deepEqual((await api('GET', '/api/rooms')).json.data, before, "nothing changed in the cookie's account");
+  assert.deepEqual(get((await api('GET', '/api/rooms')).json, 'data'), before, "nothing changed in the cookie's account");
 });
 
 test('there is no CSRF token for a key', async () => {
   const answer = await keyClient((await createKey()).key)('GET', '/api/csrf');
 
   assert.equal(answer.status, 400);
-  assert.match(answer.json.error, /API key/);
+  assert.match(errorOf(answer), /API key/);
 });
 
 // ---------- sharing a room ----------
@@ -589,10 +598,10 @@ test('there is no CSRF token for a key', async () => {
 // The owner of a room makes an invite, reads it by id and revokes it. Another signed-in user who
 // has the invite's id accepts it, and can then read the room until the invite is revoked.
 
-async function createInvite(roomId, client = api) {
+async function createInvite(roomId: string, client = api): Promise<Item> {
   const { status, json } = await client('POST', `/api/rooms/${roomId}/invites`);
   assert.equal(status, 201, `no invite: ${JSON.stringify(json)}`);
-  return json.data;
+  return itemOf(get(json, 'data'));
 }
 
 test('the owner creates an invite for a room, lists it, reads it by id and revokes it', async () => {
@@ -604,9 +613,9 @@ test('the owner creates an invite for a room, lists it, reads it by id and revok
   assert.match(invite.id, UUID_PATTERN);
   assert.notEqual(invite.id, room.id);
   assert.deepEqual(invite, { id: invite.id, roomId: room.id, acceptedAt: null, createdAt: invite.createdAt });
-  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).json.data, invite);
-  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites`)).json.data, [invite]);
-  assert.deepEqual((await api('GET', `/api/rooms/${other.id}/invites`)).json.data, []);
+  assert.deepEqual(get((await api('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).json, 'data'), invite);
+  assert.deepEqual(get((await api('GET', `/api/rooms/${room.id}/invites`)).json, 'data'), [invite]);
+  assert.deepEqual(get((await api('GET', `/api/rooms/${other.id}/invites`)).json, 'data'), []);
   // The invite is found under its own room only.
   assert.equal((await api('GET', `/api/rooms/${other.id}/invites/${invite.id}`)).status, 404);
   assert.equal((await api('DELETE', `/api/rooms/${other.id}/invites/${invite.id}`)).status, 404);
@@ -614,10 +623,10 @@ test('the owner creates an invite for a room, lists it, reads it by id and revok
   const revoked = await api('DELETE', `/api/rooms/${room.id}/invites/${invite.id}`);
 
   assert.equal(revoked.status, 200);
-  assert.deepEqual(revoked.json.data, { id: invite.id });
+  assert.deepEqual(get(revoked.json, 'data'), { id: invite.id });
   assert.equal((await api('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 404);
   assert.equal((await api('DELETE', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 404);
-  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites`)).json.data, []);
+  assert.deepEqual(get((await api('GET', `/api/rooms/${room.id}/invites`)).json, 'data'), []);
 });
 
 test('a room can have several invites, each with its own id, and they go when the room goes', async () => {
@@ -626,7 +635,7 @@ test('a room can have several invites, each with its own id, and they go when th
   const [first, second] = [await createInvite(room.id), await createInvite(room.id)];
 
   assert.notEqual(first.id, second.id);
-  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites`)).json.data.map(({ id }) => id), [first.id, second.id]);
+  assert.deepEqual(itemsOf(get((await api('GET', `/api/rooms/${room.id}/invites`)).json, 'data')).map(({ id }) => id), [first.id, second.id]);
   await api('DELETE', `/api/rooms/${room.id}`);
   assert.equal((await api('GET', `/api/rooms/${room.id}/invites/${first.id}`)).status, 404);
 });
@@ -640,7 +649,7 @@ test('invites fail clearly for unknown ids, and writes with the cookie need the 
   assert.equal((await api('GET', `/api/rooms/${UNKNOWN_ID}/invites`)).status, 404);
   const unknown = await api('GET', `/api/rooms/${room.id}/invites/${UNKNOWN_ID}`);
   assert.equal(unknown.status, 404);
-  assert.match(unknown.json.error, /Invite not found/);
+  assert.match(errorOf(unknown), /Invite not found/);
   assert.equal((await api('POST', `/api/rooms/${room.id}/invites/${UNKNOWN_ID}/accept`)).status, 404);
   assert.equal((await withoutToken('POST', `/api/rooms/${room.id}/invites`)).status, 403);
   assert.equal((await withoutToken('DELETE', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 403);
@@ -664,7 +673,7 @@ test("a user cannot create, list, read or revoke invites of another user's room"
   assert.equal((await heidi('DELETE', `/api/rooms/${heidiRoom.id}/invites/${invite.id}`)).status, 404);
   assert.equal((await heidi('POST', `/api/rooms/${heidiRoom.id}/invites/${invite.id}/accept`)).status, 404);
 
-  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites`)).json.data, [invite]);
+  assert.deepEqual(get((await api('GET', `/api/rooms/${room.id}/invites`)).json, 'data'), [invite]);
 });
 
 test('a second user accepts an invite and can then read the room, and nothing more', async () => {
@@ -678,14 +687,14 @@ test('a second user accepts an invite and can then read the room, and nothing mo
   const accepted = await ivan('POST', `/api/rooms/${room.id}/invites/${invite.id}/accept`);
 
   assert.equal(accepted.status, 200);
-  assert.deepEqual(accepted.json.data, { ...invite, acceptedAt: accepted.json.data.acceptedAt });
-  assert.ok(!Number.isNaN(Date.parse(accepted.json.data.acceptedAt)));
-  assert.deepEqual((await api('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).json.data, accepted.json.data, 'the owner sees it was accepted');
-  assert.deepEqual((await ivan('GET', `/api/rooms/${room.id}`)).json.data.assetIds, [asset.id]);
-  assert.deepEqual((await ivan('GET', `/api/rooms/${room.id}/assets`)).json.data, [asset]);
+  assert.deepEqual(get(accepted.json, 'data'), { ...invite, acceptedAt: get(accepted.json, 'data', 'acceptedAt') });
+  assert.ok(!Number.isNaN(Date.parse(textOf(get(accepted.json, 'data', 'acceptedAt'), 'the time'))));
+  assert.deepEqual(get((await api('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).json, 'data'), get(accepted.json, 'data'), 'the owner sees it was accepted');
+  assert.deepEqual(get((await ivan('GET', `/api/rooms/${room.id}`)).json, 'data', 'assetIds'), [asset.id]);
+  assert.deepEqual(get((await ivan('GET', `/api/rooms/${room.id}/assets`)).json, 'data'), [asset]);
 
   // A guest reads the room. The room is not in the guest's list, and every write is still the owner's.
-  assert.deepEqual((await ivan('GET', '/api/rooms')).json.data, []);
+  assert.deepEqual(get((await ivan('GET', '/api/rooms')).json, 'data'), []);
   assert.equal((await ivan('GET', `/api/assets/${asset.id}`)).status, 404);
   assert.equal((await ivan('DELETE', `/api/rooms/${room.id}`)).status, 404);
   assert.equal((await ivan('POST', `/api/rooms/${room.id}/assets`, { assetId: ivanAsset.id })).status, 404);
@@ -694,7 +703,7 @@ test('a second user accepts an invite and can then read the room, and nothing mo
   assert.equal((await ivan('GET', `/api/rooms/${room.id}/invites`)).status, 404);
   assert.equal((await ivan('GET', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 404);
   assert.equal((await ivan('DELETE', `/api/rooms/${room.id}/invites/${invite.id}`)).status, 404);
-  assert.deepEqual((await api('GET', `/api/rooms/${room.id}`)).json.data.assetIds, [asset.id]);
+  assert.deepEqual(get((await api('GET', `/api/rooms/${room.id}`)).json, 'data', 'assetIds'), [asset.id]);
 });
 
 test('an invite is accepted once, never by the owner, and revoking it ends the access it gave', async () => {
@@ -706,13 +715,13 @@ test('an invite is accepted once, never by the owner, and revoking it ends the a
 
   const own = await api('POST', acceptPath);
   assert.equal(own.status, 409);
-  assert.match(own.json.error, /own/);
+  assert.match(errorOf(own), /own/);
   assert.equal((await judy('GET', `/api/rooms/${room.id}`)).status, 404, 'knowing the ids is not enough: the invite must be accepted');
   assert.equal((await judy('POST', acceptPath)).status, 200);
   for (const client of [judy, mallory]) {
     const again = await client('POST', acceptPath);
     assert.equal(again.status, 409);
-    assert.match(again.json.error, /already/);
+    assert.match(errorOf(again), /already/);
   }
   assert.equal((await mallory('GET', `/api/rooms/${room.id}`)).status, 404);
   assert.equal((await judy('GET', `/api/rooms/${room.id}`)).status, 200);
@@ -731,8 +740,8 @@ test('an API key manages the invites of its owner\'s rooms, with no CSRF token',
   const created = await withKey('POST', `/api/rooms/${room.id}/invites`);
 
   assert.equal(created.status, 201);
-  assert.equal((await withKey('GET', `/api/rooms/${room.id}/invites/${created.json.data.id}`)).status, 200);
-  assert.equal((await withKey('DELETE', `/api/rooms/${room.id}/invites/${created.json.data.id}`)).status, 200);
+  assert.equal((await withKey('GET', `/api/rooms/${room.id}/invites/${get(created.json, 'data', 'id')}`)).status, 200);
+  assert.equal((await withKey('DELETE', `/api/rooms/${room.id}/invites/${get(created.json, 'data', 'id')}`)).status, 200);
 });
 
 // ---------- storage ----------
@@ -740,16 +749,16 @@ test('an API key manages the invites of its owner\'s rooms, with no CSRF token',
 test('saves data, sessions and API keys to the SQLite file and loads them after a restart', async () => {
   const dbFile = join(dir, 'restart.db');
   const first = await start(dbFile);
-  let dave;
-  let asset;
-  let room;
-  let key;
+  let dave: string;
+  let asset: Item;
+  let room: Item;
+  let key: string;
   try {
     dave = await signUp(first.base, 'dave@example.com');
-    key = (await auth(first.base, '/api-key/create', { name: 'Kept' }, { Cookie: dave })).json.key;
+    key = textOf(get((await auth(first.base, '/api-key/create', { name: 'Kept' }, { Cookie: dave })).json, 'key'), 'the key');
     const firstApi = await clientFor(first.base, dave);
-    asset = (await firstApi('POST', '/api/assets', CLOCK)).json.data;
-    room = (await firstApi('POST', '/api/rooms', { name: 'Persistent' })).json.data;
+    asset = itemOf(get((await firstApi('POST', '/api/assets', CLOCK)).json, 'data'));
+    room = itemOf(get((await firstApi('POST', '/api/rooms', { name: 'Persistent' })).json, 'data'));
     await firstApi('POST', `/api/rooms/${room.id}/assets`, { assetId: asset.id });
   } finally {
     await first.stop();
@@ -758,9 +767,9 @@ test('saves data, sessions and API keys to the SQLite file and loads them after 
   const second = await start(dbFile);
   try {
     const secondApi = makeClient(second.base, dave);
-    assert.deepEqual((await secondApi('GET', `/api/assets/${asset.id}`)).json.data, asset);
-    assert.deepEqual((await secondApi('GET', `/api/rooms/${room.id}`)).json.data.assetIds, [asset.id]);
-    assert.deepEqual((await keyClient(key, {}, second.base)('GET', `/api/assets/${asset.id}`)).json.data, asset);
+    assert.deepEqual(get((await secondApi('GET', `/api/assets/${asset.id}`)).json, 'data'), asset);
+    assert.deepEqual(get((await secondApi('GET', `/api/rooms/${room.id}`)).json, 'data', 'assetIds'), [asset.id]);
+    assert.deepEqual(get((await keyClient(key, {}, second.base)('GET', `/api/assets/${asset.id}`)).json, 'data'), asset);
   } finally {
     await second.stop();
   }

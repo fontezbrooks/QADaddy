@@ -8,29 +8,31 @@ import ts from 'typescript';
 import { actionNote, actionText, addEvents, callsByAction, withVariables } from '../lib/actions.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { GENERATORS, browserTest, chainOf, fileName, fromHar, toHar } from '../lib/recording.ts';
-import { harEntry, jwt } from './helpers.ts';
+import type { Entry, RecordedAction, Recording } from '../lib/types.ts';
+import { entriesIn, get, harEntry, itemAt, jwt, omitted, parse, recordOf, there } from './helpers.ts';
 
 const SITE = 'http://localhost:3000';
 const API = 'https://api.test';
 const VERSION = '0.1.0';
 const PASSWORD = 'demo-password';
-const readJson = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
-const HASHES = readJson('./script-hashes.json');
-const fixtureEntries = (name) => readJson(`./fixtures/${name}`).log.entries;
+const read = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8');
+const HASHES = recordOf(parse(read('./script-hashes.json')), 'the recorded hashes');
+const fixtureEntries = (name: string): Entry[] => entriesIn(read(`./fixtures/${name}`), name);
 
 /** The time `seconds` after the first one of the hand-built entries. */
-const at = (seconds) => new Date(Date.UTC(2026, 11, 14, 18, 0, 0, Math.round(seconds * 1000))).toISOString();
-const event = (kind, seconds, more = {}) => ({ kind, at: at(seconds), page: `${SITE}/`, ...more });
-const open = (seconds, page = `${SITE}/`, more = {}) => event('open', seconds, { page, ...more });
-const click = (seconds, name, more = {}) => event('click', seconds, { element: { tag: 'button', name }, ref: `click:${name}`, ...more });
-const fill = (seconds, name, value, more = {}) => event('fill', seconds, { element: { tag: 'input', name }, ref: `field:${name}`, field: name.toLowerCase(), value, ...more });
-const password = (seconds, field = 'password') => event('fill', seconds, { element: { tag: 'input', name: 'Password' }, ref: 'field:Password', field, isPassword: true });
-const kinds = (actions) => actions.map(({ kind }) => kind);
+const at = (seconds: number): string => new Date(Date.UTC(2026, 11, 14, 18, 0, 0, Math.round(seconds * 1000))).toISOString();
+type More = Record<string, unknown>;
+const event = <K extends string, M extends More>(kind: K, seconds: number, more: M) => ({ kind, at: at(seconds), page: `${SITE}/`, ...more });
+const open = (seconds: number, page = `${SITE}/`, more: More = {}) => event('open', seconds, { page, ...more });
+const click = (seconds: number, name: string, more: More = {}) => event('click', seconds, { element: { tag: 'button', name }, ref: `click:${name}`, ...more });
+const fill = (seconds: number, name: string, value: unknown, more: More = {}) => event('fill', seconds, { element: { tag: 'input', name }, ref: `field:${name}`, field: name.toLowerCase(), value, ...more });
+const password = (seconds: number, field: unknown = 'password') => event('fill', seconds, { element: { tag: 'input', name: 'Password' }, ref: 'field:Password', field, isPassword: true });
+const kinds = (actions: RecordedAction[]): string[] => actions.map(({ kind }) => kind);
 
-const recordingOf = (entries, more = {}) => ({ entries, origins: [], untickedLinks: [], skipFields: [], actions: [], isCleaned: false, ...more });
-const save = (recording, options) => toHar(recording, { version: VERSION, ...options });
-const savedActions = (recording, options) => JSON.parse(save(recording, options).text).log._QADaddy.actions;
-const named = (actions, entries) => {
+const recordingOf = (entries: Entry[], more: Partial<Recording> = {}): Recording => ({ entries, origins: [], untickedLinks: [], skipFields: [], refusals: { statuses: {}, openCalls: [] }, actions: [], isCleaned: false, ...more });
+const save = (recording: Recording, options?: { redact?: boolean }) => toHar(recording, { version: VERSION, ...options });
+const savedActions = (recording: Recording, options?: { redact?: boolean }): unknown => get(parse(save(recording, options).text), 'log', '_QADaddy', 'actions');
+const named = (actions: RecordedAction[], entries: Entry[]): RecordedAction[] => {
   const { steps, activeLinks } = chainOf(recordingOf(entries));
   return withVariables(actions, steps, activeLinks);
 };
@@ -40,7 +42,7 @@ const named = (actions, entries) => {
 test('actions are in the order of their times, also when one arrives late', () => {
   const first = addEvents([], [open(1), click(5, 'Last')]);
 
-  assert.deepEqual(addEvents(first, [click(3, 'Late')]).map(({ element }) => element?.name), [undefined, 'Late', 'Last']);
+  assert.deepEqual(addEvents(first, [click(3, 'Late')]).map(({ element }) => (element === null || element === undefined ? undefined : get(element, 'name'))), [undefined, 'Late', 'Last']);
   assert.equal(first.length, 2, 'the list that was given is not changed');
 });
 
@@ -48,7 +50,7 @@ test('an event that is not one is dropped: the page could have written it', () =
   const bad = [null, 5, { kind: 'click' }, click(1, 'x', { element: null }), fill(2, 'Name', 5), { ...open(3), at: 'soon' }, { ...open(3), kind: 'hover' }];
 
   assert.deepEqual(addEvents([], [...bad, click(4, 'Add')]).map(actionText), ['Click "Add"']);
-  assert.equal(withVariables(addEvents([], [password(1, null)]), [], [])[0].secret, 'PASSWORD');
+  assert.equal(itemAt(withVariables(addEvents([], [password(1, null)]), [], []), 0).secret, 'PASSWORD');
 });
 
 test('a click into a field and typing in it are one action with the final value, at the time of the click', () => {
@@ -58,7 +60,7 @@ test('a click into a field and typing in it are one action with the final value,
   const [typed, ...rest] = addEvents(clicked, [fill(2, 'Name', 'Lob'), click(2.5, 'x', { ref: 'field:Name' }), fill(3, 'Name', 'Lobby clock')]);
 
   assert.deepEqual(rest, []);
-  assert.deepEqual([typed.kind, typed.value, typed.at], ['fill', 'Lobby clock', at(1)]);
+  assert.deepEqual([there(typed, 'the action').kind, there(typed, 'the action').value, there(typed, 'the action').at], ['fill', 'Lobby clock', at(1)]);
 });
 
 test('typing in one field, another and the first again are three actions', () => {
@@ -66,7 +68,7 @@ test('typing in one field, another and the first again are three actions', () =>
 });
 
 test('a page that a click loaded is not an opening of its own, and one without a click is', () => {
-  const pages = (events) => addEvents([], events).filter(({ kind }) => kind === 'open').length;
+  const pages = (events: unknown[]): number => addEvents([], events).filter(({ kind }) => kind === 'open').length;
 
   assert.equal(pages([open(1), click(2, 'Rooms'), open(2.1, `${SITE}/rooms`)]), 1);
   assert.equal(pages([open(1), click(2, 'Sign out'), open(2.1, `${SITE}/`), open(2.3, `${SITE}/sign-in`)]), 1, 'a redirect by the page');
@@ -80,14 +82,14 @@ test('a page that a click loaded is not an opening of its own, and one without a
 
 // Ends a string, a template literal and a comment, also with the line breaks that are none to everybody.
 const ODD_TEXT = 'leaked"\'`${leaked()}\\\n\r  leaked(); */ leaked();';
-const NO_TEXT = [5, true, null, {}, [null], { toString: 1, valueOf: 1 }];
+const NO_TEXT: unknown[] = [5, true, null, {}, [null], { toString: 1, valueOf: 1 }];
 const ANSWERED = harEntry({ url: `${API}/rooms`, response: { id: 'room-4f9a2c7e11' }, second: 0 });
 const SIGN_IN = harEntry({ method: 'POST', url: `${API}/login`, body: { password: 'correct-horse-battery' }, second: 9 });
 const located = { locator: { by: 'role', role: 'button', name: 'Add' } };
 const typedIn = { locator: { by: 'label', name: 'Name' } };
 
 /** What becomes of the events of a page: the list as the panel shows it, the saved actions and the browser test. */
-function madeOf(events, entries = [ANSWERED, SIGN_IN]) {
+function madeOf(events: unknown[], entries: Entry[] = [ANSWERED, SIGN_IN]) {
   const actions = addEvents([], events);
   const recording = recordingOf(entries, { actions });
   const { text, run } = browserTest(recording);
@@ -108,7 +110,7 @@ test('no text of an event with a secret is in the browser test or in the command
   const { text, run } = madeOf([open(1), bad, click(4, 'Add', located)]);
 
   assert.doesNotMatch(text, /leaked/);
-  assert.doesNotMatch(run.command, /leaked/);
+  assert.doesNotMatch(there(run, 'how to run it').command, /leaked/);
   assert.equal(text, madeOf([open(1), click(4, 'Add', located)]).text);
 });
 
@@ -143,7 +145,7 @@ test('a method is text in the browser test: in what a step waits for, and in the
 });
 
 test('a password field whose name is no text gives the variable of a field without a name', () => {
-  for (const field of NO_TEXT) assert.equal(withVariables(addEvents([], [password(1, field)]), [], [])[0].secret, 'PASSWORD', JSON.stringify(field));
+  for (const field of NO_TEXT) assert.equal(itemAt(withVariables(addEvents([], [password(1, field)]), [], []), 0).secret, 'PASSWORD', JSON.stringify(field));
 });
 
 test('an opened page has no element, so one that is no element is not saved', () => {
@@ -155,14 +157,14 @@ test('an opened page has no element, so one that is no element is not saved', ()
 });
 
 /** The names that stand in a script as code, not in a string or a comment. Fails when it is no TypeScript. */
-function codeOf(script) {
+function codeOf(script: string): string {
   const { diagnostics } = ts.transpileModule(script, { reportDiagnostics: true, compilerOptions: { target: ts.ScriptTarget.Latest } });
-  assert.deepEqual(diagnostics.map(({ messageText }) => messageText), [], 'the script can be read');
-  const names = (node) => [...(ts.isIdentifier(node) ? [node.text] : []), ...node.getChildren().flatMap(names)];
+  assert.deepEqual(there(diagnostics, 'the diagnostics').map(({ messageText }) => messageText), [], 'the script can be read');
+  const names = (node: ts.Node): string[] => [...(ts.isIdentifier(node) ? [node.text] : []), ...node.getChildren().flatMap(names)];
   return names(ts.createSourceFile('clicks.spec.ts', script, ts.ScriptTarget.Latest, true)).join(' ');
 }
 
-const WITH_TEXT = {
+const WITH_TEXT: Record<string, unknown[]> = {
   'the address of a page': [open(1, `${SITE}/${ODD_TEXT}?a=${ODD_TEXT}#${ODD_TEXT}`)],
   'the tag of an element': [click(2, '', { ...located, element: { tag: ODD_TEXT, name: '' } })],
   'the name of an element': [click(2, ODD_TEXT, located)],
@@ -200,7 +202,7 @@ test('a click that left for another address: the new page is an opening with a n
   const back = addEvents(actions, [click(2.99, 'Pay'), open(9, `${SITE}/`, { isBack: true })]);
 
   assert.deepEqual(kinds(back), ['open', 'click', 'open']);
-  assert.equal(back[1].element.name, 'Pay');
+  assert.equal(get(itemAt(back, 1), 'element', 'name'), 'Pay');
   assert.equal(actionNote(back, 2), '', 'the click is there, so nothing is missing');
 });
 
@@ -230,15 +232,15 @@ test('a late click lands at its right place with two pages in between', () => {
 test('a frame and a closed shadow root are said in words', () => {
   const actions = addEvents([], [open(1), event('frame', 2, { element: { tag: 'iframe', name: 'Payment' }, ref: 'f' }), click(3, '', { element: { tag: 'color-box', name: '' }, isHost: true })]);
 
-  assert.equal(actionText(actions[1]), 'Not recorded: what you did in the embedded frame "Payment"');
-  assert.equal(actionText(actions[2]), 'Click <color-box>');
+  assert.equal(actionText(itemAt(actions, 1)), 'Not recorded: what you did in the embedded frame "Payment"');
+  assert.equal(actionText(itemAt(actions, 2)), 'Click <color-box>');
   assert.equal(actionNote(actions, 2), 'The page hides what is inside this element, so the click is noted on the whole element.');
 });
 
 // ---------- B4: secrets in what was typed ----------
 
 test('a password field gives the name of a variable, made from the name of the field as the scripts make it', () => {
-  const nameFor = (field) => withVariables(addEvents([], [password(1, field)]), [], [])[0].secret;
+  const nameFor = (field: unknown) => itemAt(withVariables(addEvents([], [password(1, field)]), [], []), 0).secret;
 
   assert.deepEqual(['password', 'newPassword', 'user[password]', 'pw', ''].map(nameFor), ['PASSWORD', 'NEW_PASSWORD', 'PASSWORD', 'PW', 'PASSWORD']);
 });
@@ -254,12 +256,12 @@ test('typed text that a request sends as a secret becomes the variable of that s
 test('a field with a secret name stays a variable when the request that sent it is removed', () => {
   const [action] = named(addEvents([], [fill(1, 'Token', 'abc123def456', { field: 'apiToken' })]), []);
 
-  assert.equal(action.secret, 'API_TOKEN');
-  assert.equal(action.value, undefined);
+  assert.equal(there(action, 'the action').secret, 'API_TOKEN');
+  assert.equal(there(action, 'the action').value, undefined);
 });
 
 test('what an action says: text in quotes, a variable by its name, and long text cut', () => {
-  const say = (more) => actionText({ kind: 'fill', element: { tag: 'input', name: 'Name' }, ...more });
+  const say = (more: { kind?: 'fill' | 'select' | 'check' | 'uncheck'; value?: string; secret?: string }) => actionText({ kind: 'fill', at: at(1), page: `${SITE}/`, element: { tag: 'input', name: 'Name' }, ...more });
 
   assert.equal(actionText(open(1, `${SITE}/sign-in`)), `Open ${SITE}/sign-in`);
   assert.equal(actionText(click(1, 'Create room')), 'Click "Create room"');
@@ -316,9 +318,9 @@ test('actions are saved field by field and come back, and the file is the same w
 test('a recording without actions gives the file it gave before, and such a file opens', () => {
   const { text } = save(recordingOf(CSRF));
 
-  assert.equal(Object.hasOwn(JSON.parse(text).log._QADaddy, 'actions'), false);
+  assert.equal(Object.hasOwn(recordOf(get(parse(text), 'log', '_QADaddy'), 'the field of QADaddy'), 'actions'), false);
   assert.deepEqual(fromHar(text).actions, []);
-  assert.equal(save({ entries: CSRF, origins: [], untickedLinks: [], skipFields: [], isCleaned: false }).text, text);
+  assert.equal(save(omitted(recordingOf(CSRF), 'refusals', 'actions')).text, text);
 });
 
 test('a recording of clicks without a call can be saved too, under the address of its page', () => {
@@ -335,14 +337,14 @@ test('an action that is not one is left out, and the file still opens', () => {
     null, 'click', { kind: 'click' }, { ...good, kind: 'hover' }, { ...good, at: 'soon' }, { ...good, page: 5 }, { ...good, element: undefined }, { ...good, element: { tag: 'a' } },
     { ...good, kind: 'fill' }, { ...good, kind: 'fill', secret: 'X; process.exit()' }, { ...good, kind: 'select', value: 5 },
   ];
-  const openWith = (actions) => fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions } } })).actions;
+  const openWith = (actions: unknown) => fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions } } })).actions;
 
   assert.deepEqual(openWith([...bad, { ...good, more: 'x' }]), [good]);
   assert.deepEqual(openWith('x'), []);
 });
 
 // What a file can hold and neither the recorder nor Save writes. The other actions of the file stay.
-const ODD_IN_FILE = {
+const ODD_IN_FILE: Record<string, Record<string, unknown>> = {
   'an action whose page is no address': { page: 'rooms' },
   'an opening whose page is no address': { kind: 'open', page: 'http://' },
   'an action whose secret is an object without a text form': { kind: 'fill', secret: { toString: 1, valueOf: 1 } },
@@ -353,7 +355,7 @@ for (const [what, odd] of Object.entries(ODD_IN_FILE)) {
   test(`${what} is left out, and the file opens and gives its browser test`, () => {
     const good = [{ at: at(1), page: `${SITE}/`, kind: 'open' }, { at: at(3), page: `${SITE}/`, kind: 'click', element: { tag: 'button', name: 'Add' }, locator: { by: 'text', name: 'Add' } }];
     const bad = { ...good[1], at: at(2), ...odd };
-    const opened = (actions) => fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions } } }));
+    const opened = (actions: unknown[]) => fromHar(JSON.stringify({ log: { entries: CSRF, _QADaddy: { version: 1, actions } } }));
 
     const recording = opened([good[0], bad, good[1]]);
 
@@ -388,9 +390,9 @@ test('with Redact secrets on, no secret is in the saved actions: typed, in an ad
   for (const secret of ['reset-12ab34cd', token, 'tok-99aa88bb77cc', 'correct-horse-battery']) assert.equal(text.includes(secret), false, secret);
   assert.equal(removed, 4);
   const [opened, note] = fromHar(text).actions;
-  assert.match(opened.page, /^http:\/\/localhost:3000\/reset\?token=[^&]+&tab=2#access_token=/);
-  const standIn = fromHar(text).entries[1].request.headers.find(({ name }) => name === 'Authorization').value.replace('Bearer ', '');
-  assert.equal(note.value, `my ${standIn} here`, 'one secret has one stand-in in the whole file');
+  assert.match(there(opened, 'the opening').page, /^http:\/\/localhost:3000\/reset\?token=[^&]+&tab=2#access_token=/);
+  const standIn = there(there(itemAt(fromHar(text).entries, 1).request.headers, 'its headers').find(({ name }) => name === 'Authorization'), 'its Authorization header').value.replace('Bearer ', '');
+  assert.equal(there(note, 'the note').value, `my ${standIn} here`, 'one secret has one stand-in in the whole file');
 
   assert.match(save(recording, { redact: false }).text, /my tok-99aa88bb77cc here/);
 });
@@ -426,14 +428,14 @@ for (const [fixture, hashes] of Object.entries(HASHES)) {
   test(`${fixture}: the three scripts are the same byte for byte with and without actions, also after saving`, () => {
     const entries = fixtureEntries(fixture);
     const [without, withActions] = [recordingOf(entries), recordingOf(entries, { actions: CHAIN })];
-    const scripts = (recording, options) => Object.values(GENERATORS).map((generate) => generate(chainOf(recording).steps, chainOf(recording).activeLinks, options));
-    const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+    const scripts = (recording: Recording, options?: { redact?: boolean }): string[] => Object.values(GENERATORS).map((generate) => generate(chainOf(recording).steps, chainOf(recording).activeLinks, options));
+    const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
     for (const redact of [true, false]) assert.deepEqual(scripts(withActions, { redact }), scripts(without, { redact }));
     assert.deepEqual(scripts(fromHar(save(withActions).text)), scripts(without));
     const { steps, links } = chainOf(withActions);
-    assert.equal(sha256(generateTypeScript(steps, links)), hashes.typescript.redacted);
-    assert.equal(sha256(generateBash(steps, links, { redact: false })), hashes.bash.kept);
+    assert.equal(sha256(generateTypeScript(steps, links)), get(hashes, 'typescript', 'redacted'));
+    assert.equal(sha256(generateBash(steps, links, { redact: false })), get(hashes, 'bash', 'kept'));
     assert.equal(save(withActions).isSameScript, true);
   });
 }

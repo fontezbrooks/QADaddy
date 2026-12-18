@@ -53,6 +53,16 @@ export function portOf(server: Server): number {
   return address.port;
 }
 
+/**
+ * A copy of `value` without the fields `names`, though its type still says it has them: for a test of what the code does
+ * when a caller leaves them out. No cast: the fields are deleted from the copy.
+ */
+export function omitted<T extends object>(value: T, ...names: (keyof T)[]): T {
+  const copy = { ...value };
+  for (const name of names) Reflect.deleteProperty(copy, name);
+  return copy;
+}
+
 /** A value that the test knows is there. */
 export function there<T>(value: T | null | undefined, what: string): T {
   if (value === null || value === undefined) throw new TypeError(`Expected ${what}.`);
@@ -190,7 +200,7 @@ interface HandEntry {
   second?: number;
   resourceType?: string;
   mimeType?: string;
-  text?: string;
+  text?: string | undefined;
   encoding?: string;
   size?: number;
 }

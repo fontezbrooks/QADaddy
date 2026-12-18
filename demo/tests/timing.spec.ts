@@ -1,4 +1,5 @@
 // The browser test, run by the real Playwright on small sites whose calls come earlier or later than in the recording.
+// One test has a time limit. The files start in the order of their names, so this one runs when most of the others are done.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";

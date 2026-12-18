@@ -142,7 +142,7 @@ test('a linked header that is not a secret, or that would otherwise be dropped, 
 
   assert.ok(ts.includes('{ "X-Upload-Id": uploads1.uploadId, "If-Match": uploads1.etag }'));
   assert.ok(bash.includes('-H "X-Upload-Id: ${R1_UPLOADID}" \\\n  -H "If-Match: ${R1_ETAG}"'));
-  assert.doesNotMatch(ts + bash, /If-None-Match/);
+  for (const script of [ts, bash]) assert.deepEqual(script.match(/If-None-Match.{0,12}/g), ['If-None-Match is not sent'], 'a line says that it is left out');
 });
 
 test('a response that holds the value of a linked secret header is not printed when secrets are redacted', () => {
@@ -197,8 +197,10 @@ for (const name of ['X-Cross-Site', 'X-Trace']) {
 }
 
 test('the panel reports an unlinked header as hard-coded only when the script sends it as recorded', () => {
-  assert.equal(isHardCodedHeader('X-Upload-Id'), true);
-  assert.equal(isHardCodedHeader('X-CSRF-Token'), false, 'a secret header is a variable');
-  assert.equal(isHardCodedHeader('Authorization'), false);
-  assert.equal(isHardCodedHeader('If-None-Match'), false, 'a header the script drops');
+  const isHardCoded = (name: string): boolean => isHardCodedHeader({ name, value: 'v17-8f3a9c2e7b1d' });
+
+  assert.equal(isHardCoded('X-Upload-Id'), true);
+  assert.equal(isHardCoded('X-CSRF-Token'), false, 'a secret header is a variable');
+  assert.equal(isHardCoded('Authorization'), false);
+  assert.equal(isHardCoded('If-None-Match'), false, 'a header the script leaves out');
 });

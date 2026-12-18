@@ -1,15 +1,13 @@
 // Pure: the plan of a script, made from steps + links (from correlate.ts), and what every generator says of it: how to run it, which
 // variables it needs, and a step in words. The generators turn the plan into a language: codegen.ts, bash.ts and playwright.ts.
 import { correlate, expected, formFields, isIdLike, leaves, parseJson } from './correlate.ts';
+import { SECRET_FIELD, isSendable, ruleOf } from './headers.ts';
 import type {
   Blocked, CommandOptions, ExpiringToken, HowToRun, JsonPath, Link, NamedValue, Output, Place, Plan, PlanPart, PlannedBase, PlannedBody, PlannedHeader, PlannedSecret,
   PlannedStep, Ref, RequestField, SecretField, SentStep, Step, Target,
 } from './types.ts';
 
-export const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/i;
-// ponytail: a query parameter, JSON body field or form field is a secret by its name alone. "tokenType" is
-// caught too, and a secret under a plain name ("key", "pin") is not. Score the value if this bites.
-export const SECRET_FIELD = /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/i;
+export { SECRET_FIELD, SECRET_HEADER } from './headers.ts';
 /**
  * Begins the name of each variable whose value goes to the site, so that a script never takes a value that the computer has for something
  * else, such as GITHUB_TOKEN. Always put in front, also of a name that begins with it: so two names that differ stay apart.
@@ -31,18 +29,17 @@ const COOKIE_HEADER = /^cookie$/i;
 const ORIGIN_HEADER = /^origin$/i;
 const HIDDEN_RESPONSE = 'it can hold a session token';
 const HIDDEN_SOURCE = 'a later step sends a value from it in a secret header';
-const KEPT_HEADER = /^(accept|content-type|x-.+)$/i; // browser noise (user-agent, sec-*, referer...) is dropped
 const ACCEPT_HEADER = /^accept$/i;
-const HEADER_TEXT = /^[\x20-\x7e]+$/;
 export const PLAIN_SEGMENT = /^[A-Za-z0-9_.~-]*$/;
 const HTTP_ORIGIN = /^https?:\/\//i;
 export const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
-/** True for a header the script sends exactly as recorded: kept, and not read from an environment variable. */
-export const isHardCodedHeader = (name: string): boolean => KEPT_HEADER.test(name) && !SECRET_HEADER.test(name);
+/** True for a header the script sends exactly as recorded, and does not read from an environment variable. */
+export const isHardCodedHeader = (header: NamedValue): boolean => ruleOf(header) === 'recorded';
+const isSecretHeader = (header: NamedValue): boolean => ruleOf(header) === 'secret';
 
-// "*/*" is what curl, fetch and Playwright send by themselves. A line end would end the header, and a sign that is not ASCII each of them sends in its own way, or not at all.
-const isWorthSending = (accept: string): boolean => HEADER_TEXT.test(accept) && !['', '*/*'].includes(accept.trim());
+// "*/*" is what curl, fetch and Playwright send by themselves.
+const isWorthSending = (accept: string): boolean => isSendable(accept) && accept.trim() !== '*/*';
 
 /** The lowest Node that runs a .mts file without a flag. Node 23 does so from 23.6: https://nodejs.org/api/typescript.html */
 export const LOWEST_NODE = '22.18';
@@ -144,7 +141,15 @@ function stepName(step: Step, index: number, stepLinks: Link[]): string {
 }
 
 const plainName = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
-const secretName = (header: string): string => `${PREFIX}${plainName(header)}`;
+const NEW_KEY = 'IDEMPOTENCY_KEY';
+/** Why a script makes such a key itself, for a comment. */
+export const NEW_IN_EACH_RUN = 'New in each run: to the recorded key the site gives the recorded answer again, or it refuses the call.';
+
+// A header must not take the variable of the cookie or of the address either.
+function secretName(header: string): string {
+  const name = plainName(header);
+  return `${PREFIX}${TAKEN_VARIABLE.test(name) ? 'SECRET_' : ''}${name}`;
+}
 
 // ["user", "apiKey"] -> QADADDY_USER_API_KEY. Always a name both bash and TypeScript accept.
 export function fieldVariable(keys: string[]): string {
@@ -286,7 +291,8 @@ const headerAt = (steps: Step[], { toStep, at }: { toStep: number; at: number })
 // password, or the first one to set a cookie. And when secrets are redacted, one that holds a value a later
 // step sends in a secret header (a CSRF token, a bearer token), whether it is the linked response or repeats it.
 function hiddenResponses(steps: Step[], fields: SecretField[], links: Link[], redact: boolean): (string | null)[] {
-  const isSecret = (link: Link): boolean => link.where === 'header' && SECRET_HEADER.test(headerAt(steps, link).name);
+  // By its name: the value, which an answer gave, is often an id as random as a token.
+  const isSecret = (link: Link): boolean => link.where === 'header' && isSecretHeader({ name: headerAt(steps, link).name, value: 'any' });
   const sent = new Set(redact ? links.filter(isSecret).map(({ value }) => value) : []);
   return steps.map((step, index) => {
     const inBody = new RegExp(`^${index}:(body|form):`);
@@ -306,7 +312,7 @@ export const numbered = (name: string, index: number): string => (index === 0 ? 
  */
 export function hardCoded<T extends Target>(targets: T[], steps: Step[], links: Link[]): T[] {
   const secretKeys = new Set(secretFields(steps, links).map(({ key }) => key));
-  return targets.filter((target) => (target.where === 'header' ? isHardCodedHeader(headerAt(steps, target).name) : !secretKeys.has(target.key)));
+  return targets.filter((target) => (target.where === 'header' ? isHardCodedHeader(headerAt(steps, target)) : !secretKeys.has(target.key)));
 }
 
 /**
@@ -347,7 +353,9 @@ function tokenExpiry(value: string): string | null {
 }
 
 interface Token { name: string; value: string; variable: string }
-const tokenKey = (origin: string, name: string): string => `${origin} ${name}`;
+interface SentSecret extends NamedValue { origin: string; header: string }
+// Two names can give one variable (api-key and api.key), and are two headers all the same.
+const tokenKey = (origin: string, header: string): string => `${origin} ${header.toLowerCase()}`;
 
 /**
  * The variable of each unlinked secret header, per address, so that a token goes only where it was
@@ -356,7 +364,7 @@ const tokenKey = (origin: string, name: string): string => `${origin} ${name}`;
  * ponytail: it holds the first value recorded for the address. A token that rotates between steps and
  * that no recorded response returned is sent as that one value.
  */
-function nameTokens(secretHeaders: (NamedValue & { origin: string })[], bases: PlannedBase[]): Map<string, Token> {
+function nameTokens(secretHeaders: SentSecret[], bases: PlannedBase[]): Map<string, Token> {
   const tokens = new Map<string, Token>();
   const headerNames = new Set(secretHeaders.map(({ name }) => name));
   const freeName = (name: string, index: number): string => {
@@ -365,11 +373,11 @@ function nameTokens(secretHeaders: (NamedValue & { origin: string })[], bases: P
     return isTaken ? freeName(name, index + 1) : variable;
   };
   bases.forEach(({ origin }, index) => {
-    for (const { name, value } of secretHeaders.filter((header) => header.origin === origin)) {
-      if (tokens.has(tokenKey(origin, name))) continue;
+    for (const { name, value, header } of secretHeaders.filter((secret) => secret.origin === origin)) {
+      if (tokens.has(tokenKey(origin, header))) continue;
       const taken = [...tokens.values()].filter((token) => token.name === name);
       const variable = taken.find((token) => token.value === value)?.variable ?? (taken.length === 0 ? name : freeName(name, index));
-      tokens.set(tokenKey(origin, name), { name, value, variable });
+      tokens.set(tokenKey(origin, header), { name, value, variable });
     }
   });
   return tokens;
@@ -393,18 +401,22 @@ export function buildPlan(allSteps: Step[], allLinks: Link[], redact: boolean): 
   const headerLink = (stepIndex: number, at: number): HeaderLink | undefined => links.find((link): link is HeaderLink => link.toStep === stepIndex && link.where === 'header' && link.at === at);
   // A linked header takes its value from an earlier response, so it needs no variable.
   const secretHeaders = steps.flatMap((step, stepIndex) =>
-    step.headers.filter(({ name }, at) => SECRET_HEADER.test(name) && !COOKIE_HEADER.test(name) && !headerLink(stepIndex, at))
-      .map(({ name, value }) => ({ origin: originOf(step), name: secretName(name), value })));
+    step.headers.filter((header, at) => isSecretHeader(header) && !COOKIE_HEADER.test(header.name) && !headerLink(stepIndex, at))
+      .map(({ name, value }): SentSecret => ({ origin: originOf(step), header: name, name: secretName(name), value })));
   const tokens = nameTokens(secretHeaders, bases);
   // A Cookie header is a secret of its own origin (QADADDY_COOKIE, QADADDY_COOKIE_2...), and of no variable at all when that origin has a jar.
-  const headerVariable = (step: Step, name: string): string | undefined => (COOKIE_HEADER.test(name) ? baseOf(step).cookie ?? undefined : tokens.get(tokenKey(originOf(step), secretName(name)))?.variable);
-  const recordedSecrets = steps.flatMap((step, stepIndex) => step.headers.flatMap(({ name, value }, at) => {
-    const variable = SECRET_HEADER.test(name) && !headerLink(stepIndex, at) ? headerVariable(step, name) : undefined;
+  const headerVariable = (step: Step, name: string): string | undefined => (COOKIE_HEADER.test(name) ? baseOf(step).cookie ?? undefined : tokens.get(tokenKey(originOf(step), name))?.variable);
+  const recordedSecrets = steps.flatMap((step, stepIndex) => step.headers.flatMap((header, at) => {
+    const { name, value } = header;
+    const variable = isSecretHeader(header) && !headerLink(stepIndex, at) ? headerVariable(step, name) : undefined;
     return variable ? [{ name: variable, header: name, value }] : [];
   }));
   const headerSecrets = recordedSecrets.filter(({ name }, index) => recordedSecrets.findIndex((other) => other.name === name) === index);
   const fields = secretFields(steps, links);
   const { secrets, variables } = nameSecrets(headerSecrets, fields);
+  // One new key for each recorded one: a call that the page sent again has the same key again.
+  const newValues = new Map([...new Set(steps.flatMap((step, stepIndex) => step.headers.filter((header, at) => ruleOf(header) === 'new' && !headerLink(stepIndex, at)).map(({ value }) => value)))]
+    .map((value, index) => [value, { name: numbered(NEW_KEY, index), isQuoted: /^".*"$/.test(value) }]));
   const expiring = headerSecrets.flatMap(({ name, header, value }) => {
     const expires = tokenExpiry(value);
     return expires === null ? [] : [{ name, header, expires, example: `${JWT.exec(value)?.[1] ?? ''}<new token>` }];
@@ -417,16 +429,23 @@ export function buildPlan(allSteps: Step[], allLinks: Link[], redact: boolean): 
     const secretAt: SecretAt = (where, at) => variables.get(fieldKey(index, where, at));
     const base = baseOf(step);
     const { cookie } = base;
-    const recorded = step.headers.flatMap(({ name, value }, at): PlannedHeader[] => {
+    const recorded = step.headers.flatMap((header, at): PlannedHeader[] => {
+      const { name, value } = header;
       if (COOKIE_HEADER.test(name)) return cookie ? [{ name, secret: cookie }] : [];
       // A linked header is sent whatever its name: the server gave the value out to get it back.
       const link = headerLink(index, at);
       if (link) return [{ name, ref: toRef(link), prefix: link.prefix }];
       // Origin follows the base URL it was recorded as, so it stays right when BASE_URL points elsewhere.
       if (ORIGIN_HEADER.test(name)) return [{ name, base: bases.find(({ origin }) => origin === value)?.name, value }];
-      if (SECRET_HEADER.test(name)) return [{ name, secret: headerVariable(step, name) }];
       if (ACCEPT_HEADER.test(name) && !isWorthSending(value)) return [];
-      return KEPT_HEADER.test(name) ? [{ name, value }] : [];
+      const rule = ruleOf(header);
+      if (rule === 'secret') return [{ name, secret: headerVariable(step, name) }];
+      if (rule === 'new') return [{ name, newValue: newValues.get(value) }];
+      return rule === 'recorded' ? [{ name, value }] : [];
+    });
+    const notSent = step.headers.flatMap((header, at) => {
+      const rule = headerLink(index, at) ? 'recorded' : ruleOf(header);
+      return typeof rule === 'object' ? [`The header ${header.name} is not sent: ${rule.notSent}.`] : [];
     });
     // QADADDY_COOKIE goes on every step to its origin: Chrome records some requests without their Cookie header.
     const lacksCookie = cookie !== null && !recorded.some(({ name }) => COOKIE_HEADER.test(name));
@@ -439,6 +458,7 @@ export function buildPlan(allSteps: Step[], allLinks: Link[], redact: boolean): 
       hidden: expected(hidden[index], 'a reason or null for each step'),
       url: urlParts(step, stepLinks, secretAt),
       headers: lacksCookie ? [...recorded, { name: 'Cookie', secret: cookie }] : recorded,
+      notSent,
       body: planBody(step, stepLinks, secretAt),
     };
   });
@@ -449,7 +469,7 @@ export function buildPlan(allSteps: Step[], allLinks: Link[], redact: boolean): 
   const fillsQuery = planned.some((step) => step.url.some((part) => typeof part !== 'string' && part.encoded === true));
   const found = blockers(allSteps, allLinks);
   const blocked = found.length === 0 ? [] : [BLOCKED, ...found.map(({ message }) => message), blockerAdvice(found)];
-  return { bases, secrets, variables, expiring, steps: planned, sent: planned.filter((step): step is SentStep => !step.leftOut), blocked, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
+  return { bases, secrets, variables, newValues: [...newValues.values()], expiring, steps: planned, sent: planned.filter((step): step is SentStep => !step.leftOut), blocked, hasUrlSecret, needsUrlencode: hasUrlSecret || fillsForm || fillsQuery };
 }
 
 export const stepRefs = (step: Pick<PlannedStep, 'url' | 'headers' | 'body'>): Ref[] =>

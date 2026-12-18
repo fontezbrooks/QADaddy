@@ -99,9 +99,11 @@ export interface SecretPart { secret: string; sources?: number[]; path?: undefin
 export type PlanPart = string | Ref | SecretPart;
 
 /** A header whose value an earlier answer gave. */
-export interface LinkedHeader { name: string; ref: Ref; prefix: string; value?: undefined; secret?: undefined; base?: undefined }
-/** A header that reads a variable (`secret`), is the address of the page (`base`), or is sent as it was recorded (`value`). */
-export interface OwnHeader { name: string; value?: string; secret?: string | undefined; base?: string | undefined; ref?: undefined; prefix?: undefined }
+export interface LinkedHeader { name: string; ref: Ref; prefix: string; value?: undefined; secret?: undefined; base?: undefined; newValue?: undefined }
+/** A value that the script makes itself, a UUID, and keeps in `name`. `isQuoted`: it was recorded in double quotes. */
+export interface NewValue { name: string; isQuoted: boolean }
+/** A header that reads a variable (`secret`), is the address of the page (`base`), gets a new value in each run (`newValue`), or is sent as it was recorded (`value`). */
+export interface OwnHeader { name: string; value?: string; secret?: string | undefined; base?: string | undefined; newValue?: NewValue | undefined; ref?: undefined; prefix?: undefined }
 export type PlannedHeader = LinkedHeader | OwnHeader;
 
 /** The value of a JSON body. `refs` and `secrets` say by pathKey() what is put into it. */
@@ -112,7 +114,7 @@ export interface PartsBody { parts: PlanPart[]; encoded: boolean; json?: undefin
 export interface RawBody { raw: string; json?: undefined; refs?: undefined; parts?: undefined; encoded?: undefined }
 export type PlannedBody = JsonBody | PartsBody | RawBody;
 
-/** `name` is the variable for the answer, and `hidden` says why that is not printed. */
+/** `name` is the variable for the answer, and `hidden` says why that is not printed. `notSent` are lines about the recorded headers that cannot be sent again. */
 export interface SentStep {
   name: string;
   method: string;
@@ -122,6 +124,7 @@ export interface SentStep {
   hidden: string | null;
   url: PlanPart[];
   headers: PlannedHeader[];
+  notSent: string[];
   body: PlannedBody | null;
   leftOut?: undefined;
 }
@@ -141,6 +144,7 @@ export interface Plan {
   bases: PlannedBase[];
   secrets: PlannedSecret[];
   variables: Map<string, string>;
+  newValues: NewValue[];
   expiring: ExpiringToken[];
   steps: PlannedStep[];
   sent: SentStep[];

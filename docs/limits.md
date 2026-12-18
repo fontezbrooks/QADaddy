@@ -1,7 +1,9 @@
 # What it doesn't handle yet
 
 - A header value is linked only when a JSON response returned exactly that value, or that value after one scheme word (`Bearer ...`). A token returned in a response header, set by the page's own JavaScript, or built from several parts (`Basic` credentials, a signed request) is not: a secret header then becomes an environment variable, and any other header is sent as recorded.
-- Secrets are found by the name of the field, not by its value. A secret under a plain name (`key`, `pin`), in a URL path, inside an uploaded file, or in a body that is neither JSON nor a form (XML, plain text) is not redacted. Check the script before sharing it.
+- A call that needs a `DPoP` proof cannot be replayed, because only the page has the key to sign it. An `If-Match` with a recorded version is not sent, so a site that insists on it refuses the call (428). A line in the script names each.
+- A header that a browser adds too is never sent, also when the page set it itself: `Accept-Language` above all. The recording does not say who set it.
+- Secrets are found by the name of the field, not by its value. Only a header without `X-` is also judged by its value. A secret under a plain name (`key`, `pin`), in a URL path, inside an uploaded file, or in a body that is neither JSON nor a form (XML, plain text), or in an `X-...` header such as `X-Session-Id`, is not redacted. Check the script before sharing it.
 - A login form that the browser submits itself, with a full page load, is not recorded: only `fetch` and XHR calls are. Its password never reaches the script, and the script cannot sign in that way.
 - A call that finishes just as the page moves on can arrive from Chrome without its response body, or not at all. The panel says so next to a step without its body; it cannot know about a call it never got.
 - Ids inside a longer text are not found: GraphQL variables sent as JSON in a query string (`GET /graphql?variables=...`) or in a form field, and ids written into the query text itself.

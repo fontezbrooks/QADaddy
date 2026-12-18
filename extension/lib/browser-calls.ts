@@ -82,18 +82,16 @@ const outerWords = (text: string): string => {
     /"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|#[^\n]*/gu,
     " "
   );
-  return [...bare].reduce(
-    ({ depth, words }, char) => {
-      if ("{([".includes(char)) {
-        return { depth: depth + 1, words: depth === 0 ? `${words} ` : words };
-      }
-      if ("})]".includes(char)) {
-        return { depth: depth - 1, words };
-      }
-      return { depth, words: depth === 0 ? words + char : words };
-    },
-    { depth: 0, words: "" }
-  ).words;
+  let [depth, words] = [0, ""];
+  for (const char of bare) {
+    const isOpening = "{([".includes(char);
+    const isClosing = "})]".includes(char);
+    if (depth === 0 && !isClosing) {
+      words += isOpening ? " " : char;
+    }
+    depth += Number(isOpening) - Number(isClosing);
+  }
+  return words;
 };
 
 // A GraphQL operation that only reads. Without its text, as when a page sends only a hash, nobody can tell.
@@ -148,25 +146,20 @@ const causedCalls = (
   actions: Action[],
   made: number[][],
   kept: Entry[]
-): Set<number> =>
-  new Set(
-    made.flatMap(
-      (calls, at) =>
-        calls.reduce<{ caused: number[]; until: number }>(
-          ({ caused, until }, index) => {
-            const isCaused =
-              startedAt(itemAt(kept, index)) <= until + CAUSED_MS;
-            return {
-              caused: isCaused ? [...caused, index] : caused,
-              until: isCaused
-                ? Math.max(until, endOf(itemAt(kept, index)))
-                : until,
-            };
-          },
-          { caused: [], until: doneAt(itemAt(actions, at)) }
-        ).caused
-    )
-  );
+): Set<number> => {
+  const caused = new Set<number>();
+  for (const [at, calls] of made.entries()) {
+    let until = doneAt(itemAt(actions, at));
+    for (const index of calls) {
+      const entry = itemAt(kept, index);
+      if (startedAt(entry) <= until + CAUSED_MS) {
+        caused.add(index);
+        until = Math.max(until, endOf(entry));
+      }
+    }
+  }
+  return caused;
+};
 
 /**
  * The same for reads, with less time after a call. A page also reads when it is scrolled or when the mouse is over a link, and
@@ -178,28 +171,28 @@ const promptCalls = (
   kept: Entry[],
   caused: Set<number>,
   isWrite: (index: number) => boolean
-): Set<number> =>
-  new Set(
-    made.flatMap((calls, at) =>
-      calls.reduce<number[]>((prompt, index) => {
-        const start = startedAt(itemAt(kept, index));
-        const isAfterAction = [
-          timeOf(itemAt(actions, at)),
-          doneAt(itemAt(actions, at)),
-        ].some((time) => start <= time + CAUSED_MS);
-        const isAfterCall = prompt.some(
-          (other) =>
-            start >= endOf(itemAt(kept, other)) - CLOCK_SLACK_MS &&
-            start <= endOf(itemAt(kept, other)) + PROMPT_MS
-        );
-        return (
-          isWrite(index) ? caused.has(index) : isAfterAction || isAfterCall
-        )
-          ? [...prompt, index]
-          : prompt;
-      }, [])
-    )
-  );
+): Set<number> => {
+  const promptOf = (calls: number[], at: number): number[] => {
+    const action = itemAt(actions, at);
+    const prompt: number[] = [];
+    for (const index of calls) {
+      const start = startedAt(itemAt(kept, index));
+      const isAfterAction = [timeOf(action), doneAt(action)].some(
+        (time) => start <= time + CAUSED_MS
+      );
+      const isAfterCall = prompt.some(
+        (other) =>
+          start >= endOf(itemAt(kept, other)) - CLOCK_SLACK_MS &&
+          start <= endOf(itemAt(kept, other)) + PROMPT_MS
+      );
+      if (isWrite(index) ? caused.has(index) : isAfterAction || isAfterCall) {
+        prompt.push(index);
+      }
+    }
+    return prompt;
+  };
+  return new Set(made.flatMap(promptOf));
+};
 
 // Where a page is, without what changes in it. Some pages keep their place after a "#".
 const placeOfPage = ({ page }: Pick<Action, "page">): string =>

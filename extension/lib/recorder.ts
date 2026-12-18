@@ -281,16 +281,15 @@ const recorder = (
 
   // ---------- what an element is called ----------
 
-  const textOf = (node: Node): string =>
-    [...node.childNodes]
-      .map((child) =>
-        isText(child)
-          ? child.data
-          : isElement(child) && !child.matches(CONTROLS)
-            ? textOf(child)
-            : ""
-      )
+  const textOf = (node: Node): string => {
+    if (isText(node)) {
+      return node.data;
+    }
+    return [...node.childNodes]
+      .filter((child) => !isElement(child) || !child.matches(CONTROLS))
+      .map(textOf)
       .join("");
+  };
   const textOfIds = (el: Element, ids: string | null): string =>
     (ids ?? "")
       .split(/\s+/u)
@@ -318,8 +317,8 @@ const recorder = (
     return innerText ?? textContent;
   };
   const altOf = (image: AnyElement | null): unknown => image?.alt;
-  const nameOf = (el: AnyElement): string =>
-    [
+  const nameOf = (el: AnyElement): string => {
+    const reads = [
       (): unknown => el.getAttribute("aria-label"),
       () => textOfIds(el, el.getAttribute("aria-labelledby")),
       () => (hasLabels(el) ? [...(el.labels ?? [])] : []).map(textOf).join(" "),
@@ -328,15 +327,15 @@ const recorder = (
       ...["placeholder", "title", "name"].map(
         (name) => () => el.getAttribute(name)
       ),
-    ].reduce<string>(
-      (found, read) =>
-        found ||
-        asText(read() ?? "")
-          .replaceAll(/\s+/gu, " ")
-          .trim()
-          .slice(0, MAX_NAME),
-      ""
-    );
+    ];
+    for (const read of reads) {
+      const name = asText(read() ?? "").replaceAll(/\s+/gu, " ");
+      if (name.trim() !== "") {
+        return name.trim().slice(0, MAX_NAME);
+      }
+    }
+    return "";
+  };
 
   // ---------- noting ----------
 

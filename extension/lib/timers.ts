@@ -31,9 +31,9 @@ export const timerCalls = (
   const equal = new Map<string, number[]>();
   const callAt = (index: number): Entry =>
     expected(kept[index], "a call at this place");
-  kept.forEach((_, index) =>
-    equal.set(keyOf(index), [...(equal.get(keyOf(index)) ?? []), index])
-  );
+  for (const index of kept.keys()) {
+    equal.set(keyOf(index), [...(equal.get(keyOf(index)) ?? []), index]);
+  }
   // Some timers run from start to start, others from the answer to the next start.
   const distances = (from: number, to: number): Period["apart"] => [
     startedAt(callAt(to)) - startedAt(callAt(from)),

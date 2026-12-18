@@ -667,11 +667,11 @@ const render = (): void => {
 
   const refusals =
     language === "refusals" ? refusalTest(recording, options) : null;
-  const script = isBrowser
-    ? browserTest(recording, options)
-    : refusals === null
+  const apiScript = () =>
+    refusals === null
       ? generated(language, steps, activeLinks, options)
       : { ...refusals, note: cookieNote(steps) };
+  const script = isBrowser ? browserTest(recording, options) : apiScript();
   const { run } = script;
   renderRefusals(refusals);
   ui.note.textContent = script.note;

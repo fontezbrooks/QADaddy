@@ -26,14 +26,17 @@ const isWord = (text: unknown): text is string =>
   !SAYS_NOTHING.test(text);
 
 // "categories" -> "category". Only the usual endings: a name that is a little odd still works.
-const singular = (word: string): string =>
-  /ies$/iu.test(word)
-    ? word.replace(/ies$/iu, "y")
-    : /(?:ss|us|is)$/iu.test(word)
-      ? word
-      : /(?:ss|x|ch|sh)es$/iu.test(word)
-        ? word.slice(0, -2)
-        : word.replace(/s$/iu, "");
+const singular = (word: string): string => {
+  if (/ies$/iu.test(word)) {
+    return word.replace(/ies$/iu, "y");
+  }
+  if (/(?:ss|us|is)$/iu.test(word)) {
+    return word;
+  }
+  return /(?:ss|x|ch|sh)es$/iu.test(word)
+    ? word.slice(0, -2)
+    : word.replace(/s$/iu, "");
+};
 
 /** An id, with the word before it when that says something. */
 interface FoundId {
@@ -108,27 +111,21 @@ export const namedRecords = (
   const found = places.flatMap((place): FoundId[] =>
     "id" in place ? [place] : idsInAddress(place.address, isOld)
   );
-  return [...new Set(found.map(({ id }) => id))].reduce<NamedRecord[]>(
-    (records, id) => {
-      const word =
-        found.find((one) => one.id === id && one.word !== undefined)?.word ??
-        wordInAnswers(id, steps) ??
-        "record";
-      const name = `${fieldVariable([singular(word)]).replace(/(?<=^QADADDY_)SECRET_.*/u, "RECORD")}_ID`;
-      const isFree = (candidate: string): boolean =>
-        !taken.includes(candidate) &&
-        records.every((other) => other.name !== candidate);
-      const at = Array.from(
-        { length: taken.length + records.length + 1 },
-        (_, index) => index
-      ).find((index) => isFree(numbered(name, index)));
-      return [
-        ...records,
-        { id, name: numbered(name, expected(at, "a name that is free")) },
-      ];
-    },
-    []
-  );
+  const used = new Set(taken);
+  return [...new Set(found.map(({ id }) => id))].map((id) => {
+    const word =
+      found.find((one) => one.id === id && one.word !== undefined)?.word ??
+      wordInAnswers(id, steps) ??
+      "record";
+    const base = `${fieldVariable([singular(word)]).replace(/(?<=^QADADDY_)SECRET_.*/u, "RECORD")}_ID`;
+    let at = 0;
+    while (used.has(numbered(base, at))) {
+      at += 1;
+    }
+    const name = numbered(base, at);
+    used.add(name);
+    return { id, name };
+  });
 };
 
 const escapePattern = (text: string): string =>

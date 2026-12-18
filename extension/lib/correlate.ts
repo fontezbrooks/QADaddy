@@ -121,21 +121,19 @@ const urlencodedFields = (text: string): FormField[] => {
       new URLSearchParams(`v=${raw}`).get("v") ?? undefined,
       "the value of v"
     );
-  return text.split("&").reduce<{ fields: FormField[]; offset: number }>(
-    ({ fields, offset }, pair) => {
-      const equals = pair.indexOf("=");
-      const nameEnd = equals === -1 ? pair.length : equals;
-      const start = offset + Math.min(nameEnd + 1, pair.length);
-      const field = {
-        name: decode(pair.slice(0, nameEnd)),
-        value: decode(pair.slice(nameEnd + 1)),
-        start,
-        end: offset + pair.length,
-      };
-      return { fields: [...fields, field], offset: offset + pair.length + 1 };
-    },
-    { fields: [], offset: 0 }
-  ).fields;
+  let offset = 0;
+  return text.split("&").map((pair) => {
+    const equals = pair.indexOf("=");
+    const nameEnd = equals === -1 ? pair.length : equals;
+    const field = {
+      name: decode(pair.slice(0, nameEnd)),
+      value: decode(pair.slice(nameEnd + 1)),
+      start: offset + Math.min(nameEnd + 1, pair.length),
+      end: offset + pair.length,
+    };
+    offset += pair.length + 1;
+    return field;
+  });
 };
 
 // The text fields of a multipart body, each with the place of its value. Uploaded files are skipped.
@@ -299,7 +297,7 @@ export const correlate = (
   const leftOut: { fromStep: number; response: string; sentByThen: string }[] =
     [];
   let sent = "";
-  steps.forEach((step, index) => {
+  for (const [index, step] of steps.entries()) {
     sent = `${sent}\n${requestText(step)}`;
     if (step.leftOut) {
       leftOut.push({
@@ -307,7 +305,7 @@ export const correlate = (
         response: step.responseBody ?? "",
         sentByThen: sent,
       });
-      return;
+      continue;
     }
     for (const { value, ...place } of requestValues(step)) {
       const target: Target = {
@@ -344,6 +342,6 @@ export const correlate = (
         });
       }
     }
-  });
+  }
   return { links, unlinked, blocked };
 };

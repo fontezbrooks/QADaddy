@@ -109,27 +109,29 @@ const typedVariables = (
 export const childOf = (
   value: Json | undefined,
   key: string | number
-): Json | undefined =>
-  Array.isArray(value) && typeof key === "number"
-    ? value[key]
-    : isObject(value)
-      ? value[key]
-      : undefined;
+): Json | undefined => {
+  if (Array.isArray(value) && typeof key === "number") {
+    return value[key];
+  }
+  return isObject(value) ? value[key] : undefined;
+};
+const childrenOf = (
+  value: Json | undefined,
+  key: string | number
+): (Json | undefined)[] => {
+  if (typeof key === "string") {
+    return [childOf(value, key)];
+  }
+  return Array.isArray(value) ? value : [];
+};
 /** All values at `path` of a JSON value, whatever their place in its lists. */
-const valuesAt = (body: Json | undefined, path: JsonPath): Json[] =>
-  path
-    .reduce<(Json | undefined)[]>(
-      (found, key) =>
-        found.flatMap((value) =>
-          typeof key === "number"
-            ? Array.isArray(value)
-              ? value
-              : []
-            : [childOf(value, key)]
-        ),
-      [body]
-    )
-    .filter((value) => value !== undefined);
+const valuesAt = (body: Json | undefined, path: JsonPath): Json[] => {
+  let found = [body];
+  for (const key of path) {
+    found = found.flatMap((value) => childrenOf(value, key));
+  }
+  return found.filter((value) => value !== undefined);
+};
 
 /**
  * Whether the list at `path` of the answer of a step holds records that the step made. A search can be sent by POST too, and
@@ -181,7 +183,10 @@ const isMadeBy = (
   typed: string[]
 ): boolean => {
   const at = path.findLastIndex((key) => typeof key === "number");
-  const list = path.slice(0, at).reduce(childOf, body);
+  let list = body;
+  for (const key of path.slice(0, at)) {
+    list = childOf(list, key);
+  }
   const records = expected(
     Array.isArray(list) ? list : undefined,
     "the list with the record"

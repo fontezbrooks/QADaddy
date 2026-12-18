@@ -180,12 +180,12 @@ export const tsNewValues = ({ newValues }: Plan): string[] =>
       ];
 
 /** The body of a step: a string, or a literal of the JSON value. */
-export const tsBody = (body: PlannedBody, plan: Plan): string =>
-  body.raw === undefined
-    ? body.parts
-      ? tsParts(body, plan)
-      : tsValue(body.json, [], body, plan)
-    : JSON.stringify(body.raw);
+export const tsBody = (body: PlannedBody, plan: Plan): string => {
+  if (body.raw !== undefined) {
+    return JSON.stringify(body.raw);
+  }
+  return body.parts ? tsParts(body, plan) : tsValue(body.json, [], body, plan);
+};
 
 const tsStep = (step: PlannedStep, index: number, plan: Plan): string[] => {
   if (step.leftOut !== undefined) {

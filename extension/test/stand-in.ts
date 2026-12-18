@@ -6,6 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { itemAt } from './helpers.ts';
+import type { Step } from '../lib/types.ts';
 
 const STAND_IN = `
 export const test = (title, body) => { globalThis.recorded.tests.push({ title, body }); };
@@ -27,7 +29,18 @@ expect.soft = (received, message) => ({ toBe: (expected) => {
 `;
 const VARIABLES = ['BASE_URL', 'BASE_URL_2', 'BASE_URL_3', 'COOKIE', 'EMAIL', 'PASSWORD', 'AUTHORIZATION', 'API_KEY', 'X_API_KEY', 'X_CSRF_TOKEN', 'EMAIL_2', 'PASSWORD_2'];
 
-let dir;
+/** A test that the loaded file declared, and the fixtures its body takes. */
+export interface DeclaredTest { title: string; body: (fixtures: unknown) => Promise<unknown> }
+/** What the stand-in notes while a file is loaded and its test runs. */
+export interface Recorded { tests: DeclaredTest[]; titles: string[]; skipped: string[]; skippedTests: string[]; soft: string[]; limits: number[]; timeout: number }
+/** A call that a test sent. */
+export interface SentCall { method: string; url: string; headers: Record<string, unknown>; data: unknown }
+/** The options a test gives a call. */
+export interface CallOptions { method?: string; headers?: Record<string, unknown>; data?: unknown }
+/** What a test gets for a call: a response, or whatever a test of the stand-in makes. */
+export type Reply = (call: SentCall, index: number) => unknown;
+
+let dir: string;
 
 before(() => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-playwright-'));
@@ -40,37 +53,40 @@ before(() => {
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A response with this status and body: a JSON value, or text that is used as it is. */
-export const answer = (status, body) => {
+export const answer = (status: number, body: unknown) => {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
-  return { status: () => status, ok: () => status >= 200 && status < 300, text: async () => text, json: async () => JSON.parse(text) };
+  return { status: () => status, ok: () => status >= 200 && status < 300, text: async () => text, json: async (): Promise<unknown> => JSON.parse(text) };
 };
 /** Answers each request with what was recorded for it. */
-export const asRecorded = (steps) => {
+export const asRecorded = (steps: Step[]): Reply => {
   const sent = steps.filter((step) => !step.leftOut);
-  return (_call, index) => answer(sent[index].status, sent[index].responseBody ?? '');
+  return (_call, index) => answer(itemAt(sent, index).status, itemAt(sent, index).responseBody ?? '');
 };
 
 /** Loads the file with `env` set and returns what it noted: its tests, and later their steps. */
-export async function load(text, env = {}) {
+export async function load(text: string, env: Record<string, string> = {}): Promise<Recorded> {
   const file = join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, text);
   for (const name of VARIABLES) delete process.env[name];
   Object.assign(process.env, env);
-  globalThis.recorded = { tests: [], titles: [], skipped: [], skippedTests: [], soft: [], limits: [], timeout: 30_000 };
-  await import(pathToFileURL(file));
-  return globalThis.recorded;
+  const recorded: Recorded = { tests: [], titles: [], skipped: [], skippedTests: [], soft: [], limits: [], timeout: 30_000 };
+  Object.assign(globalThis, { recorded });
+  await import(pathToFileURL(file).href);
+  return recorded;
 }
+
+interface Play { env?: Record<string, string>; reply: Reply; timeout?: number }
 
 /**
  * Loads the file, runs its test with `env`, and returns what it sent and how it ended. `reply(call, index)`
  * makes the response of each request. `timeout` is the time limit that the project sets.
  */
-export async function play(text, { env = {}, reply, timeout = 30_000 }) {
-  await load(text);
-  globalThis.recorded.timeout = timeout;
-  const { tests, titles, skipped, limits } = globalThis.recorded;
-  const sent = [];
-  const send = (method) => async (url, options) => {
+export async function play(text: string, { env = {}, reply, timeout = 30_000 }: Play) {
+  const recorded = await load(text);
+  recorded.timeout = timeout;
+  const { tests, titles, skipped, limits } = recorded;
+  const sent: SentCall[] = [];
+  const send = (method: string) => async (url: string, options?: CallOptions) => {
     const call = { method: options?.method ?? method, url, headers: options?.headers ?? {}, data: options?.data };
     for (const [name, value] of Object.entries(call.headers)) if (typeof value !== 'string') throw new Error(`headers.${name}: expected string, got ${typeof value}`); // as Playwright does
     sent.push(call);
@@ -79,6 +95,6 @@ export async function play(text, { env = {}, reply, timeout = 30_000 }) {
   const methods = ['get', 'post', 'put', 'patch', 'delete', 'head'];
   const request = { ...Object.fromEntries(methods.map((name) => [name, send(name.toUpperCase())])), fetch: send('GET') };
   Object.assign(process.env, env);
-  const error = await tests[0].body({ request }).then(() => null, (failure) => failure);
+  const error = await itemAt(tests, 0).body({ request }).then(() => null, (failure: unknown) => failure);
   return { tests, titles, skipped, limits, sent, error };
 }

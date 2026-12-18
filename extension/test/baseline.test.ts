@@ -1,5 +1,5 @@
 // What QADaddy wrote before the port to TypeScript, recorded from the code of 4ad760e: the refusal test and the browser test
-// as SHA-256 values (the other scripts are in script-hashes.test.js), and a file that it saved. A change here means that
+// as SHA-256 values (the other scripts are in script-hashes.test.ts), and a file that it saved. A change here means that
 // a script people already use has changed, or that a file they saved no longer opens as it did.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

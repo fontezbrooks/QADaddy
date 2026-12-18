@@ -4,27 +4,28 @@ import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript, secretFields } from '../lib/codegen.ts';
 import { entryToStep } from '../lib/har.ts';
-import { makeStep } from './helpers.js';
+import type { NamedValue, Step } from '../lib/types.ts';
+import { makeStep } from './helpers.ts';
 
 const API = 'https://api.test';
 const FORM = 'application/x-www-form-urlencoded';
 const REDACTED = 'its recorded value was redacted';
 const BOUNDARY = '----WebKitFormBoundaryNrp7LWDDNDLuz8GN';
 
-const formStep = (body, { type = FORM, path = '/login', response = null } = {}) => ({
+const formStep = (body: string, { type = FORM, path = '/login', response = null }: { type?: string; path?: string; response?: unknown } = {}): Step => ({
   ...makeStep({ method: 'POST', url: `${API}${path}`, headers: [{ name: 'Content-Type', value: type }], response }),
   body,
 });
 
-const generateBoth = (steps, options) => {
+const generateBoth = (steps: Step[], options?: { redact?: boolean }) => {
   const { links } = correlate(steps);
   return { ts: generateTypeScript(steps, links, options), bash: generateBash(steps, links, options) };
 };
 
-const variables = (steps) => secretFields(steps, correlate(steps).links).map(({ name, value }) => [name, value]);
+const variables = (steps: Step[]) => secretFields(steps, correlate(steps).links).map(({ name, value }) => [name, value]);
 
 // What Chrome records for a FormData body: one part per field, CRLF line ends.
-const multipart = (fields) =>
+const multipart = (fields: [disposition: string, value: string][]): string =>
   `${fields.map(([disposition, value]) => `--${BOUNDARY}\r\nContent-Disposition: form-data; ${disposition}\r\n\r\n${value}\r\n`).join('')}--${BOUNDARY}--\r\n`;
 
 test('a secret-named form field becomes a URL-encoded environment variable in both languages', () => {
@@ -104,7 +105,7 @@ test('a linked form value is never treated as a secret: correlation wins', () =>
   ];
   const { links } = correlate(steps);
 
-  const linked = [generateTypeScript(steps, links), generateBash(steps, links)];
+  const linked: [ts: string, bash: string] = [generateTypeScript(steps, links), generateBash(steps, links)];
   const unticked = [generateTypeScript(steps, []), generateBash(steps, [])];
 
   assert.deepEqual(links.map(({ toStep, where, at, fromStep, fromPath }) => ({ toStep, where, at, fromStep, fromPath })), [
@@ -161,7 +162,7 @@ test('awkward text around a form secret survives in both languages', () => {
 
 // ---------- how HAR entries hold a form body ----------
 
-const entry = (postData) => ({
+const entry = (postData: { mimeType: string; text?: string; params?: Partial<NamedValue>[] }) => ({
   request: { method: 'POST', url: `${API}/login`, headers: [{ name: 'Content-Type', value: postData.mimeType }], postData },
   response: { status: 200, content: {} },
 });
@@ -197,7 +198,7 @@ test('params are not used for a body that is not a form, or when there are none'
 
 // ---------- multipart/form-data ----------
 
-const multipartStep = (fields) => formStep(multipart(fields), { type: `multipart/form-data; boundary=${BOUNDARY}` });
+const multipartStep = (fields: [disposition: string, value: string][]): Step => formStep(multipart(fields), { type: `multipart/form-data; boundary=${BOUNDARY}` });
 
 test('a secret-named multipart field becomes an environment variable, sent as typed', () => {
   const steps = [multipartStep([['name="user"', 'sam'], ['name="password"', 'hunter2 pw'], ['name="file"; filename="token.txt"', 'file text']])];
@@ -215,7 +216,7 @@ test('a secret-named multipart field becomes an environment variable, sent as ty
 });
 
 test('a multipart body without secrets is generated exactly as before', () => {
-  const fields = [['name="user"', 'sam'], ['name="note"', `it's "x"`]];
+  const fields: [disposition: string, value: string][] = [['name="user"', 'sam'], ['name="note"', `it's "x"`]];
   const body = multipart(fields);
 
   const { ts, bash } = generateBoth([multipartStep(fields)]);

@@ -1,33 +1,34 @@
 // Cookies between steps, the Origin header, EMAIL, and what is left out of a chain. Pure: no server.
-// The scripts are run for real in cookies.e2e.test.js and demo/tests/replay.spec.mjs.
+// The scripts are run for real in cookies.e2e.test.ts and demo/tests/replay.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { cookieNote, generateBash, generateTypeScript, secretFields } from '../lib/codegen.ts';
 import { entryToStep, toSteps } from '../lib/har.ts';
-import { isSignIn, loadDemoEntries, loadDemoSteps, loadSteps, makeStep } from './helpers.js';
+import type { Cookie, NamedValue, Step } from '../lib/types.ts';
+import { isSignIn, loadDemoEntries, loadDemoSteps, loadSteps, makeStep, there } from './helpers.ts';
 
 const API = 'https://api.test';
 const FILES = 'https://files.test';
 const JSON_TYPE = { name: 'Content-Type', value: 'application/json' };
 const FORM_TYPE = { name: 'Content-Type', value: 'application/x-www-form-urlencoded' };
 
-const generateBoth = (steps, options) => {
+const generateBoth = (steps: Step[], options?: { redact?: boolean }) => {
   const { links } = correlate(steps);
   return { ts: generateTypeScript(steps, links, options), bash: generateBash(steps, links, options) };
 };
-const cookie = (value) => ({ name: 'Cookie', value });
-const step = (url, { sets = [], ...rest } = {}) => ({ ...makeStep({ url: url.startsWith('http') ? url : `${API}${url}`, ...rest }), setCookies: sets });
-const count = (text, piece) => text.split(piece).length - 1;
+const cookie = (value: string): NamedValue => ({ name: 'Cookie', value });
+const step = (url: string, { sets = [], ...rest }: { sets?: string[]; method?: string; headers?: NamedValue[]; body?: unknown } = {}): Step => ({ ...makeStep({ url: url.startsWith('http') ? url : `${API}${url}`, ...rest }), setCookies: sets });
+const count = (text: string, piece: string): number => text.split(piece).length - 1;
 
 // ---------- what a HAR entry says about cookies ----------
 
-const entry = ({ cookies, headers = [], started = '2026-12-14T18:00:00.000Z' }) => ({
+const entry = ({ cookies, headers = [], started = '2026-12-14T18:00:00.000Z' }: { cookies?: Cookie[]; headers?: NamedValue[]; started?: string }) => ({
   startedDateTime: started,
   request: { method: 'POST', url: `${API}/login`, headers: [] },
   response: { status: 200, headers, cookies, content: {} },
 });
-const setCookie = (value) => ({ name: 'Set-Cookie', value });
+const setCookie = (value: string): NamedValue => ({ name: 'Set-Cookie', value });
 
 test('a step keeps the names of the cookies its response set', () => {
   const fromCookies = entryToStep(entry({ cookies: [{ name: 'sid', value: 'abc' }, { name: 'theme', value: 'dark', expires: '2027-01-01T00:00:00.000Z' }] }));
@@ -61,7 +62,7 @@ test('Next.js ?_rsc= page fetches are steps the scripts leave out, with their ke
   assert.deepEqual(pageFetches.map(({ url }) => url), recorded.map(({ request }) => request.url));
   for (const script of Object.values(generateBoth(steps))) {
     assert.equal(count(script, 'Left out: GET /?_rsc=… (Next.js page fetch'), 4, 'each is named in a comment and at run time');
-    for (const { url } of pageFetches) assert.ok(!script.includes(new URL(url).searchParams.get('_rsc')), 'its key is not in the script');
+    for (const { url } of pageFetches) assert.ok(!script.includes(String(new URL(url).searchParams.get('_rsc'))), 'its key is not in the script');
     assert.ok(script.includes('replays 12 recorded requests'));
   }
 });
@@ -202,7 +203,7 @@ test('the panel note appears only when the script will need COOKIE', () => {
 // ---------- Origin ----------
 
 test('Origin is sent on a step recorded with one, as the base URL it was recorded for', () => {
-  const origin = (value) => ({ name: 'Origin', value });
+  const origin = (value: string): NamedValue => ({ name: 'Origin', value });
   const steps = [
     step('/a', { method: 'POST', headers: [origin(API)] }),
     step('/b'),
@@ -285,7 +286,7 @@ test('no recorded field can take the name of the jar, a base URL or EMAIL', () =
   ];
 
   const { bash } = generateBoth(steps);
-  const assigned = [...bash.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map(([, name]) => name);
+  const assigned = [...bash.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map(([, name]) => there(name, 'the name of a variable'));
 
   assert.equal(new Set(assigned).size, assigned.length, `a variable is assigned twice: ${assigned}`);
   assert.deepEqual(assigned.filter((name) => /^(JAR|JAR_DIR|BASE_URL|EMAIL)$/.test(name)), ['BASE_URL', 'EMAIL', 'JAR_DIR', 'JAR']);

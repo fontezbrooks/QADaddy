@@ -4,15 +4,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { isSignIn, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, responseId } from './helpers.js';
+import type { Step } from '../lib/types.ts';
+import { get, isSignIn, itemAt, loadCsrfSessionSteps, loadCsrfSteps, loadCsrfWriteSteps, parse, responseId, text, there } from './helpers.ts';
 
 const CSRF_HEADER = 'x-csrf-token';
 
-const headerValues = (step) => step.headers.filter(({ name }) => name.toLowerCase() === CSRF_HEADER).map(({ value }) => value);
-const isTokenCall = (step) => step.method === 'GET' && new URL(step.url).pathname === '/api/csrf';
-const recordedToken = () => JSON.parse(loadCsrfSteps().find(isTokenCall).responseBody).data.csrfToken;
+const headerValues = (step: Step): string[] => step.headers.filter(({ name }) => name.toLowerCase() === CSRF_HEADER).map(({ value }) => value);
+const isTokenCall = (step: Step): boolean => step.method === 'GET' && new URL(step.url).pathname === '/api/csrf';
+const recordedToken = (): string => text(get(parse(String(there(loadCsrfSteps().find(isTokenCall), 'the token call').responseBody)), 'data', 'csrfToken'), 'the token');
 
-const scripts = (steps, options) => {
+const scripts = (steps: Step[], options?: { redact?: boolean }): [bash: string, ts: string] => {
   const { links } = correlate(steps);
   return [generateBash(steps, links, options), generateTypeScript(steps, links, options)];
 };
@@ -22,7 +23,7 @@ test('the CSRF recording signs in, asks for the token once and sends it on each 
   const writes = loadCsrfWriteSteps();
   const token = recordedToken();
 
-  assert.ok(isSignIn(steps[0]), 'the first API step is the sign-in');
+  assert.ok(isSignIn(itemAt(steps, 0)), 'the first API step is the sign-in');
   assert.equal(steps.filter(isTokenCall).length, 1);
   assert.match(token, /^[0-9a-f]{64}$/);
   assert.ok(steps.findIndex(isTokenCall) < steps.findIndex((step) => headerValues(step).length > 0), 'the token call comes before the first write');
@@ -45,13 +46,13 @@ test('correlation on the CSRF recording links the two ids and the token header o
   const tokenCall = steps.findIndex(isTokenCall);
 
   const { links, unlinked } = correlate(steps);
-  const headerLinks = links.filter(({ where }) => where === 'header');
+  const headerLinks = links.filter((link) => link.where === 'header');
 
   assert.deepEqual(unlinked, []);
   assert.deepEqual(links.filter(({ where }) => where !== 'header').map(({ value }) => value).toSorted(), [assetId, roomId].toSorted());
   assert.equal(headerLinks.length, 3);
   for (const link of headerLinks) {
-    assert.equal(steps[link.toStep].headers[link.at].name.toLowerCase(), CSRF_HEADER);
+    assert.equal(itemAt(itemAt(steps, link.toStep).headers, link.at).name.toLowerCase(), CSRF_HEADER);
     assert.deepEqual([link.fromStep, link.fromPath, link.prefix, link.value], [tokenCall, ['data', 'csrfToken'], '', recordedToken()]);
   }
 });
@@ -67,8 +68,8 @@ test('scripts from the CSRF recording take the token from the token call: only P
   }
   assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['PASSWORD']);
   assert.deepEqual(ts.match(/missing\("[^"]+"\)/g), ['missing("PASSWORD")']);
-  assert.equal(bash.match(/-H "X-CSRF-Token: \$\{R6_DATA_CSRFTOKEN\}"/g).length, 3);
-  assert.equal(ts.match(/"X-CSRF-Token": csrf6\.data\.csrfToken/g).length, 3);
+  assert.equal(there(bash.match(/-H "X-CSRF-Token: \$\{R6_DATA_CSRFTOKEN\}"/g), 'the headers').length, 3);
+  assert.equal(there(ts.match(/"X-CSRF-Token": csrf6\.data\.csrfToken/g), 'the headers').length, 3);
   assert.ok(ts.includes("csrf6: 'Not printed: a later step sends a value from it in a secret header.'"));
   for (const script of scripts(loadCsrfSteps(), { redact: false })) assert.ok(!script.includes(token), 'a linked token is never in the script');
 });

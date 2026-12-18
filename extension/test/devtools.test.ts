@@ -6,12 +6,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 
-import { get, parse, text } from "./helpers.ts";
+import { get, parse, stringOf } from "./helpers.ts";
 
 const BUILT = new URL("../../dist/extension/", import.meta.url);
 
 test("the built DevTools page adds the QADaddy panel, with a page that exists", () => {
-  const page = text(
+  const page = stringOf(
     get(
       parse(readFileSync(new URL("manifest.json", BUILT), "utf-8")),
       "devtools_page"

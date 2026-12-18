@@ -19,7 +19,7 @@ import {
 import { correlate } from "../lib/correlate.ts";
 import { leftOutReason, toSteps } from "../lib/har.ts";
 import type { Entry, NamedValue, Step } from "../lib/types.ts";
-import { get, makeStep, text } from "./helpers.ts";
+import { get, makeStep, stringOf, failureOf } from "./helpers.ts";
 
 const run = promisify(execFile);
 const API = "https://api.test";
@@ -82,7 +82,7 @@ const blockedChain = () => [
 test("a request with a Next-Action header is a Server Action, whatever the case of the header name or the answer", () => {
   for (const name of ["Next-Action", "next-action", "NEXT-ACTION"]) {
     assert.match(
-      text(
+      stringOf(
         leftOutReason(
           entry({
             headers: [
@@ -96,7 +96,7 @@ test("a request with a Next-Action header is a Server Action, whatever the case 
     );
   }
   assert.match(
-    text(
+    stringOf(
       leftOutReason(
         entry({
           headers: [{ name: "next-action", value: "x" }],
@@ -125,15 +125,15 @@ test("a ?_rsc= fetch is a page fetch, and any other text/x-component answer is l
   };
 
   assert.match(
-    text(leftOutReason(page), "the reason"),
+    stringOf(leftOutReason(page), "the reason"),
     /^Next\.js page fetch \(\?_rsc=\): /u
   );
   assert.match(
-    text(leftOutReason(failedPage), "the reason"),
+    stringOf(leftOutReason(failedPage), "the reason"),
     /^Next\.js page fetch \(\?_rsc=\): /u
   );
   assert.match(
-    text(
+    stringOf(
       leftOutReason(
         entry({
           method: "GET",
@@ -405,21 +405,20 @@ test(
       for (const [command, file, script] of files) {
         writeFileSync(file, script);
         // Port 9 answers nothing: a script that got as far as a request would fail with a connection error.
-        const failure = await run(command, [file], {
-          env: { ...process.env, BASE_URL: "http://127.0.0.1:9" },
-        }).then(
-          () => null,
-          (error: unknown) => error
+        const failure = await failureOf(
+          run(command, [file], {
+            env: { ...process.env, BASE_URL: "http://127.0.0.1:9" },
+          })
         );
 
         assert.ok(failure, "the script fails");
         assert.match(
-          text(get(failure, "stderr"), "its errors"),
+          stringOf(get(failure, "stderr"), "its errors"),
           /Step 3 \(GET \/things\/\{recorded value\}\) sends a value in its URL path that only the response of step 2 returned/u
         );
         assert.doesNotMatch(
-          text(get(failure, "stderr"), "its errors") +
-            text(get(failure, "stdout"), "its output"),
+          stringOf(get(failure, "stderr"), "its errors") +
+            stringOf(get(failure, "stdout"), "its output"),
           /1\. POST|curl|ECONNREFUSED|fetch failed|Request failed/u
         );
       }

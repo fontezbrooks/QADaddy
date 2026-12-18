@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -139,7 +140,7 @@ test("run writes one test per file and starts the Playwright of the project with
     "--retries",
     "2",
   ]);
-  assert.deepEqual(readdirSync(path.join(folder, ".qadaddy")).sort(), [
+  assert.deepEqual(readdirSync(path.join(folder, ".qadaddy")).toSorted(), [
     ".gitignore",
     "my-room-2.spec.ts",
     "plain.spec.ts",
@@ -320,12 +321,12 @@ for (const signal of [
         env: { ...process.env, FAKE_WAIT: "1" },
         stdio: "ignore",
       });
-      const ended = new Promise((resolve) => child.once("exit", resolve));
+      const ended = once(child, "exit");
       const playwright = await startedPid(folder);
 
       child.kill(signal);
 
-      assert.equal(await ended, 130);
+      assert.deepEqual(await ended, [130, null]);
       assert.equal(
         readFileSync(path.join(folder, "signal.txt"), "utf-8"),
         signal

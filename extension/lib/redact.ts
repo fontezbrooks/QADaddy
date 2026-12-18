@@ -143,9 +143,9 @@ const cleanUrl = (
 const cleanCookies = (text: string, visit: Visit): string =>
   text.replaceAll(
     /(?<name>[^=;]*=)?(?<value>[^;]*)/gu,
-    (pair: string, name = "", value: string) => {
+    (_pair: string, name: string | undefined, value: string) => {
       const space = groupOf(/^\s*/u, value, 0);
-      return `${name}${space}${visit.cookie(value.slice(space.length))}`;
+      return `${name ?? ""}${space}${visit.cookie(value.slice(space.length))}`;
     }
   );
 const cleanSetCookie = (text: string, visit: Visit): string =>

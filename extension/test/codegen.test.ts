@@ -445,9 +445,11 @@ for (const [what, end] of Object.entries({
     const { ts } = generateBoth(steps);
     const nothing = generateBoth(steps.slice(2));
 
-    const comments = ts.split("\n").filter((line) => /^  \/\/ \d/u.test(line));
+    const comments = ts
+      .split("\n")
+      .filter((line) => /^ {2}\/\/ \d/u.test(line));
     assert.equal(comments.length, 3, "a comment for each step");
-    assert.match(itemAt(comments, 1), /^  \/\/ 2\. GET LEAKED\(\) \/a\//u);
+    assert.match(itemAt(comments, 1), /^ {2}\/\/ 2\. GET LEAKED\(\) \/a\//u);
     assert.equal(comments[2], "  // 3. Left out: GET LEAKED() /b (a reason)");
     assert.doesNotMatch(comments.join(""), /[\r\u2028\u2029]/u);
     for (const text of [nothing.ts, nothing.bash]) {

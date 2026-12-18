@@ -39,7 +39,7 @@ import {
   parse,
   recordOf,
   responseId,
-  text as textOf,
+  stringOf as textOf,
   there,
 } from "../../extension/test/helpers.ts";
 import { NODE_MODULES, CONFIG, play } from "./playwright-shared.ts";
@@ -142,9 +142,9 @@ const checkTwoRuns = async (
   project: Project,
   {
     site = app,
-    values = async () => ({ QADADDY_PASSWORD: DEMO_USER.password }),
+    values = () => Promise.resolve({ QADADDY_PASSWORD: DEMO_USER.password }),
     recorded,
-    moreIds = async () => [],
+    moreIds = () => Promise.resolve([]),
   }: TwoRuns
 ): Promise<void> => {
   const cookie = await signIn(site);
@@ -216,7 +216,7 @@ test("the chain recorded after the sign-in runs twice with only QADADDY_COOKIE s
   const steps = loadCsrfSessionSteps();
 
   await checkTwoRuns(makeProject(steps), {
-    values: async (cookie) => ({ QADADDY_COOKIE: cookie }),
+    values: (cookie) => Promise.resolve({ QADADDY_COOKIE: cookie }),
     recorded: recordedIds(steps),
   });
 });

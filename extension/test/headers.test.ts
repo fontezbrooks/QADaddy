@@ -12,7 +12,7 @@ import {
 } from "../lib/codegen.ts";
 import { correlate } from "../lib/correlate.ts";
 import type { Step } from "../lib/types.ts";
-import { loadSteps, makeStep } from "./helpers.ts";
+import { loadSteps, makeStep, itemAt } from "./helpers.ts";
 
 const API = "https://api.test";
 const TOKEN = "3c3fed2d0c3e95aea990f8d2c37331dc";
@@ -149,7 +149,7 @@ test("a Cookie header is never linked: the jar or QADADDY_COOKIE replays it", ()
 });
 
 test("an id-like header value no earlier response returned is reported as unlinked", () => {
-  const [, , write] = csrfChain();
+  const write = itemAt(csrfChain(), 2);
 
   const { links, unlinked } = correlate([write]);
 

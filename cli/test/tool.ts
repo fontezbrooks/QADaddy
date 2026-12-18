@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after } from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import {
   GENERATORS,
@@ -22,7 +23,7 @@ import {
   toHar,
 } from "../../extension/lib/recording.ts";
 import type { RecordedAction, Recording } from "../../extension/lib/types.ts";
-import { itemAt } from "../../extension/test/helpers.ts";
+import { itemAt, endOf, get, stringOf } from "../../extension/test/helpers.ts";
 
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export const CLI = path.join(ROOT, "dist/cli/qadaddy.js");
@@ -74,29 +75,33 @@ export const makeProject = ({
   return folder;
 };
 
-/** Runs the tool and returns how it ended. */
 /** How the tool ended: its exit code, or the error code when it could not start, and what it printed. */
 interface Ended {
-  code: number | string | null | undefined;
+  code: unknown;
   stdout: string;
   stderr: string;
 }
-export const cli = (
+/** Runs the tool and returns how it ended. */
+export const cli = async (
   args: string[],
   {
     cwd = dir,
     env = {},
   }: { cwd?: string; env?: Record<string, string | undefined> } = {}
-) =>
-  new Promise<Ended>((resolve) => {
-    execFile(
-      process.execPath,
-      [CLI, ...args],
-      { cwd, env: { ...process.env, ...env }, maxBuffer: 1e8 },
-      (error, stdout, stderr) =>
-        resolve({ code: error ? error.code : 0, stdout, stderr })
-    );
-  });
+): Promise<Ended> => {
+  const ended = await endOf(
+    promisify(execFile)(process.execPath, [CLI, ...args], {
+      cwd,
+      env: { ...process.env, ...env },
+      maxBuffer: 1e8,
+    })
+  );
+  return {
+    code: get(ended, "code"),
+    stdout: stringOf(get(ended, "stdout"), "its output"),
+    stderr: stringOf(get(ended, "stderr"), "its errors"),
+  };
+};
 
 export const write = (folder: string, name: string, text: string): string => {
   mkdirSync(path.join(folder, name, ".."), { recursive: true });

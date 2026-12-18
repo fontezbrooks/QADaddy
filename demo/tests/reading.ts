@@ -1,6 +1,6 @@
 // Reading what the spec files did not make: the answers of the site, and what a program printed. Checked, not cast.
 
-import { get, listOf } from "../../extension/test/helpers.ts";
+import { get, listOf, endOf } from "../../extension/test/helpers.ts";
 
 /** A record of the site: an asset, a room, an invite or a key. Its other fields are looked at where a test needs them. */
 export interface Item {
@@ -29,14 +29,13 @@ export interface Ran {
 }
 
 /** Waits for a program that execFile() started. One that fails is no error here: its code and its output are in the result. */
-export const ranOf = (
+export const ranOf = async (
   running: Promise<{ stdout: string; stderr: string }>
-): Promise<Ran> =>
-  running.then(
-    ({ stdout, stderr }) => ({ code: 0, stdout, stderr }),
-    (error: unknown) => ({
-      code: get(error, "code"),
-      stdout: String(get(error, "stdout")),
-      stderr: String(get(error, "stderr")),
-    })
-  );
+): Promise<Ran> => {
+  const ended = await endOf(running);
+  return {
+    code: get(ended, "code"),
+    stdout: String(get(ended, "stdout")),
+    stderr: String(get(ended, "stderr")),
+  };
+};

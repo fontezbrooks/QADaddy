@@ -77,7 +77,7 @@ const build = (folder: string) =>
 const filesIn = (folder: string): string[] =>
   readdirSync(folder, { recursive: true, encoding: "utf-8" })
     .filter((file) => statSync(path.join(folder, file)).isFile())
-    .sort();
+    .toSorted();
 
 test("the build makes the folder that Chrome loads and the tool, with nothing in it of an earlier build and no tests", () => {
   const folder = copyOfSources();
@@ -107,7 +107,7 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
     [
       ...modules.flatMap((name) => [`${name}.js`, `${name}.d.ts`]),
       ...pages,
-    ].sort()
+    ].toSorted()
   );
   for (const page of pages) {
     assert.equal(

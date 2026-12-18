@@ -99,7 +99,7 @@ let recorded: Promise<Chain> | undefined;
 /** Signs in, makes a clock, a room and a key on the demo, and takes the browser test from the panel. No repeated row is used. */
 const recordChain = (): Promise<Chain> =>
   (recorded ??= (async () => {
-    let result: Chain | undefined;
+    let found: Chain | undefined;
     await withPage(
       `${app.base}/sign-in`,
       async ({ page, panel, begin, toggle, list, save }) => {
@@ -158,13 +158,13 @@ const recordChain = (): Promise<Chain> =>
         const file = await save();
 
         assert.deepEqual(
-          actionsIn(file).flatMap((action) =>
-            get(action, "kind") === "open" ? [] : [get(action, "locator")]
+          actionsIn(file).flatMap((one) =>
+            get(one, "kind") === "open" ? [] : [get(one, "locator")]
           ),
           used,
           "what was recorded at the event"
         );
-        result = {
+        found = {
           text,
           file,
           list: await list(),
@@ -175,7 +175,7 @@ const recordChain = (): Promise<Chain> =>
         };
       }
     );
-    return there<Chain | undefined>(result, "the recorded chain");
+    return there<Chain | undefined>(found, "the recorded chain");
   })());
 
 // ---------- small sites ----------
@@ -565,8 +565,8 @@ test("the written tests pass a strict type check", { skip }, async () => {
     ),
     testOf([entry(3, "POST", "/api/a", "", { status: 204 })], all),
     testOf(
-      ["a", "b"].map((type, at) =>
-        entry(3 + at / 10, "GET", `/api/a?type=${type}`, { [type]: 1 })
+      ["a", "b"].map((type, index) =>
+        entry(3 + index / 10, "GET", `/api/a?type=${type}`, { [type]: 1 })
       ),
       [click(2.9, "Go")]
     ),

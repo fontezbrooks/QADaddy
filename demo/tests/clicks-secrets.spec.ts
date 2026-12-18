@@ -322,14 +322,14 @@ test(
           async () => !(await leftBehind(page)).recorder,
           "the recorder to go"
         );
-        const before = await actions();
+        const actionsBefore = await actions();
 
         await page.getByRole("button", { name: "Stay" }).click();
         await page.getByRole("link").click();
         await page.getByRole("heading", { name: "Page 2" }).waitFor();
         await sleep(SETTLE_MS);
 
-        assert.deepEqual(await actions(), before);
+        assert.deepEqual(await actions(), actionsBefore);
         assert.deepEqual(await leftBehind(page), {
           recorder: false,
           storage: {},
@@ -487,7 +487,7 @@ test(
           await panel
             .locator("#steps ol")
             .evaluateAll((lists: HTMLOListElement[]) =>
-              lists.map(({ start }) => start)
+              lists.map((one) => one.start)
             ),
           [1, 2, 3, 4]
         );
@@ -531,7 +531,7 @@ test(
           "the call"
         );
         await toggle();
-        const before = await list();
+        const listBefore = await list();
         const text = await save();
         assert.match(
           await shownText(panel.locator("#saved")),
@@ -547,7 +547,7 @@ test(
         });
         await until(async () => (await list()).length > 0, "the opened list");
 
-        assert.deepEqual(await list(), before);
+        assert.deepEqual(await list(), listBefore);
         assert.equal(await save(), text);
       }
     );

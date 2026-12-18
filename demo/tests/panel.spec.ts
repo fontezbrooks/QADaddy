@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test, before, after } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
@@ -552,29 +553,29 @@ test(
     const page = await record([]);
     try {
       await page.click("#toggle");
-      const draws = await page.evaluate(
-        async (items) => {
-          let count = 0;
+      const drawn = await page.evaluateHandle(
+        (items) => {
+          const seen = { count: 0 };
           const steps = document.querySelector("#steps");
           if (steps === null) {
             throw new TypeError("The panel has no list");
           }
           new MutationObserver((changes) => {
-            count += changes.length;
+            seen.count += changes.length;
           }).observe(steps, { childList: true });
           for (const item of items) {
             window.__deliver({ ...item, getContent: (done) => done("{}") });
           }
-          await new Promise((resolve) => setTimeout(resolve, 500));
-          return count;
+          return seen;
         },
         Array.from({ length: 50 }, (_, index) =>
           entry("GET", `/api/items/${index}`)
         )
       );
+      await sleep(500);
 
       assert.equal(await page.locator("#steps li").count(), 50);
-      assert.equal(draws, 1);
+      assert.equal(await drawn.evaluate(({ count }) => count), 1);
     } finally {
       await page.close();
     }

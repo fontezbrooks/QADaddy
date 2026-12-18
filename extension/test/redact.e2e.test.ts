@@ -14,7 +14,15 @@ import { promisify } from "node:util";
 
 import { generateBash, generateTypeScript } from "../lib/codegen.ts";
 import type { Link, Step } from "../lib/types.ts";
-import { get, itemAt, makeStep, portOf, text } from "./helpers.ts";
+import {
+  get,
+  itemAt,
+  makeStep,
+  portOf,
+  stringOf,
+  listening,
+  failureOf,
+} from "./helpers.ts";
 
 // The server runs in this process, so child processes must be async or they would deadlock it.
 const run = promisify(execFile);
@@ -78,7 +86,7 @@ before(async () => {
       })
       .end(reply);
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listening(server);
   base = `http://127.0.0.1:${portOf(server)}`;
   dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-redact-e2e-"));
 });
@@ -158,16 +166,13 @@ test(
         writeScript("fail.mts", generateTypeScript([stepTo("/fail")], [])),
       ],
     ] satisfies [command: string, script: string][]) {
-      const error = await run(command, [script], { env: env() }).then(
-        () => null,
-        (error_: unknown) => error_
-      );
+      const error = await failureOf(run(command, [script], { env: env() }));
 
       assert.ok(error, "the script stops on the HTTP error");
-      assert.match(text(get(error, "stderr"), "its errors"), /500/u);
+      assert.match(stringOf(get(error, "stderr"), "its errors"), /500/u);
       assert.doesNotMatch(
-        text(get(error, "stderr"), "its errors") +
-          text(get(error, "stdout"), "its output"),
+        stringOf(get(error, "stderr"), "its errors") +
+          stringOf(get(error, "stdout"), "its output"),
         leaked
       );
     }

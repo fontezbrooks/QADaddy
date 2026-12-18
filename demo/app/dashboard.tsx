@@ -115,15 +115,13 @@ const assetDetail = (asset: Asset): string => {
     : (asset.url ?? "");
 };
 
-const AssetLabel = ({ asset }: { asset: Asset }) => {
-  return (
-    <span>
-      <span className="tag">{TYPE_LABELS[asset.type]}</span> {asset.name}
-      <span className="detail">{assetDetail(asset)}</span>
-      <span className="id">{asset.id}</span>
-    </span>
-  );
-};
+const AssetLabel = ({ asset }: { asset: Asset }) => (
+  <span>
+    <span className="tag">{TYPE_LABELS[asset.type]}</span> {asset.name}
+    <span className="detail">{assetDetail(asset)}</span>
+    <span className="id">{asset.id}</span>
+  </span>
+);
 
 const AssetForm = ({ run }: { run: Run }) => {
   const [type, setType] = useState<AssetType>("clock");
@@ -191,7 +189,7 @@ const AssetForm = ({ run }: { run: Run }) => {
           <input name="durationSeconds" type="number" min="1" step="any" />
         </label>
       )}
-      <button>Create asset</button>
+      <button type="submit">Create asset</button>
     </form>
   );
 };
@@ -213,7 +211,7 @@ const RoomForm = ({ run }: { run: Run }) => {
         Name{" "}
         <input name="name" required maxLength={100} placeholder="Boardroom" />
       </label>
-      <button>Create room</button>
+      <button type="submit">Create room</button>
     </form>
   );
 };
@@ -326,7 +324,7 @@ const RoomRename = ({ room, run }: { room: Room; run: Run }) => {
             defaultValue={room.name}
           />
         </label>
-        <button>Rename room</button>
+        <button type="submit">Rename room</button>
       </form>
     </details>
   );
@@ -516,7 +514,7 @@ const ApiKeys = ({ run, onError }: { run: Run; onError: OnError }) => {
             placeholder="Replay script"
           />
         </label>
-        <button>Create key</button>
+        <button type="submit">Create key</button>
       </form>
       {created && (
         <div className="card">
@@ -531,8 +529,10 @@ const ApiKeys = ({ run, onError }: { run: Run; onError: OnError }) => {
                   event.target.checked
                     ? "This page now calls the API with the key"
                     : "This page calls the API with the session cookie again",
-                  async () =>
-                    switchKey(event.target.checked ? created.key : undefined)
+                  () =>
+                    Promise.resolve(
+                      switchKey(event.target.checked ? created.key : undefined)
+                    )
                 )
               }
             />

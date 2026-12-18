@@ -10,7 +10,12 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { get, parse, recordOf, text } from "../../extension/test/helpers.ts";
+import {
+  get,
+  parse,
+  recordOf,
+  stringOf,
+} from "../../extension/test/helpers.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const CLI = path.join(ROOT, "dist/cli/qadaddy.js");
@@ -39,7 +44,7 @@ for (const [name, outputs] of Object.entries(baseline)) {
         createHash("sha256")
           .update(JSON.stringify([status, stdout, stderr]))
           .digest("hex"),
-        text(hash, "a hash"),
+        stringOf(hash, "a hash"),
         stderr
       );
     });

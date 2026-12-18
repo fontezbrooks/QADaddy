@@ -511,7 +511,7 @@ const actionStep = (context: Context, index: number): string[] => {
     const step = itemAt(calls, at).index;
     return stepLines(
       name ?? "",
-      `${step + 1}. ${withRecords(label(sentAt(plan, step), plan), plan.records, (name) => `{${name}}`)}${operationOf(itemAt(steps, step))}`,
+      `${step + 1}. ${withRecords(label(sentAt(plan, step), plan), plan.records, (variable) => `{${variable}}`)}${operationOf(itemAt(steps, step))}`,
       [`const response = responses[${at}];`, ...lines]
     );
   });

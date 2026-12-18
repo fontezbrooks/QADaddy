@@ -159,8 +159,9 @@ const identify = async (
  * with the cookie and without the session's CSRF token, `{ data }` on success, `{ error }` for an
  * HttpError, and a logged 500 for anything else.
  */
-export const route = (handler: RouteHandler) => {
-  return async (
+export const route =
+  (handler: RouteHandler) =>
+  async (
     request: Request,
     context: { params: Promise<Params> }
   ): Promise<Response> => {
@@ -182,4 +183,3 @@ export const route = (handler: RouteHandler) => {
       return json(500, { error: "Internal server error" });
     }
   };
-};

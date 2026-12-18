@@ -32,7 +32,7 @@ import {
   makeStep,
   parse,
   recordOf,
-  text as textOf,
+  stringOf as textOf,
   there,
 } from "../../extension/test/helpers.ts";
 import { run, NODE_MODULES, CONFIG, play } from "./playwright-shared.ts";

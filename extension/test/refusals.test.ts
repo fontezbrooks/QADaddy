@@ -14,7 +14,7 @@ import {
   jwt,
   messageOf,
   parse,
-  text,
+  stringOf,
   there,
 } from "./helpers.ts";
 import { FIRST, SECOND, miniSite, runRefusals } from "./mini-site.ts";
@@ -98,7 +98,7 @@ test("a real call that is sent on to the sign-in page did not work, for the firs
   const second = await runNotes([SIGN_IN, MAKE, READ], REFUSE, toSignIn("b"));
 
   assert.match(
-    text(
+    stringOf(
       (first.error === null || first.error === undefined
         ? undefined
         : get(first.error, "message")) ?? "passed",
@@ -151,7 +151,7 @@ test("without sign-in: no cookie, no key and no bearer token are sent, the rest 
   assert.equal(new Set(anonymous.map(({ by }) => by)).size, anonymous.length);
   const write = anonymous.find(({ method }) => method === "POST");
   assert.match(
-    text(there(write, "a write").headers["X-CSRF-Token"], "its token"),
+    stringOf(there(write, "a write").headers["X-CSRF-Token"], "its token"),
     /^csrf-token-of-session/u,
     "or the site could refuse because of the token"
   );
@@ -490,7 +490,7 @@ test("a text that says it is JSON and is not is sent as bytes, in the refused ca
     .map(({ data }) => data);
   assert.deepEqual(
     bodies,
-    Array(2).fill(Buffer.from(lines)),
+    Array.from({ length: 2 }).fill(Buffer.from(lines)),
     "without sign-in, and the real one"
   );
 });

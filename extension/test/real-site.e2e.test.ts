@@ -17,7 +17,15 @@ import { generateBash, generateTypeScript } from "../lib/codegen.ts";
 import { correlate } from "../lib/correlate.ts";
 import { hiddenOrigins, toSteps } from "../lib/har.ts";
 import type { Entry, Link, NamedValue, Step } from "../lib/types.ts";
-import { get, itemAt, parse, portOf, text, there } from "./helpers.ts";
+import {
+  get,
+  itemAt,
+  parse,
+  portOf,
+  stringOf,
+  there,
+  listening,
+} from "./helpers.ts";
 
 // The servers run in this process, so child processes must be async or they would deadlock them.
 const run = promisify(execFile);
@@ -100,13 +108,11 @@ const graphql = (request: unknown) => {
 };
 
 // Each answers [status, body, headers].
-const answerPage = (): Answer => {
-  return [
-    200,
-    { apiUrl: api },
-    { "set-cookie": `page-session=${randomUUID()}; Path=/; HttpOnly` },
-  ];
-};
+const answerPage = (): Answer => [
+  200,
+  { apiUrl: api },
+  { "set-cookie": `page-session=${randomUUID()}; Path=/; HttpOnly` },
+];
 const answerApi = ({ method, url, headers, body }: Call): Answer => {
   if (headers.origin !== app) {
     return [403, { error: `Origin ${headers.origin} is not allowed` }];
@@ -141,7 +147,7 @@ const answerApi = ({ method, url, headers, body }: Call): Answer => {
   return post ? [200, { data: post }] : [404, { error: "No such post" }];
 };
 
-const listen = (
+const listen = async (
   name: string,
   answer: (call: Call) => Answer
 ): Promise<Server> => {
@@ -164,9 +170,8 @@ const listen = (
       .writeHead(status, { ...JSON_TYPE, ...extra })
       .end(JSON.stringify(body));
   });
-  return new Promise((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve(server))
-  );
+  await listening(server);
+  return server;
 };
 
 /** Uses the app as its page does, and returns the calls as the HAR entries Chrome hands to the panel. */
@@ -235,7 +240,7 @@ const recordVisit = async () => {
   };
 
   await call("GET", `${app}/config`);
-  const accessToken = text(
+  const accessToken = stringOf(
     get(
       await call("POST", `${api}/login`, {
         email: "sam@example.com",

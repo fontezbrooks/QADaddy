@@ -29,7 +29,7 @@ const setCookie = (t: TestContext): void => {
 /** What a script could have changed for the others. */
 const around = () => ({
   env: { ...process.env },
-  globals: Object.getOwnPropertyNames(globalThis).sort(),
+  globals: Object.getOwnPropertyNames(globalThis).toSorted(),
 });
 
 test("a script sees the variables that it is given, and not those of this process", async (t) => {

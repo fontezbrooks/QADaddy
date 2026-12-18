@@ -90,6 +90,8 @@ const waysAround = (source: string): string[] => {
   return [...inCode(file), ...inComments];
 };
 
+// In one piece these comments would turn the check off in this file too.
+const TS = "@ts";
 const EXAMPLES: [source: string, found: string[]][] = [
   ["const a: any = 1;", ["1: any"]],
   ["const a: Record<string, any[]> = {};", ["1: any"]],
@@ -97,9 +99,9 @@ const EXAMPLES: [source: string, found: string[]][] = [
   ["const a = b as unknown as string;", ["1: as", "1: as"]],
   ["const a = <string>b;", ["1: as"]],
   ["const a = b!.c;", ["1: !"]],
-  ["// @ts" + "-ignore\nconst a = 1;", ["1: @ts-ignore"]],
-  ["/* @ts" + "-expect-error */ const a = 1;", ["1: @ts-expect-error"]],
-  ["// @ts" + "-nocheck", ["1: @ts-nocheck"]],
+  [`// ${TS}-ignore\nconst a = 1;`, ["1: @ts-ignore"]],
+  [`/* ${TS}-expect-error */ const a = 1;`, ["1: @ts-expect-error"]],
+  [`// ${TS}-nocheck`, ["1: @ts-nocheck"]],
   ["const a = ['x'] as const;", []],
   ["const script = 'const a: any = b as string;'; // any, as", []],
   ["import { a as b } from './a.ts';", []],

@@ -349,8 +349,8 @@ export const hardCoded = <T extends Target>(
 export const blockers = (
   steps: Step[],
   links: Link[]
-): (Blocked & { message: string })[] => {
-  return hardCoded(correlate(steps).blocked, steps, links).map((target) => {
+): (Blocked & { message: string })[] =>
+  hardCoded(correlate(steps).blocked, steps, links).map((target) => {
     const { toStep, fromStep, where, at } = target;
     const label = plainLabel(stepAt(steps, toStep), where === "path" ? at : -1);
     return {
@@ -358,7 +358,6 @@ export const blockers = (
       message: `Step ${toStep + 1} (${label}) sends a value in its ${PLACES[where]} that only the response of step ${fromStep + 1} returned, and step ${fromStep + 1} is left out (${stepAt(steps, fromStep).leftOut}).`,
     };
   });
-};
 
 /** What to do about `blockers`, in one sentence. */
 export const blockerAdvice = (found: Pick<Blocked, "toStep">[]): string => {

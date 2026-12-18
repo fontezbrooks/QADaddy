@@ -3,13 +3,14 @@
 // the spec files, which run side by side, do not each write to .next.
 
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { portOf } from "../../extension/test/helpers.ts";
+import { portOf, listening } from "../../extension/test/helpers.ts";
 
 /** The site as it runs: its address, and a function that stops it. */
 export interface Site {
@@ -46,15 +47,23 @@ export const build = (
   }
 };
 
-export const freePort = (): Promise<number> => {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, HOST, () => {
-      const port = portOf(probe);
-      probe.close(() => resolve(port));
-    });
-  });
+export const freePort = async (): Promise<number> => {
+  const probe = createServer();
+  await listening(probe, HOST);
+  const port = portOf(probe);
+  const closed = once(probe, "close");
+  probe.close();
+  await closed;
+  return port;
+};
+
+const isReady = async (address: string): Promise<boolean> => {
+  try {
+    const { ok } = await fetch(address);
+    return ok;
+  } catch {
+    return false;
+  }
 };
 
 /**
@@ -83,7 +92,7 @@ export const start = async (
   child.stderr.on("data", (chunk) => {
     output += chunk;
   });
-  const exited = new Promise((resolve) => child.once("exit", resolve));
+  const exited = once(child, "exit");
   const stop = async (): Promise<void> => {
     child.kill();
     await exited;
@@ -100,11 +109,7 @@ export const start = async (
         `Server was not ready after ${READY_TIMEOUT_MS} ms:\n${output}`
       );
     }
-    const isReady = await fetch(`${base}/sign-in`).then(
-      (response) => response.ok,
-      () => false
-    );
-    if (isReady) {
+    if (await isReady(`${base}/sign-in`)) {
       return { base, stop };
     }
     await sleep(POLL_MS);

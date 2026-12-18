@@ -9,7 +9,7 @@ import { before, after } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import type { Step } from "../lib/types.ts";
-import { itemAt } from "./helpers.ts";
+import { itemAt, failureOf, parse } from "./helpers.ts";
 
 const STAND_IN = `
 export const test = (title, body) => { globalThis.recorded.tests.push({ title, body }); };
@@ -98,8 +98,8 @@ export const answer = (status: number, body: unknown) => {
   return {
     status: () => status,
     ok: () => status >= 200 && status < 300,
-    text: async () => text,
-    json: async (): Promise<unknown> => JSON.parse(text),
+    text: () => Promise.resolve(text),
+    json: (): Promise<unknown> => Promise.resolve(text).then(parse),
   };
 };
 /** Answers each request with what was recorded for it. */
@@ -111,7 +111,7 @@ export const asRecorded = (steps: Step[]): Reply => {
 
 const setVariable = (name: string, value: string | undefined): void => {
   if (value === undefined) {
-    delete process.env[name];
+    Reflect.deleteProperty(process.env, name);
   } else {
     process.env[name] = value;
   }
@@ -122,16 +122,16 @@ const withEnv = async <T>(
   env: Record<string, string>,
   work: () => Promise<T>
 ): Promise<T> => {
-  const before = [...new Set([...VARIABLES, ...Object.keys(env)])].map(
+  const previous = [...new Set([...VARIABLES, ...Object.keys(env)])].map(
     (name) => [name, process.env[name]] as const
   );
-  for (const [name] of before) {
+  for (const [name] of previous) {
     setVariable(name, env[name]);
   }
   try {
     return await work();
   } finally {
-    for (const [name, value] of before) {
+    for (const [name, value] of previous) {
       setVariable(name, value);
     }
   }
@@ -141,7 +141,7 @@ const withEnv = async <T>(
  * Loads the file with `env` set and gives `work` what it noted: its tests, and later their steps. The tests run in `work`, because
  * after it process.env and globalThis are as they were.
  */
-export const withLoaded = async <T>(
+export const withLoaded = <T>(
   text: string,
   env: Record<string, string>,
   work: (recorded: Recorded) => Promise<T>
@@ -178,7 +178,7 @@ interface Play {
  * Loads the file without a variable set, runs its test with `env`, and returns what it sent and how it ended. `reply(call, index)`
  * makes the response of each request. `timeout` is the time limit that the project sets.
  */
-export const play = async (
+export const play = (
   text: string,
   { env = {}, reply, timeout = 30_000 }: Play
 ) => {
@@ -200,7 +200,8 @@ export const play = async (
         }
       }
       sent.push(call);
-      return reply(call, sent.length - 1);
+      const answered = await reply(call, sent.length - 1);
+      return answered;
     };
   const methods = ["get", "post", "put", "patch", "delete", "head"];
   const request = {
@@ -212,11 +213,8 @@ export const play = async (
   return withLoaded(text, {}, async (recorded) => {
     recorded.timeout = timeout;
     const { tests, titles, skipped, limits } = recorded;
-    const error = await withEnv(env, () =>
-      itemAt(tests, 0).body({ request })
-    ).then(
-      () => null,
-      (error_: unknown) => error_
+    const error = await failureOf(
+      withEnv(env, () => itemAt(tests, 0).body({ request }))
     );
     return { tests, titles, skipped, limits, sent, error };
   });

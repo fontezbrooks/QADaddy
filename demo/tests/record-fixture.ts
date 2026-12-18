@@ -24,6 +24,7 @@
 //   npx playwright-core install chromium      or      CHROMIUM=/path/to/chromium npm run record
 // A browser window opens: an extension's DevTools page does not load in headless mode.
 
+import { once } from "node:events";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
@@ -39,7 +40,7 @@ import {
   isEntry,
   listOf,
   parse,
-  text as textOf,
+  stringOf as textOf,
   there,
 } from "../../extension/test/helpers.ts";
 import { itemsOf } from "./reading.ts";
@@ -97,33 +98,35 @@ const connect = async (port: number): Promise<DevToolsClient> => {
   const socket = new WebSocket(
     textOf(get(version, "webSocketDebuggerUrl"), "the address of the browser")
   );
-  await new Promise<void>((resolve, reject) => {
-    socket.addEventListener("open", () => resolve());
-    socket.addEventListener("error", () =>
-      reject(new Error("Could not connect to the browser"))
-    );
-  });
-  const pending = new Map<unknown, (message: unknown) => void>();
+  await Promise.race([once(socket, "open"), once(socket, "error")]);
+  if (socket.readyState !== WebSocket.OPEN) {
+    throw new Error("Could not connect to the browser");
+  }
+  const answers = new EventTarget();
   let lastId = 0;
   socket.addEventListener("message", ({ data }) => {
     const message = parse(String(data));
-    const id = get(message, "id");
-    pending.get(id)?.(message);
-    pending.delete(id);
+    answers.dispatchEvent(
+      new CustomEvent(`answer ${get(message, "id")}`, { detail: message })
+    );
   });
-  const send = (method: string, params: object = {}, sessionId?: string) =>
-    new Promise<unknown>((resolve, reject) => {
-      lastId += 1;
-      pending.set(lastId, (message) => {
-        const error = get(message, "error");
-        if (error) {
-          reject(new Error(`${method}: ${get(error, "message")}`));
-        } else {
-          resolve(get(message, "result"));
-        }
-      });
-      socket.send(JSON.stringify({ id: lastId, method, params, sessionId }));
-    });
+  const send = async (
+    method: string,
+    params: object = {},
+    sessionId?: string
+  ): Promise<unknown> => {
+    lastId += 1;
+    const id = lastId;
+    const answered = once(answers, `answer ${id}`);
+    socket.send(JSON.stringify({ id, method, params, sessionId }));
+    const [event]: unknown[] = await answered;
+    const message = get(event, "detail");
+    const error = get(message, "error");
+    if (error) {
+      throw new Error(`${method}: ${get(error, "message")}`);
+    }
+    return get(message, "result");
+  };
   return { send, close: () => socket.close() };
 };
 
@@ -227,7 +230,7 @@ const renameRoom = async (page: Page): Promise<void> => {
 };
 
 /** Returns the API key the page made, or null for a chain without one. */
-const usePage = async (page: Page, base: string): Promise<string | null> => {
+const workOnPage = async (page: Page, base: string): Promise<string | null> => {
   await page.goto(`${base}/`);
   await page.waitForURL("**/sign-in");
   await page.fill("input[name=password]", DEMO_PASSWORD);
@@ -363,7 +366,7 @@ const record = async (
     const browser = await connect(debugPort);
     const evaluate = await attachToExtension(browser);
     await evaluate(LISTEN);
-    const key = await usePage(page, base);
+    const key = await workOnPage(page, base);
     const entries = parse(
       textOf(
         await evaluate("JSON.stringify(window.__entries)"),

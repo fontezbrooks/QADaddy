@@ -256,9 +256,11 @@ const recorder = (
   });
 
   const stop = (): void => {
-    asking.forEach((putBack) => putBack());
+    for (const putBack of asking) {
+      putBack();
+    }
     listening.abort();
-    delete page[SLOT];
+    Reflect.deleteProperty(page, SLOT);
   };
   const on = (
     target: EventTarget,
@@ -400,15 +402,17 @@ const recorder = (
   ): void => note(kind, { ...describe(el, found), ...more }, at);
 
   // Also those inside open shadow roots, which a search of the document does not enter.
-  const notePasswords = (root: Document | ShadowRoot = document): void =>
-    root.querySelectorAll("*").forEach((el: AnyElement) => {
+  const notePasswords = (root: Document | ShadowRoot = document): void => {
+    const all: NodeListOf<AnyElement> = root.querySelectorAll("*");
+    for (const el of all) {
       if (el.type === "password") {
         passwords.add(el);
       }
       if (el.shadowRoot) {
         notePasswords(el.shadowRoot);
       }
-    });
+    }
+  };
   const isPassword = (el: AnyElement): boolean =>
     el.type === "password" ||
     passwords.has(el) ||

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -175,12 +176,11 @@ const startRun = (
       printed += chunk;
     });
   }
-  return {
-    child,
-    ended: new Promise<Ended>((resolve) =>
-      child.once("close", (code) => resolve({ code, printed }))
-    ),
+  const end = async (): Promise<Ended> => {
+    await once(child, "close");
+    return { code: child.exitCode, printed };
   };
+  return { child, ended: end() };
 };
 const runTool = (
   folder: string,

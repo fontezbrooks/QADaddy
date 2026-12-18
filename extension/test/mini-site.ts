@@ -1,7 +1,7 @@
 // A small copy of the demo's API in memory, with two users, for the refusal tests. `faults` breaks it on purpose. Its
 // request contexts are stand-ins for Playwright's: each has a cookie jar of its own.
 
-import { get, text, there } from "./helpers.ts";
+import { get, stringOf, there, failureOf, parse } from "./helpers.ts";
 import { withLoaded } from "./stand-in.ts";
 
 /** The options a refusal test gives a call, as Playwright's request context takes them. */
@@ -191,7 +191,7 @@ export const miniSite = (faults: Faults = {}) => {
         }
         if (kind === "assets" && isWrite) {
           const asset = assets.get(
-            text(get(body, "assetId"), "the id of an asset")
+            stringOf(get(body, "assetId"), "the id of an asset")
           );
           if (!asset || (asset.owner !== user && !faults.openAssets)) {
             return refuse(404, "Asset not found");
@@ -291,7 +291,7 @@ const METHODS = ["get", "post", "put", "patch", "delete", "head"];
 /** Playwright's `request.newContext` against `site`. Each call is noted in `sent`, with the number of its context as `by`. */
 const contexts = (site: Site, sent: SentCall[]) => {
   let made = 0;
-  return async ({
+  return ({
     storageState,
     extraHTTPHeaders,
   }: {
@@ -304,7 +304,8 @@ const contexts = (site: Site, sent: SentCall[]) => {
     const jar = new Map(
       storageState.cookies.map(({ name, value }) => [name, value])
     );
-    const by = (made += 1);
+    made += 1;
+    const by = made;
     const send =
       (method: string) =>
       async (url: string, options: CallOptions = {}) => {
@@ -323,7 +324,7 @@ const contexts = (site: Site, sent: SentCall[]) => {
           cookies: Object.fromEntries(inHeader ?? jar),
           options,
         };
-        const given = site.answerTo(call);
+        const given = await site.answerTo(call);
         if (given.error !== undefined) {
           sent.push(call);
           throw new Error(given.error);
@@ -342,22 +343,23 @@ const contexts = (site: Site, sent: SentCall[]) => {
         return {
           status: () => status,
           ok: () => status >= 200 && status < 300,
-          text: async () => body,
-          json: async (): Promise<unknown> => JSON.parse(body),
+          text: () => Promise.resolve(body),
+          json: (): Promise<unknown> => Promise.resolve(body).then(parse),
           headers: () => (given.location ? { location: given.location } : {}),
           url: () => url,
         };
       };
-    return {
+    return Promise.resolve({
       ...Object.fromEntries(
         METHODS.map((name) => [name, send(name.toUpperCase())])
       ),
       fetch: send("GET"),
-      storageState: async () => ({
-        cookies: [...jar].map(([name, value]) => ({ name, value })),
-        origins: [],
-      }),
-    };
+      storageState: () =>
+        Promise.resolve({
+          cookies: [...jar].map(([name, value]) => ({ name, value })),
+          origins: [],
+        }),
+    });
   };
 };
 
@@ -365,7 +367,7 @@ const contexts = (site: Site, sent: SentCall[]) => {
  * Runs the refusal test in `text` against `site`. Returns what it sent, the problems it named (`soft`, and `error` when it
  * stopped) as one list `problems`, and the titles of its tests.
  */
-export const runRefusals = async (
+export const runRefusals = (
   script: string,
   site: Site,
   { env = {} }: { env?: Record<string, string> } = {}
@@ -374,11 +376,10 @@ export const runRefusals = async (
   return withLoaded(script, env, async (noted) => {
     let error: unknown = null;
     for (const { body } of noted.tests) {
-      error ??= await body({
-        playwright: { request: { newContext: contexts(site, sent) } },
-      }).then(
-        () => null,
-        (error_: unknown) => error_
+      error ??= await failureOf(
+        body({
+          playwright: { request: { newContext: contexts(site, sent) } },
+        })
       );
     }
     return {
@@ -387,7 +388,7 @@ export const runRefusals = async (
       problems: [
         ...noted.soft,
         ...(error
-          ? [text(get(error, "message"), "the message of the error")]
+          ? [stringOf(get(error, "message"), "the message of the error")]
           : []),
       ],
       steps: noted.titles,

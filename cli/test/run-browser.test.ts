@@ -8,7 +8,14 @@ import { createServer } from "node:https";
 import path from "node:path";
 import { test } from "node:test";
 
-import { get, itemAt, parse, portOf } from "../../extension/test/helpers.ts";
+import {
+  get,
+  itemAt,
+  parse,
+  portOf,
+  listening,
+  closeServer,
+} from "../../extension/test/helpers.ts";
 import {
   makeProject,
   cli,
@@ -49,7 +56,7 @@ test("run --browser writes one browser test per file and starts the Playwright o
       "--retries",
       "2",
     ]);
-    assert.deepEqual(readdirSync(path.join(folder, ".qadaddy")).sort(), [
+    assert.deepEqual(readdirSync(path.join(folder, ".qadaddy")).toSorted(), [
       ".gitignore",
       "more.spec.ts",
       "playwright.config.mjs",
@@ -213,15 +220,11 @@ const ownCertificate = async (folder: string) => {
     { key: readFileSync(key), cert: readFileSync(cert) },
     (_request, response) => response.end("{}")
   );
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await listening(server);
   return {
     base: `https://localhost:${portOf(server)}`,
     cert,
-    stop: () =>
-      new Promise((resolve) => {
-        server.close(resolve);
-        server.closeAllConnections();
-      }),
+    stop: () => closeServer(server),
   };
 };
 

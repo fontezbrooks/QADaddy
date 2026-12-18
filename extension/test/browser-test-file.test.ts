@@ -22,7 +22,7 @@ import {
   role,
   room,
 } from "./browser-recordings.ts";
-import { entriesIn, get, text, there } from "./helpers.ts";
+import { entriesIn, get, stringOf, there } from "./helpers.ts";
 
 // ---------- B12: what cannot give a test ----------
 
@@ -259,7 +259,7 @@ test("the choices of a list that takes several are saved one by one, without the
     "Tue",
   ]);
   assert.doesNotMatch(
-    text(get(saved([`Key ${SECRET_TEXT}`]), "values", 0), "the value"),
+    stringOf(get(saved([`Key ${SECRET_TEXT}`]), "values", 0), "the value"),
     /99aa88/u
   );
   for (const values of ["Mon", [5], {}]) {
@@ -299,7 +299,7 @@ test("a recording without actions gives a browser test that says why there is no
   const name = "demo-csrf-chain.har.json";
   const recording = recordingOf(
     entriesIn(
-      readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf-8"),
+      readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf-8"),
       name
     ),
     []

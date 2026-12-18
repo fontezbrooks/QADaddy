@@ -373,7 +373,7 @@ export const locatorRules = (
             (node) => node.parentElement?.closest(ROW) === row
           )
         : [];
-      const texts = (isRow ? [row, ...own] : [])
+      const textNodes = (isRow ? [row, ...own] : [])
         .filter((node: AnyElement) => !node.isContentEditable)
         .flatMap((node) => [...node.childNodes])
         .filter(isText);
@@ -386,7 +386,7 @@ export const locatorRules = (
             id,
           }))
         ),
-        ...texts.flatMap((node) =>
+        ...textNodes.flatMap((node) =>
           idsIn(node.data).map((id) => ({ kind, in: "text", id }))
         ),
         ...own.flatMap((node) =>

@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import type { Server } from "node:net";
 
@@ -24,22 +25,21 @@ const isNamedValues = (value: unknown): boolean =>
     ));
 
 /** The value of a JSON text. It is `unknown` until a test has looked at it. */
-export const parse = (text: string): unknown => JSON.parse(text);
+export const parse = (json: string): unknown => JSON.parse(json);
 
 /** What `value.a.b` reads: `get(value, 'a', 'b')`. A step into null or undefined throws a TypeError, as in JavaScript. */
-export const get = (value: unknown, ...path: (string | number)[]): unknown => {
-  return path.reduce<unknown>((inside, key) => {
+export const get = (value: unknown, ...path: (string | number)[]): unknown =>
+  path.reduce<unknown>((inside, key) => {
     if (inside === null || inside === undefined) {
       throw new TypeError(
         `Cannot read properties of ${inside} (reading '${key}')`
       );
     }
-    return Reflect.get(Object(inside), key);
+    return Reflect.get(new Object(inside), key);
   }, value);
-};
 
 /** A value that the test knows is text. */
-export const text = (value: unknown, what: string): string => {
+export const stringOf = (value: unknown, what: string): string => {
   if (typeof value !== "string") {
     throw new TypeError(`Expected ${what} to be text, got ${typeof value}.`);
   }
@@ -48,7 +48,7 @@ export const text = (value: unknown, what: string): string => {
 
 /** The message of what a test threw, which the test knows is an error with one. */
 export const messageOf = (error: unknown): string =>
-  text(get(error, "message"), "the message of the error");
+  stringOf(get(error, "message"), "the message of the error");
 
 /** A value that the test knows is a list. */
 export const listOf = (value: unknown, what: string): unknown[] => {
@@ -67,6 +67,45 @@ export const recordOf = (
     throw new TypeError(`Expected ${what} to be an object.`);
   }
   return value;
+};
+
+/** What stopped `work`, or null when nothing did. */
+export const failureOf = async (work: Promise<unknown>): Promise<unknown> => {
+  try {
+    await work;
+    return null;
+  } catch (error) {
+    return error;
+  }
+};
+
+/** How a program ended that execFile() started: its output with the code 0, or the error, which has an output and a code too. */
+export const endOf = async (running: Promise<object>): Promise<unknown> => {
+  try {
+    const output = await running;
+    return { ...output, code: 0 };
+  } catch (error) {
+    return error;
+  }
+};
+
+/** Starts `server` on a free port of this computer. */
+export const listening = async (
+  server: Server,
+  host = "127.0.0.1"
+): Promise<void> => {
+  server.listen(0, host);
+  await once(server, "listening");
+};
+
+/** Stops `server`, also when somebody still holds a connection to it. */
+export const closeServer = async (
+  server: Server & { closeAllConnections: () => void }
+): Promise<void> => {
+  const closed = once(server, "close");
+  server.close();
+  server.closeAllConnections();
+  await closed;
 };
 
 /** The port of a server that listens on one. */
@@ -157,7 +196,7 @@ export const entriesIn = (text: string, what: string): Entry[] => {
 
 const loadFixture = (name: string): Entry[] =>
   entriesIn(
-    readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf-8"),
+    readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf-8"),
     name
   );
 
@@ -259,7 +298,7 @@ export const headerValues = (step: Step, wanted: string): string[] =>
 export const isTokenCall = (step: Step): boolean =>
   step.method === "GET" && pathOf(step) === "/api/csrf";
 export const recordedToken = (): string =>
-  text(
+  stringOf(
     get(
       parse(
         String(
@@ -275,7 +314,7 @@ export const recordedToken = (): string =>
 
 /** The API key that the recording with one holds. */
 export const recordedKey = (): string =>
-  text(
+  stringOf(
     get(
       parse(
         String(
@@ -295,7 +334,7 @@ export const loadWriteSteps = (): Step[] =>
   loadSteps().filter((step) => step.method === "POST");
 
 export const responseId = (step: Step): string =>
-  text(
+  stringOf(
     get(parse(String(step.responseBody)), "data", "id"),
     "the id in the response"
   );
@@ -315,19 +354,17 @@ export const makeStep = ({
   body = null,
   response = null,
   headers = [],
-}: HandStep): Step => {
-  return {
-    method,
-    url,
-    headers,
-    body: body === null ? null : JSON.stringify(body),
-    status: 200,
-    responseBody: response === null ? null : JSON.stringify(response),
-    bodyLost: false,
-    setCookies: [],
-    leftOut: null,
-  };
-};
+}: HandStep): Step => ({
+  method,
+  url,
+  headers,
+  body: body === null ? null : JSON.stringify(body),
+  status: 200,
+  responseBody: response === null ? null : JSON.stringify(response),
+  bodyLost: false,
+  setCookies: [],
+  leftOut: null,
+});
 
 const asHeaders = (headers: Record<string, string>): NamedValue[] =>
   Object.entries(headers).map(([name, value]) => ({ name, value }));

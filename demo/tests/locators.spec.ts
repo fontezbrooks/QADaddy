@@ -292,7 +292,7 @@ test(
     await record(
       html,
       async (page) => {
-        const before = await page.content();
+        const htmlBefore = await page.content();
         const lookUp = (at: number, options?: { hasTestIds: boolean }) =>
           page.evaluate(
             ([index, more]) => {
@@ -318,7 +318,7 @@ test(
           by: "css",
           name: "button:nth-of-type(2)",
         });
-        assert.equal(await page.content(), before);
+        assert.equal(await page.content(), htmlBefore);
       },
       (events) => assert.deepEqual(events, [])
     );

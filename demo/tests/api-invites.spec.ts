@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
-import { get, text as textOf } from "../../extension/test/helpers.ts";
+import { get, stringOf as textOf } from "../../extension/test/helpers.ts";
 import {
   UNKNOWN_ID,
   UUID_PATTERN,

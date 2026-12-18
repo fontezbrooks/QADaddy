@@ -15,7 +15,7 @@ import {
   itemAt,
   parse,
   recordOf,
-  text as textOf,
+  stringOf as textOf,
 } from "../../extension/test/helpers.ts";
 import { itemOf } from "./reading.ts";
 import type { Item } from "./reading.ts";

@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Script } from "node:vm";
 
 const FILES = {
   "as it is written": "../lib/recorder.ts",
@@ -15,7 +16,7 @@ for (const [which, file] of Object.entries(FILES)) {
 
     const text: string = recorderCall({ startedAt: 0 });
 
-    assert.doesNotThrow(() => new Function(`return ${text};`));
+    assert.doesNotThrow(() => new Script(`(${text})`));
     assert.doesNotMatch(text, /\bimport\b|\brequire\s*\(|\b__\w/u);
   });
 }

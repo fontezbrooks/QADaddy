@@ -1,4 +1,4 @@
-// The browser test (lib/browser-test.js) as text, and how locators are saved. demo/tests/browser.spec.mjs records on the
+// The browser test (lib/browser-test.ts) as text, and how locators are saved. demo/tests/browser.spec.mjs records on the
 // demo site, runs the written test with the real Playwright and checks its types.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// What is taken out of a recording when it is saved (lib/redact.js). The secrets are listed here by hand, so
+// What is taken out of a recording when it is saved (lib/redact.ts). The secrets are listed here by hand, so
 // that a rule that misses one cannot hide it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

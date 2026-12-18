@@ -26,7 +26,7 @@ const bearerChain = () => [
   makeStep({ url: `${API}/things`, headers: [{ name: 'Authorization', value: `Bearer ${JWT}` }], response: { items: [] } }),
 ];
 
-// ---------- correlate.js ----------
+// ---------- correlate.ts ----------
 
 test('a header value is linked to the earliest response that returned it', () => {
   const { links, unlinked } = correlate(csrfChain());
@@ -86,7 +86,7 @@ test('the bearer-token recording links what it did before: two ids and no header
   assert.deepEqual(unlinked, []);
 });
 
-// ---------- codegen.js ----------
+// ---------- codegen.ts ----------
 
 test('a linked header takes the value from the earlier response in both languages, with no environment variable', () => {
   const { ts, bash } = generateBoth(csrfChain());

@@ -61,7 +61,8 @@ export function elementRules() {
     throw new TypeError(`Expected an element, not ${typeof host}.`);
   };
   // A document and a shadow root find an element by its id. An element that is in neither has no such root.
-  const byId = (root: Node, id: string): Element | null | undefined => (isTree(root) ? root.getElementById(id) : undefined);
+  // As an attribute: "#" would take the letters of an old page without a doctype in any case.
+  const byId = (root: Node, id: string): Element | null | undefined => (isTree(root) ? root.querySelector(`[id="${CSS.escape(id)}"]`) : undefined);
   // The document or the shadow root that holds `node`. An element that is in neither fails as before, with a TypeError.
   const treeOf = (node: Node): Document | ShadowRoot => {
     const root = node.getRootNode();

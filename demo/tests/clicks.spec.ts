@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { type Browser, chromium } from 'playwright-core';
 import { get, itemAt, there } from '../../extension/test/helpers.ts';
 import * as clicksPage from './clicks-page.ts';
-import { executablePath, serveExtension, skip } from './panel-page.ts';
+import { executablePath, serveExtension, skip, shownText } from './panel-page.ts';
 import { type Site, build, start } from './site.ts';
 import { create, signIn, smallSite, until } from './clicks-page.ts';
 import { SETTLE_MS, PAGES, savedActions } from './clicks-shared.ts';
@@ -108,6 +108,17 @@ test('an element is named as a person sees it', { skip }, async () => {
     assert.deepEqual((await actions()).slice(1), [
       'Click "Close"', 'Click "Delete it"', 'Click "Print"', 'Click "Send"', 'Type "Rome" in "City"', 'Click "Two words"', 'Click "Card"', 'Click "Star"', 'Click "Letter"', 'Click "More"', 'Tick "Small"', 'Type "one" in "Notes"',
     ]);
+  });
+});
+
+test('the name of an element holds no hidden text, and is found by an id that is no selector', { skip }, async () => {
+  await withPage(`${site.base}/parts`, async ({ page, begin, actions, seen }) => {
+    await begin();
+    await page.click('button:has(span)');
+    await page.click('[data-testid=labelled]');
+    await seen('Click "Delete it"');
+
+    assert.deepEqual((await actions()).slice(1), ['Click "Go"', 'Click "Delete it"']);
   });
 });
 
@@ -235,6 +246,6 @@ test('when the page does not let the recorder run, the panel says so, and stops 
     await page.evaluate(() => { Reflect.set(window, 'WeakMap', Reflect.get(window, '__weakMap')); });
     await seen(`Open ${page.url()}`);
 
-    assert.equal(await panel.locator('#clicks-note').innerText(), '');
+    assert.equal(await shownText(panel.locator('#clicks-note')), '');
   });
 });

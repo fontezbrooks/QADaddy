@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { type Locator, chromium } from 'playwright-core';
 import type { Entry } from '../../extension/lib/types.ts';
 import { portOf } from '../../extension/test/helpers.ts';
 import type { Site } from './site.ts';
@@ -27,6 +27,12 @@ const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
 
 export const executablePath = process.env.CHROMIUM ?? chromium.executablePath();
 export const skip = existsSync(executablePath) ? false : `no Chromium at ${executablePath}`;
+
+/** The text of an element as a person sees it. Its textContent would hold the hidden parts too. */
+export async function shownText(locator: Locator): Promise<string> {
+  await locator.waitFor({ state: 'attached' });
+  return (await locator.allInnerTexts()).join('');
+}
 
 /** Starts a server for `handler` on a free port. Returns its address and a function that stops it. */
 export async function serve(handler: RequestListener): Promise<Site> {

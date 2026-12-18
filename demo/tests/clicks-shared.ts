@@ -23,6 +23,7 @@ export const PAGES: Record<string, (url: URL) => string> = {
     const inner = form.querySelector('pass-field').attachShadow({ mode: 'open' });
     inner.innerHTML = '<label>Plain <input name="a1" type="password"></label>';
     form.querySelector('button').onclick = () => { inner.querySelector('input').type = 'text'; };</script>`,
+  '/parts': () => '<button>Go<span hidden> away</span></button><b id=":r1:">Delete it</b><button aria-labelledby=":r1:" data-testid="labelled">x</button>',
   '/names': () => `<button aria-label="Close">x</button><span id="t">Delete it</span><button aria-labelledby="t">x</button><button><img alt="Print" width="20" height="20"></button>
     <input type="submit" value="Send"><input placeholder="City"><a href="#a"> Two
     words </a><div onclick="0">Card</div><div onclick="0" title="Star"><svg width="20" height="20"><rect width="20" height="20"/></svg></div><details><summary>More</summary></details>

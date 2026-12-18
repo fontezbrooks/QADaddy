@@ -153,12 +153,14 @@ function recorder({ startedAt, isLast = false, passwordNames }: RecorderOptions 
     (isText(child) ? child.data : isElement(child) && !child.matches(CONTROLS) ? textOf(child) : '')).join('');
   const textOfIds = (el: Element, ids: string | null): string => (ids ?? '').split(/\s+/).filter(Boolean).map((id) => {
     const root = el.getRootNode();
-    return (isTree(root) ? root.getElementById(id) : undefined)?.textContent ?? '';
+    return (isTree(root) ? root.querySelector(`[id="${CSS.escape(id)}"]`) : undefined)?.textContent ?? '';
   }).join(' ');
   // A button says its own text. What is in a field was typed, so it is no name.
   const ownText = (el: AnyElement): unknown => {
     if (el.matches(BUTTON_INPUT)) return el.value || el.alt;
-    return el.matches('input, select, textarea, iframe') || el.isContentEditable ? '' : el.innerText ?? el.textContent;
+    if (el.matches('input, select, textarea, iframe') || el.isContentEditable) return '';
+    const { innerText, textContent } = el; // innerText leaves hidden parts out, textContent does not
+    return innerText ?? textContent;
   };
   const altOf = (image: AnyElement | null): unknown => image?.alt;
   const nameOf = (el: AnyElement): string => [

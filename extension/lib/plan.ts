@@ -8,7 +8,7 @@ import {
   leaves,
   parseJson,
 } from "./correlate.ts";
-import { isSendable, ruleOf } from "./headers.ts";
+import { isSendable, ruleOf, isSecretWhateverValue } from "./headers.ts";
 import {
   PREFIX,
   PASSWORD_FIELD,
@@ -289,10 +289,9 @@ const hiddenResponses = (
   links: Link[],
   redact: boolean
 ): (string | null)[] => {
-  // By its name: the value, which an answer gave, is often an id as random as a token.
   const isSecret = (link: Link): boolean =>
     link.where === "header" &&
-    isSecretHeader({ name: headerAt(steps, link).name, value: "any" });
+    isSecretWhateverValue(headerAt(steps, link).name);
   const sent = new Set(
     redact ? links.filter(isSecret).map(({ value }) => value) : []
   );

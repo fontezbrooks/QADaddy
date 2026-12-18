@@ -12,6 +12,7 @@ import {
   parseJson,
   safeDecode,
 } from "./correlate.ts";
+import { isSecretWhateverValue } from "./headers.ts";
 import type {
   Json,
   JsonPath,
@@ -383,7 +384,7 @@ export const readSteps = (steps: Step[], links: Link[], plan: Plan): Facts => {
   // The headers of a step, in the words of `plan`, by what they say.
   const headerKind = (
     index: number,
-    { name, value, newValue }: PlannedHeader
+    { name, value, secret, newValue }: PlannedHeader
   ): HeaderKind => {
     if (COOKIE.test(name)) {
       return "cookie";
@@ -391,7 +392,12 @@ export const readSteps = (steps: Step[], links: Link[], plan: Plan): Facts => {
     if (CSRF.test(name) || ASP_NET_TOKEN.test(name)) {
       return "token";
     }
-    if (newValue !== undefined || !IDENTITY.test(name)) {
+    // What is read from a variable looks like a key or a token, by its name or by its value.
+    const saysNothing =
+      secret === undefined &&
+      !IDENTITY.test(name) &&
+      !isSecretWhateverValue(name);
+    if (newValue !== undefined || saysNothing) {
       return "plain";
     }
     const { headers } = stepAt(index);

@@ -159,6 +159,10 @@ export const ruleOf = (header: NamedValue): HeaderRule => {
     : "recorded";
 };
 
+/** True for a header that is a secret whatever its value. For one that takes its value from an earlier answer: that is often an id as random as a token. */
+export const isSecretWhateverValue = (name: string): boolean =>
+  ruleOf({ name, value: "any" }) === "secret";
+
 const isOther = ({ name }: NamedValue): boolean =>
   !KEPT_HEADER.test(name) &&
   !SECRET_HEADER.test(name) &&

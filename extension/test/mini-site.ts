@@ -7,8 +7,12 @@ import { load } from './stand-in.ts';
 interface CallOptions { method?: string; headers?: Record<string, string>; data?: unknown; maxRedirects?: number }
 /** A call that reached the site. `by` is the number of its request context. */
 export interface SiteCall { by: number; method: string; url: string; headers: Record<string, string>; data: unknown; cookies: Record<string, string | undefined>; options: CallOptions }
-/** The answer of the site. With `error` the call fails, as when the site cannot be reached. */
-export interface SiteAnswer { status: number; body?: string; cookies?: Record<string, string>; error?: string; location?: string }
+/** The answer of the site, or with `error` none: then the call fails, as when the site cannot be reached. */
+export type SiteAnswer =
+  | { status: number; body?: string; cookies?: Record<string, string>; location?: string | undefined; error?: undefined }
+  | { error: string; status?: undefined; body?: undefined; cookies?: undefined; location?: undefined };
+/** What the mini site reads of a call. */
+type SiteRequest = Pick<SiteCall, 'method' | 'url' | 'headers' | 'cookies' | 'data'>;
 /** A site: anything that answers calls. */
 export interface Site { answerTo: (call: SiteCall) => SiteAnswer }
 /** A call as it is noted: with the status that the test got, unless it failed. */
@@ -22,7 +26,7 @@ interface Faults {
   openAssets?: boolean;
   openInvites?: boolean;
   once?: boolean;
-  before?: (call: SiteCall, who: string | undefined, about: { isWrite: boolean; path: string }) => SiteAnswer | undefined;
+  before?: (call: SiteRequest, who: string | undefined, about: { isWrite: boolean; path: string }) => SiteAnswer | undefined;
 }
 interface Owned { id: string; owner: string; assetIds: string[] }
 interface Invite { id: string; roomId: string }
@@ -32,7 +36,7 @@ export const FIRST = { email: 'demo@example.com', password: 'first-password' };
 export const SECOND = { email: 'second@example.com', password: 'second-password' };
 const USERS = [FIRST, SECOND];
 
-const json = (status: number, body: unknown, more: Partial<SiteAnswer> = {}): SiteAnswer => ({ status, body: JSON.stringify(body), ...more });
+const json = (status: number, body: unknown, more: { cookies?: Record<string, string> } = {}): SiteAnswer => ({ status, body: JSON.stringify(body), ...more });
 const refuse = (status: number, error: string): SiteAnswer => json(status, { error });
 
 /**
@@ -48,7 +52,7 @@ export function miniSite(faults: Faults = {}) {
   const tokenOf = (session: string | undefined): string => `csrf-token-of-${session}`;
 
   // { user, session } of a call, or null.
-  function callerOf({ headers, cookies }: SiteCall): Caller | null {
+  function callerOf({ headers, cookies }: SiteRequest): Caller | null {
     const key = headers['X-Api-Key'];
     if (key !== undefined) return keys.has(key) ? { user: there(keys.get(key), 'the owner of the key'), key } : null;
     const session = cookies.sid;
@@ -95,7 +99,7 @@ export function miniSite(faults: Faults = {}) {
     }],
   ];
 
-  function answerTo(call: SiteCall): SiteAnswer {
+  function answerTo(call: SiteRequest): SiteAnswer {
     const path = new URL(call.url).pathname;
     const isWrite = !['GET', 'HEAD'].includes(call.method);
     if (path === '/api/auth/sign-in/email') {
@@ -136,7 +140,7 @@ function contexts(site: Site, sent: SentCall[]) {
       const inHeader = options.headers?.Cookie?.split('; ').map((pair): [string, string | undefined] => { const [name, value] = pair.split('='); return [there(name, 'the name of a cookie'), value]; });
       const call: SiteCall = { by, method: options.method ?? method, url, headers: options.headers ?? {}, data: options.data, cookies: Object.fromEntries(inHeader ?? jar), options };
       const given = site.answerTo(call);
-      if (given.error) {
+      if (given.error !== undefined) {
         sent.push(call);
         throw new Error(given.error);
       }

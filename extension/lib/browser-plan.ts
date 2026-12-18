@@ -212,6 +212,11 @@ const isMadeBy = (
     );
 };
 
+// Not by a sign-in, after which a page shows what was there. When nobody read the list before, it can have been written
+// just then: to that very address, or by the same action.
+const isSignIn = (step: Step): boolean =>
+  step.setCookies.length > 0 || /password/iu.test(step.body ?? "");
+
 /**
  * `links` without those to a record that was there before the recording: the same one has the same id in every run, and its
  * place in a list can change. An id that is new in a list, compared with the answer `before`, is the `nth` new one.
@@ -245,10 +250,6 @@ const lastingLinks = (
         keyOf(index) === keyOf(fromStep) &&
         parseJson(step.responseBody) !== undefined
     );
-    // Not by a sign-in, after which a page shows what was there. When nobody read the list before, it can have been written
-    // just then: to that very address, or by the same action.
-    const isSignIn = (step: Step): boolean =>
-      step.setCookies.length > 0 || /password/iu.test(step.body ?? "");
     const isToList = (step: Step): boolean =>
       !isGraphql(source) && withoutQuery(step.url) === withoutQuery(source.url);
     const isNear = (step: Step, index: number): boolean =>

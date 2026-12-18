@@ -418,12 +418,12 @@ for (const name of [
   });
 }
 
-test("the answer that gave the value of a header is not printed when the name says that it is a secret", () => {
-  const hiddenFor = (name: string) => {
-    const { steps, activeLinks } = chainOf(recordingOf(csrfChain(name)));
-    return buildPlan(steps, activeLinks, true).steps[1]?.hidden;
-  };
+const hiddenFor = (name: string) => {
+  const { steps, activeLinks } = chainOf(recordingOf(csrfChain(name)));
+  return buildPlan(steps, activeLinks, true).steps[1]?.hidden;
+};
 
+test("the answer that gave the value of a header is not printed when the name says that it is a secret", () => {
   assert.deepEqual(["csrf-token", "app-data", "If-Match"].map(hiddenFor), [
     "a later step sends a value from it in a secret header",
     null,
@@ -463,18 +463,18 @@ test("csrf-token is taken away in a call of its own", () => {
   );
 });
 
-test("a call that was sent with nothing but an api key counts as signed in, as one with X-Api-Key does", () => {
-  const callsWith = (name: string): string[] =>
-    refusalTest(
-      recordingOf([
-        harEntry({
-          url: `${API}/notes`,
-          headers: { [name]: "recorded-7q" },
-          second: 1,
-        }),
-      ])
-    ).calls.map(({ kind, call }) => `${kind}: ${call}`);
+const callsWith = (name: string): string[] =>
+  refusalTest(
+    recordingOf([
+      harEntry({
+        url: `${API}/notes`,
+        headers: { [name]: "recorded-7q" },
+        second: 1,
+      }),
+    ])
+  ).calls.map(({ kind, call }) => `${kind}: ${call}`);
 
+test("a call that was sent with nothing but an api key counts as signed in, as one with X-Api-Key does", () => {
   assert.deepEqual(callsWith("apikey"), ["no sign-in: GET /notes"]);
   assert.deepEqual(callsWith("apikey"), callsWith("X-Api-Key"));
 });
@@ -547,22 +547,20 @@ test("a key that was hidden in the saved file has the same stand-in in each call
   assert.match(String(values[0]), /redacted/u);
 });
 
-test("the browser test is the same with and without the headers of the page: there the page sends them", () => {
-  const visit = (headers: Record<string, string>): Recording => ({
-    ...recordingOf(
-      [SIGN_IN, MAKE, READ].map((entry) => ({
-        ...entry,
-        request: {
-          ...entry.request,
-          headers: [...named(headers), ...(entry.request.headers ?? [])],
-        },
-      }))
-    ),
-    actions: [
-      { kind: "open", page: `${API}/`, at: "2026-12-14T18:00:00.000Z" },
-    ],
-  });
+const visit = (headers: Record<string, string>): Recording => ({
+  ...recordingOf(
+    [SIGN_IN, MAKE, READ].map((entry) => ({
+      ...entry,
+      request: {
+        ...entry.request,
+        headers: [...named(headers), ...(entry.request.headers ?? [])],
+      },
+    }))
+  ),
+  actions: [{ kind: "open", page: `${API}/`, at: "2026-12-14T18:00:00.000Z" }],
+});
 
+test("the browser test is the same with and without the headers of the page: there the page sends them", () => {
   assert.equal(
     browserTest(
       visit({

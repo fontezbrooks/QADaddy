@@ -44,6 +44,18 @@ interface FoundId {
   word?: string;
 }
 
+const pick = (
+  parts: string[],
+  isWanted: (part: string) => boolean
+): FoundId[] =>
+  parts.flatMap((id, at) => {
+    if (!isWanted(id)) {
+      return [];
+    }
+    const word = OWN_ID.exec(parts[at - 1] ?? "")?.[1] || parts[at - 1];
+    return [{ id, ...(isWord(word) ? { word } : {}) }];
+  });
+
 /** The ids in the text of an address, each with the word before it, as { id, word }: "/rooms/<id>" -> { id, word: "rooms" }. */
 const idsInAddress = (
   text: string,
@@ -57,17 +69,6 @@ const idsInAddress = (
     .join("")
     .split(/[/?&=#]/u)
     .map(safeDecode);
-  const pick = (
-    parts: string[],
-    isWanted: (part: string) => boolean
-  ): FoundId[] =>
-    parts.flatMap((id, at) => {
-      if (!isWanted(id)) {
-        return [];
-      }
-      const word = OWN_ID.exec(parts[at - 1] ?? "")?.[1] || parts[at - 1];
-      return [{ id, ...(isWord(word) ? { word } : {}) }];
-    });
   // After the path only what an answer had returned: a code or a token can stand there too.
   return [
     ...pick(inPath, (part) => isIdLike(part) || isOld(part)),

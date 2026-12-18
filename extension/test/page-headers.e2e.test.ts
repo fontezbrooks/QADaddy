@@ -155,20 +155,21 @@ const start = async (
   };
 };
 
+const callOf = ({
+  method,
+  url,
+  headers,
+}: {
+  method: string;
+  url: string;
+  headers: Headers;
+}): Call => ({
+  method,
+  path: new URL(url).pathname,
+  headers: small(headers),
+});
+
 const playTest = async (script: string, env: Env): Promise<Ran> => {
-  const callOf = ({
-    method,
-    url,
-    headers,
-  }: {
-    method: string;
-    url: string;
-    headers: Headers;
-  }): Call => ({
-    method,
-    path: new URL(url).pathname,
-    headers: small(headers),
-  });
   const { sent, error } = await play(script, {
     env,
     reply: (call) => answer(...siteAnswer(callOf(call))),

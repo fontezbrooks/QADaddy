@@ -77,6 +77,9 @@ interface Call {
   setCookie?: string;
 }
 
+const time = (second: number): string =>
+  new Date(Date.UTC(2026, 11, 14, 18, 0, second)).toISOString();
+
 /** The text of a file whose calls and actions have `mark` in every field. `kind` says what else is special. */
 const fileWith = (
   mark: string,
@@ -170,8 +173,6 @@ const fileWith = (
     blocked: [leftOut, { path: `/things/${LOST}/${mark}` }],
     "left out": [leftOut],
   }[kind];
-  const time = (second: number): string =>
-    new Date(Date.UTC(2026, 11, 14, 18, 0, second)).toISOString();
   const entries = calls.map(
     (
       {

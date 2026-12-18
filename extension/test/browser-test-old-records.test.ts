@@ -132,25 +132,26 @@ test("one call is told from those of its name that the page sent before, and nth
   );
 });
 
+const cardsOf = (seconds: number, id: string, data: unknown): Entry =>
+  ask(seconds, { id }, data);
+
 test("an id of this run tells nothing apart, and the id of a record that was there before does so by its variable", () => {
-  const room = (seconds: number, id: string, data: unknown): Entry =>
-    ask(seconds, { id }, data);
   const made = textOf(
     [
       call(2, "POST", "/api/rooms", {
         status: 201,
         response: { data: { id: ID } },
       }),
-      room(5, ID, { cards: [] }),
-      room(5.1, "x", { cards: 7 }),
+      cardsOf(5, ID, { cards: [] }),
+      cardsOf(5.1, "x", { cards: 7 }),
     ],
     [open(1), click(1.9, "Make"), click(4.9, "Show")]
   );
   const old = textOf(
     [
       listOf(1.5, "/api/rooms", { id: ID }, { id: OTHER_ID }),
-      room(5, ID, { cards: [] }),
-      room(5.1, OTHER_ID, { cards: 7 }),
+      cardsOf(5, ID, { cards: [] }),
+      cardsOf(5.1, OTHER_ID, { cards: 7 }),
     ],
     [open(1), click(4.9, "Show", inRow(byText(ID)))]
   );
@@ -199,12 +200,12 @@ test("when nothing tells two calls apart, both are awaited, only what both answe
   );
 });
 
-test("when nothing tells two calls apart that were answered differently, any of the recorded statuses will do, and no field is checked", () => {
-  const answered = (seconds: number, status: number): Entry => ({
-    ...ask(seconds, { at: at(seconds) }),
-    response: { status, content: { mimeType: "text/plain", text: "ok" } },
-  });
+const answered = (seconds: number, status: number): Entry => ({
+  ...ask(seconds, { at: at(seconds) }),
+  response: { status, content: { mimeType: "text/plain", text: "ok" } },
+});
 
+test("when nothing tells two calls apart that were answered differently, any of the recorded statuses will do, and no field is checked", () => {
   const text = textOf(
     [answered(5, 200), answered(5.1, 202)],
     [open(1), click(4.9, "Show")]
@@ -239,18 +240,20 @@ test("no secret tells calls apart, also one under a plain name that was typed in
   }
 });
 
+const list = (seconds: number): Entry =>
+  ask(seconds, {
+    at: `2026-12-16T18:00:0${Math.floor(seconds)}Z`,
+    kind: "list",
+  });
+
+const ping = (seconds: number, n: number): Entry =>
+  call(seconds, "POST", "/api/ping", { body: { n } });
+
 test("a refresh and a timer are recognised when only a date, a random value or a count differs", () => {
-  const list = (seconds: number): Entry =>
-    ask(seconds, {
-      at: `2026-12-16T18:00:0${Math.floor(seconds)}Z`,
-      kind: "list",
-    });
   const refreshed = textOf(
     [list(1.5), call(5, "POST", "/api/save"), list(5.1)],
     [open(1), click(4.9, "Save")]
   );
-  const ping = (seconds: number, n: number): Entry =>
-    call(seconds, "POST", "/api/ping", { body: { n } });
   const timed = textOf(
     [ping(6, 1), ping(11, 2), ping(16, 3), call(16.1, "POST", "/api/save")],
     [open(1), click(15.9, "Save")]
@@ -365,19 +368,20 @@ test("a record that was there before is one variable, with the recorded id as it
   );
 });
 
-test("the variable of a record is named after the address or the list it stands in", () => {
-  const graphql = (path: string, value: unknown): Entry =>
-    call(1.5, "POST", "/graphql", {
-      body: { operationName: "L", query: "query L { x }" },
-      response: { data: { [path]: value } },
-    });
-  const nameIn = (entry: Entry, ...more: Entry[]): string =>
-    Object.keys(
-      recordsIn(
-        textOf([entry, ...more], [open(1), click(5, "Open", inRow(byText(ID)))])
-      )
-    ).join(",");
+const graphql = (path: string, value: unknown): Entry =>
+  call(1.5, "POST", "/graphql", {
+    body: { operationName: "L", query: "query L { x }" },
+    response: { data: { [path]: value } },
+  });
 
+const nameIn = (entry: Entry, ...more: Entry[]): string =>
+  Object.keys(
+    recordsIn(
+      textOf([entry, ...more], [open(1), click(5, "Open", inRow(byText(ID)))])
+    )
+  ).join(",");
+
+test("the variable of a record is named after the address or the list it stands in", () => {
   assert.equal(
     nameIn(listOf(1.5, "/api/categories", { id: ID })),
     "QADADDY_CATEGORY_ID"
@@ -482,15 +486,16 @@ test("an id is written into an address the way it was recorded there, and as it 
   assert.ok(text.includes(`hasText: \`\${QADADDY_ROOM_ID}\``), text);
 });
 
+const link = (id: string) => ({
+  ways: [
+    {
+      rows: [byText(id)],
+      locator: { by: "css", name: `a[href="/rooms/${id}"]` },
+    },
+  ],
+});
+
 test("a locator that holds the id of its record takes the same id as the row", () => {
-  const link = (id: string) => ({
-    ways: [
-      {
-        rows: [byText(id)],
-        locator: { by: "css", name: `a[href="/rooms/${id}"]` },
-      },
-    ],
-  });
   const id = "clx0a1b2c3d4e5";
   const old = textOf(
     [listOf(1.5, "/api/rooms", { id })],

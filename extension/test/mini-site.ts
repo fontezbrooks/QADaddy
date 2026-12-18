@@ -96,6 +96,9 @@ const json = (
 const refuse = (status: number, error: string): SiteAnswer =>
   json(status, { error });
 
+const tokenOf = (session: string | undefined): string =>
+  `csrf-token-of-${session}`;
+
 /**
  * The site. Faults: `noSignIn` (a call without a session counts as the first user's), `noToken` (the CSRF token is not
  * checked), `openRooms` ('read' or 'write': a room is open to everybody), `openAssets`, `openInvites` (the room of an invite is
@@ -113,8 +116,6 @@ export const miniSite = (faults: Faults = {}) => {
   let count = 0;
   const newId = () =>
     `00000000-0000-4000-8000-${String((count += 1)).padStart(12, "0")}`;
-  const tokenOf = (session: string | undefined): string =>
-    `csrf-token-of-${session}`;
 
   // { user, session } of a call, or null.
   const callerOf = ({ headers, cookies }: SiteRequest): Caller | null => {

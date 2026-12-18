@@ -600,6 +600,11 @@ test(
   }
 );
 
+const warnings = ({ printed }: { printed: string }) =>
+  listOf(get(testIn(printed), "annotations"), "the notes").map(
+    (note) => `${get(note, "type")}: ${get(note, "description")}`
+  );
+
 test(
   "rows without an id: the test presses the same number, and the report warns when there are more of them",
   { skip },
@@ -615,10 +620,6 @@ test(
       const same = await play(makeProject(text), {}, ["--reporter=json"]);
       site.records.unshift({ id: uuid(99), name: "Same" });
       const more = await play(makeProject(text), {}, ["--reporter=json"]);
-      const warnings = ({ printed }: { printed: string }) =>
-        listOf(get(testIn(printed), "annotations"), "the notes").map(
-          (note) => `${get(note, "type")}: ${get(note, "description")}`
-        );
 
       assert.deepEqual([same.code, warnings(same)], [0, []]);
       assert.equal(more.code, 0);
@@ -632,14 +633,15 @@ test(
   }
 );
 
+const page = (
+  isAsking: boolean
+) => `<button onclick="if (confirm('Delete Ann?')) fetch('/api/yes', { method: 'POST' })">Yes</button><button onclick="if (!confirm('Sure?')) fetch('/api/no', { method: 'POST' })">No</button>
+    <button onclick="alert('Saved'); fetch('/api/alert', { method: 'POST' })">Tell</button><button onclick="${isAsking ? "if (!confirm('New?')) return;" : ""} fetch('/api/plain', { method: 'POST' })">Plain</button>`;
+
 test(
   "questions of the browser get the answer the person gave, and one that was not asked before gets Cancel",
   { skip },
   async () => {
-    const page = (
-      isAsking: boolean
-    ) => `<button onclick="if (confirm('Delete Ann?')) fetch('/api/yes', { method: 'POST' })">Yes</button><button onclick="if (!confirm('Sure?')) fetch('/api/no', { method: 'POST' })">No</button>
-    <button onclick="alert('Saved'); fetch('/api/alert', { method: 'POST' })">Tell</button><button onclick="${isAsking ? "if (!confirm('New?')) return;" : ""} fetch('/api/plain', { method: 'POST' })">Plain</button>`;
     let isAsking = false;
     const site = await listen((call, response) =>
       call.url.startsWith("/api/")

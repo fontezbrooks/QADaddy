@@ -103,10 +103,10 @@ test("fixture demo-signin: each write was sent with the session cookie", () => {
   }
 });
 
-test("fixture demo-signin: two or three entries are no API calls, and none of those has a body", () => {
-  const isApi = ({ _resourceType: type }: Entry): boolean =>
-    type === "fetch" || type === "xhr";
+const isApi = ({ _resourceType: type }: Entry): boolean =>
+  type === "fetch" || type === "xhr";
 
+test("fixture demo-signin: two or three entries are no API calls, and none of those has a body", () => {
   const noise = loadDemoEntries().filter((entry) => !isApi(entry));
 
   assert.ok(

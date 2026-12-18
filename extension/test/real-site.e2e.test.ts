@@ -174,6 +174,9 @@ const listen = async (
   return server;
 };
 
+const list = (pairs: Record<string, string>): NamedValue[] =>
+  Object.entries(pairs).map(([name, value]) => ({ name, value }));
+
 /** Uses the app as its page does, and returns the calls as the HAR entries Chrome hands to the panel. */
 const recordVisit = async () => {
   let entries: Entry[] = [];
@@ -207,8 +210,6 @@ const recordVisit = async () => {
         setCookie.map((line) => line.split(";")[0]).join("; ")
       );
     }
-    const list = (pairs: Record<string, string>): NamedValue[] =>
-      Object.entries(pairs).map(([name, value]) => ({ name, value }));
     entries = [
       ...entries,
       {
@@ -273,10 +274,11 @@ const recordVisit = async () => {
   return { entries, accessToken };
 };
 
+const addressOf = (server: Server): string =>
+  `http://127.0.0.1:${portOf(server)}`;
+
 before(async () => {
   servers = [await listen("page", answerPage), await listen("api", answerApi)];
-  const addressOf = (server: Server): string =>
-    `http://127.0.0.1:${portOf(server)}`;
   [app, api] = [addressOf(itemAt(servers, 0)), addressOf(itemAt(servers, 1))];
   dir = mkdtempSync(path.join(tmpdir(), "qadaddy-real-site-e2e-"));
 });

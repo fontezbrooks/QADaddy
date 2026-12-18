@@ -156,13 +156,14 @@ test("a call that a service worker passes on is one step: the headers the worker
   }
 });
 
+const later = (item: Entry): Entry => ({
+  ...item,
+  startedDateTime: new Date(
+    Date.parse(String(item.startedDateTime)) + 500
+  ).toISOString(),
+});
+
 test("two like calls through a service worker stay two steps, and a call the worker makes by itself stays a step", () => {
-  const later = (item: Entry): Entry => ({
-    ...item,
-    startedDateTime: new Date(
-      Date.parse(String(item.startedDateTime)) + 500
-    ).toISOString(),
-  });
   const own = entry(`${API}/sync`, { at: 700 });
 
   const entries = [
@@ -267,23 +268,24 @@ test("links a bearer token in the base64 alphabet to the response that returned 
   }
 });
 
+const graphql = (
+  operationName: string,
+  variables: unknown,
+  response: unknown
+): Step =>
+  makeStep({
+    method: "POST",
+    url: `${API}/graphql`,
+    headers: [JSON_TYPE],
+    body: {
+      operationName,
+      query: "mutation ($id: ID!) { x(id: $id) { id } }",
+      variables,
+    },
+    response,
+  });
+
 test("links GraphQL ids in the variables: base64 with padding, a URN, a global id", () => {
-  const graphql = (
-    operationName: string,
-    variables: unknown,
-    response: unknown
-  ): Step =>
-    makeStep({
-      method: "POST",
-      url: `${API}/graphql`,
-      headers: [JSON_TYPE],
-      body: {
-        operationName,
-        query: "mutation ($id: ID!) { x(id: $id) { id } }",
-        variables,
-      },
-      response,
-    });
   for (const id of [
     "UG9zdDoxMjM0NQ==",
     "urn:example:post:7012345678901234567",
@@ -501,8 +503,9 @@ test("a token goes only to the address it was recorded for", () => {
   }
 });
 
+const key = (name: string, value: string): NamedValue => ({ name, value });
+
 test("the variable for a second address never takes the name of another header", () => {
-  const key = (name: string, value: string): NamedValue => ({ name, value });
   for (const last of [API, STATS, APP]) {
     const steps = [
       makeStep({ url: `${API}/a`, headers: [key("x-api-key", "member-1")] }),

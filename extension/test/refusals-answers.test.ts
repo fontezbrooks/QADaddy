@@ -39,12 +39,12 @@ import {
 
 // ---------- N4: what counts as refused ----------
 
-test("what counts as refused: the statuses of each kind, and never 400, 408, 422, 429, 5xx or no answer", async () => {
-  const run = (answer: SiteAnswer) =>
-    runNotes([SIGN_IN, MAKE, READ], (call, kind) =>
-      kind === "other user" ? answer : { status: 401 }
-    );
+const run = (answer: SiteAnswer) =>
+  runNotes([SIGN_IN, MAKE, READ], (call, kind) =>
+    kind === "other user" ? answer : { status: 401 }
+  );
 
+test("what counts as refused: the statuses of each kind, and never 400, 408, 422, 429, 5xx or no answer", async () => {
   for (const status of [403, 404]) {
     assert.deepEqual((await run({ status })).problems, [], String(status));
   }
@@ -78,12 +78,12 @@ test("what counts as refused: the statuses of each kind, and never 400, 408, 422
   assert.doesNotMatch(itemAt(problems, 0), /token-for/u);
 });
 
-test("what counts as refused: without sign-in a redirect to a sign-in page, which is not followed, and no other redirect", async () => {
-  const run = (location: string | undefined) =>
-    runNotes([SIGN_IN, MAKE, READ], (call, kind) =>
-      kind === "no sign-in" ? { status: 302, location } : { status: 404 }
-    );
+const runRedirect = (location: string | undefined) =>
+  runNotes([SIGN_IN, MAKE, READ], (call, kind) =>
+    kind === "no sign-in" ? { status: 302, location } : { status: 404 }
+  );
 
+test("what counts as refused: without sign-in a redirect to a sign-in page, which is not followed, and no other redirect", async () => {
   for (const location of [
     "/login?next=/notes",
     "https://id.example.com/oauth2/start",
@@ -91,26 +91,27 @@ test("what counts as refused: without sign-in a redirect to a sign-in page, whic
     "/Account/LogOn",
     "/auth/signin",
   ]) {
-    assert.deepEqual((await run(location)).problems, [], location);
+    assert.deepEqual((await runRedirect(location)).problems, [], location);
   }
   for (const location of ["/notes/", "/authors", "/", undefined]) {
     assert.match(
-      (await run(location)).problems[0] ?? "",
+      (await runRedirect(location)).problems[0] ?? "",
       /not clear/u,
       String(location)
     );
   }
   assert.ok(
-    (await run("/login")).sent.filter(({ status }) => status === 302).length ===
-      2
+    (await runRedirect("/login")).sent.filter(({ status }) => status === 302)
+      .length === 2
   );
+});
+
+const hidden = (_call: SiteCall, kind: string): SiteAnswer => ({
+  status: kind === "no sign-in" ? 404 : 410,
 });
 
 test("what counts as refused: the setting changes one kind, and takes no status that proves nothing", async () => {
   const entries = [SIGN_IN, MAKE, READ];
-  const hidden = (_call: SiteCall, kind: string): SiteAnswer => ({
-    status: kind === "no sign-in" ? 404 : 410,
-  });
 
   assert.equal((await runNotes(entries, hidden)).problems.length, 3);
   assert.deepEqual(
@@ -172,6 +173,11 @@ const UNAUTHENTICATED = JSON.stringify({
   data: null,
 });
 
+const ok = (value: unknown): SiteAnswer => ({
+  status: 200,
+  body: JSON.stringify(value),
+});
+
 /** Runs the GraphQL chain on a site that answers with the text `alone` without sign-in, and `foreign` to the second user who asks for the first one's note. */
 const runGraphql = ({
   alone = UNAUTHENTICATED,
@@ -182,10 +188,6 @@ const runGraphql = ({
 }) => {
   let id = 0;
   const answerTo = (call: SiteCall): SiteAnswer => {
-    const ok = (value: unknown): SiteAnswer => ({
-      status: 200,
-      body: JSON.stringify(value),
-    });
     if (call.url.endsWith("/login")) {
       return ok({
         accessToken: `token-for-${get(call.data, "password")}-0000000001`,
@@ -222,27 +224,28 @@ const runGraphql = ({
   );
 };
 
+const runBody = (body: unknown) =>
+  runGraphql({ foreign: JSON.stringify(body) });
+
 test("GraphQL: errors and an empty answer are told from data", async () => {
   assert.deepEqual(callsOf(GRAPHQL), [
     "no sign-in: POST /graphql AddNote",
     "no sign-in: POST /graphql Note",
     "other user: POST /graphql Note",
   ]);
-
-  const run = (body: unknown) => runGraphql({ foreign: JSON.stringify(body) });
   for (const body of [
     { data: { note: null } },
     { errors: [{ message: "Not found" }], data: { note: null } },
     { errors: [{ message: "no", extensions: { code: "FORBIDDEN" } }] },
   ]) {
-    assert.deepEqual((await run(body)).problems, [], JSON.stringify(body));
+    assert.deepEqual((await runBody(body)).problems, [], JSON.stringify(body));
   }
   assert.match(
-    itemAt((await run({ data: { note: { text: "secret" } } })).problems, 0),
+    itemAt((await runBody({ data: { note: { text: "secret" } } })).problems, 0),
     /NOT refused/u
   );
   assert.doesNotMatch(
-    itemAt((await run({ data: { note: { text: "secret" } } })).problems, 0),
+    itemAt((await runBody({ data: { note: { text: "secret" } } })).problems, 0),
     /The answer was empty/u
   );
   for (const body of [
@@ -250,7 +253,7 @@ test("GraphQL: errors and an empty answer are told from data", async () => {
     { errors: [{ message: "Forbidden" }], data: { note: { text: "x" } } },
   ]) {
     assert.match(
-      itemAt((await run(body)).problems, 0),
+      itemAt((await runBody(body)).problems, 0),
       /not clear/u,
       JSON.stringify(body)
     );
@@ -337,11 +340,12 @@ test('GraphQL: errors that say "not allowed" are a refusal of a query and of a m
   }
 });
 
+const found = (word: string) => ({
+  results: [],
+  searchToken: `search-${word}-0123456789`,
+});
+
 test('the second user goes on after a search that has a field "query" and is no GraphQL', async () => {
-  const found = (word: string) => ({
-    results: [],
-    searchToken: `search-${word}-0123456789`,
-  });
   const search = harEntry({
     method: "POST",
     url: `${API}/search`,
@@ -518,10 +522,10 @@ test("when only a second user is left to test and there is none, nothing is sent
   ]);
 });
 
-test("a mark without a kind is for all kinds, one with a kind for that one, and one that fits no call is named", () => {
-  const marks = (...openCalls: string[]) =>
-    callsOf([SIGN_IN, MAKE, READ], { ...NO_CHOICES, openCalls });
+const marks = (...openCalls: string[]) =>
+  callsOf([SIGN_IN, MAKE, READ], { ...NO_CHOICES, openCalls });
 
+test("a mark without a kind is for all kinds, one with a kind for that one, and one that fits no call is named", () => {
   assert.deepEqual(marks("GET /notes/*"), ["no sign-in: POST /notes"]);
   assert.deepEqual(marks("other user: GET  /notes/*"), [
     "no sign-in: POST /notes",

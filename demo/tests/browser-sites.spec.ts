@@ -367,6 +367,15 @@ test(
   }
 );
 
+const graphql = (seconds: number, name: string) =>
+  entry(
+    seconds,
+    "POST",
+    "/graphql",
+    { data: { [name]: 1 } },
+    { body: { operationName: name, query: "x" } }
+  );
+
 test(
   "a GraphQL call, two calls of one action and an id between them, a form, a 304 and a choice of several run as written",
   { skip },
@@ -388,14 +397,6 @@ test(
         html(response, page);
       }
     });
-    const graphql = (seconds: number, name: string) =>
-      entry(
-        seconds,
-        "POST",
-        "/graphql",
-        { data: { [name]: 1 } },
-        { body: { operationName: name, query: "x" } }
-      );
     const pick = action("select", 1, {
       element: { tag: "select", name: "Days" },
       value: "Mon, early, Wed",
@@ -475,6 +476,15 @@ test(
   }
 );
 
+const namedCall = (seconds: number, name: string) =>
+  entry(
+    seconds,
+    "POST",
+    "/graphql",
+    { data: { [name]: 1 } },
+    { body: { operationName: name } }
+  );
+
 test(
   "calls to one address at the same time each keep their own answer, in the order they were sent",
   { skip },
@@ -499,14 +509,6 @@ test(
         setTimeout(() => json(response, answer), isSlow ? 300 : 0);
       }
     });
-    const graphql = (seconds: number, name: string) =>
-      entry(
-        seconds,
-        "POST",
-        "/graphql",
-        { data: { [name]: 1 } },
-        { body: { operationName: name } }
-      );
     const rooms = [ID, "cccccccc-1111-4222-8333-dddddddddddd"].map((id, n) =>
       entry(
         3.1 + n / 100,
@@ -517,8 +519,8 @@ test(
       )
     );
     const entries = [
-      graphql(3, "Slow"),
-      graphql(3.01, "Fast"),
+      namedCall(3, "Slow"),
+      namedCall(3.01, "Fast"),
       ...rooms,
       entry(9, "DELETE", "/api/rooms/cccccccc-1111-4222-8333-dddddddddddd", {}),
     ];

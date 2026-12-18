@@ -81,6 +81,11 @@ export interface NotesOptions {
   real?: (call: SiteCall, who: string) => SiteAnswer | undefined;
 }
 
+const ok = (body: unknown, status = 200): SiteAnswer => ({
+  status,
+  body: JSON.stringify(body),
+});
+
 /** Runs the notes chain against answers of its own: `refused(call, kind)` gives the answer to the calls that should be refused. */
 export const runNotes = (
   entries: Entry[],
@@ -101,10 +106,6 @@ export const runNotes = (
     const who = /token-for-(?<user>\w)/u.exec(
       call.headers.Authorization ?? ""
     )?.[1];
-    const ok = (body: unknown, status = 200): SiteAnswer => ({
-      status,
-      body: JSON.stringify(body),
-    });
     if (pathOf(call) === "/login") {
       return get(call.data, "password") === "wrong"
         ? { status: 401 }

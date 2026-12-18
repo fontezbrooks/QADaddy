@@ -54,11 +54,12 @@ test("without a write, the reads that started within a second are checked", () =
   });
 });
 
+const slow = (seconds: number, path: string, time: number): Entry => ({
+  ...call(seconds, "GET", path),
+  time,
+});
+
 test("a read that the page sends as soon as it has another answer is checked, however late, and one that comes a moment after is not", () => {
-  const slow = (seconds: number, path: string, time: number): Entry => ({
-    ...call(seconds, "GET", path),
-    time,
-  });
   const text = textOf(
     [
       slow(5, "/api/me", 1500),
@@ -158,8 +159,9 @@ test("a write while typing, or shortly after the field was left, belongs to the 
   assert.deepEqual(waits(text)['Type "long" in "Text"'], ["POST /api/draft"]);
 });
 
+const poll = (seconds: number): Entry => call(seconds, "POST", "/api/poll");
+
 test("a call that the page repeats by itself is not awaited, also when it fell together with a click", () => {
-  const poll = (seconds: number): Entry => call(seconds, "POST", "/api/poll");
   const text = textOf(
     [poll(6), poll(11), poll(16), call(16.1, "POST", "/api/rooms")],
     [open(1), click(15.9, "Create")]
@@ -172,8 +174,9 @@ test("a call that the page repeats by itself is not awaited, also when it fell t
   );
 });
 
+const save = (seconds: number): Entry => call(seconds, "POST", "/api/save");
+
 test("a call that one page repeats by itself is still awaited after a click on another page", () => {
-  const save = (seconds: number): Entry => call(seconds, "POST", "/api/save");
   const away = { page: `${SITE}/review` };
   const text = textOf(
     [save(6), save(11), save(30)],
@@ -229,11 +232,12 @@ for (const [name, [before, seconds, after]] of Object.entries(TIMERS)) {
   });
 }
 
+const to = (seconds: number, name: string) => ({
+  ...click(seconds, name),
+  page: `${SITE}/${name}`,
+});
+
 test("a timer is known too when a click came between each two of its calls, so that every page saw one of them", () => {
-  const to = (seconds: number, name: string) => ({
-    ...click(seconds, name),
-    page: `${SITE}/${name}`,
-  });
   const text = textOf(
     [unread(5), unread(15), unread(25), unread(35)],
     [open(1), to(4.97, "a"), to(8, "b"), to(18, "c"), to(34.97, "d")]
@@ -245,8 +249,9 @@ test("a timer is known too when a click came between each two of its calls, so t
   );
 });
 
+const list = (seconds: number): Entry => call(seconds, "GET", "/api/lists");
+
 test("a call that only clicks make is awaited, also when they came at equal distances, and so is one that came once more by itself on the next page", () => {
-  const list = (seconds: number): Entry => call(seconds, "GET", "/api/lists");
   const clicked = signedIn(
     [list(10), list(20), list(30)],
     [click(9.97, "A"), click(19.97, "B"), click(29.97, "C")]
@@ -267,9 +272,10 @@ test("a call that only clicks make is awaited, also when they came at equal dist
   });
 });
 
+const part = (seconds: number, from: unknown): Entry =>
+  call(seconds, "GET", `/api/records?from=${from}`);
+
 test("the parts of a list that came while it was scrolled do not make a timer of the part that a click on another page reads", () => {
-  const part = (seconds: number, from: unknown): Entry =>
-    call(seconds, "GET", `/api/records?from=${from}`);
   const text = signedIn(
     [
       part(5.2, 0),
@@ -289,7 +295,6 @@ test("the parts of a list that came while it was scrolled do not make a timer of
 });
 
 test("a click on another page that makes the call of a slow timer two seconds off its time is still awaited", () => {
-  const save = (seconds: number): Entry => call(seconds, "POST", "/api/save");
   const text = textOf(
     [save(65), save(125), save(187)],
     [
@@ -303,7 +308,6 @@ test("a click on another page that makes the call of a slow timer two seconds of
 });
 
 test("a call that can have been sent before the click says which one since the page opened it is", () => {
-  const list = (seconds: number): Entry => call(seconds, "GET", "/api/lists");
   const text = textOf(
     [list(1.5), list(5), list(9), call(9.1, "GET", "/api/menu")],
     [open(1), click(4.9, "Again"), click(8.9, "Menu")]
@@ -325,7 +329,6 @@ test("a call that can have been sent before the click says which one since the p
 });
 
 test("on a new page the count begins again, and the action that led there still belongs to the page before", () => {
-  const list = (seconds: number): Entry => call(seconds, "GET", "/api/lists");
   const away = { page: `${SITE}/rooms` };
   const text = textOf(
     [list(1.5), list(5), list(9)],

@@ -306,6 +306,8 @@ const checkVariables = (tests: Test[]): void => {
   }
 };
 
+const plain = (address: string): string => address.trim().toLowerCase();
+
 /**
  * What a refusal test tests in this run, and what it cannot, as lines. Throws when both accounts are the same one, and when nothing is left to test.
  */
@@ -324,7 +326,6 @@ const untested = ({
   );
   const start = `${file}: NOT tested as another user:`;
   const account = second.firstAddress;
-  const plain = (address: string): string => address.trim().toLowerCase();
   // `account.name` is null when the recorded address is in no variable.
   if (
     account !== null &&

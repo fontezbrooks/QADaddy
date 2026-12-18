@@ -30,11 +30,12 @@ const isIdName = (name: string): boolean =>
   !FIELD_NAME.test(name) ||
   (isIdLike(name) && (STAND_IN.test(name) || name.split(/\d+/u).length !== 2));
 
+const isUnderOwnName = ([name, value]: [string, unknown]): boolean =>
+  isObject(value) && NAMING_FIELDS.some((field) => value[field] === name);
+
 /** True for an object that is used as a lookup: { [id]: record }. Another run has other names in it. */
 const isLookup = (object: Record<string, unknown>): boolean => {
   const entries = Object.entries(object);
-  const isUnderOwnName = ([name, value]: [string, unknown]): boolean =>
-    isObject(value) && NAMING_FIELDS.some((field) => value[field] === name);
   return (
     entries.some(([name]) => isIdName(name)) ||
     (entries.length > 0 && entries.every(isUnderOwnName))

@@ -224,6 +224,9 @@ export const requestFields = (step: Step): RequestField[] => [
   ),
 ];
 
+const isSecret = ({ keys }: RequestField): boolean =>
+  keys.some((key) => SECRET_FIELD.test(key));
+
 /**
  * The query parameters, JSON body fields and form fields that hold a secret: a non-empty string
  * under a secret-looking name. A linked value is never one, because it comes from an earlier response.
@@ -246,8 +249,6 @@ export const secretFields = (steps: Step[], links: Link[]): SecretField[] =>
     ): field is RequestField & { value: string } =>
       typeof field.value === "string" && field.value !== "" && !isLinked(field);
     const usable = requestFields(step).filter(isUsable);
-    const isSecret = ({ keys }: RequestField): boolean =>
-      keys.some((key) => SECRET_FIELD.test(key));
     const signsIn = usable.some(
       (field) =>
         field.where !== "query" &&

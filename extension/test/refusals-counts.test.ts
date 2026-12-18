@@ -59,30 +59,32 @@ test("a call that the page sent before the sign-in too, with other values, is te
   assert.doesNotMatch(itemAt(problems, 1), /before the sign-in too/u);
 });
 
+const query = (
+  operation: Record<string, unknown>,
+  second: number,
+  headers: Record<string, string>,
+  variables: unknown
+): Entry =>
+  harEntry({
+    method: "POST",
+    url: `${API}/graphql`,
+    headers,
+    body: { ...operation, variables },
+    response: { data: { a: 1 } },
+    second,
+  });
+
+const isMarked = (
+  first: Record<string, unknown>,
+  then: Record<string, unknown>
+): boolean =>
+  made([
+    query(first, 0, {}, { of: 1 }),
+    SIGN_IN,
+    query(then, 3, BEARER, { of: 2 }),
+  ]).text.includes("isAlsoBefore: true");
+
 test("the same call before the sign-in is known by the operation of GraphQL, not by the address alone", () => {
-  const query = (
-    operation: Record<string, unknown>,
-    second: number,
-    headers: Record<string, string>,
-    variables: unknown
-  ): Entry =>
-    harEntry({
-      method: "POST",
-      url: `${API}/graphql`,
-      headers,
-      body: { ...operation, variables },
-      response: { data: { a: 1 } },
-      second,
-    });
-  const isMarked = (
-    first: Record<string, unknown>,
-    then: Record<string, unknown>
-  ): boolean =>
-    made([
-      query(first, 0, {}, { of: 1 }),
-      SIGN_IN,
-      query(then, 3, BEARER, { of: 2 }),
-    ]).text.includes("isAlsoBefore: true");
   const [flags, me] = [
     { operationName: "Flags", query: "query Flags { a }" },
     { operationName: "Me", query: "query Me { a }" },
@@ -100,18 +102,20 @@ test("the same call before the sign-in is known by the operation of GraphQL, not
 
 // ---------- the numbers ----------
 
-test("the numbers of the steps add up: tested, the same again, left out, and not signed in", () => {
-  const list = (second: number): Entry =>
-    harEntry({
-      url: `${API}/notes`,
-      headers: BEARER,
-      response: [{ id: UUID }],
-      second,
-    });
-  const error = (second: number): Entry => ({
-    ...harEntry({ url: `${API}/broken?at=${second}`, headers: BEARER, second }),
-    response: { status: 500, headers: [], content: {} },
+const list = (second: number): Entry =>
+  harEntry({
+    url: `${API}/notes`,
+    headers: BEARER,
+    response: [{ id: UUID }],
+    second,
   });
+
+const error = (second: number): Entry => ({
+  ...harEntry({ url: `${API}/broken?at=${second}`, headers: BEARER, second }),
+  response: { status: 500, headers: [], content: {} },
+});
+
+test("the numbers of the steps add up: tested, the same again, left out, and not signed in", () => {
   const entries = [
     harEntry({ url: `${API}/open`, second: 0 }),
     SIGN_IN,
@@ -299,9 +303,10 @@ test("which steps get a test: a write that has its CSRF token in its body too is
   );
 });
 
+const id = (number: number): string =>
+  `11111111-1111-4111-8111-${String(number).padStart(12, "0")}`;
+
 test("a long chain in which each record hangs under the two before it is planned at once", () => {
-  const id = (number: number): string =>
-    `11111111-1111-4111-8111-${String(number).padStart(12, "0")}`;
   const chain = Array.from({ length: 45 }, (_, at) =>
     harEntry({
       method: "POST",

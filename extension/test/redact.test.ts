@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chainOf, fromHar, toHar } from '../lib/recording.ts';
-import { harEntry, jwt } from './helpers.ts';
+import type { Entry, NamedValue, Recording } from '../lib/types.ts';
+import { entriesIn, get, harEntry, itemAt, jwt, listOf, parse, recordOf, text, there } from './helpers.ts';
 
 const API = 'https://api.test';
 const APP = 'https://app.test';
@@ -15,21 +16,21 @@ const MULTIPART = `multipart/form-data; boundary=${BOUNDARY}`;
 const TEXT = { mimeType: 'text/plain' };
 const MAX_SEARCH_MS = 2_000;
 
-const recordingOf = (entries) => ({ entries, origins: [], untickedLinks: [], skipFields: [], isCleaned: false });
-const save = (entries) => toHar(recordingOf(entries), { version: '0.1.0' });
-const opened = (entries) => fromHar(save(entries).text);
-const post = (path, body, more = {}) => harEntry({ method: 'POST', url: `${API}${path}`, body, ...more });
-const multipart = (fields) =>
+const recordingOf = (entries: Entry[]): Recording => ({ entries, origins: [], untickedLinks: [], skipFields: [], isCleaned: false, refusals: { statuses: {}, openCalls: [] }, actions: [] });
+const save = (entries: Entry[]) => toHar(recordingOf(entries), { version: '0.1.0' });
+const opened = (entries: Entry[]): Recording => fromHar(save(entries).text);
+const post = (path: string, body: unknown, more: Omit<Parameters<typeof harEntry>[0], 'url'> = {}): Entry => harEntry({ method: 'POST', url: `${API}${path}`, body, ...more });
+const multipart = (fields: [disposition: string, value: string][]): string =>
   `${fields.map(([disposition, value]) => `--${BOUNDARY}\r\nContent-Disposition: form-data; ${disposition}\r\n\r\n${value}\r\n`).join('')}--${BOUNDARY}--\r\n`;
 
 // Every form a value can have in the file: plain, in a JSON text inside the JSON file, and percent-encoded.
-const formsOf = (value) => {
+const formsOf = (value: string): string[] => {
   const quoted = JSON.stringify(value).slice(1, -1);
   return [value, quoted, JSON.stringify(quoted).slice(1, -1), encodeURIComponent(value), new URLSearchParams([['', value]]).toString().slice(1)];
 };
 
 /** Fails when a secret is anywhere in the saved file, and returns what saving said. */
-function checkGone(entries, secrets) {
+function checkGone(entries: Entry[], secrets: string[]) {
   const saved = save(entries);
   for (const secret of secrets) {
     for (const form of formsOf(secret)) assert.ok(!saved.text.includes(form), `${form} is still in the file`);
@@ -38,18 +39,18 @@ function checkGone(entries, secrets) {
 }
 
 /** The same, and the file still gives the script the recording gives. */
-function checkClean(entries, secrets) {
+function checkClean(entries: Entry[], secrets: string[]): void {
   assert.equal(checkGone(entries, secrets).isSameScript, true, 'the file gives the same script');
 }
 
 /** The same, for a secret the script itself holds: saving must say that the script differs. */
-function checkReported(entries, secrets) {
+function checkReported(entries: Entry[], secrets: string[]): void {
   assert.equal(checkGone(entries, secrets).isSameScript, false, 'saving says that the script differs');
 }
 
 // ---------- the recordings ----------
 
-const RECORDED = {
+const RECORDED: Record<string, string[]> = {
   'clock-room-chain': ['demo-token'],
   'demo-signin-chain': [PASSWORD, 'dTkiS2C0ERxU9RbHp7rv5LLVRyZ83naL', 'R31cfx0QvjDHY3HkT4X1mhxt5ezazwpxKG1hu6AIS64'],
   'demo-csrf-chain': [PASSWORD, 'WZTHswdgyXzaf3oLIdg6QeGsfeaD8DYx', 'ZPhVLyVSZzAyyEHdkcIxDkHqUfR7Ce0A85Ref81drFQ', '3c3fed2d0c3e95aea990f8d2c37331dc98f28bcb74dababb8b199218fd69c6fd'],
@@ -57,7 +58,7 @@ const RECORDED = {
   'demo-share-chain': [PASSWORD, 'b7RKCSZhtjLY37jAO3Mmq9c0n37Z4aJT', 'ANDQCNAAtXRo0ZySUwDfECfvdEAn8JTbfdYEVMDP4G0', '59473d2a5a307f777decb2f3147c2b02d526a95569f07f8c4e85cd7188992061'],
   'demo-action-chain': [PASSWORD, 'TQXK6BNZDSEhcAAk7gSxeQS09fddlxCa', 'krfj7qEk5uYgxZummsxS59Aioc3fREjzfrm8mgrFkPc', 'f438c61272c6ecf8446135b20f55efe8594bec0817c354f29c3ecb24c6937def'],
 };
-const loadFixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.har.json`, import.meta.url), 'utf8')).log.entries;
+const loadFixture = (name: string): Entry[] => entriesIn(readFileSync(new URL(`./fixtures/${name}.har.json`, import.meta.url), 'utf8'), name);
 
 for (const [name, secrets] of Object.entries(RECORDED)) {
   test(`${name}: the password, the session, the tokens and the key are not in the file`, () => {
@@ -85,7 +86,7 @@ test('secrets in a form, and the other fields stay as they were typed', () => {
   const entries = [post('/login', 'user%5Bpassword%5D=p%26w+1&note=a+b%2Bc&&token=ab%2B%2F9kPq2xYz%3D%3D', { type: FORM })];
 
   checkClean(entries, ['p&w 1', 'ab+/9kPq2xYz==']);
-  assert.match(opened(entries).entries[0].request.postData.text, /^user%5Bpassword%5D=[^&]+&note=a\+b%2Bc&&token=[^&]+$/);
+  assert.match(text(get(opened(entries).entries, 0, 'request', 'postData', 'text'), 'the body'), /^user%5Bpassword%5D=[^&]+&note=a\+b%2Bc&&token=[^&]+$/);
 });
 
 test('secrets in a multipart body', () => {
@@ -93,7 +94,7 @@ test('secrets in a multipart body', () => {
   const entries = [post('/login', body, { type: MULTIPART })];
 
   checkClean(entries, ['hunter2']);
-  assert.match(opened(entries).entries[0].request.postData.text, /hello[^]*plain text/);
+  assert.match(text(get(opened(entries).entries, 0, 'request', 'postData', 'text'), 'the body'), /hello[^]*plain text/);
 });
 
 test('a JWT: its stand-in says when it expires and nothing else', () => {
@@ -102,10 +103,10 @@ test('a JWT: its stand-in says when it expires and nothing else', () => {
   const signedIn = [post('/login', { password: 'x' }, { response: { accessToken: token } }), harEntry({ url: `${API}/me`, headers, second: 1 })];
   const alone = [harEntry({ url: `${API}/me`, headers })];
 
-  checkClean(signedIn, [token, token.split('.')[1]]);
-  checkClean(alone, [token, token.split('.')[1]]);
-  const [, claims] = opened(alone).entries[0].request.headers[0].value.split('.');
-  assert.deepEqual(JSON.parse(atob(claims)), { exp: 1700000000 });
+  checkClean(signedIn, [token, itemAt(token.split('.'), 1)]);
+  checkClean(alone, [token, itemAt(token.split('.'), 1)]);
+  const [, claims] = text(get(opened(alone).entries, 0, 'request', 'headers', 0, 'value'), 'the header').split('.');
+  assert.deepEqual(parse(atob(there(claims, 'the claims'))), { exp: 1700000000 });
 });
 
 test('a token of digits only, as a number and as text', () => {
@@ -115,7 +116,7 @@ test('a token of digits only, as a number and as text', () => {
   ];
 
   checkClean(entries, ['12345678']);
-  assert.equal(typeof JSON.parse(opened(entries).entries[0].response.content.text).token, 'number');
+  assert.equal(typeof get(parse(text(get(opened(entries).entries, 0, 'response', 'content', 'text'), 'the answer')), 'token'), 'number');
 });
 
 test('a token in a path and a query keeps its kind, so the links and the encoding stay', () => {
@@ -137,7 +138,7 @@ test('headers: authorization of any kind and keys without "X-", and the scheme w
   const entries = [harEntry({ url: API, headers }), harEntry({ url: API, headers: { Authorization: 'Bearer short' }, second: 1 })];
 
   checkClean(entries, ['6629fae49393a053', 'dXNlcjpwYXNz', 'anon-key-123456', 'glpat-x1y2z3w4v5', '0011223344556677', 'short']);
-  assert.match(opened(entries).entries[1].request.headers[0].value, /^Bearer /);
+  assert.match(text(get(opened(entries).entries, 1, 'request', 'headers', 0, 'value'), 'the header'), /^Bearer /);
 });
 
 test('cookies: every value goes, the names and the rest stay, and a deleted cookie stays deleted', () => {
@@ -148,7 +149,7 @@ test('cookies: every value goes, the names and the rest stay, and a deleted cook
   ];
 
   checkClean(entries, ['abc123def456', 'dark', 'flag']);
-  assert.match(opened(entries).entries[0].response.headers[0].value, /^sid=[^;]+; Path=\/; HttpOnly; Max-Age=60\ntheme=[^;]+; Path=\/\nold=; Max-Age=0$/);
+  assert.match(text(get(opened(entries).entries, 0, 'response', 'headers', 0, 'value'), 'the header'), /^sid=[^;]+; Path=\/; HttpOnly; Max-Age=60\ntheme=[^;]+; Path=\/\nold=; Max-Age=0$/);
 });
 
 test('in an answer: tokens under any secret name, in lists and parents, and a session id', () => {
@@ -159,18 +160,18 @@ test('in an answer: tokens under any secret name, in lists and parents, and a se
   const entries = [post('/login', {}, { response })];
 
   checkClean(entries, ['sess-abc123def', 't0ken-one-111', 't0ken-two-222', 'k-123456-abcdef', 'x1y2z3w4v5u6', 'aaaa-1111', 'bbbb-2222', '445566']);
-  assert.equal(JSON.parse(opened(entries).entries[0].response.content.text).name, 'Lobby');
+  assert.equal(get(parse(text(get(opened(entries).entries, 0, 'response', 'content', 'text'), 'the answer')), 'name'), 'Lobby');
 });
 
 test('in an answer: a short number is a secret under the name of a code, and a count under another name', () => {
   const response = { otp: 4711, pin: 1234, passcode: 99, backupCodes: [8812, 8813], usage: { tokens: 42 }, session: { views: 7 }, key: 3 };
   const entries = [harEntry({ url: API, response })];
-  const cleaned = JSON.parse(opened(entries).entries[0].response.content.text);
+  const cleaned = parse(text(get(opened(entries).entries, 0, 'response', 'content', 'text'), 'the answer'));
 
   checkClean(entries, ['4711', '1234', '8812', '8813']);
-  assert.notEqual(cleaned.passcode, 99);
-  assert.ok([cleaned.otp, cleaned.pin, cleaned.passcode, ...cleaned.backupCodes].every(Number.isInteger), 'a number stays a number');
-  assert.deepEqual([cleaned.usage.tokens, cleaned.session.views, cleaned.key], [42, 7, 3]);
+  assert.notEqual(get(cleaned, 'passcode'), 99);
+  assert.ok([get(cleaned, 'otp'), get(cleaned, 'pin'), get(cleaned, 'passcode'), ...listOf(get(cleaned, 'backupCodes'), 'the codes')].every(Number.isInteger), 'a number stays a number');
+  assert.deepEqual([get(cleaned, 'usage', 'tokens'), get(cleaned, 'session', 'views'), get(cleaned, 'key')], [42, 7, 3]);
 });
 
 test('a plain word that is also a password is removed as the password, and where an answer repeats it', () => {
@@ -182,23 +183,23 @@ test('a plain word that is also a password is removed as the password, and where
   const [login, room, page] = opened(entries).entries;
 
   assert.equal(save(entries).isSameScript, true);
-  assert.notEqual(JSON.parse(login.request.postData.text).password, 'demo');
-  assert.equal(JSON.parse(login.request.postData.text).name, 'demo');
-  assert.notEqual(JSON.parse(login.response.content.text).typed, 'demo');
-  assert.equal(JSON.parse(room.request.postData.text).name, 'demo');
-  assert.equal(page.request.url, `${API}/demo`);
+  assert.notEqual(get(parse(text(get(login, 'request', 'postData', 'text'), 'the body')), 'password'), 'demo');
+  assert.equal(get(parse(text(get(login, 'request', 'postData', 'text'), 'the body')), 'name'), 'demo');
+  assert.notEqual(get(parse(text(get(login, 'response', 'content', 'text'), 'the answer')), 'typed'), 'demo');
+  assert.equal(get(parse(text(get(room, 'request', 'postData', 'text'), 'the body')), 'name'), 'demo');
+  assert.equal(get(page, 'request', 'url'), `${API}/demo`);
 });
 
 test('an empty secret stays empty', () => {
   const [entry] = opened([post('/login', { password: '', token: null }, { response: { token: '' } })]).entries;
 
-  assert.deepEqual(JSON.parse(entry.request.postData.text), { password: '', token: null });
-  assert.deepEqual(JSON.parse(entry.response.content.text), { token: '' });
+  assert.deepEqual(parse(text(get(entry, 'request', 'postData', 'text'), 'the body')), { password: '', token: null });
+  assert.deepEqual(parse(text(get(entry, 'response', 'content', 'text'), 'the answer')), { token: '' });
 });
 
 test('one secret has one stand-in, two secrets have two', () => {
   const entries = [post('/a', { password: 'one' }), post('/b', { password: 'two' }, { second: 1 }), post('/c', { password: 'one' }, { second: 2 })];
-  const [a, b, c] = chainOf(opened(entries)).steps.map(({ body }) => JSON.parse(body).password);
+  const [a, b, c] = chainOf(opened(entries)).steps.map(({ body }) => get(parse(String(body)), 'password'));
 
   assert.equal(a, c);
   assert.notEqual(a, b);
@@ -210,11 +211,11 @@ test('one secret has one stand-in, two secrets have two', () => {
 test('the address of the page in Referer, and the HTTP/2 path, hold the query string too', () => {
   const headers = { Referer: `${APP}/reset?token=abc&lang=en`, ':path': '/b?password=hunter2', ':authority': 'api.test' };
   const entries = [harEntry({ url: `${API}/b?password=hunter2`, headers })];
-  const [referer, , authority] = opened(entries).entries[0].request.headers;
+  const [referer, , authority]: (NamedValue | undefined)[] = there(itemAt(opened(entries).entries, 0).request.headers, 'the headers');
 
   checkClean(entries, ['token=abc', 'hunter2']);
-  assert.match(referer.value, /^https:\/\/app\.test\/reset\?token=[^&]+&lang=en$/);
-  assert.equal(authority.value, 'api.test');
+  assert.match(there(referer, 'Referer').value, /^https:\/\/app\.test\/reset\?token=[^&]+&lang=en$/);
+  assert.equal(there(authority, ':authority').value, 'api.test');
 });
 
 test('a name and password in the address itself, and what follows "#"', () => {
@@ -225,7 +226,7 @@ test('a signed link in an answer', () => {
   const entries = [harEntry({ url: API, response: { url: 'https://files.test/a.png?X-Amz-Credential=AKIA123%2Fx&X-Amz-Signature=deadbeef0011&w=5' } })];
 
   checkClean(entries, ['AKIA123', 'deadbeef0011']);
-  assert.match(opened(entries).entries[0].response.content.text, /files\.test\/a\.png[^"]*w=5/);
+  assert.match(text(get(opened(entries).entries, 0, 'response', 'content', 'text'), 'the answer'), /files\.test\/a\.png[^"]*w=5/);
 });
 
 test('JSON inside a text of an answer', () => {
@@ -340,10 +341,10 @@ test('a known token as a field name in an answer, as the first and as the tenth 
   const entry = harEntry({ url: API, headers: { Authorization: 'Bearer abc123def456' }, response: { users: { abc123def456: { name: 'x' } }, carts: { cart_abc123def456: { size: 1 } } }, second: 9 });
   const others = Array.from({ length: 9 }, (_, index) => harEntry({ url: `${API}/${index}`, headers: { Authorization: `Bearer other${index}abc1` }, second: index }));
 
-  for (const [entries, standIn] of [[[entry], 'qadaddy-redacted-1'], [[...others, entry], 'qadaddy-redacted-10']]) {
+  for (const [entries, standIn] of [[[entry], 'qadaddy-redacted-1'], [[...others, entry], 'qadaddy-redacted-10']] satisfies [Entry[], string][]) {
     checkClean(entries, ['abc123def456']);
-    const { users, carts } = JSON.parse(opened(entries).entries.at(-1).response.content.text);
-    assert.deepEqual([Object.keys(users), Object.keys(carts)], [[standIn], [`cart_${standIn}`]]);
+    const answer = parse(text(get(opened(entries).entries.at(-1), 'response', 'content', 'text'), 'the answer'));
+    assert.deepEqual([Object.keys(recordOf(get(answer, 'users'), 'the users')), Object.keys(recordOf(get(answer, 'carts'), 'the carts'))], [[standIn], [`cart_${standIn}`]]);
   }
 });
 
@@ -363,7 +364,7 @@ test('names that look like a value stay, and so does the same word elsewhere', (
   const entries = [post('/t', { token_type_hint: 'refresh_token', refresh_token: 'rrr111sss222' }), post('/t', { grant_type: 'refresh_token' }, { second: 1 })];
 
   assert.equal(save(entries).isSameScript, true);
-  assert.deepEqual(Object.keys(JSON.parse(opened(entries).entries[0].request.postData.text)), ['token_type_hint', 'refresh_token']);
+  assert.deepEqual(Object.keys(recordOf(parse(text(get(opened(entries).entries, 0, 'request', 'postData', 'text'), 'the body')), 'the body')), ['token_type_hint', 'refresh_token']);
 });
 
 test('a value the script has to send stays when only its name in an answer looks secret', () => {

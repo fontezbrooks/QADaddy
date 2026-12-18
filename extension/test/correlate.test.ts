@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate, isIdLike } from '../lib/correlate.ts';
 import { isApiEntry, parseOrigins, toSteps } from '../lib/har.ts';
-import { DEMO_ORIGIN, loadEntries, loadSteps, loadWriteSteps, makeStep, responseId } from './helpers.ts';
+import { DEMO_ORIGIN, itemAt, loadEntries, loadSteps, loadWriteSteps, makeStep, responseId, there } from './helpers.ts';
 
 const UUID_A = '3f2b8c1e-9d4a-4b7f-8e21-5c6d7a8b9c0d';
 const API = 'https://api.test';
@@ -25,7 +25,7 @@ test('an empty origin list keeps fetch/XHR calls to every origin but still drops
 });
 
 test('drops CORS preflights and falls back to the response type when _resourceType is missing', () => {
-  const entry = (overrides) => ({
+  const entry = (overrides: Record<string, unknown>) => ({
     request: { method: 'GET', url: `${API}/things` },
     response: { content: { mimeType: 'application/json' } },
     ...overrides,
@@ -43,7 +43,7 @@ test('decodes a base64 response body', () => {
     response: { status: 200, content: { text: btoa('{"id":"é"}'.replace('é', 'Ã©')), encoding: 'base64' } },
   }]);
 
-  assert.equal(step.responseBody, '{"id":"é"}');
+  assert.equal(there(step, 'the step').responseBody, '{"id":"é"}');
 });
 
 test('parses a comma or space separated origin list and reports what it cannot parse', () => {
@@ -75,8 +75,8 @@ test('links the demo chain: room id in the URL path and asset id in the JSON bod
 
   assert.deepEqual(unlinked, []);
   assert.deepEqual(links.map(({ key, ...link }) => link), [
-    { toStep: 2, where: 'path', at: 3, toType: 'string', value: responseId(steps[1]), fromStep: 1, fromPath: ['data', 'id'], fromType: 'string' },
-    { toStep: 2, where: 'body', at: ['assetId'], toType: 'string', value: responseId(steps[0]), fromStep: 0, fromPath: ['data', 'id'], fromType: 'string' },
+    { toStep: 2, where: 'path', at: 3, toType: 'string', value: responseId(itemAt(steps, 1)), fromStep: 1, fromPath: ['data', 'id'], fromType: 'string' },
+    { toStep: 2, where: 'body', at: ['assetId'], toType: 'string', value: responseId(itemAt(steps, 0)), fromStep: 0, fromPath: ['data', 'id'], fromType: 'string' },
   ]);
   assert.equal(new Set(links.map((link) => link.key)).size, 2);
 });

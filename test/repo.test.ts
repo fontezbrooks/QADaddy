@@ -17,8 +17,8 @@ const inFolder = (folder: string, extension: string, names: string): string[] =>
 const NOT_PORTED_YET = [
   ...inFolder('cli', '.js', 'test/cli.test'),
   ...inFolder('extension/test', '.test.js', `
-    actions browser-test codegen cookies.e2e cookies correlate demo-action demo-api-key demo-csrf demo-share demo-signin expiry fields form
-    headers left-out name playwright real-site.e2e real-site recording redact.e2e redact refusals run.e2e script-hashes`),
+    actions browser-test codegen cookies.e2e cookies fields headers left-out playwright real-site.e2e real-site recording redact.e2e redact
+    refusals run.e2e`),
   ...inFolder('demo/tests', '.mjs', 'clicks-page panel-page proxy record-fixture site'),
   ...inFolder('demo/tests', '.spec.mjs', 'actions api browser cli-browser cli clicks locators panel playwright presses refusals replay rotation'),
 ];

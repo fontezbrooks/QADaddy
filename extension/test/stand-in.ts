@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { at } from './helpers.ts';
+import { itemAt } from './helpers.ts';
 import type { Step } from '../lib/types.ts';
 
 const STAND_IN = `
@@ -60,7 +60,7 @@ export const answer = (status: number, body: unknown) => {
 /** Answers each request with what was recorded for it. */
 export const asRecorded = (steps: Step[]): Reply => {
   const sent = steps.filter((step) => !step.leftOut);
-  return (_call, index) => answer(at(sent, index).status, at(sent, index).responseBody ?? '');
+  return (_call, index) => answer(itemAt(sent, index).status, itemAt(sent, index).responseBody ?? '');
 };
 
 /** Loads the file with `env` set and returns what it noted: its tests, and later their steps. */
@@ -95,6 +95,6 @@ export async function play(text: string, { env = {}, reply, timeout = 30_000 }: 
   const methods = ['get', 'post', 'put', 'patch', 'delete', 'head'];
   const request = { ...Object.fromEntries(methods.map((name) => [name, send(name.toUpperCase())])), fetch: send('GET') };
   Object.assign(process.env, env);
-  const error = await at(tests, 0).body({ request }).then(() => null, (failure: unknown) => failure);
+  const error = await itemAt(tests, 0).body({ request }).then(() => null, (failure: unknown) => failure);
   return { tests, titles, skipped, limits, sent, error };
 }

@@ -224,5 +224,5 @@ test('the browser test is the same with and without a recorded Accept: there the
 });
 
 test('the panel counts Accept among the headers that a script sends as recorded', () => {
-  assert.deepEqual(['Accept', 'accept', 'Accept-Language'].map(isHardCodedHeader), [true, true, false]);
+  assert.deepEqual(['Accept', 'accept', 'Accept-Language'].map((name) => isHardCodedHeader({ name, value: 'de' })), [true, true, false]);
 });

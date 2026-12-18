@@ -100,11 +100,11 @@ While a page loads, the events the panel has not fetched yet are in the page's `
 
 This is for the three outputs that send the calls themselves. Where the Playwright test differs, [its own section](#the-playwright-test) says how. The browser test leaves the calls to the page: [see there](#the-browser-test).
 
-- **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded, and for the page when its API is on another address) and one variable per secret header: `QADADDY_AUTHORIZATION`, `QADADDY_COOKIE`, and `X-...` headers whose name contains `token`, `key`, `secret`, `auth` or `csrf`. When two addresses were sent different values, each has its own: `QADADDY_AUTHORIZATION_2` is for `BASE_URL_2`. Each can be overridden with an environment variable of the same name. Every variable whose value goes to the site begins with `QADADDY_`, so that a script never sends something else your computer has set, such as a `GITHUB_TOKEN`. Scripts and tests you already have keep working as they are, with the old names without `QADADDY_`. A script you make new, a `qadaddy run` and the secrets of a workflow need the new names: put `QADADDY_` in front of each name you set today, but not of `BASE_URL`. A header that is linked to an earlier response gets no variable.
+- **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded, and for the page when its API is on another address) and one variable per secret header: `QADADDY_AUTHORIZATION`, `QADADDY_COOKIE`, `QADADDY_APIKEY`... (see [Request headers](#request-headers)). When two addresses were sent different values, each has its own: `QADADDY_AUTHORIZATION_2` is for `BASE_URL_2`. Each can be overridden with an environment variable of the same name. Every variable whose value goes to the site begins with `QADADDY_`, so that a script never sends something else your computer has set, such as a `GITHUB_TOKEN`. Scripts and tests you already have keep working as they are, with the old names without `QADADDY_`. A script you make new, a `qadaddy run` and the secrets of a workflow need the new names: put `QADADDY_` in front of each name you set today, but not of `BASE_URL`. A header that is linked to an earlier response gets no variable.
 - **Secrets in a query string, a JSON body or a form.** A query parameter, a JSON body field, or a field of a form-encoded (`application/x-www-form-urlencoded`) or multipart body whose name contains `password`, `passwd`, `passphrase`, `passcode`, `pwd`, `secret`, `token`, `credential`, `api_key`, `access_key` or `private_key` (any case, `apiKey` too) becomes a variable named after it, with `QADADDY_` in front: `password` gives `QADADDY_PASSWORD`, `newPassword` gives `QADADDY_NEW_PASSWORD`, `{ "tokens": { "access": ... } }` gives `QADADDY_TOKENS_ACCESS`, the form field `user[password]` gives `QADADDY_PASSWORD`. Two different values under one name give `QADADDY_PASSWORD` and `QADADDY_PASSWORD_2`. A linked value is never treated as a secret, and only non-empty strings are, so `max_tokens: 1024` stays as recorded in JSON (a form has no numbers, so there `max_tokens=5` becomes a variable). In a form-encoded body the value you supply is percent-encoded for you; in a multipart body it is sent as typed. Uploaded files are not searched. The match is on the name alone: a secret under a plain name such as `key` or `pin` is not caught.
 - **Sign-in and cookies.** When a recorded response set a cookie, the script keeps a cookie jar and no `QADADDY_COOKIE` variable: bash gives `curl` one file per origin in a private temporary folder that is deleted when the script ends, also after an error; TypeScript keeps the cookies in memory. A cookie goes back only to the origin that set it, and `Path`, `Expires`, `Max-Age` and deletion are followed. When cookies were sent that no recorded response set first, the session is older than the recording: the script then has `QADADDY_COOKIE` (`QADADDY_COOKIE_2`... for a second origin) and sends it on every step to that origin, and the panel shows a note.
 - **`QADADDY_EMAIL`.** In the body of a step that sends a password (JSON or form), a field named `email` becomes the variable `QADADDY_EMAIL`. It is optional: the recorded address is its default, with **Redact secrets** on or off.
-- **Headers.** Only linked headers, secret headers, `Accept`, `Content-Type`, `Origin` and other `X-...` headers are replayed. `Accept` is sent as recorded, unless it is `*/*`, which each script sends by itself. A linked header is sent with the value the earlier response returns in this run, after its scheme word if it had one (`Bearer`). `Origin` is sent on the steps recorded with one, as the `BASE_URL` it was recorded for. Browser headers such as `User-Agent` are dropped.
+- **Headers.** Every header that the page added is sent, and those that a browser adds by itself are not. See [Request headers](#request-headers).
 - **What is not printed.** The response to a step that sends a password, and the first response to set a cookie, can hold a session token. With **Redact secrets** on, a response that holds the value of a linked secret header (a CSRF token, an access token) is left out too. `runChain()` still returns them, but neither script prints them.
 - **Left out.** A step is not replayable when its request has a `Next-Action` header (a Next.js Server Action), when it is a Next.js page fetch (`?_rsc=...`), or when its response is `text/x-component`. The script sends nothing for it: no request, no variable for a secret in it, no cookie it set. In its place is a comment with its number, method, path and the reason, for example `// 13. Left out: POST / (Next.js Server Action: ...)`, and both scripts print the same line to stderr when they reach it. Query values are not shown in that line. What the step did on the server does not happen in a replay.
 - **A chain that cannot be replayed.** When a step that is sent holds a value that only the response of a left-out step returned, and that no request had sent before, a replay has no way to get it. The script then starts with `This chain cannot be replayed as recorded`, names both steps and stops before it sends anything: bash with exit code 1, TypeScript with a thrown error. A value the script reads from an environment variable does not stop it.
@@ -113,6 +113,35 @@ This is for the three outputs that send the calls themselves. Where the Playwrig
 - **TypeScript.** Runs with plain `node`, 22.18 or newer (on Node 23: 23.6 or newer), saved as `.mts`. Exports `async function runChain()`, which uses `fetch` and returns every response. The last lines run it and print the result; delete them to import `runChain` from other code.
 - **bash.** Needs `curl` 7.76 or newer and `jq`. It prints each step to stderr and the last response to stdout.
 
+### Request headers
+
+A recording holds the headers that the page added to a call next to those that the browser added, and does not say which is which. A script sends all but the ones that a browser adds by itself, each under its recorded name and in its recorded place.
+
+| Header | What a script does |
+|---|---|
+| One whose value an earlier answer gave, such as a CSRF token | Sends the value that the answer gives in this run, after its scheme word if it had one (`Bearer`) |
+| `Authorization`, `Cookie`, and an `X-...` header with `token`, `key`, `secret`, `auth` or `csrf` in its name | Reads it from a variable. Cookies that a recorded answer set need none |
+| Any other `X-...` header, `Content-Type`, and `Accept` unless it is `*/*` | Sends it as it was recorded |
+| `Origin` | Sends the `BASE_URL` it was recorded for |
+| A header without `X-` that is a secret: `apikey`, `api-key`, `csrf-token`... | Reads it from a variable: `QADADDY_APIKEY`, `QADADDY_API_KEY`, `QADADDY_CSRF_TOKEN` |
+| `Idempotency-Key` | Sends a new UUID in each run. To the recorded key a site gives the recorded answer again, or it refuses the call. Two calls that were recorded with one key get one |
+| `DPoP` | Leaves it out: it is signed for one call at one moment, and only the page has the key for it. A site that asks for it refuses the call |
+| `If-Match`, `If-Unmodified-Since`, `If-Range` | Leaves it out, unless it is `*`: it names the version of a record in the recording, and a site refuses an old one with 412 |
+| `If-None-Match`, `If-Modified-Since` | Leaves it out, unless it is `*`: the answer would have no body when nothing has changed. The browser's cache adds them too |
+| One with an empty name or value, or with a sign that is not plain ASCII | Leaves it out: curl, `fetch` and Playwright do not send those alike |
+| Any other one: `Prefer`, `Accept-Profile`, `api-version`, `tenant-id`, `Range`... | Sends it as it was recorded |
+
+**A header without `X-` is a secret by its name or by its value.** By its name: one with `auth`, `key`, `token`, `secret`, `session`, `signature`, `credential`, `password`, `jwt` or `csrf` in it, and `otp`, `pin`, `sid` and `sig`. By its value: a JWT, `Bearer ...`, a long text of mixed letters and digits, and an address or JSON with a token or a password in it. So a long id can become a variable too, and the script then asks for it. A UUID, a date and a version are sent as they were recorded, and so are the ids of tracing tools (`traceparent`, `sentry-trace`, `baggage`).
+
+**A header that cannot be sent again has a line in the script**, at its call: `# The header If-Match is not sent: ...`.
+
+**Left out without a line, because a browser adds them, or curl, `fetch` and Playwright make their own:**
+
+- what a page [cannot set](https://fetch.spec.whatwg.org/#forbidden-request-header): `Accept-Charset`, `Accept-Encoding`, `Access-Control-Request-Headers`, `Access-Control-Request-Method`, `Connection`, `Content-Length`, `Cookie2`, `Date`, `DNT`, `Expect`, `Host`, `Keep-Alive`, `Referer`, `Set-Cookie`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Via`, and every name that begins with `Proxy-` or `Sec-`
+- what a browser adds too, though a page could set it: `User-Agent`, `Accept-Language`, `Priority`, `Pragma`, `Cache-Control` when it is `no-cache` or `max-age=0`, `Upgrade-Insecure-Requests`, `Save-Data`, `Device-Memory`, `DPR`, `Viewport-Width`, `Downlink`, `ECT`, `RTT`, `Available-Dictionary`, `Dictionary-ID`, `Attribution-Reporting-...` and `Alt-Used`
+- the names of HTTP/2 that begin with `:`
+
+If your page sets `Accept-Language` itself, add it to the script: the recording cannot tell that.
 ## Saved recordings
 
 **Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked, the fields not to check, and the statuses and open calls of the refusal test. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all outputs are the same as before, byte for byte.
@@ -124,7 +153,7 @@ Record with a test account. The panel says on every save that names, email addre
 While **Redact secrets** is on, each secret is replaced by a stand-in such as `qadaddy-redacted-3`. The same secret gets the same stand-in everywhere. That is how an opened file still shows that the token in step 10 came from step 6.
 
 - **Cookies:** every value, in `Cookie` and `Set-Cookie`. The names, `Path` and the expiry stay.
-- **Request headers:** `Authorization` (the scheme word stays), the secret headers above, and other headers that no script sends and whose name has `auth`, `key`, `token`, `secret`, `session`, `signature`, `credential` or `csrf` in it.
+- **Request headers:** `Authorization` (the scheme word stays), every other header that a script reads from a variable (see [Request headers](#request-headers)), and headers that no script sends with such a name.
 - **Requests:** the fields that the script reads from a variable, in a query string, a JSON body or a form. Not the address of a sign-in.
 - **Responses:** values under the same names, and under names with `session`, `jwt`, `signature`, `csrf`, `cookie`, `recovery code` or `backup code` in them, or that are exactly `key`, `otp`, `pin`, `sid`, `sig` or `authorization`. Everything inside a field with such a name counts too.
 - **In longer texts:** `"password": "..."`, `token=...`, `<password>...</password>`, `Bearer ...`, `://user:password@` and the like, inside a link, a GraphQL query, XML, HTML or JSON within a text. Also the query string in `Referer`.
@@ -229,8 +258,8 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 
 | Kind | What is sent | Which steps |
 |---|---|---|
-| Without sign-in | No cookie, no `Authorization`, no key or token in a header or in the address. The CSRF token stays, so that the site cannot refuse because of that. So does a key that the sign-in call sent too: it belongs to the app | Those after the sign-in that were sent with a session, a token or a key. The same call is tested once |
-| Without the CSRF token | The first user's cookies and headers, without the header whose name has `csrf` or `xsrf` in it | Writes that were recorded with such a header |
+| Without sign-in | No cookie, no `Authorization`, no key or token in a header or in the address. The CSRF token stays, so that the site cannot refuse because of that. So does a key that the sign-in call sent too, such as the `apikey` of a project: it belongs to the app. A key that the sign-in call did not send, or any key when no sign-in was recorded, is taken away | Those after the sign-in that were sent with a session, a token or a key. The same call is tested once |
+| Without the CSRF token | The first user's cookies and headers, without the header whose name has `csrf` or `xsrf` in it | Writes that were recorded with such a header. Not those with the `RequestVerificationToken` of ASP.NET: it answers 400 when that is missing, as to any wrong call, and the test says so |
 | As another user | The second user's own call, with its own session, token or key, and one id of the first user in it: in the address, the query, a JSON body or a form. An invite goes together with its room, and also alone into the second user's own room | Those with the id of a record that an earlier `POST` of the chain made |
 
 **What counts as refused.** The panel has a box for each kind:
@@ -380,6 +409,7 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again. The only code that runs there
 - `lib/actions.ts`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
 - `lib/redact.ts`: takes the secrets out of a recording that is saved
+- `lib/headers.ts`: which recorded request headers a script sends, which are a secret and which are left out
 - `lib/har.ts`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.ts`: finds the links, and the values that only a left-out step returned
 - `lib/plan.ts`: works out what a script needs, how it is run, and each step in words

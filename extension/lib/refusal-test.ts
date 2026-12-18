@@ -3,13 +3,13 @@
 // the same call by the second user with its own records. So a delete is tried while the record is there, and the calls after it
 // prove that the refusal was about the one thing that was wrong.
 import { isGraphql, isRead, itemAt, sentAt } from './browser-plan.ts';
-import { EMPTY, buildPlan, inComment, jsAccess, nothingToReplay, pathKey, planBody, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsVariables } from './codegen.ts';
+import { EMPTY, buildPlan, inComment, jsAccess, nothingToReplay, pathKey, planBody, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsNewValue, tsNewValues, tsVariables } from './codegen.ts';
 import { expected } from './correlate.ts';
-import { REASON_ONLY, REFUSAL, around, expiryHelper, needsBytes, neededValues, optionalAccess, requestCall, requestLines, statusCheck, timeLimit, title, valueCheck } from './playwright.ts';
+import { REASON_ONLY, REFUSAL, around, expiryHelper, needsBytes, neededValues, notSentLines, optionalAccess, requestCall, requestLines, statusCheck, timeLimit, title, valueCheck } from './playwright.ts';
 import { DEFAULT_STATUSES, KINDS, NO_CHOICES, planRefusals } from './refusals.ts';
 import type { SecretAt } from './plan.ts';
 import type { Counts, Mark, RefusedCall, Refusals, SignIn } from './refusals.ts';
-import type { Choices, HowToRun, Link, Plan, PlannedStep, PlanPart, Ref, SentStep, Step } from './types.ts';
+import type { Choices, HowToRun, Link, Plan, PlannedHeader, PlannedStep, PlanPart, Ref, SentStep, Step } from './types.ts';
 
 const SECOND_VARIABLES = ['QADADDY_EMAIL_2', 'QADADDY_PASSWORD_2'];
 const NOTHING_SIGNED_IN = 'no call was sent with a session, a token or a key after a sign-in.';
@@ -66,6 +66,9 @@ function callCode(index: number, context: Context): string {
 
 const ONCE = ['...ONCE'];
 
+// A call next to the real one has an Idempotency-Key of its own. With the same key the site could answer one of the two with the answer to the other.
+const withOwnKeys = (headers: PlannedHeader[]): PlannedHeader[] => headers.map((header) => (header.newValue ? { ...header, newValue: { ...header.newValue, name: tsNewValue(header.newValue) } } : header));
+
 // Followed, a redirect to the sign-in page would look like a call that worked. Only a step that was recorded with a redirect follows one.
 const isRedirect = ({ status }: SentStep): boolean => status >= 300 && status < 400 && status !== 304;
 const answeredItself = (step: SentStep): string[] => (isRedirect(step) ? [] : ['maxRedirects: 0']);
@@ -75,7 +78,7 @@ function firstUsersAttempt({ index, kind }: RefusedCall, context: Context): stri
   const step = sentAt(plan, index);
   const isWithoutSignIn = kind === KINDS[0].mark;
   const dropped = isWithoutSignIn ? refusals.headersOf(index, 'cookie', 'identity') : refusals.headersOf(index, 'token');
-  const sent = { ...step, url: isWithoutSignIn ? withoutParameters(step.url, refusals.queryTokens(index)) : step.url, headers: step.headers.filter((header) => !dropped.includes(header)) };
+  const sent = { ...step, url: isWithoutSignIn ? withoutParameters(step.url, refusals.queryTokens(index)) : step.url, headers: withOwnKeys(step.headers.filter((header) => !dropped.includes(header))) };
   const client = isWithoutSignIn ? '(await nobody())' : '(await sameAsFirst())';
   return around(`await mustRefuse(run, ${quote(kind)}, call, async () => `, requestCall(sent, plan, { client, more: ONCE }), ');');
 }
@@ -89,7 +92,7 @@ function secondUsersCalls(index: number, context: Context): { before: string[]; 
   const sent = index === signInOf(refusals).index ? secondSignIn(context) : sentAt(plan, index);
   // QADADDY_COOKIE belongs to the first user. When the site cannot do without it, the second user's own call fails and says so.
   const cookies = refusals.headersOf(index, 'cookie');
-  const step = { ...sent, headers: sent.headers.filter((header) => !cookies.includes(header)) };
+  const step = { ...sent, headers: withOwnKeys(sent.headers.filter((header) => !cookies.includes(header))) };
   const lines = attempts.flatMap((foreign) => {
     const mixed = secondPlan(plan, foreign);
     const pairs = [...new Map(stepRefs({ ...step, headers: [] }).filter((ref) => foreign.includes(ref.step)).map((ref): [place: string, ref: Ref] => [`${ref.step} ${pathKey(ref.path)}`, ref])).values()]
@@ -120,6 +123,7 @@ function stepLines(step: PlannedStep, index: number, context: Context): string[]
   const afterLeak = `cameAfterALeak(run, ${index + 1}, response.status(), ${quote(wanted)})`;
   const second = secondUsersCalls(index, context);
   const lines = [
+    ...notSentLines(step),
     ...(attempts.length > 0 || refusals.own.has(index) ? [`const call = ${callCode(index, context)};`] : []),
     ...attempts.filter(({ foreign }) => foreign === undefined).flatMap((attempt) => firstUsersAttempt(attempt, context)),
     ...second.before,
@@ -426,6 +430,7 @@ export function generateRefusalTest(steps: Step[], links: Link[], { redact = tru
     ...indent([
       timeLimit(plan.sent.length + calls.length + own.size),
       ...tsVariables(plan, redact),
+      ...tsNewValues(plan),
       ...(address !== null ? [
         "const QADADDY_EMAIL_2 = process.env.QADADDY_EMAIL_2 ?? '';",
         "const QADADDY_PASSWORD_2 = process.env.QADADDY_PASSWORD_2 ?? '';",

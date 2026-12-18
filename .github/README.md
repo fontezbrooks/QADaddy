@@ -201,11 +201,11 @@ Two hooks do this for you:
 - **When Claude Code edits a file,** `.claude/settings.json` fixes that file at once, and tells Claude what is left to do by hand.
 - **When you commit,** `.githooks/pre-commit` fixes the staged files and commits the fixed ones. When something is left that it cannot fix, it prints that and there is no commit. The hook is on when `core.hooksPath` is set, see [Updating](#updating).
 
-In an emergency, `git commit --no-verify` commits without the hook.
+In an emergency, `git commit --no-verify` commits without the hook. GitHub still finds it: the check runs on each pull request too, in the Node 26 job.
 
 Look at what a fix did before you commit it. Some fixes change what the code does: `innerText` becomes `textContent`, for example, which holds hidden text too.
 
-Recordings, recorded hashes and other files that must stay byte for byte are left alone. `oxfmt.config.ts` lists them, each with its reason. The rules are in `oxlint.config.ts`, and those for the demo site in `demo/oxlint.config.ts`.
+Recordings, recorded hashes and other files that must stay byte for byte are left alone. `oxfmt.config.ts` lists them, each with its reason. The rules are in `oxlint.config.ts`, with the few exceptions and their reasons, and those for the demo site in `demo/oxlint.config.ts`.
 
 ## Docs
 

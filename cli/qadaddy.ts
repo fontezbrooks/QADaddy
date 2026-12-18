@@ -1,25 +1,41 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 // The command line tool: reads saved recordings, prints their scripts and runs them with the Playwright of the
 // current project, as API tests or in a browser. It holds arguments, files and messages only. The engine is the one of the panel, in extension/lib/.
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { isIP } from 'node:net';
-import { constants } from 'node:os';
-import { basename, join } from 'node:path';
-import { connect } from 'node:tls';
-import { parseArgs } from 'node:util';
-import { shellQuote } from '../extension/lib/bash.ts';
-import { buildPlan } from '../extension/lib/codegen.ts';
-import { expected, isObject } from '../extension/lib/correlate.ts';
-import { SECRET_FIELD, SECRET_HEADER } from '../extension/lib/plan.ts';
-import { GENERATORS, browserTest, chainOf, fromHar, refusalTest } from '../extension/lib/recording.ts';
-import { SAME_ACCOUNT } from '../extension/lib/refusal-test.ts';
-import type { BrowserTest } from '../extension/lib/browser-test.ts';
-import type { RefusalTest } from '../extension/lib/refusal-test.ts';
-import type { PlannedBase, Recording } from '../extension/lib/types.ts';
+import { once } from "node:events";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { isIP } from "node:net";
+import { constants } from "node:os";
+import nodePath from "node:path";
+import { connect } from "node:tls";
+import { parseArgs } from "node:util";
 
-const USAGE = 'Usage: qadaddy generate <file> [--format playwright|typescript|bash|browser|refusals], or qadaddy run [--browser|--refusals] <file...> [-- <Playwright options>]';
+import { shellQuote } from "../extension/lib/bash.ts";
+import type { BrowserTest } from "../extension/lib/browser-test.ts";
+import { buildPlan } from "../extension/lib/codegen.ts";
+import { expected, isObject } from "../extension/lib/correlate.ts";
+import { SECRET_FIELD, SECRET_HEADER } from "../extension/lib/plan.ts";
+import {
+  GENERATORS,
+  browserTest,
+  chainOf,
+  fromHar,
+  refusalTest,
+} from "../extension/lib/recording.ts";
+import { SAME_ACCOUNT } from "../extension/lib/refusal-test.ts";
+import type { RefusalTest } from "../extension/lib/refusal-test.ts";
+import type { PlannedBase, Recording } from "../extension/lib/types.ts";
+
+const USAGE =
+  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|browser|refusals], or qadaddy run [--browser|--refusals] <file...> [-- <Playwright options>]";
 const HELP = `${USAGE}
 
   run               sends the recorded calls as API tests
@@ -30,283 +46,530 @@ const HELP = `${USAGE}
   generate          prints the test or script and runs nothing
 
 A run ends with 0 when all tests pass, 1 when one fails, and 2 when the command itself is wrong.`;
-const WRONG_CALL = 2; // Playwright ends with 1 when a test fails
-const FOLDER = '.qadaddy';
-const CONFIG = 'playwright.config.mjs';
+// Playwright ends with 1 when a test fails
+const WRONG_CALL = 2;
+const FOLDER = ".qadaddy";
+const CONFIG = "playwright.config.mjs";
 // The first words of each file `run` writes. Only a file that starts with them is removed or written over.
 const MADE = '// Made by "qadaddy run"';
-const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
-const FILE_ERRORS: Record<string, string> = { ENOENT: 'There is no such file.', EISDIR: 'This is a folder, not a file.', EACCES: 'This file may not be read.' };
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+const FILE_ERRORS: Record<string, string> = {
+  ENOENT: "There is no such file.",
+  EISDIR: "This is a folder, not a file.",
+  EACCES: "This file may not be read.",
+};
 
-type Format = keyof typeof GENERATORS | 'browser' | 'refusals';
-const isFormat = (format: string): format is Format => Object.hasOwn(GENERATORS, format) || format === 'browser' || format === 'refusals';
+type Format = keyof typeof GENERATORS | "browser" | "refusals";
+const isFormat = (format: string): format is Format =>
+  Object.hasOwn(GENERATORS, format) ||
+  format === "browser" ||
+  format === "refusals";
 
-type Address = Pick<PlannedBase, 'name' | 'origin'>;
+type Address = Pick<PlannedBase, "name" | "origin">;
 /** `needed` are the variables that the script cannot do without. */
 type Script = { text: string; needed: string[] } | BrowserTest | RefusalTest;
 /** A file of a run and the name of the test that it becomes. */
-interface NamedFile { file: string; name: string }
+interface NamedFile {
+  file: string;
+  name: string;
+}
 type Test = NamedFile & Script & { addresses: Address[] };
 
 // Anything can be thrown, so an error is looked at field by field.
-const errorFields = (error: unknown): Record<string, unknown> => expected(isObject(error) ? error : undefined, 'an error');
+const errorFields = (error: unknown): Record<string, unknown> =>
+  expected(isObject(error) ? error : undefined, "an error");
 const codeOf = (error: unknown): string => String(errorFields(error).code);
-const messageOf = (error: unknown): string => String(errorFields(error).message);
+const messageOf = (error: unknown): string =>
+  String(errorFields(error).message);
 
 // The addresses that a script sends to, as { name, origin }: the variable that can change one, and the recorded one.
-function addressesOf(recording: Recording): Address[] {
+const addressesOf = (recording: Recording): Address[] => {
   const { steps, activeLinks } = chainOf(recording);
   const { bases, sent } = buildPlan(steps, activeLinks, true);
-  return bases.filter(({ name }) => sent.some(({ base }) => base === name)).map(({ name, origin }) => ({ name, origin }));
-}
+  return bases
+    .filter(({ name }) => sent.some(({ base }) => base === name))
+    .map(({ name, origin }) => ({ name, origin }));
+};
 
 // { text, needed }: the script, and the variables it cannot do without. Secrets are read from the environment, also when the
 // file still holds them. A refusal test has more: its `calls`, its `notes` and what it needs a second account for, `second`.
 // `again` is the command line of a run, which the test then names in place of a file to save.
-function scriptOf(recording: Recording, format: Format, again?: string): Script {
-  if (format === 'browser' || format === 'refusals') {
-    const script = (format === 'browser' ? browserTest : refusalTest)(recording, { again });
-    if (script.run === null) throw new Error(script.text.replace('// ', '').trim());
+const scriptOf = (
+  recording: Recording,
+  format: Format,
+  again?: string
+): Script => {
+  if (format === "browser" || format === "refusals") {
+    const script = (format === "browser" ? browserTest : refusalTest)(
+      recording,
+      { again }
+    );
+    if (script.run === null) {
+      throw new Error(script.text.replace("// ", "").trim());
+    }
     return script;
   }
   const { steps, activeLinks } = chainOf(recording);
-  if (steps.every(({ leftOut }) => leftOut)) throw new Error('There are no requests to replay in this file.');
-  return { text: GENERATORS[format](steps, activeLinks, { redact: true, skipFields: recording.skipFields, again }), needed: [] };
-}
+  if (steps.every(({ leftOut }) => leftOut)) {
+    throw new Error("There are no requests to replay in this file.");
+  }
+  return {
+    text: GENERATORS[format](steps, activeLinks, {
+      redact: true,
+      skipFields: recording.skipFields,
+      again,
+    }),
+    needed: [],
+  };
+};
 
 /** The script of the recording in a file. Throws an Error that names the file. */
-function readScript(file: string, format: Format, again?: string): Script & { addresses: Address[] } {
+const readScript = (
+  file: string,
+  format: Format,
+  again?: string
+): Script & { addresses: Address[] } => {
   try {
     // TextDecoder drops a byte order mark, as the panel does.
     const recording = fromHar(new TextDecoder().decode(readFileSync(file)));
-    return { ...scriptOf(recording, format, again), addresses: addressesOf(recording) };
+    return {
+      ...scriptOf(recording, format, again),
+      addresses: addressesOf(recording),
+    };
   } catch (error) {
-    throw new Error(`${file}: ${FILE_ERRORS[codeOf(error)] ?? messageOf(error)}`);
+    throw new Error(
+      `${file}: ${FILE_ERRORS[codeOf(error)] ?? messageOf(error)}`,
+      { cause: error }
+    );
   }
-}
+};
 
 // ---------- generate ----------
 
-function generate(args: string[]): void {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { format: { type: 'string', default: 'playwright' } } });
+const generate = (args: string[]): void => {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { format: { type: "string", default: "playwright" } },
+  });
   const [file] = positionals;
-  if (file === undefined || positionals.length !== 1) throw new Error(USAGE);
-  if (!isFormat(values.format)) throw new Error(`Unknown format "${values.format}". Use playwright, typescript, bash, browser or refusals.`);
+  if (file === undefined || positionals.length !== 1) {
+    throw new Error(USAGE);
+  }
+  if (!isFormat(values.format)) {
+    throw new Error(
+      `Unknown format "${values.format}". Use playwright, typescript, bash, browser or refusals.`
+    );
+  }
   process.stdout.write(readScript(file, values.format).text);
-}
+};
 
 // ---------- run ----------
 
 /** "recordings/my room.har.json" -> "my-room.spec.ts", with no sign that has a meaning in a Playwright pattern. */
-function testName(file: string): string {
-  const name = basename(file).replace(/(\.har)?\.json$|\.har$/i, '').normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[.-]+|-+$/g, '');
-  return `${name || 'recording'}.spec.ts`;
-}
+const testName = (file: string): string => {
+  const name = nodePath
+    .basename(file)
+    .replace(/(?:\.har)?\.json$|\.har$/iu, "")
+    .normalize("NFC")
+    .replaceAll(/[^\p{L}\p{N}._-]+/gu, "-")
+    .replaceAll(/^[.-]+|-+$/gu, "");
+  return `${name || "recording"}.spec.ts`;
+};
 
 /** [{ file, name }] for the files of a run. Throws when two would become one test. A Mac does not tell "A" from "a" in a file name. */
-function nameTests(files: string[]): NamedFile[] {
-  return files.map((file, index) => {
+const nameTests = (files: string[]): NamedFile[] =>
+  files.map((file, index) => {
     const name = testName(file);
-    const other = files.slice(0, index).find((earlier) => testName(earlier).toLowerCase() === name.toLowerCase());
-    if (other !== undefined) throw new Error(`${other} and ${file} would both become ${name}. Rename one.`);
+    const other = files
+      .slice(0, index)
+      .find(
+        (earlier) => testName(earlier).toLowerCase() === name.toLowerCase()
+      );
+    if (other !== undefined) {
+      throw new Error(
+        `${other} and ${file} would both become ${name}. Rename one.`
+      );
+    }
     return { file, name };
   });
-}
 
-const shellWord = (text: string): string => (/^[\w./-][\w./:=@%+,-]*$/.test(text) ? text : shellQuote(text));
-const isSecretName = (name: string): boolean => SECRET_FIELD.test(name) || SECRET_HEADER.test(name);
+const shellWord = (text: string): string =>
+  /^[\w./-][\w./:=@%+,-]*$/u.test(text) ? text : shellQuote(text);
+const isSecretName = (name: string): boolean =>
+  SECRET_FIELD.test(name) || SECRET_HEADER.test(name);
 const HIDDEN = "'...'";
 
 /** The options for Playwright as the command in a test shows them, without the value of one whose name says that it is a secret. */
-function shownOptions(options: string[]): string[] {
-  return options.flatMap((option, index) => {
-    const before = options[index - 1] ?? '';
+const shownOptions = (options: string[]): string[] =>
+  options.flatMap((option, index) => {
+    const before = options[index - 1] ?? "";
     // It shares out the recordings of a run, and the command has only one: each part but the first would be empty.
-    if (/^--shard(=|$)/.test(option) || before === '--shard') return [];
-    if (/^--?[\w-]+$/.test(before) && isSecretName(before.replace(/^-+/, ''))) return [HIDDEN];
-    const [, dashes = '', name = ''] = /^(-*)([\w-]+)\s*[=:]/.exec(option) ?? [];
-    return [isSecretName(name) ? `${dashes}${name}=${HIDDEN}` : shellWord(option)];
+    if (/^--shard(?:=|$)/u.test(option) || before === "--shard") {
+      return [];
+    }
+    if (
+      /^--?[\w-]+$/u.test(before) &&
+      isSecretName(before.replace(/^-+/u, ""))
+    ) {
+      return [HIDDEN];
+    }
+    const [, dashes = "", name = ""] =
+      /^(?<dashes>-*)(?<name>[\w-]+)\s*[=:]/u.exec(option) ?? [];
+    return [
+      isSecretName(name) ? `${dashes}${name}=${HIDDEN}` : shellWord(option),
+    ];
   });
-}
 
 // The addresses that this run was given, BASE_URL, BASE_URL_2 and so on, without their values: one can name an internal system. An empty
 // one is among them, because the test does not take the recorded address for it either.
-const givenAddresses = (): string[] => Object.keys(process.env).filter((name) => /^BASE_URL(_\d+)?$/.test(name)).sort().map((name) => `${name}=${HIDDEN}`);
+const givenAddresses = (): string[] =>
+  Object.keys(process.env)
+    .filter((name) => /^BASE_URL(?:_\d+)?$/u.test(name))
+    .toSorted()
+    .map((name) => `${name}=${HIDDEN}`);
 
 /** The command that makes and starts the test of one recording again, as a person types it. */
-function commandOf(file: string, format: Format, options: string[]): string {
+const commandOf = (file: string, format: Format, options: string[]): string => {
   const shown = shownOptions(options);
-  return [...givenAddresses(), 'npx qadaddy run', ...(format === 'playwright' ? [] : [`--${format}`]), shellWord(file), ...(shown.length === 0 ? [] : ['--', ...shown])].join(' ');
-}
+  return [
+    ...givenAddresses(),
+    "npx qadaddy run",
+    ...(format === "playwright" ? [] : [`--${format}`]),
+    shellWord(file),
+    ...(shown.length === 0 ? [] : ["--", ...shown]),
+  ].join(" ");
+};
 
-const projectRequire = createRequire(join(process.cwd(), 'package.json'));
+const projectRequire = createRequire(
+  nodePath.join(process.cwd(), "package.json")
+);
 
-function findPlaywright(): string {
+const findPlaywright = (): string => {
   try {
-    return projectRequire.resolve('@playwright/test/cli');
+    return projectRequire.resolve("@playwright/test/cli");
   } catch {
-    throw new Error('@playwright/test is not installed here. Run: npm install -D @playwright/test');
+    throw new Error(
+      "@playwright/test is not installed here. Run: npm install -D @playwright/test"
+    );
   }
-}
+};
 
 /** What is used of Playwright itself. It is the one of the project, so its own types are not here. */
-interface Playwright { chromium: { executablePath(): string; launch(): Promise<{ close(): Promise<void> }> } }
+interface Playwright {
+  chromium: {
+    executablePath: () => string;
+    launch: () => Promise<{ close: () => Promise<void> }>;
+  };
+}
 
 /** Whether Playwright has no browser to start. Only a start tells for sure. What else is wrong with it, Playwright says itself. */
-async function lacksBrowser(isHeaded: boolean): Promise<boolean> {
-  const { chromium }: Playwright = projectRequire('@playwright/test');
-  if (isHeaded) return !existsSync(chromium.executablePath()); // another program than the one without a window
+const lacksBrowser = async (isHeaded: boolean): Promise<boolean> => {
+  const { chromium }: Playwright = projectRequire("@playwright/test");
+  // another program than the one without a window
+  if (isHeaded) {
+    return !existsSync(chromium.executablePath());
+  }
   try {
-    await (await chromium.launch()).close();
+    const browser = await chromium.launch();
+    await browser.close();
     return false;
   } catch (error) {
     return messageOf(error).includes("Executable doesn't exist");
   }
-}
+};
 
-async function checkBrowser(options: string[]): Promise<void> {
-  if (options.some((option) => /^--browser(=|$)/.test(option))) return; // another one than Chromium
-  if (await lacksBrowser(options.some((option) => /^--(headed|ui|debug)\b/.test(option)))) throw new Error('The browser of Playwright is not installed. Run: npx playwright install chromium');
-}
+const checkBrowser = async (options: string[]): Promise<void> => {
+  // another one than Chromium
+  if (options.some((option) => /^--browser(?:=|$)/u.test(option))) {
+    return;
+  }
+  if (
+    await lacksBrowser(
+      options.some((option) => /^--(?:headed|ui|debug)\b/u.test(option))
+    )
+  ) {
+    throw new Error(
+      "The browser of Playwright is not installed. Run: npx playwright install chromium"
+    );
+  }
+};
 
-function checkVariables(tests: Test[]): void {
-  const missing = [...new Set(tests.flatMap(({ needed }) => needed))].filter((name) => !process.env[name]); // GitHub Actions gives '' for a secret that is not set
-  if (missing.length > 0) throw new Error(`Not set in the environment: ${missing.join(', ')}. A recorded secret is never in a test.`);
-}
+const checkVariables = (tests: Test[]): void => {
+  // GitHub Actions gives '' for a secret that is not set
+  const missing = [...new Set(tests.flatMap(({ needed }) => needed))].filter(
+    (name) => !process.env[name]
+  );
+  if (missing.length > 0) {
+    throw new Error(
+      `Not set in the environment: ${missing.join(", ")}. A recorded secret is never in a test.`
+    );
+  }
+};
+
+const plain = (address: string): string => address.trim().toLowerCase();
 
 /**
  * What a refusal test tests in this run, and what it cannot, as lines. Throws when both accounts are the same one, and when nothing is left to test.
  */
-function untested({ file, name, calls, notes, noSignIn, summary, second }: NamedFile & RefusalTest): string[] {
-  const { QADADDY_EMAIL_2 = '' } = process.env;
-  const missing = ['QADADDY_EMAIL_2', 'QADADDY_PASSWORD_2'].filter((variable) => !process.env[variable]);
+const untested = ({
+  file,
+  name,
+  calls,
+  notes,
+  noSignIn,
+  summary,
+  second,
+}: NamedFile & RefusalTest): string[] => {
+  const { QADADDY_EMAIL_2 = "" } = process.env;
+  const missing = ["QADADDY_EMAIL_2", "QADADDY_PASSWORD_2"].filter(
+    (variable) => !process.env[variable]
+  );
   const start = `${file}: NOT tested as another user:`;
   const account = second.firstAddress;
-  const plain = (address: string): string => address.trim().toLowerCase();
   // `account.name` is null when the recorded address is in no variable.
-  if (account !== null && missing.length === 0 && plain(QADADDY_EMAIL_2) === plain((account.name === null ? undefined : process.env[account.name]) ?? account.value)) throw new Error(`${file}: ${SAME_ACCOUNT}`);
+  if (
+    account !== null &&
+    missing.length === 0 &&
+    plain(QADADDY_EMAIL_2) ===
+      plain(
+        (account.name === null ? undefined : process.env[account.name]) ??
+          account.value
+      )
+  ) {
+    throw new Error(`${file}: ${SAME_ACCOUNT}`);
+  }
   const lacksAccount = second.calls > 0 && missing.length > 0;
-  const account2 = lacksAccount ? `${start} ${second.calls} call${second.calls === 1 ? '' : 's'}. Set ${missing.join(' and ')} to a second test account.` : '';
-  if (lacksAccount && calls.length === second.calls) throw new Error(`${account2} There is nothing else to test.`);
+  const account2 = lacksAccount
+    ? `${start} ${second.calls} call${second.calls === 1 ? "" : "s"}. Set ${missing.join(" and ")} to a second test account.`
+    : "";
+  if (lacksAccount && calls.length === second.calls) {
+    throw new Error(`${account2} There is nothing else to test.`);
+  }
   return [
-    ...(noSignIn === '' ? [] : [`${file}: ${noSignIn}`]),
-    `${file}: ${summary}${notes.length === 0 ? '' : ` What is not tested, and why, is at the top of ${join(FOLDER, name)}.`}`,
-    ...(second.reason === '' ? [] : [`${start} ${second.reason}`]), ...(account2 === '' ? [] : [account2]),
+    ...(noSignIn === "" ? [] : [`${file}: ${noSignIn}`]),
+    `${file}: ${summary}${notes.length === 0 ? "" : ` What is not tested, and why, is at the top of ${nodePath.join(FOLDER, name)}.`}`,
+    ...(second.reason === "" ? [] : [`${start} ${second.reason}`]),
+    ...(account2 === "" ? [] : [account2]),
   ];
-}
+};
 
-const isMadeByRun = (path: string): boolean => readFileSync(path, 'utf8').startsWith(MADE);
+const isMadeByRun = (path: string): boolean =>
+  readFileSync(path, "utf-8").startsWith(MADE);
 
 /** Writes the tests and their config into FOLDER, and gives the path of the config. Files that `run` did not make are left alone. */
-function writeTests(tests: Test[]): string {
-  const inFolder = (name: string): string => join(FOLDER, name);
-  const foreign = [CONFIG, ...tests.map(({ name }) => name)].map(inFolder).find((path) => existsSync(path) && !isMadeByRun(path));
-  if (foreign) throw new Error(`${foreign} is not a file that qadaddy made. Move it away first.`);
+const writeTests = (tests: Test[]): string => {
+  const inFolder = (name: string): string => nodePath.join(FOLDER, name);
+  const foreign = [CONFIG, ...tests.map(({ name }) => name)]
+    .map(inFolder)
+    .find((path) => existsSync(path) && !isMadeByRun(path));
+  if (foreign) {
+    throw new Error(
+      `${foreign} is not a file that qadaddy made. Move it away first.`
+    );
+  }
 
   mkdirSync(FOLDER, { recursive: true });
-  const old = readdirSync(FOLDER, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith('.spec.ts')).map(({ name }) => inFolder(name));
-  for (const path of old.filter(isMadeByRun)) rmSync(path);
+  const old = readdirSync(FOLDER, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".spec.ts"))
+    .map(({ name }) => inFolder(name));
+  for (const path of old.filter(isMadeByRun)) {
+    rmSync(path);
+  }
 
-  if (!existsSync(inFolder('.gitignore'))) writeFileSync(inFolder('.gitignore'), '*\n');
-  for (const { file, name, text } of tests) writeFileSync(inFolder(name), `${MADE} from ${file.replace(/\s+/g, ' ')}, and made again on each run.\n${text}`);
+  if (!existsSync(inFolder(".gitignore"))) {
+    writeFileSync(inFolder(".gitignore"), "*\n");
+  }
+  for (const { file, name, text } of tests) {
+    writeFileSync(
+      inFolder(name),
+      `${MADE} from ${file.replaceAll(/\s+/gu, " ")}, and made again on each run.\n${text}`
+    );
+  }
   // The config of the project is not used: its test folder would hide these tests, and a trace would hold the password.
   // One worker, because recordings often share an account.
-  const config = { testDir: '.', testMatch: tests.map(({ name }) => name), workers: 1, outputDir: './results', use: { trace: 'off' } };
-  writeFileSync(inFolder(CONFIG), `${MADE}, and made again on each run.\nexport default ${JSON.stringify(config, null, 2)};\n`);
+  const config = {
+    testDir: ".",
+    testMatch: tests.map(({ name }) => name),
+    workers: 1,
+    outputDir: "./results",
+    use: { trace: "off" },
+  };
+  writeFileSync(
+    inFolder(CONFIG),
+    `${MADE}, and made again on each run.\nexport default ${JSON.stringify(config, null, 2)};\n`
+  );
   return inFolder(CONFIG);
-}
+};
 
 // ---------- a certificate that Node does not trust ----------
 
 // Not among them: one that has expired or is for another address. No setting of Node's trust changes that.
-const NOT_TRUSTED = ['UNABLE_TO_GET_ISSUER_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'CERT_UNTRUSTED'];
-const ANSWER_MS = 5_000;
+const NOT_TRUSTED = new Set([
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "CERT_UNTRUSTED",
+]);
+const ANSWER_MS = 5000;
 
 /** Whether Node refuses the certificate of an address. Only says hello to it, with the check that every call of the test makes. */
-function isNotTrusted(origin: string): boolean | Promise<boolean> {
-  if (!URL.canParse(origin) || new URL(origin).protocol !== 'https:') return false;
+const isNotTrusted = async (origin: string): Promise<boolean> => {
+  if (!URL.canParse(origin) || new URL(origin).protocol !== "https:") {
+    return false;
+  }
   const { hostname, port } = new URL(origin);
-  const host = hostname.replace(/^\[|\]$/g, '');
-  return new Promise((resolve) => {
-    const socket = connect({ host, port: Number(port || 443), ...(isIP(host) ? {} : { servername: host }) });
-    const end = (answer: boolean): void => {
-      socket.destroy();
-      resolve(answer);
-    };
-    socket.setTimeout(ANSWER_MS, () => end(false));
-    socket.on('secureConnect', () => end(false));
-    socket.on('error', (error) => end(NOT_TRUSTED.includes(codeOf(error))));
+  const host = hostname.replaceAll(/^\[|\]$/gu, "");
+  const socket = connect({
+    host,
+    port: Number(port || 443),
+    ...(isIP(host) ? {} : { servername: host }),
   });
-}
+  try {
+    await once(socket, "secureConnect", {
+      signal: AbortSignal.timeout(ANSWER_MS),
+    });
+    return false;
+  } catch (error) {
+    return NOT_TRUSTED.has(codeOf(error));
+  } finally {
+    socket.destroy();
+  }
+};
 
 /** How this Node can be told to trust what the computer trusts. The variable is there since 22.19 and 24.6, the option since 22.15 and 23.8. */
-function howToTrust(): string {
-  const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
-  const ownFile = 'NODE_EXTRA_CA_CERTS=<file>, the certificate of your company or of the site as a .pem file';
-  if (process.env.NODE_USE_SYSTEM_CA === '1' || /--use-system-ca/.test(process.env.NODE_OPTIONS ?? '')) return `The computer does not trust it either. Set ${ownFile}`;
-  const hasVariable = major > 24 || (major === 24 && minor >= 6) || (major === 22 && minor >= 19);
-  if (hasVariable) return `Set NODE_USE_SYSTEM_CA=1 and run it again: then Node trusts what the computer trusts. If that does not help, set ${ownFile}`;
-  return process.allowedNodeEnvironmentFlags.has('--use-system-ca')
+const howToTrust = (): string => {
+  const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
+  const ownFile =
+    "NODE_EXTRA_CA_CERTS=<file>, the certificate of your company or of the site as a .pem file";
+  if (
+    process.env.NODE_USE_SYSTEM_CA === "1" ||
+    /--use-system-ca/u.test(process.env.NODE_OPTIONS ?? "")
+  ) {
+    return `The computer does not trust it either. Set ${ownFile}`;
+  }
+  const hasVariable =
+    major > 24 || (major === 24 && minor >= 6) || (major === 22 && minor >= 19);
+  if (hasVariable) {
+    return `Set NODE_USE_SYSTEM_CA=1 and run it again: then Node trusts what the computer trusts. If that does not help, set ${ownFile}`;
+  }
+  return process.allowedNodeEnvironmentFlags.has("--use-system-ca")
     ? `Set NODE_OPTIONS=--use-system-ca and run it again: then Node trusts what the computer trusts. (Node 22.19, 24.6 and newer also know NODE_USE_SYSTEM_CA=1.) If that does not help, set ${ownFile}`
     : `Set ${ownFile}, and run it again. Or use Node 22.19, 24.6 or newer with NODE_USE_SYSTEM_CA=1: then Node trusts what the computer trusts`;
-}
+};
 
 /** Says after a run that failed when an address has a certificate that Node does not trust: then no call got through to it. */
-async function explainCertificate(tests: Test[]): Promise<void> {
-  const origins = [...new Set(tests.flatMap(({ addresses }) => addresses.map(({ name, origin }) => process.env[name] || origin)))];
+const explainCertificate = async (tests: Test[]): Promise<void> => {
+  const origins = [
+    ...new Set(
+      tests.flatMap(({ addresses }) =>
+        addresses.map(({ name, origin }) => process.env[name] || origin)
+      )
+    ),
+  ];
   const refused = await Promise.all(origins.map(isNotTrusted));
   for (const origin of origins.filter((_, index) => refused[index])) {
-    console.error(`qadaddy: Node does not trust the certificate of ${new URL(origin).host}, so no call got through to it. A browser can trust it all the same, for example on a work computer whose company looks into web traffic. ${howToTrust()}.`);
+    console.error(
+      `qadaddy: Node does not trust the certificate of ${new URL(origin).host}, so no call got through to it. A browser can trust it all the same, for example on a work computer whose company looks into web traffic. ${howToTrust()}.`
+    );
   }
-}
+};
 
 // ---------- starting Playwright ----------
 
 /** Starts Playwright and ends as it ends. A signal is passed on, so that no process stays behind. */
-function play(playwright: string, config: string, options: string[], onFailure: () => void): void {
-  const child = spawn(process.execPath, [playwright, 'test', '--config', config, ...options], { stdio: 'inherit' });
-  for (const signal of SIGNALS) process.on(signal, () => child.kill(signal));
-  child.on('error', stop);
-  child.on('exit', (code, signal) => {
-    process.exitCode = code ?? 128 + constants.signals[expected(signal ?? undefined, 'an exit code or a signal')];
-    if (code === 1) onFailure();
+const play = (
+  playwright: string,
+  config: string,
+  options: string[],
+  onFailure: () => void
+): void => {
+  const child = spawn(
+    process.execPath,
+    [playwright, "test", "--config", config, ...options],
+    { stdio: "inherit" }
+  );
+  for (const signal of SIGNALS) {
+    process.on(signal, () => child.kill(signal));
+  }
+  child.on("error", stop);
+  child.on("exit", (code, signal) => {
+    process.exitCode =
+      code ??
+      128 +
+        constants.signals[
+          expected(signal ?? undefined, "an exit code or a signal")
+        ];
+    if (code === 1) {
+      onFailure();
+    }
   });
-}
+};
 
-async function run(args: string[]): Promise<void> {
-  const end = args.indexOf('--');
-  const [own, options]: [own: string[], options: string[]] = end === -1 ? [args, []] : [args.slice(0, end), args.slice(end + 1)];
-  const { values, positionals: files } = parseArgs({ args: own, allowPositionals: true, options: { browser: { type: 'boolean' }, refusals: { type: 'boolean' } } });
-  if (files.length === 0) throw new Error(USAGE);
-  if (values.browser && values.refusals) throw new Error('Use --browser or --refusals, not both.');
-  const format = values.browser ? 'browser' : values.refusals ? 'refusals' : 'playwright';
+const run = async (args: string[]): Promise<void> => {
+  const end = args.indexOf("--");
+  const [own, options]: [own: string[], options: string[]] =
+    end === -1 ? [args, []] : [args.slice(0, end), args.slice(end + 1)];
+  const { values, positionals: files } = parseArgs({
+    args: own,
+    allowPositionals: true,
+    options: { browser: { type: "boolean" }, refusals: { type: "boolean" } },
+  });
+  if (files.length === 0) {
+    throw new Error(USAGE);
+  }
+  if (values.browser && values.refusals) {
+    throw new Error("Use --browser or --refusals, not both.");
+  }
+  const apiFormat = values.refusals ? "refusals" : "playwright";
+  const format = values.browser ? "browser" : apiFormat;
   // All of it is checked before anything is written or started.
-  const tests = nameTests(files).map((test) => ({ ...test, ...readScript(test.file, format, commandOf(test.file, format, options)) }));
+  const tests = nameTests(files).map((test) => ({
+    ...test,
+    ...readScript(test.file, format, commandOf(test.file, format, options)),
+  }));
   checkVariables(tests);
-  const gaps = tests.flatMap((test) => ('noSignIn' in test ? untested(test) : []));
+  const gaps = tests.flatMap((test) =>
+    "noSignIn" in test ? untested(test) : []
+  );
   const playwright = findPlaywright();
-  if (values.browser) await checkBrowser(options);
+  if (values.browser) {
+    await checkBrowser(options);
+  }
   const config = writeTests(tests);
-  for (const gap of gaps) console.error(`qadaddy: ${gap}`);
+  for (const gap of gaps) {
+    console.error(`qadaddy: ${gap}`);
+  }
   // In the browser test the browser makes the calls, and it has its own list of whom to trust.
-  play(playwright, config, options, () => (values.browser ? undefined : explainCertificate(tests)));
-}
+  play(playwright, config, options, () =>
+    values.browser ? undefined : explainCertificate(tests)
+  );
+};
 
 // ---------- start ----------
 
 /** Says in one line what is wrong. */
-function stop(error: unknown): void {
+const stop = (error: unknown): void => {
   const message = messageOf(error);
-  console.error(message === USAGE ? USAGE : `qadaddy: ${message.split('\n')[0]}`);
+  console.error(
+    message === USAGE ? USAGE : `qadaddy: ${message.split("\n")[0]}`
+  );
   process.exitCode = WRONG_CALL;
-}
+};
 
-const [command = '', ...args] = process.argv.slice(2);
+const [command = "", ...args] = process.argv.slice(2);
 try {
-  if (['--help', '-h', 'help'].includes(command)) console.log(HELP);
-  else if (command === 'generate') generate(args);
-  else if (command === 'run') await run(args);
-  else throw new Error(USAGE);
+  if (["--help", "-h", "help"].includes(command)) {
+    console.log(HELP);
+  } else if (command === "generate") {
+    generate(args);
+  } else if (command === "run") {
+    await run(args);
+  } else {
+    throw new Error(USAGE);
+  }
 } catch (error) {
   stop(error);
 }

@@ -7,15 +7,33 @@ export type Json = JsonScalar | Json[] | { [key: string]: Json };
 /** The keys and places that lead to a value: ['data', 0, 'id']. */
 export type JsonPath = (string | number)[];
 /** A value that holds no others, with its path. `undefined` is the one leaf of a text that is not JSON. */
-export interface Leaf { value: JsonScalar | undefined; path: JsonPath }
+export interface Leaf {
+  value: JsonScalar | undefined;
+  path: JsonPath;
+}
 
 // ---------- a recorded call, as Chrome and HAR files have it ----------
 // Only what is read. A list can be null: some tools write that for an empty one, and such a file opens.
 
-export interface NamedValue { name: string; value: string }
-export interface Cookie extends NamedValue { path?: string; expires?: string }
-export interface PostData { mimeType?: string; text?: string; params?: Partial<NamedValue>[] }
-export interface Content { size?: number; mimeType?: string; text?: string | undefined; encoding?: string | undefined }
+export interface NamedValue {
+  name: string;
+  value: string;
+}
+export interface Cookie extends NamedValue {
+  path?: string;
+  expires?: string;
+}
+export interface PostData {
+  mimeType?: string;
+  text?: string;
+  params?: Partial<NamedValue>[];
+}
+export interface Content {
+  size?: number;
+  mimeType?: string;
+  text?: string | undefined;
+  encoding?: string | undefined;
+}
 
 export interface EntryRequest {
   method: string;
@@ -62,56 +80,129 @@ export interface Step {
 }
 
 /** A field of a form body. Its value sits at body.slice(start, end). */
-export interface FormField extends NamedValue { start: number; end: number }
+export interface FormField extends NamedValue {
+  start: number;
+  end: number;
+}
 /** `encoded` says that the values are percent-encoded in the body. */
-export interface FormBody { encoded: boolean; fields: FormField[] }
+export interface FormBody {
+  encoded: boolean;
+  fields: FormField[];
+}
 
 /**
  * Where a request holds a value. `at` is the path-segment index, the query-parameter index, the JSON path in the body, the
  * form-field index, or the index of the header in `step.headers`. `prefix` is the scheme word before the value ("Bearer "), or ''.
  */
 export type Place =
-  | { where: 'path'; at: number }
-  | { where: 'query'; at: number }
-  | { where: 'form'; at: number }
-  | { where: 'body'; at: JsonPath }
-  | { where: 'header'; at: number; prefix: string };
+  | { where: "path"; at: number }
+  | { where: "query"; at: number }
+  | { where: "form"; at: number }
+  | { where: "body"; at: JsonPath }
+  | { where: "header"; at: number; prefix: string };
 
 /** A value that a request sends. `key` names its place in the whole chain, and `toType` is the type it has there. */
-export type Target = Place & { key: string; toStep: number; toType: string; value: string };
+export type Target = Place & {
+  key: string;
+  toStep: number;
+  toType: string;
+  value: string;
+};
 /** The answer that gave a value. */
-export interface Source { fromStep: number; fromPath: JsonPath; fromType: string }
+export interface Source {
+  fromStep: number;
+  fromPath: JsonPath;
+  fromType: string;
+}
 export type Link = Target & Source;
 /** A value that only the answer of a left-out step gave. */
-export type Blocked = Target & Pick<Source, 'fromStep'>;
+export type Blocked = Target & Pick<Source, "fromStep">;
 
 /** A value that a request sends in its query, its JSON body or its form, with the names it stands under. */
-export type RequestField = ({ where: 'query' | 'form'; at: number } | { where: 'body'; at: JsonPath }) & { keys: string[]; value: Leaf['value'] };
+export type RequestField = (
+  | { where: "query" | "form"; at: number }
+  | { where: "body"; at: JsonPath }
+) & { keys: string[]; value: Leaf["value"] };
 /** A field that a script reads from the variable `name`. `key` names its place in the whole chain. An `optional` one has the recorded value as its default. */
-export interface SecretField { key: string; name: string; value: string; optional?: true }
+export interface SecretField {
+  key: string;
+  name: string;
+  value: string;
+  optional?: true;
+}
 
 // ---------- the plan of a script, see buildPlan() in plan.ts ----------
 
 /** The value at `path` in the response of step `step`. */
-export interface Ref { step: number; path: JsonPath; cast: string | null; asNumber: boolean; encoded?: boolean; secret?: undefined }
+export interface Ref {
+  step: number;
+  path: JsonPath;
+  cast: string | null;
+  asNumber: boolean;
+  encoded?: boolean;
+  secret?: undefined;
+}
 /** A value that the script reads from the variable `secret`. In a browser test it can also be code that takes a new id from the answers of the steps `sources`. */
-export interface SecretPart { secret: string; sources?: number[]; path?: undefined; encoded?: undefined }
+export interface SecretPart {
+  secret: string;
+  sources?: number[];
+  path?: undefined;
+  encoded?: undefined;
+}
 export type PlanPart = string | Ref | SecretPart;
 
 /** A header whose value an earlier answer gave. */
-export interface LinkedHeader { name: string; ref: Ref; prefix: string; value?: undefined; secret?: undefined; base?: undefined; newValue?: undefined }
+export interface LinkedHeader {
+  name: string;
+  ref: Ref;
+  prefix: string;
+  value?: undefined;
+  secret?: undefined;
+  base?: undefined;
+  newValue?: undefined;
+}
 /** A value that the script makes itself, a UUID, and keeps in `name`. `isQuoted`: it was recorded in double quotes. */
-export interface NewValue { name: string; isQuoted: boolean }
+export interface NewValue {
+  name: string;
+  isQuoted: boolean;
+}
 /** A header that reads a variable (`secret`), is the address of the page (`base`), gets a new value in each run (`newValue`), or is sent as it was recorded (`value`). */
-export interface OwnHeader { name: string; value?: string; secret?: string | undefined; base?: string | undefined; newValue?: NewValue | undefined; ref?: undefined; prefix?: undefined }
+export interface OwnHeader {
+  name: string;
+  value?: string;
+  secret?: string | undefined;
+  base?: string | undefined;
+  newValue?: NewValue | undefined;
+  ref?: undefined;
+  prefix?: undefined;
+}
 export type PlannedHeader = LinkedHeader | OwnHeader;
 
 /** The value of a JSON body. `refs` and `secrets` say by pathKey() what is put into it. */
-export interface JsonBody { json: Json; refs: Map<string, Ref>; secrets: Map<string, string>; raw?: undefined; parts?: undefined; encoded?: undefined }
+export interface JsonBody {
+  json: Json;
+  refs: Map<string, Ref>;
+  secrets: Map<string, string>;
+  raw?: undefined;
+  parts?: undefined;
+  encoded?: undefined;
+}
 /** A form or multipart body with values put into it. */
-export interface PartsBody { parts: PlanPart[]; encoded: boolean; json?: undefined; refs?: undefined; raw?: undefined }
+export interface PartsBody {
+  parts: PlanPart[];
+  encoded: boolean;
+  json?: undefined;
+  refs?: undefined;
+  raw?: undefined;
+}
 /** A body that is sent as it was recorded. */
-export interface RawBody { raw: string; json?: undefined; refs?: undefined; parts?: undefined; encoded?: undefined }
+export interface RawBody {
+  raw: string;
+  json?: undefined;
+  refs?: undefined;
+  parts?: undefined;
+  encoded?: undefined;
+}
 export type PlannedBody = JsonBody | PartsBody | RawBody;
 
 /** `name` is the variable for the answer, and `hidden` says why that is not printed. `notSent` are lines about the recorded headers that cannot be sent again. */
@@ -129,16 +220,37 @@ export interface SentStep {
   leftOut?: undefined;
 }
 /** `leftOut` is the line that says which step it is and why. */
-export interface LeftOutStep { name: string; leftOut: string; hidden: null; url: PlanPart[]; headers: PlannedHeader[]; body: null }
+export interface LeftOutStep {
+  name: string;
+  leftOut: string;
+  hidden: null;
+  url: PlanPart[];
+  headers: PlannedHeader[];
+  body: null;
+}
 export type PlannedStep = SentStep | LeftOutStep;
 
 /** A token with the time it ends. `example` is how a new one looks in a command. */
-export interface ExpiringToken { name: string; header: string; expires: string; example: string }
+export interface ExpiringToken {
+  name: string;
+  header: string;
+  expires: string;
+  example: string;
+}
 
 /** An address that is sent requests. Its cookies are kept in a `jar`, or read from the variable `cookie`, or there are none. */
-export interface PlannedBase { name: string; origin: string; jar: { name: string; file: number } | null; cookie: string | null }
+export interface PlannedBase {
+  name: string;
+  origin: string;
+  jar: { name: string; file: number } | null;
+  cookie: string | null;
+}
 /** A variable with its recorded value. */
-export interface PlannedSecret { name: string; value: string; optional: boolean }
+export interface PlannedSecret {
+  name: string;
+  value: string;
+  optional: boolean;
+}
 
 export interface Plan {
   bases: PlannedBase[];
@@ -154,37 +266,76 @@ export interface Plan {
 }
 
 /** The scripts and tests that QADaddy writes. */
-export type Output = 'typescript' | 'bash' | 'playwright' | 'refusals' | 'browser';
+export type Output =
+  | "typescript"
+  | "bash"
+  | "playwright"
+  | "refusals"
+  | "browser";
 /** How a person runs a script: the file to save it as, a sentence, and the command. */
-export interface HowToRun { file: string; intro: string; command: string }
+export interface HowToRun {
+  file: string;
+  intro: string;
+  command: string;
+}
 /** What only some commands have: `more` are variables that only some outputs read, and `again` is the command line that made the test, when one did. */
-export interface CommandOptions { more?: string[]; again?: string | undefined }
+export interface CommandOptions {
+  more?: string[];
+  again?: string | undefined;
+}
 
 // ---------- the Playwright tests ----------
 
 /** The fields of an answer, see fields.ts: the name of a type, a list with the shape of its items, or an object. */
 export type Shape = string | Shape[] | { [name: string]: Shape };
 /** A value of an answer that later steps send, and the numbers of those steps. */
-export interface NeededValue { path: JsonPath; senders: number[] }
+export interface NeededValue {
+  path: JsonPath;
+  senders: number[];
+}
 /** A record that was there before the recording, and the variable for its id. */
-export interface NamedRecord { id: string; name: string }
+export interface NamedRecord {
+  id: string;
+  name: string;
+}
 
 // ---------- what was done on the page, see actions.ts ----------
 
-interface Found { name: string; nth?: number; of?: number; isShown?: true }
+interface Found {
+  name: string;
+  nth?: number;
+  of?: number;
+  isShown?: true;
+}
 /** How Playwright finds an element. */
 export type Locator =
-  | (Found & { by: 'role'; role: string })
-  | (Found & { by: 'testid' | 'label' | 'placeholder' | 'text' | 'css' });
+  | (Found & { by: "role"; role: string })
+  | (Found & { by: "testid" | "label" | "placeholder" | "text" | "css" });
 
 /** An element around the one that was used, with the id of its record: in its text, or in the attribute `in`. */
-export interface RowPart { kind: string; in: string; isOwn?: true; id: string; isShown?: true }
-export interface Row { rows: RowPart[]; locator?: Locator }
+export interface RowPart {
+  kind: string;
+  in: string;
+  isOwn?: true;
+  id: string;
+  isShown?: true;
+}
+export interface Row {
+  rows: RowPart[];
+  locator?: Locator;
+}
 /** A question of the browser that an action led to. */
-export interface Dialog { type: 'alert' | 'confirm' | 'prompt'; isAccepted: boolean; at: string }
+export interface Dialog {
+  type: "alert" | "confirm" | "prompt";
+  isAccepted: boolean;
+  at: string;
+}
 
-interface PageElement { tag: string; name: string }
-type ElementKind = 'click' | 'fill' | 'select' | 'check' | 'uncheck' | 'frame';
+interface PageElement {
+  tag: string;
+  name: string;
+}
+type ElementKind = "click" | "fill" | "select" | "check" | "uncheck" | "frame";
 
 interface Done {
   at: string;
@@ -199,9 +350,11 @@ interface Done {
   isHost?: true;
 }
 /** An action as it is saved. The recorder gives an `open` no element, no locator and no value. A file can, and then they are kept. */
-export type Action = Done & (
-  | { kind: 'open'; element?: PageElement; isBack?: true }
-  | { kind: ElementKind; element: PageElement });
+export type Action = Done &
+  (
+    | { kind: "open"; element?: PageElement; isBack?: true }
+    | { kind: ElementKind; element: PageElement }
+  );
 
 /**
  * What else can be in an event of the page or in an action of a file. Any page can send anything, and nobody has checked these, so
@@ -223,16 +376,26 @@ interface Unchecked {
   isBack?: unknown;
 }
 /** An action while it is recorded. It is no `Action`: only savedAction() makes one of it, field by field. */
-export type RecordedAction = Unchecked & { at: string; page: string; value?: string } & (
-  | { kind: 'open'; element?: unknown }
-  | { kind: ElementKind; element: PageElement });
+export type RecordedAction = Unchecked & {
+  at: string;
+  page: string;
+  value?: string;
+} & (
+    | { kind: "open"; element?: unknown }
+    | { kind: ElementKind; element: PageElement }
+  );
 /** The event of a question of the browser. It belongs to the action before it. */
-export interface DialogEvent extends Dialog { kind: 'dialog' }
+export interface DialogEvent extends Dialog {
+  kind: "dialog";
+}
 
 // ---------- a recording ----------
 
 /** The choices for the refusal test, see refusals.ts. `statuses` has only the kinds whose statuses differ from the default. */
-export interface Choices { statuses: { noSignIn?: number[]; noToken?: number[]; otherUser?: number[] }; openCalls: string[] }
+export interface Choices {
+  statuses: { noSignIn?: number[]; noToken?: number[]; otherUser?: number[] };
+  openCalls: string[];
+}
 
 export interface Recording {
   entries: Entry[];
@@ -277,12 +440,12 @@ export interface SavedEntry extends Entry {
 /** A recording as it is saved: a HAR file with one field of our own. */
 export interface SavedFile {
   log: {
-    version: '1.2';
-    creator: { name: 'QADaddy'; version: string };
+    version: "1.2";
+    creator: { name: "QADaddy"; version: string };
     entries: SavedEntry[];
     _QADaddy: {
       version: 1;
-      secrets: 'removed' | 'kept';
+      secrets: "removed" | "kept";
       origins: string[];
       untickedLinks: string[];
       skipFields: string[];

@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         # The tests for the lowest Node run only on exactly 22.18.0 (LOWEST_NODE in extension/lib/plan.ts).
-        node: ['22.18.0', '26']
+        node: ["22.18.0", "26"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

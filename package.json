@@ -4,40 +4,46 @@
   "description": "Runs recorded API calls (HAR files) as Playwright API tests, or the recorded clicks behind them in a browser, or prints them as a Playwright, TypeScript or bash script.",
   "keywords": [
     "api-testing",
+    "cli",
     "har",
     "playwright",
     "record-replay",
-    "test-generator",
-    "cli"
+    "test-generator"
   ],
-  "author": "appDaddy Studios",
   "license": "MIT",
-  "type": "module",
+  "author": "appDaddy Studios",
   "bin": {
     "qadaddy": "dist/cli/qadaddy.js"
-  },
-  "exports": {
-    "./extension/lib/*.js": "./dist/extension/lib/*.js",
-    "./cli/qadaddy.js": "./dist/cli/qadaddy.js",
-    "./package.json": "./package.json"
   },
   "files": [
     "dist/cli",
     "dist/extension/lib"
   ],
-  "engines": {
-    "node": ">=22"
+  "type": "module",
+  "exports": {
+    "./extension/lib/*.js": "./dist/extension/lib/*.js",
+    "./cli/qadaddy.js": "./dist/cli/qadaddy.js",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "build": "rm -rf dist.new && tsc -p tsconfig.build.json && cp extension/manifest.json extension/devtools.html extension/panel.html dist.new/extension/ && rm -rf dist && mv dist.new dist",
     "typecheck": "tsc && tsc -p tsconfig.browser.json",
-    "test": "npm run typecheck && npm run build && node --test --experimental-test-coverage --test-coverage-include=\"extension/**\" --test-coverage-include=\"dist/cli/**\" --test-coverage-exclude=\"extension/test/**\" --test-coverage-exclude=\"extension/lib/recorder.*\" --test-coverage-lines=99 --test-coverage-branches=98 --test-coverage-functions=99 \"extension/test/**/*.test.ts\" \"cli/test/**/*.test.ts\" \"test/**/*.test.ts\"",
+    "test": "npm run typecheck && npm run build && node --test --experimental-test-coverage --test-coverage-include=\"extension/**\" --test-coverage-include=\"dist/cli/**\" --test-coverage-exclude=\"extension/test/**\" --test-coverage-exclude=\"extension/lib/recorder*\" --test-coverage-lines=99 --test-coverage-branches=98 --test-coverage-functions=99 \"extension/test/**/*.test.ts\" \"cli/test/**/*.test.ts\" \"test/**/*.test.ts\"",
     "prepack": "npm run build",
-    "prepublishOnly": "npm test"
+    "prepublishOnly": "npm test",
+    "check": "ultracite check",
+    "fix": "ultracite fix"
   },
   "devDependencies": {
     "@types/chrome": "0.3.10",
     "@types/node": "26.6.12",
-    "typescript": "6.0.3"
+    "lint-staged": "17.7.0",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.98.0",
+    "typescript": "6.0.3",
+    "ultracite": "8.3.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

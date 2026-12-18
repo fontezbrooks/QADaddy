@@ -1,209 +1,370 @@
 // Pure: turns steps + links (from correlate.ts) into a TypeScript script. bash.ts writes the bash script and playwright.ts the
 // Playwright test, from the same plan. What plan.ts and bash.ts give is handed on here, so this file is the one to import from.
+
 import {
-  EMPTY, JS_IDENTIFIER, NEW_IN_EACH_RUN, answerName, buildPlan, expiryComment, inComment, intro, jsAccess, label, nothingToReplay, pathKey, renewal, requiredNames, runCommand, runIntro,
-} from './plan.ts';
-import type { Json, JsonBody, JsonPath, Link, LinkedHeader, NewValue, PartsBody, Plan, PlannedBase, PlannedBody, PlannedStep, Ref, SecretPart, SentStep, Step } from './types.ts';
+  EMPTY,
+  JS_IDENTIFIER,
+  NEW_IN_EACH_RUN,
+  answerName,
+  buildPlan,
+  expiryComment,
+  inComment,
+  intro,
+  jsAccess,
+  label,
+  nothingToReplay,
+  pathKey,
+  renewal,
+  requiredNames,
+  runCommand,
+  runIntro,
+} from "./plan.ts";
+import type {
+  Json,
+  JsonBody,
+  JsonPath,
+  Link,
+  LinkedHeader,
+  NewValue,
+  PartsBody,
+  Plan,
+  PlannedBase,
+  PlannedBody,
+  PlannedStep,
+  Ref,
+  SecretPart,
+  SentStep,
+  Step,
+} from "./types.ts";
 
-export { generateBash } from './bash.ts';
+export { generateBash } from "./bash.ts";
 export {
-  ADDRESS_VARIABLE, EMPTY, JS_IDENTIFIER, LOWEST_NODE, PASSWORD_FIELD, PLAIN_SEGMENT, PREFIX, SECRET_FIELD, SECRET_HEADER, blockerAdvice, blockers, buildPlan, cookieNote,
-  fieldKey, fieldVariable, hardCoded, howToRun, inComment, intro, isHardCodedHeader, jsAccess, label, nothingToReplay, numbered, pathKey, planBody, renewal,
-  requestFields, requiredNames, runCommand, runFile, runIntro, secretFields, stepRefs,
-} from './plan.ts';
+  ADDRESS_VARIABLE,
+  EMPTY,
+  JS_IDENTIFIER,
+  LOWEST_NODE,
+  PASSWORD_FIELD,
+  PLAIN_SEGMENT,
+  PREFIX,
+  SECRET_FIELD,
+  SECRET_HEADER,
+  blockerAdvice,
+  blockers,
+  buildPlan,
+  cookieNote,
+  fieldKey,
+  fieldVariable,
+  hardCoded,
+  howToRun,
+  inComment,
+  intro,
+  isHardCodedHeader,
+  jsAccess,
+  label,
+  nothingToReplay,
+  numbered,
+  pathKey,
+  planBody,
+  renewal,
+  requestFields,
+  requiredNames,
+  runCommand,
+  runFile,
+  runIntro,
+  secretFields,
+  stepRefs,
+} from "./plan.ts";
 
-const jsKey = (key: string): string => (JS_IDENTIFIER.test(key) ? key : JSON.stringify(key));
+const jsKey = (key: string): string =>
+  JS_IDENTIFIER.test(key) ? key : JSON.stringify(key);
 
-function tsRef(ref: Ref, plan: Plan): string {
+const tsRef = (ref: Ref, plan: Plan): string => {
   const expression = `${answerName(plan, ref.step)}${jsAccess(ref.path)}`;
-  if (ref.cast === 'number') return `Number(${expression})`;
-  if (ref.cast === 'string') return `String(${expression})`;
+  if (ref.cast === "number") {
+    return `Number(${expression})`;
+  }
+  if (ref.cast === "string") {
+    return `String(${expression})`;
+  }
   return expression;
-}
+};
 
-const partValue = (part: Ref | SecretPart, plan: Plan): string => (part.secret === undefined ? tsRef(part, plan) : part.secret);
+const partValue = (part: Ref | SecretPart, plan: Plan): string =>
+  part.secret === undefined ? tsRef(part, plan) : part.secret;
 
-function tsValue(value: Json, path: JsonPath, body: JsonBody, plan: Plan): string {
+const tsValue = (
+  value: Json,
+  path: JsonPath,
+  body: JsonBody,
+  plan: Plan
+): string => {
   const ref = body.refs.get(pathKey(path));
-  if (ref) return tsRef(ref, plan);
+  if (ref) {
+    return tsRef(ref, plan);
+  }
   const secret = body.secrets.get(pathKey(path));
-  if (secret !== undefined) return secret;
-  if (Array.isArray(value)) return `[${value.map((item, index) => tsValue(item, [...path, index], body, plan)).join(', ')}]`;
-  if (value !== null && typeof value === 'object') {
-    const fields = Object.entries(value).map(([key, item]) => `${jsKey(key)}: ${tsValue(item, [...path, key], body, plan)}`);
-    return fields.length > 0 ? `{ ${fields.join(', ')} }` : '{}';
+  if (secret !== undefined) {
+    return secret;
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item, index) => tsValue(item, [...path, index], body, plan)).join(", ")}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const fields = Object.entries(value).map(
+      ([key, item]) =>
+        `${jsKey(key)}: ${tsValue(item, [...path, key], body, plan)}`
+    );
+    return fields.length > 0 ? `{ ${fields.join(", ")} }` : "{}";
   }
   return JSON.stringify(value);
-}
+};
 
-export const escapeTemplate = (text: string): string => text.replace(/[\\`]|\$\{/g, '\\$&');
+export const escapeTemplate = (text: string): string =>
+  text.replaceAll(/[\\`]|\$\{/gu, "\\$&");
 
 // A form or multipart body as a template literal. Line ends are written as \r\n: a real one in a template literal becomes \n.
-function tsParts(body: PartsBody, plan: Plan): string {
+const tsParts = (body: PartsBody, plan: Plan): string => {
   const text = body.parts.map((part) => {
-    if (typeof part === 'string') return JSON.stringify(part).slice(1, -1).replace(/`|\$\{/g, '\\$&');
+    if (typeof part === "string") {
+      return JSON.stringify(part)
+        .slice(1, -1)
+        .replaceAll(/`|\$\{/gu, "\\$&");
+    }
     const value = partValue(part, plan);
     return `\${${body.encoded ? `encodeURIComponent(${value})` : value}}`;
   });
-  return `\`${text.join('')}\``;
-}
+  return `\`${text.join("")}\``;
+};
 
 /** The URL of a step as a template literal. A secret, and a linked value that needs it, is percent-encoded. */
-export function tsUrl(step: SentStep, plan: Plan): string {
+export const tsUrl = (step: SentStep, plan: Plan): string => {
   const parts = step.url.map((part) => {
-    if (typeof part === 'string') return escapeTemplate(part);
+    if (typeof part === "string") {
+      return escapeTemplate(part);
+    }
     const value = partValue(part, plan);
     return `\${${part.secret || part.encoded ? `encodeURIComponent(${value})` : value}}`;
   });
-  return `\`\${${step.base}}${parts.join('')}\``;
-}
+  return `\`\${${step.base}}${parts.join("")}\``;
+};
 
 /** The headers of a step as an object literal. `asText` wraps a linked value that is a whole header, for a client that takes text only. */
-export function tsHeaders(step: Pick<SentStep, 'headers'>, plan: Plan, asText = (expression: string): string => expression): string {
-  const linked = ({ ref, prefix }: LinkedHeader): string => (prefix === '' ? asText(tsRef(ref, plan)) : `\`${escapeTemplate(prefix)}\${${tsRef(ref, plan)}}\``);
-  const headers = step.headers.map((header) => `${jsKey(header.name)}: ${header.ref ? linked(header) : header.newValue?.name ?? header.secret ?? header.base ?? JSON.stringify(header.value)}`);
-  return headers.length > 0 ? `{ ${headers.join(', ')} }` : '{}';
-}
+export const tsHeaders = (
+  step: Pick<SentStep, "headers">,
+  plan: Plan,
+  asText = (expression: string): string => expression
+): string => {
+  const linked = ({ ref, prefix }: LinkedHeader): string =>
+    prefix === ""
+      ? asText(tsRef(ref, plan))
+      : `\`${escapeTemplate(prefix)}\${${tsRef(ref, plan)}}\``;
+  const headers = step.headers.map(
+    (header) =>
+      `${jsKey(header.name)}: ${header.ref ? linked(header) : (header.newValue?.name ?? header.secret ?? header.base ?? JSON.stringify(header.value))}`
+  );
+  return headers.length > 0 ? `{ ${headers.join(", ")} }` : "{}";
+};
 
 /** The code that makes a new value. */
-export const tsNewValue = ({ isQuoted }: NewValue): string => (isQuoted ? '`"${crypto.randomUUID()}"`' : 'crypto.randomUUID()');
+export const tsNewValue = ({ isQuoted }: NewValue): string =>
+  isQuoted ? `\`"\${crypto.randomUUID()}"\`` : "crypto.randomUUID()";
 /** A `const` for each value that is new in each run. It belongs into the function that sends the calls, which can run more than once. */
-export const tsNewValues = ({ newValues }: Plan): string[] => (newValues.length === 0 ? [] : [`// ${NEW_IN_EACH_RUN}`, ...newValues.map((value) => `const ${value.name} = ${tsNewValue(value)};`)]);
+export const tsNewValues = ({ newValues }: Plan): string[] =>
+  newValues.length === 0
+    ? []
+    : [
+        `// ${NEW_IN_EACH_RUN}`,
+        ...newValues.map(
+          (value) => `const ${value.name} = ${tsNewValue(value)};`
+        ),
+      ];
 
 /** The body of a step: a string, or a literal of the JSON value. */
-export const tsBody = (body: PlannedBody, plan: Plan): string => (body.raw !== undefined ? JSON.stringify(body.raw) : body.parts ? tsParts(body, plan) : tsValue(body.json, [], body, plan));
+export const tsBody = (body: PlannedBody, plan: Plan): string => {
+  if (body.raw !== undefined) {
+    return JSON.stringify(body.raw);
+  }
+  return body.parts ? tsParts(body, plan) : tsValue(body.json, [], body, plan);
+};
 
-function tsStep(step: PlannedStep, index: number, plan: Plan): string[] {
-  if (step.leftOut !== undefined) return [`  // ${inComment(step.leftOut)}`, `  console.error(${JSON.stringify(step.leftOut)});`];
+const tsStep = (step: PlannedStep, index: number, plan: Plan): string[] => {
+  if (step.leftOut !== undefined) {
+    return [
+      `  // ${inComment(step.leftOut)}`,
+      `  console.error(${JSON.stringify(step.leftOut)});`,
+    ];
+  }
   const body = step.body === null ? [] : [tsBody(step.body, plan)];
-  const args = [JSON.stringify(step.method), tsUrl(step, plan), tsHeaders(step, plan), ...body];
-  return [`  // ${index + 1}. ${inComment(label(step, plan))}`, ...step.notSent.map((line) => `  // ${inComment(line)}`), `  const ${step.name} = await call(${args.join(', ')});`];
-}
+  const args = [
+    JSON.stringify(step.method),
+    tsUrl(step, plan),
+    tsHeaders(step, plan),
+    ...body,
+  ];
+  return [
+    `  // ${index + 1}. ${inComment(label(step, plan))}`,
+    ...step.notSent.map((line) => `  // ${inComment(line)}`),
+    `  const ${step.name} = await call(${args.join(", ")});`,
+  ];
+};
 
 /** A `const` for each base URL and each secret, read from the environment. `missing` comes from tsMissing. */
 export const tsVariables = (plan: Plan, redact: boolean): string[] => [
-  ...plan.bases.map(({ name, origin }) => `const ${name} = process.env.${name} ?? ${JSON.stringify(origin)};`),
-  ...plan.secrets.map(({ name, value, optional }) => `const ${name} = process.env.${name} ?? ${redact && !optional ? `missing(${JSON.stringify(name)})` : JSON.stringify(value)};${expiryComment(name, plan, '//')}`),
+  ...plan.bases.map(
+    ({ name, origin }) =>
+      `const ${name} = process.env.${name} ?? ${JSON.stringify(origin)};`
+  ),
+  ...plan.secrets.map(
+    ({ name, value, optional }) =>
+      `const ${name} = process.env.${name} ?? ${redact && !optional ? `missing(${JSON.stringify(name)})` : JSON.stringify(value)};${expiryComment(name, plan, "//")}`
+  ),
 ];
 
-export const tsMissing = (plan: Plan, redact: boolean): string[] => (requiredNames(plan, redact).length > 0
-  ? ['function missing(name: string): never {', '  throw new Error(`Set the ${name} environment variable (its recorded value was redacted).`);', '}', '']
-  : []);
+export const tsMissing = (plan: Plan, redact: boolean): string[] =>
+  requiredNames(plan, redact).length > 0
+    ? [
+        "function missing(name: string): never {",
+        `  throw new Error(\`Set the \${name} environment variable (its recorded value was redacted).\`);`,
+        "}",
+        "",
+      ]
+    : [];
 
 // The cookie jar of the TypeScript script. ponytail: it knows name, value, Path, Expires and Max-Age.
 // Domain, Secure and SameSite are not read (a jar belongs to one origin), and a cookie set on a
 // redirect is not seen, because fetch follows the redirect itself.
 const tsJar = (jars: PlannedBase[]): string[] => [
-  '// Cookies the server sets are kept here for this run only, one jar per origin. A cookie is sent back only to the origin that set it.',
-  'type Cookie = { name: string; value: string; path: string; expires: number };',
-  `const jars = new Map<string, Map<string, Cookie>>([${jars.map(({ name }) => name).join(', ')}].map((base) => [new URL(base).origin, new Map()]));`,
-  '',
-  '// The Cookie header for a request: the cookies of its origin that have not expired and whose path covers the URL.',
-  'function cookiesFor(url: URL): string {',
-  "  const covers = (path: string) => url.pathname === path || url.pathname.startsWith(path.endsWith('/') ? path : `${path}/`);",
-  '  return [...(jars.get(url.origin)?.values() ?? [])]',
-  '    .filter(({ path, expires }) => expires > Date.now() && covers(path))',
-  '    .sort((a, b) => b.path.length - a.path.length) // the longest path first, as a browser sends them',
-  '    .map(({ name, value }) => `${name}=${value}`)',
+  "// Cookies the server sets are kept here for this run only, one jar per origin. A cookie is sent back only to the origin that set it.",
+  "type Cookie = { name: string; value: string; path: string; expires: number };",
+  `const jars = new Map<string, Map<string, Cookie>>([${jars.map(({ name }) => name).join(", ")}].map((base) => [new URL(base).origin, new Map()]));`,
+  "",
+  "// The Cookie header for a request: the cookies of its origin that have not expired and whose path covers the URL.",
+  "function cookiesFor(url: URL): string {",
+  `  const covers = (path: string) => url.pathname === path || url.pathname.startsWith(path.endsWith('/') ? path : \`\${path}/\`);`,
+  "  return [...(jars.get(url.origin)?.values() ?? [])]",
+  "    .filter(({ path, expires }) => expires > Date.now() && covers(path))",
+  "    .sort((a, b) => b.path.length - a.path.length) // the longest path first, as a browser sends them",
+  `    .map(({ name, value }) => \`\${name}=\${value}\`)`,
   "    .join('; ');",
-  '}',
-  '',
-  '// Stores the Set-Cookie lines of a response. A cookie with Max-Age=0 or a past Expires is deleted.',
-  'function keepCookies(url: URL, lines: string[]): void {',
-  '  const jar = jars.get(url.origin);',
-  '  if (jar === undefined) return;',
-  '  for (const line of lines) {',
+  "}",
+  "",
+  "// Stores the Set-Cookie lines of a response. A cookie with Max-Age=0 or a past Expires is deleted.",
+  "function keepCookies(url: URL, lines: string[]): void {",
+  "  const jar = jars.get(url.origin);",
+  "  if (jar === undefined) return;",
+  "  for (const line of lines) {",
   "    const [pair, ...attributes] = line.split(';').map((part) => part.trim());",
   "    const equals = pair.indexOf('=');",
-  '    if (equals < 1) continue;',
-  '    const attribute = (wanted: string) => attributes.find((item) => item.toLowerCase().startsWith(`${wanted}=`))?.slice(wanted.length + 1);',
+  "    if (equals < 1) continue;",
+  `    const attribute = (wanted: string) => attributes.find((item) => item.toLowerCase().startsWith(\`\${wanted}=\`))?.slice(wanted.length + 1);`,
   "    const maxAge = Number(attribute('max-age'));",
   "    const expires = Number.isNaN(maxAge) ? Date.parse(attribute('expires') ?? '') : Date.now() + maxAge * 1000;",
   "    const given = attribute('path');",
   "    const path = given?.startsWith('/') ? given : url.pathname.slice(0, url.pathname.lastIndexOf('/')) || '/';",
-  '    const name = pair.slice(0, equals);',
-  '    if (expires <= Date.now()) jar.delete(`${name} ${path}`);',
-  '    else jar.set(`${name} ${path}`, { name, value: pair.slice(equals + 1), path, expires: Number.isNaN(expires) ? Infinity : expires });',
-  '  }',
-  '}',
-  '',
+  "    const name = pair.slice(0, equals);",
+  `    if (expires <= Date.now()) jar.delete(\`\${name} \${path}\`);`,
+  `    else jar.set(\`\${name} \${path}\`, { name, value: pair.slice(equals + 1), path, expires: Number.isNaN(expires) ? Infinity : expires });`,
+  "  }",
+  "}",
+  "",
 ];
 
 // Reads the expiry of the token a request really sent: it may be a newer one than the recorded one.
 const tsExpiry = (plan: Plan, redact: boolean): string[] => [
-  '// Why the server may have refused a request: a token it sent has expired. Empty when none has. The token itself is not shown.',
-  'function expiredToken(headers: Record<string, string>): string {',
-  '  const tokens = [',
-  ...plan.expiring.map((token) => `    { name: ${JSON.stringify(token.name)}, value: ${token.name}, renewal: ${JSON.stringify(renewal('typescript', plan, redact, token))} },`),
-  '  ];',
-  '  return tokens.filter(({ value }) => Object.values(headers).includes(value)).map(({ name, value, renewal }) => {',
-  '    try {',
+  "// Why the server may have refused a request: a token it sent has expired. Empty when none has. The token itself is not shown.",
+  "function expiredToken(headers: Record<string, string>): string {",
+  "  const tokens = [",
+  ...plan.expiring.map(
+    (token) =>
+      `    { name: ${JSON.stringify(token.name)}, value: ${token.name}, renewal: ${JSON.stringify(renewal("typescript", plan, redact, token))} },`
+  ),
+  "  ];",
+  "  return tokens.filter(({ value }) => Object.values(headers).includes(value)).map(({ name, value, renewal }) => {",
+  "    try {",
   "      const { exp } = JSON.parse(atob(value.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));",
   "      if (typeof exp !== 'number' || exp <= 0 || exp * 1000 > Date.now()) return '';",
-  "      return `\\nThe token in ${name} expired at ${new Date(exp * 1000).toISOString().replace(/\\.\\d+/, '')}. ${renewal}`;",
-  '    } catch {',
+  `      return \`\\nThe token in \${name} expired at \${new Date(exp * 1000).toISOString().replace(/\\.\\d+/, '')}. \${renewal}\`;`,
+  "    } catch {",
   "      return ''; // not a token that says when it expires",
-  '    }',
+  "    }",
   "  }).join('');",
-  '}',
-  '',
+  "}",
+  "",
 ];
 
 /** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
-export function generateTypeScript(steps: Step[], links: Link[], { redact = true }: { redact?: boolean } = {}): string {
-  if (steps.length === 0) return `// ${EMPTY}\n`;
+export const generateTypeScript = (
+  steps: Step[],
+  links: Link[],
+  { redact = true }: { redact?: boolean } = {}
+): string => {
+  if (steps.length === 0) {
+    return `// ${EMPTY}\n`;
+  }
   const plan = buildPlan(steps, links, redact);
-  if (plan.sent.length === 0) return nothingToReplay(plan, '//');
+  if (plan.sent.length === 0) {
+    return nothingToReplay(plan, "//");
+  }
   const expires = plan.expiring.length > 0;
   const jars = plan.bases.filter(({ jar }) => jar !== null);
-  const hidden = plan.steps.filter((step) => step.hidden !== null).map((step) => `${step.name}: 'Not printed: ${step.hidden}.'`);
+  const hidden = plan.steps
+    .filter((step) => step.hidden !== null)
+    .map((step) => `${step.name}: 'Not printed: ${step.hidden}.'`);
   return [
     ...intro(plan).map((line) => `// ${line}`),
-    `// ${runIntro('typescript')}  ${runCommand('typescript', plan, redact)}`,
-    '// Do not run it with npx ts-node: that fails with TypeScript 7 before the script starts.',
-    'declare const process: { env: Record<string, string | undefined>; exitCode?: number };',
-    '',
-    ...(plan.blocked.length > 0 ? ['// The script stops here, before it sends anything.', `throw new Error(${JSON.stringify(plan.blocked.join('\n'))});`, ''] : []),
+    `// ${runIntro("typescript")}  ${runCommand("typescript", plan, redact)}`,
+    "// Do not run it with npx ts-node: that fails with TypeScript 7 before the script starts.",
+    "declare const process: { env: Record<string, string | undefined>; exitCode?: number };",
+    "",
+    ...(plan.blocked.length > 0
+      ? [
+          "// The script stops here, before it sends anything.",
+          `throw new Error(${JSON.stringify(plan.blocked.join("\n"))});`,
+          "",
+        ]
+      : []),
     ...tsVariables(plan, redact),
-    '',
+    "",
     ...tsMissing(plan, redact),
     ...(jars.length > 0 ? tsJar(jars) : []),
     ...(expires ? tsExpiry(plan, redact) : []),
-    '// Sends one request and returns the parsed response. Throws on an HTTP error so the chain stops there.',
-    'async function call(method: string, url: string, headers: Record<string, string>, body?: unknown): Promise<any> {',
+    "// Sends one request and returns the parsed response. Throws on an HTTP error so the chain stops there.",
+    "async function call(method: string, url: string, headers: Record<string, string>, body?: unknown): Promise<any> {",
     "  const payload = body === undefined || typeof body === 'string' ? body : JSON.stringify(body);",
     ...(jars.length > 0
       ? [
-        '  const target = new URL(url);',
-        '  const cookie = cookiesFor(target);',
-        "  const response = await fetch(url, { method, headers: cookie === '' ? headers : { ...headers, Cookie: cookie }, body: payload });",
-        '  // After a redirect the cookies belong to the URL that answered, which may be another origin.',
-        '  keepCookies(new URL(response.url || url), response.headers.getSetCookie());',
-      ]
-      : ['  const response = await fetch(url, { method, headers, body: payload });']),
-    '  const text = await response.text();',
-    `  if (!response.ok) throw new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : 'url'}} failed with \${response.status}: \${text}${expires ? "${[401, 403].includes(response.status) ? expiredToken(headers) : ''}" : ''}\`);`,
-    '  try {',
-    '    return JSON.parse(text);',
-    '  } catch {',
-    '    return text;',
-    '  }',
-    '}',
-    '',
-    'export async function runChain() {',
+          "  const target = new URL(url);",
+          "  const cookie = cookiesFor(target);",
+          "  const response = await fetch(url, { method, headers: cookie === '' ? headers : { ...headers, Cookie: cookie }, body: payload });",
+          "  // After a redirect the cookies belong to the URL that answered, which may be another origin.",
+          "  keepCookies(new URL(response.url || url), response.headers.getSetCookie());",
+        ]
+      : [
+          "  const response = await fetch(url, { method, headers, body: payload });",
+        ]),
+    "  const text = await response.text();",
+    `  if (!response.ok) throw new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : "url"}} failed with \${response.status}: \${text}${expires ? `\${[401, 403].includes(response.status) ? expiredToken(headers) : ''}` : ""}\`);`,
+    "  try {",
+    "    return JSON.parse(text);",
+    "  } catch {",
+    "    return text;",
+    "  }",
+    "}",
+    "",
+    "export async function runChain() {",
     ...tsNewValues(plan).map((line) => `  ${line}`),
     ...plan.steps.flatMap((step, index) => tsStep(step, index, plan)),
-    `  return { ${plan.sent.map(({ name }) => name).join(', ')} };`,
-    '}',
-    '',
-    '// Runs the chain when this file is executed. Delete this block to import runChain() from other code.',
-    'runChain().then(',
-    `  (results) => console.log(JSON.stringify(${hidden.length > 0 ? `{ ...results, ${hidden.join(', ')} }` : 'results'}, null, 2)),`,
-    '  (error) => {',
-    '    console.error(error);',
-    '    process.exitCode = 1;',
-    '  },',
-    ');',
-    '',
-  ].join('\n');
-}
+    `  return { ${plan.sent.map(({ name }) => name).join(", ")} };`,
+    "}",
+    "",
+    "// Runs the chain when this file is executed. Delete this block to import runChain() from other code.",
+    "runChain().then(",
+    `  (results) => console.log(JSON.stringify(${hidden.length > 0 ? `{ ...results, ${hidden.join(", ")} }` : "results"}, null, 2)),`,
+    "  (error) => {",
+    "    console.error(error);",
+    "    process.exitCode = 1;",
+    "  },",
+    ");",
+    "",
+  ].join("\n");
+};

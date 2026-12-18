@@ -22,14 +22,14 @@ npm run dev
 
 Open http://localhost:3000 and sign in as the demo user:
 
-| Email | Password |
-|---|---|
+| Email              | Password        |
+| ------------------ | --------------- |
 | `demo@example.com` | `demo-password` |
 
 These are local test credentials, not secrets. The demo user is created the first time the server starts. You can also create your own account from the sign-in page.
 
 | Setting | Default | Change with |
-|---|---|---|
+| --- | --- | --- |
 | Port | `3000` | `npm run dev -- -p 4000`, and set `BETTER_AUTH_URL=http://localhost:4000` |
 | Database file | `demo.db` in this folder | `DATABASE_FILE=/tmp/demo.db` in `.env.local` |
 | Cookie-signing secret | none; required for `npm start` | `BETTER_AUTH_SECRET` in `.env.local` |
@@ -46,7 +46,7 @@ The tests use the extension and the command line tool as they are built, and bui
 npm test
 ```
 
-This also checks the types of the tests, builds the app once, starts it with `next start` on a free port with a temporary database, and runs 335 tests: over HTTP the API tests (`tests/api.spec.ts`), the Server Action tests (`tests/actions.spec.ts`), the replay (`tests/replay.spec.ts`), the replay against a session cookie that changes (`tests/rotation.spec.ts`), the replay as a Playwright test (`tests/playwright.spec.ts`), the command line tool (`tests/cli.spec.ts`) and the 15 of the refusal test (`tests/refusals.spec.ts`), and in a browser the 28 tests of the extension's panel (`tests/panel.spec.ts`), the 24 of recording clicks (`tests/clicks.spec.ts`), the 33 of presses that give no usable click (`tests/presses.spec.ts`), the 48 of finding an element again (`tests/locators.spec.ts`), the 54 of the written browser test (`tests/browser.spec.ts` and `tests/browser-rows.spec.ts`) and the 6 of that test from the command line (`tests/cli-browser.spec.ts`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. `npm test` at the repo root does not run these tests.
+This also checks the types of the tests, builds the app once, starts it with `next start` on a free port with a temporary database, and runs 337 tests: over HTTP the API tests (`tests/api*.spec.ts`), the Server Action tests (`tests/actions.spec.ts`), the replay (`tests/replay*.spec.ts`), the replay against a session cookie that changes (`tests/rotation.spec.ts`), the replay as a Playwright test (`tests/playwright*.spec.ts`), the command line tool (`tests/cli.spec.ts`) and the 15 of the refusal test (`tests/refusals*.spec.ts`), and in a browser the 28 tests of the extension's panel (`tests/panel*.spec.ts`), the 25 of recording clicks (`tests/clicks*.spec.ts`), the 33 of presses that give no usable click (`tests/presses.spec.ts`), the 49 of finding an element again (`tests/locators.spec.ts`), the 54 of the written browser test (`tests/browser*.spec.ts` and `tests/timing.spec.ts`) and the 6 of that test from the command line (`tests/cli-browser.spec.ts`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. `npm test` at the repo root does not run these tests.
 
 The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
@@ -121,11 +121,11 @@ Then run `npm test` at the repo root and here.
 Better Auth serves these under `/api/auth`. Bodies and responses are JSON.
 
 | Method | Path | Body | Success |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | POST | `/api/auth/sign-in/email` | `{ "email", "password" }` | 200, sets the session cookie |
 | POST | `/api/auth/sign-up/email` | `{ "name", "email", "password" }` (password of 8 or more characters) | 200, sets the session cookie |
 | POST | `/api/auth/sign-out` | `{}` | 200, ends the session |
-| GET | `/api/auth/get-session` | | 200, the session and user, or `null` |
+| GET | `/api/auth/get-session` |  | 200, the session and user, or `null` |
 
 The cookie is `better-auth.session_token`, HttpOnly and `SameSite=Lax`. A POST needs an `Origin` header that matches `BETTER_AUTH_URL`; browsers send it for you. A wrong password is a 401. In the production build Better Auth allows 3 sign-in attempts per 10 seconds from one address, then answers 429. `AUTH_RATE_LIMIT=off` in the server's environment turns the limit off; the replay test sets it.
 
@@ -138,7 +138,7 @@ After a successful sign-in the page moves to `/` with a client-side navigation, 
 A write (POST or DELETE; PUT and PATCH too, if a route ever has them) to the API below needs the CSRF token of your session in the `X-CSRF-Token` header. Reads do not.
 
 | Method | Path | Success |
-|---|---|---|
+| --- | --- | --- |
 | GET | `/api/csrf` | 200, `{ "data": { "csrfToken": "..." } }`. Needs the session cookie |
 
 The token belongs to one session. It is the same every time that session asks, and it ends with the session: after you sign out and in again the old token is stale, and a token from another session, your own or someone else's, is never accepted. A write without the token, or with a wrong one, is a 403 and changes nothing. The page asks for the token before its first write and sends it on every write after that.
@@ -167,9 +167,9 @@ On the page, open **Settings: API keys**. **Create key** shows the key once; the
 Better Auth's API key plugin (`@better-auth/api-key`) serves the calls that manage keys. They take the session cookie, never a key, and like the other routes under `/api/auth` they answer without the `{ "data" }` envelope:
 
 | Method | Path | Body | Success |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | POST | `/api/auth/api-key/create` | `{ "name" }` (optional, up to 32 characters) | 200, the key's record with the key itself in `key`. Only this answer holds it |
-| GET | `/api/auth/api-key/list` | | 200, `{ "apiKeys": [...], "total" }`, your keys without `key` |
+| GET | `/api/auth/api-key/list` |  | 200, `{ "apiKeys": [...], "total" }`, your keys without `key` |
 | POST | `/api/auth/api-key/delete` | `{ "keyId" }` | 200, `{ "success": true }`. 404 for a key that is not yours |
 
 ### A key and the CSRF token
@@ -212,7 +212,7 @@ The owner of a room makes an invite to it. An invite has its own id. Another sig
 On the page, open **Share this room** in a room's card. **Create invite** makes one, **Check** reads it again by its id and shows whether it was accepted, and **Revoke** deletes it. The page has no control for accepting an invite: that is a call for the other user, and it is in the API only.
 
 | Method | Path | Success |
-|---|---|---|
+| --- | --- | --- |
 | GET | `/api/rooms/:roomId/invites` | 200, list of the room's invites |
 | POST | `/api/rooms/:roomId/invites` (no body) | 201, the invite |
 | GET | `/api/rooms/:roomId/invites/:inviteId` | 200, the invite |
@@ -246,7 +246,7 @@ On the page, open **Rename this room** in a room's card, type a name and press *
 It is here because a script cannot replay it, and the recorder has to say so. What the browser sends, as recorded:
 
 | Part | Recorded |
-|---|---|
+| --- | --- |
 | Request | `POST /`, the page's own URL. Chrome reports it as a `fetch`, like a JSON call |
 | `Next-Action` header | `60b8824684eafee0e3de6f1af24522fe52c038ae69`: the action's id, 42 hex characters, made by the build. Chrome records the name in lower case |
 | Other headers | `Accept: text/x-component`, `Next-Router-State-Tree`, `Origin`, the session cookie. No `X-CSRF-Token` |
@@ -272,33 +272,33 @@ Every call below, and every call under [Sharing a room](#sharing-a-room), needs 
 Success responses are `{ "data": ... }`. Errors are `{ "error": "message" }` with a 4xx status.
 
 | Method | Path | Body | Success |
-|---|---|---|---|
-| GET | `/api/assets` (optional `?type=clock`) | | 200, list of your assets |
+| --- | --- | --- | --- |
+| GET | `/api/assets` (optional `?type=clock`) |  | 200, list of your assets |
 | POST | `/api/assets` | see below | 201, the asset |
-| GET | `/api/assets/:assetId` | | 200, the asset |
-| DELETE | `/api/assets/:assetId` | | 200, `{ id }`. Also removes it from every room |
-| GET | `/api/rooms` | | 200, list of your rooms |
+| GET | `/api/assets/:assetId` |  | 200, the asset |
+| DELETE | `/api/assets/:assetId` |  | 200, `{ id }`. Also removes it from every room |
+| GET | `/api/rooms` |  | 200, list of your rooms |
 | POST | `/api/rooms` | `{ "name" }` | 201, the room |
-| GET | `/api/rooms/:roomId` | | 200, the room. Also for a guest |
-| DELETE | `/api/rooms/:roomId` | | 200, `{ id }`. Assets are kept |
-| GET | `/api/rooms/:roomId/assets` | | 200, the full assets in the room. Also for a guest |
+| GET | `/api/rooms/:roomId` |  | 200, the room. Also for a guest |
+| DELETE | `/api/rooms/:roomId` |  | 200, `{ id }`. Assets are kept |
+| GET | `/api/rooms/:roomId/assets` |  | 200, the full assets in the room. Also for a guest |
 | POST | `/api/rooms/:roomId/assets` | `{ "assetId" }` | 201, the updated room |
-| DELETE | `/api/rooms/:roomId/assets/:assetId` | | 200, the updated room |
+| DELETE | `/api/rooms/:roomId/assets/:assetId` |  | 200, the updated room |
 
 Asset bodies, by `type`:
 
-| Type | Fields |
-|---|---|
-| `clock` | `name`, `timezone` (IANA name, e.g. `America/Chicago`) |
-| `ip_stream` | `name`, `url` (`http`, `https`, `rtsp` or `rtmp`) |
-| `video` | `name`, `url`, optional `durationSeconds` (positive number) |
+| Type        | Fields                                                      |
+| ----------- | ----------------------------------------------------------- |
+| `clock`     | `name`, `timezone` (IANA name, e.g. `America/Chicago`)      |
+| `ip_stream` | `name`, `url` (`http`, `https`, `rtsp` or `rtmp`)           |
+| `video`     | `name`, `url`, optional `durationSeconds` (positive number) |
 
 A room looks like `{ "id", "name", "assetIds": [], "createdAt" }`. One asset can be in many rooms. Ids are UUIDs made by the server.
 
 Errors:
 
 | Status | When |
-|---|---|
+| --- | --- |
 | 400 | Invalid JSON, a missing or invalid field, or an unknown `type` |
 | 401 | No session cookie and no API key, a cookie that is not valid, or a key that is unknown or revoked |
 | 403 | A write with the session cookie and without the `X-CSRF-Token` header, or with a token that is not this session's |
@@ -344,20 +344,20 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 - `lib/validation.ts`: input checks
 - `lib/schema.ts`, `lib/db.ts`, `drizzle/`: tables, the connection and the SQL migrations. After changing `lib/schema.ts`, run `npm run db:generate`
 - `lib/auth.ts`, `instrumentation.ts`: Better Auth setup with the API key plugin, and the demo user, seeded at startup
-- `tests/api.spec.ts`: the API tests
+- `tests/api.spec.ts`, `tests/api-keys.spec.ts`, `tests/api-invites.spec.ts`: the API tests, with `tests/api-client.ts`
 - `tests/actions.spec.ts`: the Server Action tests. They read the action's id from the build
-- `tests/panel.spec.ts`: the extension's panel in a browser, fed with a recorded fixture
-- `tests/clicks.spec.ts`: recording clicks: the panel beside a page of this site, or beside small pages made in the test
-- `tests/clicks-page.ts`: the page with the panel beside it, for the tests of recorded clicks
+- `tests/panel.spec.ts`, `tests/panel-files.spec.ts`: the extension's panel in a browser, fed with a recorded fixture
+- `tests/clicks.spec.ts`, `tests/clicks-secrets.spec.ts`: recording clicks: the panel beside a page of this site, or beside small pages made in the test
+- `tests/clicks-page.ts`: the page with the panel beside it, for the tests of recorded clicks. `tests/clicks-survey.ts` goes through all its elements
 - `tests/presses.spec.ts`: what counts as a click when a list or a tab acts on the press, on small pages
 - `tests/locators.spec.ts`: the rules for finding an element again, checked with the real Playwright on small pages
-- `tests/browser.spec.ts`: records a chain on this site, and runs the browser test that the panel writes from it
-- `tests/browser-rows.spec.ts`: the same on small pages with rows, and with calls of one name
-- `tests/browser-project.ts`: the Playwright project that these two run the test in
+- `tests/browser.spec.ts`: records a chain on this site, and runs the browser test that the panel writes from it. `tests/browser-sites.spec.ts` and `tests/timing.spec.ts` do so on small sites
+- `tests/browser-rows.spec.ts`, `tests/browser-names.spec.ts`: the same on small pages with rows, and with calls of one name
+- `tests/browser-project.ts`: the Playwright project that these run the test in
 - `tests/panel-page.ts`: the Chromium and the small server that these use
-- `tests/replay.spec.ts`: runs the scripts generated from the recorded fixtures against this site
-- `tests/playwright.spec.ts`: runs the Playwright tests generated from those fixtures with the real test runner
-- `tests/refusals.spec.ts`: runs the refusal tests made from those fixtures against this site and against broken versions of it
+- `tests/replay.spec.ts`, `tests/replay-keys.spec.ts`: runs the scripts generated from the recorded fixtures against this site
+- `tests/playwright.spec.ts`: runs the Playwright tests generated from those fixtures with the real test runner. `tests/playwright-local.spec.ts` does so against a local server
+- `tests/refusals.spec.ts`, `tests/refusals-accounts.spec.ts`: runs the refusal tests made from those fixtures against this site and against broken versions of it
 - `tests/rotation.spec.ts`: runs the scripts against this site with `AUTH_ROTATE_SESSION=on`, where the session cookie changes part-way
 - `tests/site.ts`: builds and starts the site for the tests
 - `tests/reading.ts`: checks what the tests read from the site and from a program they ran

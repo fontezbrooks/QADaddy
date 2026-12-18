@@ -1,17 +1,10 @@
 {
   "compilerOptions": {
     "target": "es2023",
-    "lib": [
-      "es2023",
-      "dom",
-      "dom.iterable"
-    ],
+    "lib": ["es2023", "dom", "dom.iterable"],
     "module": "nodenext",
     "moduleDetection": "legacy",
-    "types": [
-      "node",
-      "chrome"
-    ],
+    "types": ["node", "chrome"],
     "noEmit": true,
     "skipLibCheck": true,
     "strict": true,
@@ -23,9 +16,5 @@
     "verbatimModuleSyntax": true,
     "rewriteRelativeImportExtensions": true
   },
-  "include": [
-    "cli",
-    "extension",
-    "test"
-  ]
+  "include": ["cli", "extension", "test"]
 }

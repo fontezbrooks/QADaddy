@@ -14,7 +14,7 @@ With `--browser` it opens a browser, repeats the clicks and the typing of the re
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. Only `--browser` needs a browser:
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
 
 ```sh
 npx playwright install chromium

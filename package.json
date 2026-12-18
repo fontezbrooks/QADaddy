@@ -1,6 +1,6 @@
 {
   "name": "qadaddy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Runs recorded API calls (HAR files) as Playwright API tests, or the recorded clicks behind them in a browser, or prints them as a Playwright, TypeScript or bash script.",
   "keywords": [
     "api-testing",

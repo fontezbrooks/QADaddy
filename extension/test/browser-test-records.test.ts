@@ -50,11 +50,12 @@ test("a row of a record that was made in the recording is found by the id of thi
   assert.equal(text.includes(ID) || text.includes("unknown-id"), false);
 });
 
+const list = (seconds: number): Entry =>
+  call(seconds, "GET", "/api/rooms", {
+    response: { data: [{ id: OTHER_ID }, { id: ID }] },
+  });
+
 test("a record that was there before is found again by its own id, in its row and in the address of a call", () => {
-  const list = (seconds: number): Entry =>
-    call(seconds, "GET", "/api/rooms", {
-      response: { data: [{ id: OTHER_ID }, { id: ID }] },
-    });
   const text = textOf(
     [list(1.5), call(9.1, "DELETE", `/api/rooms/${ID}`)],
     [
@@ -83,19 +84,20 @@ test("a record that was there before is found again by its own id, in its row an
   assert.doesNotMatch(text, /data\[1\]/u);
 });
 
-test("a list that a write answers with 200 holds new records when it made them, and old ones when it only searched", () => {
-  const answer = (...ids: string[]) => ({
-    response: { data: ids.map((id) => ({ id })) },
-  });
-  const isOfThisRun = (...calls: Entry[]): boolean => {
-    const text = textOf(
-      [...calls, call(9.1, "DELETE", `/api/rooms/${ID}`)],
-      [open(1), click(4.9, "Go"), click(9, "Delete", inRow(byText(ID)))]
-    );
-    assert.equal(text.includes(ID), !/data\[\d\]\.id/u.test(text));
-    return !text.includes(ID);
-  };
+const answer = (...ids: string[]) => ({
+  response: { data: ids.map((id) => ({ id })) },
+});
 
+const isOfThisRun = (...calls: Entry[]): boolean => {
+  const text = textOf(
+    [...calls, call(9.1, "DELETE", `/api/rooms/${ID}`)],
+    [open(1), click(4.9, "Go"), click(9, "Delete", inRow(byText(ID)))]
+  );
+  assert.equal(text.includes(ID), !/data\[\d\]\.id/u.test(text));
+  return !text.includes(ID);
+};
+
+test("a list that a write answers with 200 holds new records when it made them, and old ones when it only searched", () => {
   assert.equal(
     isOfThisRun(
       call(5, "POST", "/api/rooms", { body: { name: "A" }, ...answer(ID) })
@@ -264,16 +266,17 @@ test("without an id, look-alikes are counted, and the report says when their num
 
 // ---------- reads next to a write, and what is new in a list ----------
 
+const listFor = (seconds: number, query = ""): Entry =>
+  call(seconds, "GET", `/api/rooms${query}`);
+
 test("a read that was not made before is checked next to a write, and the refresh of a list is not", () => {
   const visit = call(5, "POST", "/api/visited", { body: { page: "x" } });
-  const list = (seconds: number, query = ""): Entry =>
-    call(seconds, "GET", `/api/rooms${query}`);
   const text = textOf(
     [
-      list(1.5),
+      listFor(1.5),
       visit,
-      list(5.1),
-      list(5.2, "?archived=1"),
+      listFor(5.1),
+      listFor(5.2, "?archived=1"),
       call(5.3, "GET", "/api/me"),
       call(7, "GET", "/api/slow"),
     ],
@@ -291,39 +294,50 @@ test("a read that was not made before is checked next to a write, and the refres
   );
 });
 
-test("a record is new in a list only for the same list and after a write that can have made it", () => {
-  const gql = (
-    seconds: number,
-    query: string,
-    variables: unknown,
-    ids: string[]
-  ): Entry =>
-    call(seconds, "POST", "/graphql", {
-      body: { operationName: "L", query, variables },
-      response: {
-        data: {
-          list: ids.map((id) => ({
-            id,
-            type: "room",
-            name: id === ID ? "Boardroom" : "Kitchen",
-          })),
-        },
+const gql = (
+  seconds: number,
+  query: string,
+  variables: unknown,
+  ids: string[]
+): Entry =>
+  call(seconds, "POST", "/graphql", {
+    body: { operationName: "L", query, variables },
+    response: {
+      data: {
+        list: ids.map((id) => ({
+          id,
+          type: "room",
+          name: id === ID ? "Boardroom" : "Kitchen",
+        })),
       },
-    });
-  const list = (seconds: number, team: unknown, ids: string[]): Entry =>
-    gql(seconds, "query L { list { id } }", { team }, ids);
+    },
+  });
+
+const open2 = (...entries: Entry[]): string =>
+  textOf(
+    [...entries, call(9.1, "GET", `/api/rooms/${ID}`)],
+    [open(1), click(4.9, "Go"), click(9, "Open", inRow(byText(ID)))]
+  );
+
+const listNamed = (seconds: number, team: unknown, ids: string[]): Entry =>
+  gql(seconds, "query L { list { id } }", { team }, ids);
+
+test("a record is new in a list only for the same list and after a write that can have made it", () => {
   const write = (variables: unknown): Entry =>
     gql(5, "mutation V { v }", variables, []);
-  const open2 = (...entries: Entry[]): string =>
-    textOf(
-      [...entries, call(9.1, "GET", `/api/rooms/${ID}`)],
-      [open(1), click(4.9, "Go"), click(9, "Open", inRow(byText(ID)))]
-    );
 
   const visit = write({ page: "/rooms", type: "room" });
   for (const text of [
-    open2(list(1.5, "a", [OTHER_ID]), visit, list(5.5, "b", [ID, OTHER_ID])),
-    open2(list(1.5, "a", [OTHER_ID]), visit, list(5.5, "a", [ID, OTHER_ID])),
+    open2(
+      listNamed(1.5, "a", [OTHER_ID]),
+      visit,
+      listNamed(5.5, "b", [ID, OTHER_ID])
+    ),
+    open2(
+      listNamed(1.5, "a", [OTHER_ID]),
+      visit,
+      listNamed(5.5, "a", [ID, OTHER_ID])
+    ),
   ]) {
     assert.doesNotMatch(text, /newId\(/u);
     assert.ok(text.includes(ID));
@@ -334,9 +348,9 @@ test("a record is new in a list only for the same list and after a write that ca
   }
   assert.match(
     open2(
-      list(1.5, "a", [OTHER_ID]),
+      listNamed(1.5, "a", [OTHER_ID]),
       write({ name: "Boardroom" }),
-      list(5.5, "a", [ID, OTHER_ID])
+      listNamed(5.5, "a", [ID, OTHER_ID])
     ),
     /newId\(/u
   );
@@ -409,12 +423,12 @@ test("a record of a list that nobody had read before a write to its address is f
   );
 });
 
-test("a read that an address needs is sent after the write that ended last, and not after the one that began last", () => {
-  const write = (seconds: number, path: string, time: number): Entry => ({
-    ...call(seconds, "POST", path),
-    time,
-  });
+const write = (seconds: number, path: string, time: number): Entry => ({
+  ...call(seconds, "POST", path),
+  time,
+});
 
+test("a read that an address needs is sent after the write that ended last, and not after the one that began last", () => {
   const text = textOf(
     [
       write(5, "/api/rooms", 200),

@@ -86,14 +86,14 @@ test("refusals count only when the real call works: the run stops there and does
   );
 });
 
-test("a real call that is sent on to the sign-in page did not work, for the first user and for the second one", async () => {
-  const toSignIn = (who: string): NotesOptions => ({
-    real: (call, caller) =>
-      caller === who && call.method === "GET"
-        ? { status: 302, location: "/login" }
-        : undefined,
-  });
+const toSignIn = (who: string): NotesOptions => ({
+  real: (call, caller) =>
+    caller === who && call.method === "GET"
+      ? { status: 302, location: "/login" }
+      : undefined,
+});
 
+test("a real call that is sent on to the sign-in page did not work, for the first user and for the second one", async () => {
   const first = await runNotes([SIGN_IN, MAKE, READ], REFUSE, toSignIn("a"));
   const second = await runNotes([SIGN_IN, MAKE, READ], REFUSE, toSignIn("b"));
 
@@ -495,10 +495,11 @@ test("a text that says it is JSON and is not is sent as bytes, in the refused ca
   );
 });
 
+const token = (year: number): string =>
+  `Bearer ${jwt({ exp: Date.UTC(year, 0, 2, 3, 4, 5) / 1000 })}`;
+
 /** What the test of a call with a token says when the server refuses the call, and the token of this run has expired. */
 const saysOfExpired = async (): Promise<string> => {
-  const token = (year: number): string =>
-    `Bearer ${jwt({ exp: Date.UTC(year, 0, 2, 3, 4, 5) / 1000 })}`;
   const read = harEntry({
     url: `${API}/notes`,
     headers: { Authorization: token(2100) },

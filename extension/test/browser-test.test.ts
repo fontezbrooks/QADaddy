@@ -203,9 +203,10 @@ test("the run command names the file, the browser it needs and the variables", (
   );
 });
 
+const search = (seconds: number, value: unknown, name: string) =>
+  fill(seconds, "Search", value, { locator: role(name, "textbox") });
+
 test("typing that goes on in one field is found by the name the field had at first", () => {
-  const search = (seconds: number, value: unknown, name: string) =>
-    fill(seconds, "Search", value, { locator: role(name, "textbox") });
   const events = [
     open(1),
     click(2, "x", { ref: "field:Search", locator: role("Search", "textbox") }),
@@ -229,9 +230,10 @@ test("typing that goes on in one field is found by the name the field had at fir
 
 // ---------- B7: which calls are checked ----------
 
+const send = (seconds: number, operationName: string): Entry =>
+  call(seconds, "POST", "/graphql", { body: { operationName, query: "x" } });
+
 test("a GraphQL call is recognised by its operation too", () => {
-  const send = (seconds: number, operationName: string): Entry =>
-    call(seconds, "POST", "/graphql", { body: { operationName, query: "x" } });
   const text = textOf(
     [send(5, "Me"), send(5.1, "AddRoom")],
     [open(1), click(4.9, "Create")]
@@ -296,13 +298,15 @@ test("a redirect or a 304 may be another one now, and any other status is the re
   );
 });
 
+const name = (more?: More) => fill(2, "Name", "Ann", more);
+
+const leaves = (script: string): boolean =>
+  /\.fill\("Ann"\);\n {6}await page\.getByRole\("textbox", \{ name: "Name", exact: true \}\)\.blur\(\);/u.test(
+    script
+  );
+
 test("a call made when a field was left makes the test leave the field, also when nothing was done after it", () => {
-  const name = (more?: More) => fill(2, "Name", "Ann", more);
   const save = call(4.9, "POST", "/api/check-name");
-  const leaves = (script: string): boolean =>
-    /\.fill\("Ann"\);\n {6}await page\.getByRole\("textbox", \{ name: "Name", exact: true \}\)\.blur\(\);/u.test(
-      script
-    );
 
   assert.equal(
     leaves(
@@ -384,14 +388,15 @@ test("Fields not to check holds for the browser test too", () => {
 
 // ---------- questions of the browser ----------
 
+const dialogs = (...list: [type: string, isAccepted: boolean][]) => ({
+  dialogs: list.map(([type, isAccepted]) => ({
+    type,
+    isAccepted,
+    at: at(8),
+  })),
+});
+
 test("a question is answered as the person did, and the call after it belongs to the click however long that took", () => {
-  const dialogs = (...list: [type: string, isAccepted: boolean][]) => ({
-    dialogs: list.map(([type, isAccepted]) => ({
-      type,
-      isAccepted,
-      at: at(8),
-    })),
-  });
   const text = textOf(
     [call(8.1, "DELETE", "/api/rooms/1"), call(19, "POST", "/api/x")],
     [
@@ -422,9 +427,10 @@ test("a question is answered as the person did, and the call after it belongs to
 
 // ---------- GraphQL reads, and what is not checked ----------
 
+const sendBody = (seconds: number, body: unknown): Entry =>
+  call(seconds, "POST", "/graphql", { body });
+
 test("a GraphQL query is a read, and everything else that is sent to it is a write", () => {
-  const send = (seconds: number, body: unknown): Entry =>
-    call(seconds, "POST", "/graphql", { body });
   const READS = [
     { query: 'query A($query: String) { a(mutation: "x") { id } }' },
     { query: "{ me { id } }" },
@@ -443,7 +449,11 @@ test("a GraphQL query is a read, and everything else that is sent to it is a wri
     there(
       waits(
         textOf(
-          [send(1.5, body), call(5, "POST", "/api/save"), send(5.1, body)],
+          [
+            sendBody(1.5, body),
+            call(5, "POST", "/api/save"),
+            sendBody(5.1, body),
+          ],
           [open(1), click(4.9, "Go")]
         )
       )['Click "Go"'],

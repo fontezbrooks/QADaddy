@@ -231,19 +231,22 @@ export interface SignIn {
   passwords: RequestField[];
 }
 
+const typed = (step: Step): RequestField[] =>
+  requestFields(step).filter(
+    ({ where, value }) =>
+      where !== "query" && typeof value === "string" && value !== ""
+  );
+
+const passwordsOf = (step: Step): RequestField[] =>
+  typed(step).filter(({ keys }) =>
+    keys.some((key) => PASSWORD_FIELD.test(key))
+  );
+
+const accountOf = (step: Step): RequestField | undefined =>
+  typed(step).find(({ keys }) => ACCOUNT_FIELD.test(keys.at(-1) ?? ""));
+
 // A sign-in sends a password and an address. Without the address nobody else can be signed in.
 const findSignIn = (steps: Step[]): SignIn | null => {
-  const typed = (step: Step): RequestField[] =>
-    requestFields(step).filter(
-      ({ where, value }) =>
-        where !== "query" && typeof value === "string" && value !== ""
-    );
-  const passwordsOf = (step: Step): RequestField[] =>
-    typed(step).filter(({ keys }) =>
-      keys.some((key) => PASSWORD_FIELD.test(key))
-    );
-  const accountOf = (step: Step): RequestField | undefined =>
-    typed(step).find(({ keys }) => ACCOUNT_FIELD.test(keys.at(-1) ?? ""));
   const index = steps.findIndex(
     (step) =>
       hasWorked(step) &&
@@ -326,12 +329,19 @@ const whatCookiesSay = (
   return sent.every((name) => known.has(name)) ? "everybody" : "unknown";
 };
 
+const originOf = (step: Step): string => new URL(step.url).origin;
+
+// A short id, such as 42, stands in many texts by chance. It counts as given before only under the name of an id.
+const namedIds = (step: Step): Leaf[] =>
+  leaves(parseJson(step.responseBody)).filter(
+    ({ value, path }) => isGiven(value) && isIdName(lastName(path))
+  );
+
 /** What the steps of a recording tell, as questions about the step at a place. `plan` comes from buildPlan(). */
 export const readSteps = (steps: Step[], links: Link[], plan: Plan): Facts => {
   const signIn = findSignIn(steps);
   const start = signIn?.index ?? -1;
   const stepAt = (index: number): Step => itemAt(steps, index);
-  const originOf = (step: Step): string => new URL(step.url).origin;
   const linksOf = steps.map((_, index) =>
     itemAt(plan.steps, index).leftOut
       ? []
@@ -507,12 +517,6 @@ export const readSteps = (steps: Step[], links: Link[], plan: Plan): Facts => {
     !steps
       .slice(0, fromStep + 1)
       .some((step) => !step.leftOut && sentValues(step).includes(value));
-
-  // A short id, such as 42, stands in many texts by chance. It counts as given before only under the name of an id.
-  const namedIds = (step: Step): Leaf[] =>
-    leaves(parseJson(step.responseBody)).filter(
-      ({ value, path }) => isGiven(value) && isIdName(lastName(path))
-    );
   const idsGiven = steps.map(
     (step) =>
       new Set(

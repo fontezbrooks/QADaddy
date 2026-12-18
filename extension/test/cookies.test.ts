@@ -405,8 +405,9 @@ test("the panel note appears only when the script will need QADADDY_COOKIE", () 
 
 // ---------- Origin ----------
 
+const origin = (value: string): NamedValue => ({ name: "Origin", value });
+
 test("Origin is sent on a step recorded with one, as the base URL it was recorded for", () => {
-  const origin = (value: string): NamedValue => ({ name: "Origin", value });
   const steps = [
     step("/a", { method: "POST", headers: [origin(API)] }),
     step("/b"),

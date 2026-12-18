@@ -364,14 +364,12 @@ test("an Accept that was recorded in small letters, as HTTP/2 has it, is sent to
   assert.ok(script.includes("-H 'accept: application/json'"), script);
 });
 
-test("the browser test is the same with and without a recorded Accept: there the page sends it", () => {
-  const visit = (entries: Entry[]): Recording => ({
-    ...recordingOf(entries),
-    actions: [
-      { kind: "open", page: `${API}/`, at: "2026-12-14T18:00:00.000Z" },
-    ],
-  });
+const visit = (entries: Entry[]): Recording => ({
+  ...recordingOf(entries),
+  actions: [{ kind: "open", page: `${API}/`, at: "2026-12-14T18:00:00.000Z" }],
+});
 
+test("the browser test is the same with and without a recorded Accept: there the page sends it", () => {
   assert.equal(
     browserTest(visit(withAccept(CHAIN, JSON_FIRST))).text,
     browserTest(visit(CHAIN)).text

@@ -513,12 +513,14 @@ test("the line naming a left-out step cannot break out of its comment: a query n
   }
 });
 
+const sets = (step: Step, names: string[]): Step => ({
+  ...step,
+  setCookies: names,
+});
+
+const cookie = (value: string): NamedValue[] => [{ name: "Cookie", value }];
+
 test("a cookie that only a left-out step set is not in the jar: the script asks for QADADDY_COOKIE even when a sent step set another cookie", () => {
-  const sets = (step: Step, names: string[]): Step => ({
-    ...step,
-    setCookies: names,
-  });
-  const cookie = (value: string): NamedValue[] => [{ name: "Cookie", value }];
   const steps = [
     sets(makeStep({ url: `${API}/csrf`, response: { ok: true } }), ["csrf"]),
     sets(

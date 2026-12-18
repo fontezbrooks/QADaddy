@@ -372,9 +372,10 @@ test("a failure holds names and types, and no value", async () => {
 
 // ---------- answers that must not fail ----------
 
+const poll = (response: unknown): Step =>
+  makeStep({ url: `${API}/jobs/7`, response });
+
 test("the same call with two different answers in the recording: only what both have is checked", async () => {
-  const poll = (response: unknown): Step =>
-    makeStep({ url: `${API}/jobs/7`, response });
   const steps = [
     poll({ status: "pending", result: null }),
     poll({ status: "done", result: { url: "x" }, took: 5 }),
@@ -409,11 +410,12 @@ test("the same call with two different answers in the recording: only what both 
   );
 });
 
+const ask = (more: Partial<Step>, response: unknown): Step => ({
+  ...makeStep({ url: `${API}/x`, method: "POST", body: { q: 1 }, response }),
+  ...more,
+});
+
 test("a call counts as the same only with the same method, address, body and status", async () => {
-  const ask = (more: Partial<Step>, response: unknown): Step => ({
-    ...makeStep({ url: `${API}/x`, method: "POST", body: { q: 1 }, response }),
-    ...more,
-  });
   for (const more of [
     { method: "PUT" },
     { url: `${API}/y` },

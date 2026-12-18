@@ -154,6 +154,13 @@ test("a recording of clicks without a call can be saved too, under the address o
   ]);
 });
 
+const openWith = (actions: unknown) =>
+  fromHar(
+    JSON.stringify({
+      log: { entries: CSRF, _QADaddy: { version: 1, actions } },
+    })
+  ).actions;
+
 test("an action that is not one is left out, and the file still opens", () => {
   const good = {
     at: at(1),
@@ -174,12 +181,6 @@ test("an action that is not one is left out, and the file still opens", () => {
     { ...good, kind: "fill", secret: "X; process.exit()" },
     { ...good, kind: "select", value: 5 },
   ];
-  const openWith = (actions: unknown) =>
-    fromHar(
-      JSON.stringify({
-        log: { entries: CSRF, _QADaddy: { version: 1, actions } },
-      })
-    ).actions;
 
   assert.deepEqual(openWith([...bad, { ...good, more: "x" }]), [good]);
   assert.deepEqual(openWith("x"), []);
@@ -199,6 +200,13 @@ const ODD_IN_FILE: Record<string, Record<string, unknown>> = {
     secret: "PASSWORD",
   },
 };
+const opened = (actions: unknown[]) =>
+  fromHar(
+    JSON.stringify({
+      log: { entries: CSRF, _QADaddy: { version: 1, actions } },
+    })
+  );
+
 for (const [what, odd] of Object.entries(ODD_IN_FILE)) {
   test(`${what} is left out, and the file opens and gives its browser test`, () => {
     const good = [
@@ -212,12 +220,6 @@ for (const [what, odd] of Object.entries(ODD_IN_FILE)) {
       },
     ];
     const bad = { ...good[1], at: at(2), ...odd };
-    const opened = (actions: unknown[]) =>
-      fromHar(
-        JSON.stringify({
-          log: { entries: CSRF, _QADaddy: { version: 1, actions } },
-        })
-      );
 
     const recording = opened([good[0], bad, good[1]]);
 
@@ -395,6 +397,17 @@ test("the password of the recording is not in the actions of a file, with the se
 
 // ---------- B11: the three scripts do not change ----------
 
+const scripts = (
+  recording: Recording,
+  options?: { redact?: boolean }
+): string[] =>
+  Object.values(GENERATORS).map((generate) =>
+    generate(chainOf(recording).steps, chainOf(recording).activeLinks, options)
+  );
+
+const sha256 = (text: string): string =>
+  createHash("sha256").update(text).digest("hex");
+
 for (const [fixture, hashes] of Object.entries(HASHES)) {
   test(`${fixture}: the three scripts are the same byte for byte with and without actions, also after saving`, () => {
     const entries = fixtureEntries(fixture);
@@ -402,19 +415,6 @@ for (const [fixture, hashes] of Object.entries(HASHES)) {
       recordingOf(entries),
       recordingOf(entries, { actions: CHAIN }),
     ];
-    const scripts = (
-      recording: Recording,
-      options?: { redact?: boolean }
-    ): string[] =>
-      Object.values(GENERATORS).map((generate) =>
-        generate(
-          chainOf(recording).steps,
-          chainOf(recording).activeLinks,
-          options
-        )
-      );
-    const sha256 = (text: string): string =>
-      createHash("sha256").update(text).digest("hex");
 
     for (const redact of [true, false]) {
       assert.deepEqual(

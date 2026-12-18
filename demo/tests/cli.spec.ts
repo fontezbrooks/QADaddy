@@ -341,6 +341,22 @@ test("behind a certificate that Node does not trust every run fails and says why
   }
 });
 
+const calls = (count: number): Entry[] =>
+  Array.from({ length: count }, (_, at) => ({
+    startedDateTime: new Date(Date.UTC(2026, 11, 14, 18, 0, at)).toISOString(),
+    time: 5,
+    request: {
+      method: "GET",
+      url: `http://localhost:3000/api/things?at=${at}`,
+      headers: [],
+    },
+    response: {
+      status: 200,
+      headers: [],
+      content: { mimeType: "application/json", text: '{"ok":true}' },
+    },
+  }));
+
 test("a recording of more than 30 calls gets more time than Playwright gives a test, and a short one does not", async () => {
   const slow = await listen((_call, response) =>
     setTimeout(
@@ -352,23 +368,6 @@ test("a recording of more than 30 calls gets more time than Playwright gives a t
     )
   );
   const folder = makeProject();
-  const calls = (count: number): Entry[] =>
-    Array.from({ length: count }, (_, at) => ({
-      startedDateTime: new Date(
-        Date.UTC(2026, 11, 14, 18, 0, at)
-      ).toISOString(),
-      time: 5,
-      request: {
-        method: "GET",
-        url: `http://localhost:3000/api/things?at=${at}`,
-        headers: [],
-      },
-      response: {
-        status: 200,
-        headers: [],
-        content: { mimeType: "application/json", text: '{"ok":true}' },
-      },
-    }));
   try {
     // The time limit stands in for the 30 seconds of Playwright: 30 answers alone take longer than it.
     for (const [count, wanted] of [

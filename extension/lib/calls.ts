@@ -92,6 +92,9 @@ export interface ComparedCalls {
   toldApart: (index: number, others: number[]) => ToldApart;
 }
 
+const isHash = (path: string): boolean =>
+  isQueryHash({ path: path.split(".") });
+
 /**
  * The recorded calls `steps`, compared. `ownIds` are the ids that each run has others of, and `typed` what was typed as a secret.
  * keyOf(index): equal for two calls that ask for the same. Dates, times and random values do not count.
@@ -129,9 +132,6 @@ export const comparedCalls = (
     expected(all[index], "a call at this place");
   const keyOf = (index: number): string =>
     expected(keys[index], "a call at this place");
-
-  const isHash = (path: string): boolean =>
-    isQueryHash({ path: path.split(".") });
   const isReturned = (value: string, index: number): boolean =>
     (firstSeen.get(value) ?? Infinity) < index;
   // A random value is an id that no answer gave before.

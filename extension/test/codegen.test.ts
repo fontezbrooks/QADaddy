@@ -406,15 +406,15 @@ test("a secret field never takes the name of a variable the bash script uses for
 
 // ---------- no recorded value is code: recorded-values.e2e.test.ts tries every field, these say how it looks ----------
 
-test("a method of letters stays as it is in the bash script, and one with a sign that means something to bash is quoted", () => {
-  const methodOf = (method: string) =>
-    there(
-      /^R1=\$\(call -X (?<method>.*) "\$\{BASE_URL\}/mu.exec(
-        generateBoth([makeStep({ method, url: `${API}/a` })]).bash
-      ),
-      "the call"
-    )[1];
+const methodOf = (method: string) =>
+  there(
+    /^R1=\$\(call -X (?<method>.*) "\$\{BASE_URL\}/mu.exec(
+      generateBoth([makeStep({ method, url: `${API}/a` })]).bash
+    ),
+    "the call"
+  )[1];
 
+test("a method of letters stays as it is in the bash script, and one with a sign that means something to bash is quoted", () => {
   assert.deepEqual(
     ["GET", "M-SEARCH", "GET|ID", "GET`ID`", "IT'S", "GET MARKER"].map(
       methodOf

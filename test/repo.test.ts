@@ -49,6 +49,19 @@ test(`no source or test file has more than ${MAX_LINES} lines`, () => {
 
 // ---------- no way around the type check ----------
 
+const nameOf = (node: ts.Node): string | undefined => {
+  if (node.kind === ts.SyntaxKind.AnyKeyword) {
+    return "any";
+  }
+  if (ts.isAsExpression(node) && !ts.isConstTypeReference(node.type)) {
+    return "as";
+  }
+  if (ts.isTypeAssertionExpression(node)) {
+    return "as";
+  }
+  return ts.isNonNullExpression(node) ? "!" : undefined;
+};
+
 /** The ways around the type check in a TypeScript source, as "line: what". Text in a string is no code, so a generated script may say `any`. */
 const waysAround = (source: string): string[] => {
   const file = ts.createSourceFile(
@@ -59,18 +72,6 @@ const waysAround = (source: string): string[] => {
   );
   const at = (position: number): number =>
     file.getLineAndCharacterOfPosition(position).line + 1;
-  const nameOf = (node: ts.Node): string | undefined => {
-    if (node.kind === ts.SyntaxKind.AnyKeyword) {
-      return "any";
-    }
-    if (ts.isAsExpression(node) && !ts.isConstTypeReference(node.type)) {
-      return "as";
-    }
-    if (ts.isTypeAssertionExpression(node)) {
-      return "as";
-    }
-    return ts.isNonNullExpression(node) ? "!" : undefined;
-  };
   const inCode = (node: ts.Node): string[] => {
     const name = nameOf(node);
     const below: string[] = [];
@@ -112,11 +113,11 @@ for (const [source, found] of EXAMPLES) {
   });
 }
 
-test('no TypeScript source has any, a cast, a "!" for "not null" or a comment that turns the type check off', () => {
-  const isOurs = (file: string): boolean =>
-    /\.[cm]?tsx?$/u.test(file) &&
-    (!file.startsWith("demo/") || file.startsWith("demo/tests/"));
+const isOurs = (file: string): boolean =>
+  /\.[cm]?tsx?$/u.test(file) &&
+  (!file.startsWith("demo/") || file.startsWith("demo/tests/"));
 
+test('no TypeScript source has any, a cast, a "!" for "not null" or a comment that turns the type check off', () => {
   const found = files
     .filter(isOurs)
     .flatMap((file) => waysAround(read(file)).map((way) => `${file}:${way}`));

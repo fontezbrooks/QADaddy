@@ -386,6 +386,9 @@ interface HandEntry {
   size?: number;
 }
 
+const asText = (value: unknown): string =>
+  typeof value === "string" ? value : JSON.stringify(value);
+
 /** A HAR entry as Chrome delivers it, for hand-built cases. `body` and `response` are JSON values, or text that is used as it is. */
 export const harEntry = ({
   method = "GET",
@@ -400,8 +403,6 @@ export const harEntry = ({
   resourceType = "fetch",
   ...content
 }: HandEntry): Entry => {
-  const asText = (value: unknown): string =>
-    typeof value === "string" ? value : JSON.stringify(value);
   return {
     _resourceType: resourceType,
     startedDateTime: new Date(

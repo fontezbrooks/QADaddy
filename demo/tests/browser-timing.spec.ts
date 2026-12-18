@@ -190,11 +190,12 @@ for (const [speed, env] of Object.entries(SPEEDS)) {
   );
 }
 
+const every = (seconds: number, calls: string) =>
+  `<script>setInterval(() => { ${calls} }, ${seconds * 1000});</script>`;
+
 // The sign-in leads to a page that reads and notes something every 12 seconds. The clicks came right before the timer fired. The page
 // before it notes the same thing every 5 seconds, and on the new page a button does.
 const homeSite = (isBroken = false): Promise<Listening> => {
-  const every = (seconds: number, calls: string) =>
-    `<script>setInterval(() => { ${calls} }, ${seconds * 1000});</script>`;
   const note = "fetch('/api/note', { method: 'POST' })";
   return listen((call, response) => {
     if (call.url.startsWith("/api/")) {

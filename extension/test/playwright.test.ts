@@ -319,6 +319,12 @@ test("a refused request shows the answer of the server, and not the request", as
   assert.doesNotMatch(messageOf(error), /live-/u);
 });
 
+const reply = () => {
+  throw new Error(
+    "apiRequestContext.get: connect ECONNREFUSED\nCall log:\n  - → GET https://api.example.com/me\n    - Authorization: Bearer live-token"
+  );
+};
+
 test("a request that gets no answer fails with the reason only: Playwright adds the headers it sent", async () => {
   const steps = [
     makeStep({
@@ -326,11 +332,6 @@ test("a request that gets no answer fails with the reason only: Playwright adds 
       headers: [{ name: "Authorization", value: "Bearer recorded" }],
     }),
   ];
-  const reply = () => {
-    throw new Error(
-      "apiRequestContext.get: connect ECONNREFUSED\nCall log:\n  - → GET https://api.example.com/me\n    - Authorization: Bearer live-token"
-    );
-  };
 
   const { error } = await play(generate(steps), {
     env: { QADADDY_AUTHORIZATION: "Bearer live-token" },
@@ -446,6 +447,9 @@ test("the ids of the demo recording are not in the file", () => {
 
 // ---------- secrets, sign-in, cookies ----------
 
+const variables = (text: string) =>
+  text.match(/const \w+ = process\.env\.\w+ \?\? .*/gu);
+
 test("secrets have the names the TypeScript script gives them, and none is in the file", () => {
   for (const load of [
     loadWriteSteps,
@@ -456,8 +460,6 @@ test("secrets have the names the TypeScript script gives them, and none is in th
   ]) {
     const steps = load();
     const { links } = correlate(steps);
-    const variables = (text: string) =>
-      text.match(/const \w+ = process\.env\.\w+ \?\? .*/gu);
 
     const text = generatePlaywright(steps, links);
 

@@ -115,15 +115,16 @@ test("quotes, backticks, ${, backslashes and line breaks in any recorded value a
   assert.equal(itemAt(sent, 3).url, `${API}/use/${ID}`);
 });
 
+const raw = (body: string, type: string): Step => ({
+  ...makeStep({
+    url: `${API}/raw`,
+    method: "POST",
+    headers: [{ name: "content-type", value: type }],
+  }),
+  body,
+});
+
 test("a text body sent as application/json is passed as bytes, because Playwright would quote it", async () => {
-  const raw = (body: string, type: string): Step => ({
-    ...makeStep({
-      url: `${API}/raw`,
-      method: "POST",
-      headers: [{ name: "content-type", value: type }],
-    }),
-    body,
-  });
   const steps = [
     raw("not {json}", "Application/json; charset=utf-8"),
     raw('"text"', "application/json"),

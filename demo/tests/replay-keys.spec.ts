@@ -346,24 +346,31 @@ const shareIds = [
 const invitesOf = async (room: Item, cookie: string): Promise<Item[]> =>
   itemsOf(await getData(`/api/rooms/${room.id}/invites`, cookie));
 
+const oneNewInvite = async (room: Item, cookie: string): Promise<string[]> => {
+  const invites = await invitesOf(room, cookie);
+  assert.equal(
+    invites.length,
+    1,
+    "each run made one invite, in the room it had just made"
+  );
+  return [itemAt(invites, 0).id];
+};
+
+const noInviteLeft = async (room: Item, cookie: string): Promise<string[]> => {
+  assert.deepEqual(
+    await invitesOf(room, cookie),
+    [],
+    "the invite the run made is revoked"
+  );
+  return [];
+};
+
 for (const [language, command, file, generate, needs] of languages) {
   test(
     `${language}: the chain four ids deep (clock, room, invite, read the invite) runs twice with only QADADDY_PASSWORD set, with fresh ids at every hop`,
     { skip: needs },
     async () => {
       const text = generate(shareUntilRead, correlate(shareUntilRead).links);
-      const oneNewInvite = async (
-        room: Item,
-        cookie: string
-      ): Promise<string[]> => {
-        const invites = await invitesOf(room, cookie);
-        assert.equal(
-          invites.length,
-          1,
-          "each run made one invite, in the room it had just made"
-        );
-        return [itemAt(invites, 0).id];
-      };
 
       assert.ok(
         shareUntilRead.at(-1)?.method === "GET" &&
@@ -394,18 +401,6 @@ for (const [language, command, file, generate, needs] of languages) {
     `${language}: the whole share chain, revoke included, runs twice and each run revokes its own invite`,
     { skip: needs },
     async () => {
-      const noInviteLeft = async (
-        room: Item,
-        cookie: string
-      ): Promise<string[]> => {
-        assert.deepEqual(
-          await invitesOf(room, cookie),
-          [],
-          "the invite the run made is revoked"
-        );
-        return [];
-      };
-
       await checkTwoRuns(
         command,
         writeScript(`share-${file}`, generate(shareChain, shareLinks)),
@@ -461,6 +456,15 @@ const LEFT_OUT = new RegExp(
   "u"
 );
 
+const notRenamed = (room: Item): Promise<string[]> => {
+  assert.equal(
+    room.name,
+    "Boardroom",
+    "no run renamed its room: the rename was the Server Action"
+  );
+  return Promise.resolve([]);
+};
+
 for (const [language, command, file, generate, needs] of languages) {
   const script = () =>
     writeScript(`action-${file}`, generate(actionChain, actionLinks));
@@ -470,14 +474,6 @@ for (const [language, command, file, generate, needs] of languages) {
     { skip: needs },
     async () => {
       const text = generate(actionChain, actionLinks);
-      const notRenamed = (room: Item): Promise<string[]> => {
-        assert.equal(
-          room.name,
-          "Boardroom",
-          "no run renamed its room: the rename was the Server Action"
-        );
-        return Promise.resolve([]);
-      };
 
       assert.ok(
         actionChain.findIndex(

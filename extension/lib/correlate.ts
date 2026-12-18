@@ -113,14 +113,15 @@ const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(?:;|$)/iu;
 const MULTIPART_TYPE =
   /^\s*multipart\/form-data\s*;.*\bboundary=(?<boundary>"(?<quoted>[^"]+)"|[^;\s]+)/iu;
 
+// Decoded as a form parser does it: "+" is a space and a malformed "%" is kept as it is.
+const decode = (raw: string): string =>
+  expected(
+    new URLSearchParams(`v=${raw}`).get("v") ?? undefined,
+    "the value of v"
+  );
+
 // "a=1&b=two+words": each field with the place of its value in the text. Names and values are decoded.
 const urlencodedFields = (text: string): FormField[] => {
-  // Decoded as a form parser does it: "+" is a space and a malformed "%" is kept as it is.
-  const decode = (raw: string): string =>
-    expected(
-      new URLSearchParams(`v=${raw}`).get("v") ?? undefined,
-      "the value of v"
-    );
   let offset = 0;
   return text.split("&").map((pair) => {
     const equals = pair.indexOf("=");

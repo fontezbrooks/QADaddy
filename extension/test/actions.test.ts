@@ -104,10 +104,10 @@ test("typing in one field, another and the first again are three actions", () =>
   );
 });
 
-test("a page that a click loaded is not an opening of its own, and one without a click is", () => {
-  const pages = (events: unknown[]): number =>
-    addEvents([], events).filter(({ kind }) => kind === "open").length;
+const pages = (events: unknown[]): number =>
+  addEvents([], events).filter(({ kind }) => kind === "open").length;
 
+test("a page that a click loaded is not an opening of its own, and one without a click is", () => {
   assert.equal(
     pages([open(1), click(2, "Rooms"), open(2.1, `${SITE}/rooms`)]),
     1
@@ -201,9 +201,9 @@ test("a question of the browser that came before any action belongs to none, and
   );
 });
 
-test("typing keeps the row of the field as it was at the click into it, before the typing changed the page", () => {
-  const waysTo = (id: string) => [{ rows: [{ kind: "li", in: "text", id }] }];
+const waysTo = (id: string) => [{ rows: [{ kind: "li", in: "text", id }] }];
 
+test("typing keeps the row of the field as it was at the click into it, before the typing changed the page", () => {
   const [typed] = addEvents(
     [],
     [
@@ -325,11 +325,10 @@ test("a frame and a closed shadow root are said in words", () => {
 
 // ---------- B4: secrets in what was typed ----------
 
-test("a password field gives the name of a variable, made from the name of the field as the scripts make it", () => {
-  const nameFor = (field: unknown) =>
-    itemAt(withVariables(addEvents([], [password(1, field)]), [], []), 0)
-      .secret;
+const nameFor = (field: unknown) =>
+  itemAt(withVariables(addEvents([], [password(1, field)]), [], []), 0).secret;
 
+test("a password field gives the name of a variable, made from the name of the field as the scripts make it", () => {
   assert.deepEqual(
     ["password", "newPassword", "user[password]", "pw", ""].map(nameFor),
     [
@@ -382,20 +381,20 @@ test("a field with a secret name stays a variable when the request that sent it 
   assert.equal(there(action, "the action").value, undefined);
 });
 
-test("what an action says: text in quotes, a variable by its name, and long text cut", () => {
-  const say = (more: {
-    kind?: "fill" | "select" | "check" | "uncheck";
-    value?: string;
-    secret?: string;
-  }) =>
-    actionText({
-      kind: "fill",
-      at: at(1),
-      page: `${SITE}/`,
-      element: { tag: "input", name: "Name" },
-      ...more,
-    });
+const say = (more: {
+  kind?: "fill" | "select" | "check" | "uncheck";
+  value?: string;
+  secret?: string;
+}) =>
+  actionText({
+    kind: "fill",
+    at: at(1),
+    page: `${SITE}/`,
+    element: { tag: "input", name: "Name" },
+    ...more,
+  });
 
+test("what an action says: text in quotes, a variable by its name, and long text cut", () => {
   assert.equal(actionText(open(1, `${SITE}/sign-in`)), `Open ${SITE}/sign-in`);
   assert.equal(actionText(click(1, "Create room")), 'Click "Create room"');
   assert.equal(

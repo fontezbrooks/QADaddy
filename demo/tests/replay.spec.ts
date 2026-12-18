@@ -390,6 +390,13 @@ const csrfTokenOf = async (cookie: string): Promise<string> =>
     "the CSRF token"
   );
 
+const withCurrentToken = async (
+  cookie: string
+): Promise<NodeJS.ProcessEnv> => ({
+  ...scriptEnv(cookie),
+  QADADDY_X_CSRF_TOKEN: await csrfTokenOf(cookie),
+});
+
 for (const [language, command, file, generate, needs] of languages) {
   const writesScript = () =>
     writeScript(`writes-${file}`, generate(csrfWrites, writeLinks));
@@ -398,13 +405,6 @@ for (const [language, command, file, generate, needs] of languages) {
     `${language}: the three writes alone run twice when given the session's cookie and its current token`,
     { skip: needs },
     async () => {
-      const withCurrentToken = async (
-        cookie: string
-      ): Promise<NodeJS.ProcessEnv> => ({
-        ...scriptEnv(cookie),
-        QADADDY_X_CSRF_TOKEN: await csrfTokenOf(cookie),
-      });
-
       await checkTwoRuns(command, writesScript(), withCurrentToken);
     }
   );

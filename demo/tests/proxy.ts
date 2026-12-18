@@ -130,6 +130,9 @@ interface Answer {
 /** 'none' is the site as it is. */
 export type Fault = "sign-in" | "token" | "read" | "write" | "none";
 
+const whoIs = ({ cookie, "x-api-key": key }: IncomingHttpHeaders): Who =>
+  key ? { "x-api-key": key } : { cookie };
+
 /**
  * The demo site with one fault, for the refusal tests. The site itself has none of them: this proxy asks it again as
  * somebody who may do it, or answers in its place. `fault`:
@@ -184,8 +187,6 @@ export const brokenSite = async (
   const readAs = async (who: Who, url: string): Promise<boolean> =>
     (await ask({ method: "GET", url, headers: { ...who }, body: "" }))
       .status === 200;
-  const whoIs = ({ cookie, "x-api-key": key }: IncomingHttpHeaders): Who =>
-    key ? { "x-api-key": key } : { cookie };
 
   const answerTo = async (call: Call): Promise<Answer> => {
     const { cookie, "x-api-key": key, "x-csrf-token": token } = call.headers;

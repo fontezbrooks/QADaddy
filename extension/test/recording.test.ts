@@ -57,11 +57,12 @@ const reopen = (
   options?: { redact?: boolean }
 ): Recording => fromHar(save(recording, options).text);
 
+const places = <T extends { value: unknown }>(targets: T[]) =>
+  targets.map(({ value, ...target }) => target);
+
 /** All that the panel shows for a recording, but not the recorded values, which a removed secret changes. */
 const shown = (recording: Recording) => {
   const { steps, links, activeLinks, unlinked } = chainOf(recording);
-  const places = <T extends { value: unknown }>(targets: T[]) =>
-    targets.map(({ value, ...target }) => target);
   return {
     ...Object.fromEntries(
       Object.entries(GENERATORS).map(([language, generate]) => [
@@ -81,6 +82,13 @@ const shown = (recording: Recording) => {
 test("there are six recordings to try", () => {
   assert.equal(FIXTURES.length, 6);
 });
+
+const kept = (from: Recording): string[] =>
+  Object.values(GENERATORS).map((generate) =>
+    generate(chainOf(from).steps, chainOf(from).activeLinks, {
+      redact: false,
+    })
+  );
 
 for (const fixture of FIXTURES) {
   test(`${fixture}: the reopened file gives the same three scripts, links, red lines and note`, () => {
@@ -114,12 +122,6 @@ for (const fixture of FIXTURES) {
   test(`${fixture}: with the secrets kept, the scripts are the same with the secrets in them too`, () => {
     const recording = loadFixture(fixture);
     const opened = reopen(recording, { redact: false });
-    const kept = (from: Recording): string[] =>
-      Object.values(GENERATORS).map((generate) =>
-        generate(chainOf(from).steps, chainOf(from).activeLinks, {
-          redact: false,
-        })
-      );
 
     assert.equal(opened.isCleaned, false);
     assert.deepEqual(kept(opened), kept(recording));
@@ -178,17 +180,18 @@ test("a link that is no longer there is not saved as unticked", () => {
   assert.deepEqual(reopen(recording).untickedLinks, []);
 });
 
+const has = (object: unknown, names: string[]) =>
+  assert.deepEqual(
+    names.filter((name) => get(object, name) === undefined),
+    [],
+    "no field is missing"
+  );
+
 test("every entry has the fields HAR 1.2 asks for", () => {
   const log = get(
     parse(save(loadFixture("demo-csrf-chain.har.json")).text),
     "log"
   );
-  const has = (object: unknown, names: string[]) =>
-    assert.deepEqual(
-      names.filter((name) => get(object, name) === undefined),
-      [],
-      "no field is missing"
-    );
 
   assert.equal(get(log, "version"), "1.2");
   assert.deepEqual(get(log, "creator"), { name: "QADaddy", version: VERSION });

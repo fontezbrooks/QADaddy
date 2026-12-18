@@ -485,12 +485,12 @@ for (const [what, entries] of Object.entries(ODD)) {
   }
 }
 
-test("a password field whose name has only signs, or that has none, gives a plain name in the browser test", () => {
-  const readFor = (field: string) =>
-    browserTest(
-      visitOf([], [open(1), { ...password(2), field }, click(3, "Go")])
-    ).text.match(/(?<=missing\(")[^"]*(?="\))/gu);
+const readFor = (field: string) =>
+  browserTest(
+    visitOf([], [open(1), { ...password(2), field }, click(3, "Go")])
+  ).text.match(/(?<=missing\(")[^"]*(?="\))/gu);
 
+test("a password field whose name has only signs, or that has none, gives a plain name in the browser test", () => {
   assert.deepEqual(["!$`", ""].map(readFor), [
     ["QADADDY_SECRET_"],
     ["QADADDY_PASSWORD"],

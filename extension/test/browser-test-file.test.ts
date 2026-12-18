@@ -238,22 +238,23 @@ test("a locator that is not one is dropped, from the page and from a file, and t
   assert.deepEqual(there(action, "the action").locator, role("Add"));
 });
 
-test("the choices of a list that takes several are saved one by one, without the secrets in them", () => {
-  const select = (values: unknown) =>
-    event("select", 13, {
-      element: { tag: "select", name: "Days" },
-      value: "x",
-      locator: role("Days", "listbox"),
-      values,
-    });
-  const saved = (values: unknown) =>
-    fromHar(
-      toHar(
-        { ...CHAIN, actions: addEvents(CHAIN.actions, [select(values)]) },
-        { version: VERSION }
-      ).text
-    ).actions.find(({ kind }) => kind === "select");
+const select = (values: unknown) =>
+  event("select", 13, {
+    element: { tag: "select", name: "Days" },
+    value: "x",
+    locator: role("Days", "listbox"),
+    values,
+  });
 
+const saved = (values: unknown) =>
+  fromHar(
+    toHar(
+      { ...CHAIN, actions: addEvents(CHAIN.actions, [select(values)]) },
+      { version: VERSION }
+    ).text
+  ).actions.find(({ kind }) => kind === "select");
+
+test("the choices of a list that takes several are saved one by one, without the secrets in them", () => {
   assert.deepEqual(get(saved(["Mon, early", "Tue"]), "values"), [
     "Mon, early",
     "Tue",

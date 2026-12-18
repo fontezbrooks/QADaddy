@@ -236,20 +236,21 @@ test("the chain that creates an API key and then uses it runs twice, and each ru
   assert.equal(await keyCount(), keysBefore + RUNS);
 });
 
+const createKey = async (cookie: string): Promise<string> => {
+  const response = await fetch(`${app.base}/api/auth/api-key/create`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: app.base,
+      Cookie: cookie,
+    },
+    body: '{"name":"Playwright test"}',
+  });
+  return textOf(get(await response.json(), "key"), "the key");
+};
+
 test("the calls recorded with the key run twice with only QADADDY_X_API_KEY set", async () => {
   const steps = loadKeyOnlySteps();
-  const createKey = async (cookie: string): Promise<string> => {
-    const response = await fetch(`${app.base}/api/auth/api-key/create`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: app.base,
-        Cookie: cookie,
-      },
-      body: '{"name":"Playwright test"}',
-    });
-    return textOf(get(await response.json(), "key"), "the key");
-  };
 
   await checkTwoRuns(makeProject(steps), {
     values: async (cookie) => ({ QADADDY_X_API_KEY: await createKey(cookie) }),
@@ -257,18 +258,16 @@ test("the calls recorded with the key run twice with only QADADDY_X_API_KEY set"
   });
 });
 
+const noInviteLeft = async (room: Item, cookie: string): Promise<string[]> => {
+  assert.deepEqual(
+    get(await getJson(app, `/api/rooms/${room.id}/invites`, cookie), "data"),
+    []
+  );
+  return [];
+};
+
 test("the chain four ids deep runs twice and each run revokes the invite it made", async () => {
   const steps = loadShareSteps();
-  const noInviteLeft = async (
-    room: Item,
-    cookie: string
-  ): Promise<string[]> => {
-    assert.deepEqual(
-      get(await getJson(app, `/api/rooms/${room.id}/invites`, cookie), "data"),
-      []
-    );
-    return [];
-  };
 
   await checkTwoRuns(makeProject(steps), {
     recorded: recordedIds(steps),

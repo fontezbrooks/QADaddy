@@ -1,6 +1,7 @@
 // Steps a script cannot replay (Next.js Server Actions, page fetches, any text/x-component answer):
 // how they are found, that nothing of them reaches the script, and what happens when a later step
 // needs a value only one of them returned. Hand-built cases; the recorded one is demo-action.test.ts.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';

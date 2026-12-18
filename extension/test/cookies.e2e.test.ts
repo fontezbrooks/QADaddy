@@ -1,6 +1,7 @@
 // End-to-end: run generated scripts against two local servers on different ports (two origins)
 // and check which cookies each request carried, that the jar is gone afterwards, and that the
 // sign-in response is not printed.
+
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';

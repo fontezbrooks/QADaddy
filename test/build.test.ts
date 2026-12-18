@@ -1,4 +1,5 @@
 // The build of the panel and the tool into dist/, and the git hook that starts it after a pull. Each runs in a folder of its own.
+
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -50,7 +51,7 @@ test('the build makes the folder that Chrome loads and the tool, with nothing in
 
   assert.equal(status, 0, stdout + stderr);
   const lib = readdirSync(join(ROOT, 'extension/lib')).map((file) => file.replace(/\.[jt]s$/, ''));
-  const modules = ['cli/qadaddy', 'extension/devtools', 'extension/panel', ...lib.map((name) => `extension/lib/${name}`)];
+  const modules = ['cli/qadaddy', 'extension/devtools', 'extension/panel', 'extension/panel-parts', ...lib.map((name) => `extension/lib/${name}`)];
   const pages = ['extension/devtools.html', 'extension/manifest.json', 'extension/panel.html'];
   assert.deepEqual(filesIn(join(folder, 'dist')), [...modules.flatMap((name) => [`${name}.js`, `${name}.d.ts`]), ...pages].sort());
   for (const page of pages) assert.equal(readFileSync(join(folder, 'dist', page), 'utf8'), readFileSync(join(ROOT, page), 'utf8'), page);

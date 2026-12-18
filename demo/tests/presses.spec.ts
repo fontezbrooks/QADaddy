@@ -1,6 +1,7 @@
 // What counts as a click. Many component libraries act on the press of the button, so that no usable `click` follows: it
 // comes on <html>, or not at all. The small pages here have the order of events of such lists and tabs. All input is real.
 // Run alone:   node --test tests/presses.spec.ts
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';

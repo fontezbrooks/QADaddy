@@ -1,5 +1,6 @@
 // What the recordings in fixtures/ hold. These tests check no code: they make sure that a recording still has in it what the other tests
 // take from it, also after it was recorded again (demo/README.md, "Re-record the fixtures").
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Entry, Step } from '../lib/types.ts';

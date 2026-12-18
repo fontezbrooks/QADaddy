@@ -2,6 +2,7 @@
 // as SHA-256 values (the other scripts are in script-hashes.test.ts), and a file that it saved. The hashes
 // were made again for the prefix of the variables: without QADADDY_ each new text has the hash of before. A change here means that
 // a script people already use has changed, or that a file they saved no longer opens as it did.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

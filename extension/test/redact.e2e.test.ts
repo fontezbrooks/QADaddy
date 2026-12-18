@@ -1,6 +1,7 @@
 // End-to-end: run generated scripts whose secrets sit in a query string, a JSON body, a form body
 // or a multipart body against a server that records what it was sent. Checks that awkward values arrive intact in both
 // languages and that a failing request does not print a query-string secret.
+
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';

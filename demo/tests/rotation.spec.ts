@@ -6,6 +6,7 @@
 // follow it. A replay has to drop the cookie of the sign-in part-way and send the new one.
 // Run alone for the transcript:
 //   node --test tests/rotation.spec.ts
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';

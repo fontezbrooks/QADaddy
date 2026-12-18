@@ -8,12 +8,13 @@
 // the id of its record: { rows: [{ kind, in, isOwn, id, isShown }], locator }. `dialogs` are the questions of the browser that the
 // action led to: [{ type, isAccepted, at }].
 // While recording an action also has `ref` (which element), `field` (its name) and `isPassword`. Those are not saved.
+
 import { ADDRESS_VARIABLE, PREFIX, SECRET_FIELD, buildPlan, fieldVariable } from './codegen.ts';
 import { expected, isObject, leaves, parseJson } from './correlate.ts';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.ts';
 import type { Action, Dialog, DialogEvent, Entry, Link, Locator, RecordedAction, Row, RowPart, Step } from './types.ts';
 
-const KINDS: unknown[] = ['open', 'click', 'fill', 'select', 'check', 'uncheck', 'frame'];
+const KINDS = new Set<unknown>(['open', 'click', 'fill', 'select', 'check', 'uncheck', 'frame']);
 const TYPING = ['fill', 'select'];
 // ponytail: a page that began to load this soon after a click was loaded by the click. Comparing document.referrer
 // would tell an address typed right after a click from a link, if that ever matters.
@@ -23,8 +24,8 @@ const LEADS_MS = 5_000;
 const LEADS_AWAY_MS = 500;
 const MAX_TEXT = 60;
 const VARIABLE = /^[A-Z][A-Z0-9_]*$/;
-const DIALOGS: unknown[] = ['alert', 'confirm', 'prompt'];
-const LOCATED_BY: unknown[] = ['testid', 'role', 'label', 'placeholder', 'text', 'css'];
+const DIALOGS = new Set<unknown>(['alert', 'confirm', 'prompt']);
+const LOCATED_BY = new Set<unknown>(['testid', 'role', 'label', 'placeholder', 'text', 'css']);
 
 const ANOTHER_ADDRESS = 'This page has another address than the one before. If a click led here, it could not be read. Go back to the first address and it is added.';
 const HIDDEN_INSIDE = 'The page hides what is inside this element, so the click is noted on the whole element.';
@@ -57,18 +58,18 @@ function withAction(actions: RecordedAction[], action: RecordedAction | DialogEv
 const isText = (value: unknown): value is string => typeof value === 'string';
 const isTime = (value: unknown): value is string => isText(value) && !Number.isNaN(Date.parse(value));
 // Events come from the page and actions from a file, so neither can be trusted to be what it should.
-const isDialog = (dialog: unknown): dialog is Dialog => isObject(dialog) && DIALOGS.includes(dialog.type) && typeof dialog.isAccepted === 'boolean' && isTime(dialog.at);
+const isDialog = (dialog: unknown): dialog is Dialog => isObject(dialog) && DIALOGS.has(dialog.type) && typeof dialog.isAccepted === 'boolean' && isTime(dialog.at);
 const isDialogEvent = (event: unknown): event is DialogEvent => isObject(event) && event.kind === 'dialog' && isDialog(event);
 // The recorder sends no `secret`: withVariables() makes it, and it becomes code in the browser test. The page is an address everywhere.
 const isEvent = (event: unknown): event is RecordedAction | DialogEvent => isObject(event) && event.secret === undefined
   && (isDialogEvent(event) || (hasShape(event) && originOf(event.page) !== null));
 const isElement = (element: unknown): element is { tag: string; name: string } => isObject(element) && isText(element.tag) && isText(element.name);
-const hasShape = (action: unknown): action is RecordedAction => isObject(action) && KINDS.includes(action.kind) && isText(action.page) && isTime(action.at)
+const hasShape = (action: unknown): action is RecordedAction => isObject(action) && KINDS.has(action.kind) && isText(action.page) && isTime(action.at)
   && (action.kind === 'open' || isElement(action.element))
   && (action.value === undefined || isText(action.value));
 
 // `isShown` of a locator and of a row, and `isOwn` of a row, can be anything here. They are saved only when they are true.
-const isLocator = (locator: unknown): locator is Locator => isObject(locator) && LOCATED_BY.includes(locator.by) && isText(locator.name) && locator.name !== ''
+const isLocator = (locator: unknown): locator is Locator => isObject(locator) && LOCATED_BY.has(locator.by) && isText(locator.name) && locator.name !== ''
   && (locator.by !== 'role' || (isText(locator.role) && /^[a-z]+$/.test(locator.role)))
   && [locator.nth, locator.of].every((number) => number === undefined || (typeof number === 'number' && Number.isInteger(number) && number >= 0));
 // What goes into a CSS selector of the test, so no quote or bracket may be in it.

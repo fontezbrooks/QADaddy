@@ -1,5 +1,6 @@
 // Which request headers a script sends, which become variables and which are left out: the texts, the saved file and the panel.
 // page-headers.e2e.test.ts runs the scripts.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPlan, hardCoded } from '../lib/codegen.ts';

@@ -1,6 +1,7 @@
 // Data access. Every function takes the signed-in user's id and only sees that user's rows,
 // so another user's asset or room is "not found". The one exception is reading a room, which a
 // user who accepted an invite to it can also do.
+
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { getDb } from './db';

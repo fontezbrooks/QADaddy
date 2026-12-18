@@ -1,5 +1,6 @@
 // Pure: which of the recorded request headers a script sends, and how. A recording holds the headers that the page added next to
 // those that the browser added by itself, and does not say which is which. redact.ts reads from here which headers a saved file hides.
+
 import { safeDecode } from './correlate.ts';
 import type { NamedValue } from './types.ts';
 

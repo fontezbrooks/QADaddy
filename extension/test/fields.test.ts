@@ -1,5 +1,6 @@
 // The field checks of the Playwright test (lib/fields.ts): names and types, never values. Each case makes the
 // test from a recorded answer and runs it against another one.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';

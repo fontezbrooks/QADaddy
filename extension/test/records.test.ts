@@ -1,5 +1,6 @@
 // The names of the variables for records that were there before the recording (lib/records.ts). What a browser test does with them is
 // in browser-test-records.test.ts.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { namedRecords } from '../lib/records.ts';

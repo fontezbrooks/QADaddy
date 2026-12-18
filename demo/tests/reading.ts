@@ -1,4 +1,5 @@
 // Reading what the spec files did not make: the answers of the site, and what a program printed. Checked, not cast.
+
 import { get, listOf } from '../../extension/test/helpers.ts';
 
 /** A record of the site: an asset, a room, an invite or a key. Its other fields are looked at where a test needs them. */

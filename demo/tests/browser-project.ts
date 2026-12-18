@@ -1,5 +1,6 @@
 // What the two spec files of the written browser test share: a Playwright project for the test, its run with the real test
 // runner, and the answers of small sites.
+
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -35,6 +36,9 @@ export async function play(folder: string, env: NodeJS.ProcessEnv, args: string[
   const result = await ranOf(run(process.execPath, [cli, 'test', 'clicks.spec.ts', ...args], { cwd: folder, env: { ...cleanEnv, PLAYWRIGHT_HTML_OPEN: 'never', ...env } }));
   return { code: result.code, printed: `${result.stdout}${result.stderr}` };
 }
+
+/** An id that tells its number. */
+export const uuid = (n: number): string => `${String(n).padStart(8, '0')}-1111-4222-8333-444455556666`;
 
 /** The first test in what the JSON report printed. */
 export const testIn = (printed: string): unknown => get(parse(printed), 'suites', 0, 'specs', 0, 'tests', 0);

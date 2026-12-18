@@ -1,4 +1,5 @@
 // Pure: the helpers that a browser test brings with it, as lines of TypeScript. browser-test.ts takes the ones that a test needs.
+
 import { ASKS_FOR, IS_CALL } from './calls.ts';
 
 export const FILL_SECRET = [

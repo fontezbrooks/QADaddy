@@ -1,5 +1,6 @@
 // The TypeScript and the bash script as text: what is in them and what is not. What they do is in codegen.e2e.test.ts, and how they
 // look, byte for byte, in script-hashes.test.ts.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';

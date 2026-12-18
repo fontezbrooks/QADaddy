@@ -1,5 +1,6 @@
 // A request header whose value an earlier response returned (a CSRF token, a bearer token) is linked
 // like an id in the URL or the body: the script reads it from that response when it runs.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';

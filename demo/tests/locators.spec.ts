@@ -1,6 +1,7 @@
 // The locators that lib/recorder.ts chooses, checked with the real Playwright: each one, as the browser test writes it, has to
 // find exactly one element, the one that was used. demo/tests/browser.spec.ts does the same on the demo site.
 // Run alone:   node --test tests/locators.spec.ts
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { type Browser, chromium } from 'playwright-core';

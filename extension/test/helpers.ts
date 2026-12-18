@@ -238,3 +238,5 @@ export const jwt = (claims: unknown): string => [{ alg: 'none', typ: 'JWT' }, cl
 /** The steps with this value in their Authorization header. */
 export const withToken = (steps: Step[], value: string): Step[] =>
   steps.map((step) => ({ ...step, headers: step.headers.map((header) => (/^authorization$/i.test(header.name) ? { ...header, value } : header)) }));
+/** What harEntry() takes next to the address. */
+export type EntryMore = Omit<Parameters<typeof harEntry>[0], 'url'>;

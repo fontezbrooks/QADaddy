@@ -5,6 +5,7 @@
 //   'object'                        an object whose names are ids or dates, so they are not looked at
 //   [shape], []                     a list, with the shape of its items when one was recorded
 //   { name: shape }                 an object with these fields, and maybe others
+
 import { expected, isIdLike, isObject, parseJson } from './correlate.ts';
 import type { Json, Shape, Step } from './types.ts';
 

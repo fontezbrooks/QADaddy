@@ -1,5 +1,6 @@
 // What a test that `qadaddy run` wrote says of how to run it again: in its first lines, and when a token has expired. No file that a person
 // would have to save is named there. Playwright is a stand-in that prints how it was started.
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';

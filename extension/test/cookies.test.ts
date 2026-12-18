@@ -1,5 +1,6 @@
 // Cookies between steps, the Origin header, QADADDY_EMAIL, and what is left out of a chain. Pure: no server.
 // The scripts are run for real in cookies.e2e.test.ts and demo/tests/replay.spec.mjs.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';

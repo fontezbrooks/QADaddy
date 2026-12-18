@@ -3,6 +3,7 @@
 // in the first lines of a script. Those of the Playwright and the browser test are from before there was a refusal test.
 // All were made again for the prefix of the variables. Without QADADDY_ each new text has the hash of before.
 // A change here means that a script people already use has changed.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

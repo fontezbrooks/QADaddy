@@ -2,6 +2,7 @@
 // without their secrets are run as a CI job runs them. What it says about wrong calls is in cli/test/cli.test.ts.
 // Needs no browser. Run alone:
 //   node --test tests/cli.spec.ts
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';

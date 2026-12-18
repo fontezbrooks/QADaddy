@@ -1,6 +1,7 @@
 // End-to-end: the TypeScript and the bash script of a recording are started as a person starts them, against a local server that
 // writes down what it gets. So these tests say what a script does, and none of its names. How a script looks, byte for byte, is in
 // script-hashes.test.ts.
+
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';

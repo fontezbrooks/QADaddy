@@ -1,4 +1,5 @@
 // Pure: which recorded calls a timer of the page made, as far as the distances between equal calls tell.
+
 import { expected } from './correlate.ts';
 import { endOf, startedAt } from './har.ts';
 import type { Entry } from './types.ts';

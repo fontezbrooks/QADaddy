@@ -1,4 +1,5 @@
 // The recordings from which the browser tests are made, and how such a test is read, for browser-test.test.ts and browser-test-records.test.ts.
+
 import { addEvents } from '../lib/actions.ts';
 import { browserTest } from '../lib/recording.ts';
 import type { Entry, Recording } from '../lib/types.ts';

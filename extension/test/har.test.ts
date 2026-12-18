@@ -1,5 +1,6 @@
 // Reading what Chrome or another tool wrote of a call (lib/har.ts), where it is broken or where something is missing in it. The usual
 // cases are in correlate.test.ts, real-site.test.ts and left-out.test.ts.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addEntry, endOf, entryToStep, isApiEntry } from '../lib/har.ts';

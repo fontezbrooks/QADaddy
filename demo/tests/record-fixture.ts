@@ -23,6 +23,7 @@
 // Needs a Chromium that still accepts --load-extension (Playwright's, not branded Chrome):
 //   npx playwright-core install chromium      or      CHROMIUM=/path/to/chromium npm run record
 // A browser window opens: an extension's DevTools page does not load in headless mode.
+
 import { type BrowserContext, type Page, chromium } from 'playwright-core';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

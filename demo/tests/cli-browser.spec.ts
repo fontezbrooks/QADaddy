@@ -2,6 +2,7 @@
 // panel saves them, and run from the command line as a CI job runs them. What the tool says about wrong calls is in
 // cli/test/cli.test.ts, and what the test itself does in browser.spec.ts. Run alone:
 //   node --test tests/cli-browser.spec.ts
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';

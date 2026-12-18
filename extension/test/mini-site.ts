@@ -1,5 +1,6 @@
 // A small copy of the demo's API in memory, with two users, for the refusal tests. `faults` breaks it on purpose. Its
 // request contexts are stand-ins for Playwright's: each has a cookie jar of its own.
+
 import { get, text, there } from './helpers.ts';
 import { withLoaded } from './stand-in.ts';
 

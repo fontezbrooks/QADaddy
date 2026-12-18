@@ -6,12 +6,14 @@ import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import type { Server } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { correlate } from '../lib/correlate.ts';
 import { LOWEST_NODE, generateBash, generateTypeScript, howToRun } from '../lib/codegen.ts';
-import { jwt, loadWriteSteps, withToken } from './helpers.ts';
+import type { Link, Output, Step } from '../lib/types.ts';
+import { get, jwt, loadWriteSteps, portOf, text, there, withToken } from './helpers.ts';
 
 // The server runs in this process, so child processes must be async or they would deadlock it.
 const run = promisify(execFile);
@@ -37,12 +39,14 @@ const missingTools = ['bash', 'curl', 'jq'].filter((tool) => {
 });
 const noTools = missingTools.length > 0 ? `needs ${missingTools.join(', ')}` : false;
 
-let server;
-let base;
-let dir;
-let received = [];
+interface Call { url: string | undefined; authorization: string | undefined; body: string }
 
-function answer({ url, authorization }) {
+let server: Server;
+let base: string;
+let dir: string;
+let received: Call[] = [];
+
+function answer({ url, authorization }: Call): [status: number, body: unknown] {
   if (authorization === NOT_ALLOWED) return [403, { error: 'Not allowed' }];
   if (authorization !== VALID) return [401, { error: 'Unauthorized' }];
   return [201, { data: { id: randomUUID(), url } }];
@@ -50,15 +54,15 @@ function answer({ url, authorization }) {
 
 before(async () => {
   server = createServer(async (request, response) => {
-    const chunks = [];
+    const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk);
     const call = { url: request.url, authorization: request.headers.authorization, body: Buffer.concat(chunks).toString() };
     received = [...received, call];
     const [status, body] = answer(call);
     response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${server.address().port}`;
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${portOf(server)}`;
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-run-e2e-'));
 });
 
@@ -69,31 +73,34 @@ after(() => {
 });
 
 /** Saves the script under the name its run command uses, in a folder with this package.json, and starts it with that command. */
-async function start({ language, generate, node, token, packageJson = null }) {
+interface Start { language: Output; generate: (steps: Step[], links: Link[]) => string; node: string; token: string; packageJson?: string | null }
+
+async function start({ language, generate, node, token, packageJson = null }: Start) {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   if (packageJson !== null) writeFileSync(join(folder, 'package.json'), packageJson);
   const steps = withToken(loadWriteSteps(), EXPIRED);
   const { links } = correlate(steps);
-  const { file, command } = howToRun(language, steps, links);
+  const { file, command } = there(howToRun(language, steps, links), 'how to run the script');
   const script = generate(steps, links);
   writeFileSync(join(folder, file), script);
   received = [];
   const typed = command.replace("AUTHORIZATION='...'", `AUTHORIZATION='${token}'`);
   assert.notEqual(typed, command, 'the command has a place for the token');
   const env = { ...process.env, BASE_URL: base, PATH: `${dirname(node)}${delimiter}${process.env.PATH}` };
-  const result = await run('sh', ['-c', typed], { cwd: folder, env }).then((output) => ({ ...output, code: 0 }), (error) => error);
-  return { ...result, script, printed: `${result.stdout}${result.stderr}` };
+  const result: unknown = await run('sh', ['-c', typed], { cwd: folder, env }).then((output) => ({ ...output, code: 0 }), (error: unknown) => error);
+  const [stdout, stderr] = [text(get(result, 'stdout'), 'its output'), text(get(result, 'stderr'), 'its errors')];
+  return { code: get(result, 'code'), stdout, stderr, script, printed: `${stdout}${stderr}` };
 }
 
-const LANGUAGES = [
+const LANGUAGES: [name: string, options: Omit<Start, 'token' | 'packageJson'>, skip: string | false][] = [
   [`TypeScript on Node ${lowest}`, { language: 'typescript', generate: generateTypeScript, node: lowestNode }, noLowestNode],
   [`TypeScript on this Node (${process.version})`, { language: 'typescript', generate: generateTypeScript, node: process.execPath }, false],
   ['bash', { language: 'bash', generate: generateBash, node: process.execPath }, noTools],
 ];
 
 for (const [name, options, skip] of LANGUAGES) {
-  for (const [folder, packageJson] of [['no package.json', null], ['a CommonJS package.json', '{"type":"commonjs"}'], ['an ES module package.json', '{"type":"module"}']]) {
+  for (const [folder, packageJson] of [['no package.json', null], ['a CommonJS package.json', '{"type":"commonjs"}'], ['an ES module package.json', '{"type":"module"}']] satisfies [string, string | null][]) {
     test(`${name}: the run command of the script starts it in a folder with ${folder}`, { skip }, async () => {
       const { code, stderr } = await start({ ...options, token: VALID, packageJson });
 
@@ -119,7 +126,7 @@ for (const [name, options, skip] of LANGUAGES) {
     }
   });
 
-  for (const [reason, token] of [['has not expired', NOT_ALLOWED], ['is not a JWT', 'Bearer opaque-token-123']]) {
+  for (const [reason, token] of [['has not expired', NOT_ALLOWED], ['is not a JWT', 'Bearer opaque-token-123']] satisfies [string, string][]) {
     test(`${name}: a refused token that ${reason} is not said to have expired`, { skip }, async () => {
       const { code, stderr, printed } = await start({ ...options, token });
 

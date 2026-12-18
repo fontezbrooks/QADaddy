@@ -6,18 +6,20 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import type { IncomingMessage, Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { makeStep } from './helpers.ts';
+import type { Link, NamedValue, Step } from '../lib/types.ts';
+import { get, itemAt, makeStep, portOf, text, there } from './helpers.ts';
 
 // The servers run in this process, so child processes must be async or they would deadlock them.
 const run = promisify(execFile);
 const SESSION_TOKEN = 'token-that-must-not-be-printed';
 const HTTP_ERROR = 500;
 
-const hasTool = (tool) => {
+const hasTool = (tool: string): boolean => {
   try {
     execFileSync(tool, ['--version'], { stdio: 'ignore' });
     return true;
@@ -29,30 +31,35 @@ const missingTools = ['bash', 'curl', 'jq'].filter((tool) => !hasTool(tool));
 const skip = missingTools.length > 0 ? `needs ${missingTools.join(', ')}` : false;
 
 // What the first server sets, by path. A cookie with no Path belongs to the folder of the URL that set it.
-const SET_COOKIES = {
+const SET_COOKIES: Record<string, string[]> = {
   '/auth/login': ['sid=s1; Path=/; HttpOnly', 'scoped=yes; Path=/only', 'tmp=1; Path=/', 'folder=auth', 'stale=1; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT', 'dup=root; Path=/', 'dup=scoped; Path=/only'],
   '/setter': ['foreign=from-b; Path=/'],
   '/drop': ['tmp=; Path=/; Max-Age=0', 'sid=s2; Path=/; Max-Age=600'],
 };
 
-let servers = [];
-let dir;
-let received = [];
+interface Received { server: string; path: string | undefined; cookies: Record<string, string | undefined>; header: string; origin: string | undefined }
 
-const cookiesOf = (request) =>
-  Object.fromEntries((request.headers.cookie ?? '').split(';').map((pair) => pair.trim()).filter(Boolean).map((pair) => pair.split('=')));
+let servers: Server[] = [];
+let dir: string;
+let received: Received[] = [];
 
-function listen(name) {
+const cookiesOf = (request: IncomingMessage): Record<string, string | undefined> =>
+  Object.fromEntries((request.headers.cookie ?? '').split(';').map((pair) => pair.trim()).filter(Boolean).map((pair): [string, string | undefined] => {
+    const [name, value] = pair.split('=');
+    return [there(name, 'the name of a cookie'), value];
+  }));
+
+function listen(name: string): Promise<Server> {
   const server = createServer(async (request, response) => {
     for await (const chunk of request) void chunk;
     received = [...received, { server: name, path: request.url, cookies: cookiesOf(request), header: request.headers.cookie ?? '', origin: request.headers.origin }];
     const body = request.url === '/auth/login' ? { token: SESSION_TOKEN } : { ok: true };
     if (request.url === '/hop') {
       // Sends the client to the other server, which sets a cookie of its own.
-      response.writeHead(302, { Location: `http://127.0.0.1:${servers[1].address().port}/setter` }).end('{}');
+      response.writeHead(302, { Location: `http://127.0.0.1:${portOf(itemAt(servers, 1))}/setter` }).end('{}');
       return;
     }
-    const sets = (name === 'A') === (request.url !== '/setter') ? SET_COOKIES[request.url] : undefined;
+    const sets = (name === 'A') === (request.url !== '/setter') ? SET_COOKIES[there(request.url, 'the path of the request')] : undefined;
     response.writeHead(request.url === '/fail' ? HTTP_ERROR : 200, { 'Content-Type': 'application/json', 'Set-Cookie': sets ?? [] });
     response.end(JSON.stringify(body));
   });
@@ -74,7 +81,7 @@ after(() => {
 
 const A = 'https://a.test';
 const B = 'https://b.test';
-const step = (url, { sets = [], ...rest } = {}) => ({ ...makeStep({ url, ...rest }), setCookies: sets });
+const step = (url: string, { sets = [], ...rest }: { sets?: string[]; method?: string; headers?: NamedValue[]; body?: unknown } = {}): Step => ({ ...makeStep({ url, ...rest }), setCookies: sets });
 const login = step(`${A}/auth/login`, { method: 'POST', headers: [{ name: 'Origin', value: A }], body: { email: 'sam@example.com', password: 'recorded-pw' }, sets: ['sid', 'scoped', 'tmp', 'folder'] });
 const chain = [
   login,
@@ -86,19 +93,19 @@ const chain = [
   step(`${B}/items`),
 ];
 
-const scripts = [
+const scripts: [language: string, command: string, file: string, generate: (steps: Step[], links: Link[]) => string, needs: string | false][] = [
   ['bash', 'bash', 'chain.sh', generateBash, skip],
   ['TypeScript', process.execPath, 'chain.mts', generateTypeScript, false],
 ];
 
-function environment(name) {
+function environment(name: string) {
   const tmp = join(dir, `tmp-${name}`);
   mkdirSync(tmp, { recursive: true });
-  const [a, b] = servers.map((server) => `http://127.0.0.1:${server.address().port}`);
+  const [a, b] = servers.map((server) => `http://127.0.0.1:${portOf(server)}`);
   return { tmp, env: { ...process.env, TMPDIR: tmp, BASE_URL: a, BASE_URL_2: b, PASSWORD: 'pw' } };
 }
 
-function writeScript(name, text) {
+function writeScript(name: string, text: string): string {
   const script = join(dir, name);
   writeFileSync(script, text);
   return script;
@@ -120,8 +127,8 @@ for (const [language, command, file, generate, needs] of scripts) {
       ['A', '/items', { sid: 's2', dup: 'root' }],
       ['B', '/items', {}],
     ]);
-    assert.match(received[2].header, /dup=scoped.*dup=root/, 'of two cookies with one name, the one with the longer path comes first');
-    assert.equal(received[0].origin, env.BASE_URL, 'Origin follows BASE_URL');
+    assert.match(itemAt(received, 2).header, /dup=scoped.*dup=root/, 'of two cookies with one name, the one with the longer path comes first');
+    assert.equal(itemAt(received, 0).origin, env.BASE_URL, 'Origin follows BASE_URL');
     assert.ok(!`${stdout}${stderr}`.includes(SESSION_TOKEN), 'the sign-in response is not printed');
     assert.deepEqual(readdirSync(tmp), [], 'no cookie file is left behind');
   });
@@ -130,11 +137,11 @@ for (const [language, command, file, generate, needs] of scripts) {
     const { tmp, env } = environment(`fail-${file}`);
     const failing = [login, step(`${A}/fail`), step(`${A}/items`)];
 
-    const error = await run(command, [writeScript(`fail-${file}`, generate(failing, []))], { env }).then(() => null, (failure) => failure);
+    const error = await run(command, [writeScript(`fail-${file}`, generate(failing, []))], { env }).then(() => null, (failure: unknown) => failure);
 
     assert.ok(error, 'the script stops on the HTTP error');
-    assert.match(error.stderr, /500/);
-    assert.ok(!`${error.stdout}${error.stderr}`.includes(SESSION_TOKEN));
+    assert.match(text(get(error, 'stderr'), 'its errors'), /500/);
+    assert.ok(!`${get(error, 'stdout')}${get(error, 'stderr')}`.includes(SESSION_TOKEN));
     assert.deepEqual(readdirSync(tmp), []);
   });
 

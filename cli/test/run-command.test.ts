@@ -160,7 +160,8 @@ test('a line end in the name of a recording or in an option does not end the com
       const folder = makeProject(`a${end}b.har.json`);
       await cli(folder, 'run', ...flags, `a${end}b.har.json`, '--', '--grep', `c${end}d`);
 
-      const top = written(folder, 'a-b').split(/[\n\r\u2028\u2029]/).slice(0, 5);
+      const lines = written(folder, 'a-b').split(/[\n\r\u2028\u2029]/);
+      const top = lines.slice(0, lines.findIndex((line) => line.startsWith('import ')));
       assert.ok(top.every((line) => line.startsWith('// ')), top.join('\n'));
     }
   }

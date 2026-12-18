@@ -121,12 +121,12 @@ for (const [language, generate, command, skip] of LANGUAGES) {
     assert.match(stderr, /Set (the )?AUTHORIZATION .*\(its recorded value was redacted\)/);
   });
 
-  test(`${language}: the answer to the last call is printed`, { skip }, async () => {
+  test(`${language}: the ${language === 'bash' ? 'answer to the last call is' : 'answers to all calls are'} printed`, { skip }, async () => {
     const { stdout } = await start(generate, command, loadWriteSteps(), { env: { BASE_URL: base, AUTHORIZATION: 'Bearer live' }, replies: MADE });
 
     const printed = parse(stdout);
-    const last = language === 'bash' ? printed : Object.values(recordOf(printed, 'the answers')).at(-1); // TypeScript prints the answers to all calls
-    assert.deepEqual(last, MADE[2]);
+    if (language === 'bash') assert.deepEqual(printed, MADE[2]);
+    else assert.deepEqual(Object.values(recordOf(printed, 'the answers')), MADE);
   });
 
   test(`${language}: without a base URL the calls go to the addresses of the recording`, { skip }, async () => {

@@ -1,7 +1,7 @@
 // Pure: the plan of a script, made from steps + links (from correlate.ts), and what every generator says of it: how to run it, which
 // variables it needs, and a step in words. The generators turn the plan into a language: codegen.ts, bash.ts and playwright.ts.
 import { correlate, expected, formFields, isIdLike, leaves, parseJson } from './correlate.ts';
-import { SECRET_FIELD, isSendable, ruleOf } from './headers.ts';
+import { SECRET_FIELD, isSecretWhateverValue, isSendable, ruleOf } from './headers.ts';
 import type {
   Blocked, CommandOptions, ExpiringToken, HowToRun, JsonPath, Link, NamedValue, Output, Place, Plan, PlanPart, PlannedBase, PlannedBody, PlannedHeader, PlannedSecret,
   PlannedStep, Ref, RequestField, SecretField, SentStep, Step, Target,
@@ -291,8 +291,7 @@ const headerAt = (steps: Step[], { toStep, at }: { toStep: number; at: number })
 // password, or the first one to set a cookie. And when secrets are redacted, one that holds a value a later
 // step sends in a secret header (a CSRF token, a bearer token), whether it is the linked response or repeats it.
 function hiddenResponses(steps: Step[], fields: SecretField[], links: Link[], redact: boolean): (string | null)[] {
-  // By its name: the value, which an answer gave, is often an id as random as a token.
-  const isSecret = (link: Link): boolean => link.where === 'header' && isSecretHeader({ name: headerAt(steps, link).name, value: 'any' });
+  const isSecret = (link: Link): boolean => link.where === 'header' && isSecretWhateverValue(headerAt(steps, link).name);
   const sent = new Set(redact ? links.filter(isSecret).map(({ value }) => value) : []);
   return steps.map((step, index) => {
     const inBody = new RegExp(`^${index}:(body|form):`);

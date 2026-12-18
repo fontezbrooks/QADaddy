@@ -142,6 +142,7 @@ A recording holds the headers that the page added to a call next to those that t
 - the names of HTTP/2 that begin with `:`
 
 If your page sets `Accept-Language` itself, add it to the script: the recording cannot tell that.
+
 ## Saved recordings
 
 **Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked, the fields not to check, and the statuses and open calls of the refusal test. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all outputs are the same as before, byte for byte.

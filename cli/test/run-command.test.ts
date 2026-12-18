@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { RUN } from '../../extension/lib/plan.ts';
 import { fromHar, toHar } from '../../extension/lib/recording.ts';
 import type { RecordedAction } from '../../extension/lib/types.ts';
-import { harEntry, itemAt, jwt, loadCsrfEntries, there } from '../../extension/test/helpers.ts';
+import { get, harEntry, itemAt, jwt, loadCsrfEntries, there } from '../../extension/test/helpers.ts';
 
 const CLI = fileURLToPath(new URL('../../dist/cli/qadaddy.js', import.meta.url));
 const NO_SHELL = process.platform === 'win32' ? 'no such shell' : false;
@@ -22,7 +22,7 @@ const KINDS: [flags: string[], variables: string[]][] = [
   [['--browser'], ['PASSWORD']], // the page of the browser test gets its own token, so this test has no command for a new one
 ];
 
-const FAKE_CLI = 'const { X_ACCESS_TOKEN, EMAIL_2, PASSWORD_2 } = process.env; console.log(JSON.stringify({ args: process.argv.slice(2), X_ACCESS_TOKEN, EMAIL_2, PASSWORD_2 }));';
+const FAKE_CLI = 'const { X_ACCESS_TOKEN, EMAIL_2, PASSWORD_2, BASE_URL } = process.env; console.log(JSON.stringify({ args: process.argv.slice(2), X_ACCESS_TOKEN, EMAIL_2, PASSWORD_2, BASE_URL }));';
 const FAKE_LIBRARY = 'module.exports = { chromium: { launch: async () => ({ close: async () => {} }) } };';
 
 /** A recording with a sign-in, records for a second user, clicks, and a token that says when it ends. */
@@ -56,16 +56,19 @@ function makeProject(...names: string[]): string {
   return folder;
 }
 
+// A BASE_URL of the shell that runs these tests would be in each command.
 const start = (program: string, args: string[], cwd: string, env: Record<string, string> = ENV) => new Promise<string>((resolve, reject) => {
-  execFile(program, args, { cwd, env: { ...process.env, ...env }, maxBuffer: 1e8 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+  execFile(program, args, { cwd, env: { ...process.env, BASE_URL: undefined, ...env }, maxBuffer: 1e8 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
 });
 const cli = (folder: string, ...args: string[]): Promise<string> => start(process.execPath, [CLI, ...args], folder);
 const written = (folder: string, name = 'rooms'): string => readFileSync(join(folder, `.qadaddy/${name}.spec.ts`), 'utf8');
 
 /** The text of the test that `run` writes for the recording "rooms.har.json". */
-async function textOfRun(...args: string[]): Promise<string> {
+const textOfRun = (...args: string[]): Promise<string> => textOfRunWith({}, ...args);
+/** The same, with more in the environment of the run. */
+async function textOfRunWith(env: Record<string, string>, ...args: string[]): Promise<string> {
   const folder = makeProject('rooms.har.json');
-  await cli(folder, 'run', 'rooms.har.json', ...args);
+  await start(process.execPath, [CLI, 'run', 'rooms.har.json', ...args], folder, { ...ENV, ...env });
   return written(folder);
 }
 /** The command at the top of a test, and the one for a new token or undefined. */
@@ -106,6 +109,70 @@ for (const [flags, variables] of KINDS) {
     assert.equal(changed.length, flags.includes('--browser') ? 1 : 2);
   });
 }
+
+// ---------- BASE_URL, when the run was given one ----------
+
+const MARKER = 'http://internal-system.test:4999';
+// The SHA-256 of what `run` wrote for this recording before its commands had BASE_URL (9b9fc86).
+const WRITTEN: Record<string, string> = {
+  run: 'a3e9acea19f13963d8869a4ab1537ebf70aa6bb0b174fe439a9367eb6567b33c',
+  'run --refusals': 'b0d2eddf04aae8fc96e35dc0e43f68e72e2fbdaec8d209dfd809fd56ca9960cb',
+  'run --browser': 'f7698363fc748797820a678aaa6cbac7bafe147a0ecccbfd73c1083c9a90a102',
+};
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+for (const [flags, variables] of KINDS) {
+  const name = ['run', ...flags].join(' ');
+  const command = `BASE_URL='...' ${['npx qadaddy run', ...flags, 'rooms.har.json'].join(' ')}`;
+
+  test(`"${name}" with BASE_URL set shows it in the first lines of the test`, async () => {
+    const { top } = commandsIn(await textOfRunWith({ BASE_URL: MARKER }, ...flags));
+
+    assert.equal(top, `${shown(variables)}${command}`);
+  });
+
+  if (variables.includes('X_ACCESS_TOKEN')) {
+    test(`"${name}" with BASE_URL set shows it in the command for a new token`, async () => {
+      const { renewal } = commandsIn(await textOfRunWith({ BASE_URL: MARKER }, ...flags));
+
+      assert.equal(renewal, `${shown(variables, 'X_ACCESS_TOKEN')}${command}`);
+    });
+  }
+
+  test(`the address in BASE_URL is nowhere in the test that "${name}" writes`, async () => {
+    const text = await textOfRunWith({ BASE_URL: MARKER }, ...flags);
+
+    assert.ok(!text.includes('internal-system'));
+    assert.ok(text.includes('const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";'));
+  });
+
+  test(`"${name}" without BASE_URL writes the same bytes as before`, async () => {
+    assert.equal(sha256(await textOfRun(...flags)), WRITTEN[name]);
+  });
+}
+
+test('an empty BASE_URL is shown too: the test does not take the recorded address for it', async () => {
+  const text = await textOfRunWith({ BASE_URL: '' });
+
+  assert.match(commandsIn(text).top, / BASE_URL='\.\.\.' npx qadaddy run rooms\.har\.json$/);
+  assert.match(text, /const BASE_URL = process\.env\.BASE_URL \?\? /);
+});
+
+test('the address of a second system is shown as well, and no other variable with such a name', async () => {
+  const { top } = commandsIn(await textOfRunWith({ BASE_URL_2: MARKER, BASE_URL: MARKER, BASE_URL_OLD: MARKER, MY_BASE_URL: MARKER }));
+
+  assert.ok(top.endsWith(" PASSWORD='...' BASE_URL='...' BASE_URL_2='...' npx qadaddy run rooms.har.json"), top);
+});
+
+test('the copied command gives BASE_URL to the test', { skip: NO_SHELL }, async () => {
+  const folder = makeProject('rooms.har.json');
+  await start(process.execPath, [CLI, 'run', '--refusals', 'rooms.har.json'], folder, { ...ENV, BASE_URL: MARKER });
+  const command = commandsIn(written(folder)).top.replace("BASE_URL='...'", "BASE_URL='http://localhost:4998'");
+
+  const again: unknown = JSON.parse(await start('sh', ['-c', command.replace('npx qadaddy', `'${process.execPath}' '${CLI}'`)], folder));
+
+  assert.equal(get(again, 'BASE_URL'), 'http://localhost:4998');
+});
 
 test('the first lines still say what the run needs', async () => {
   assert.match(await textOfRun(), /^\/\/ Run it again with @playwright\/test 1\.50 or newer:  /m);
@@ -180,6 +247,16 @@ for (const [format, hash] of Object.entries(PRINTED)) {
   test(`generate --format ${format} prints the same as before for a recording with a token that expires`, async () => {
     const printed = await cli(makeProject('rooms.har.json'), 'generate', 'rooms.har.json', '--format', format);
 
-    assert.equal(createHash('sha256').update(printed).digest('hex'), hash);
+    assert.equal(sha256(printed), hash);
+  });
+}
+
+// `generate` knows of no run. The refusal test is as 9b9fc86 printed it.
+for (const [format, hash] of Object.entries({ ...PRINTED, refusals: 'cfc66e0544d25572a4aaf6c8ecc42f6631473cd03cd35d5ee2f05575233e9a06' })) {
+  test(`generate --format ${format} prints the same as before, also with BASE_URL set`, async () => {
+    const args = [CLI, 'generate', 'rooms.har.json', '--format', format];
+    const printed = await start(process.execPath, args, makeProject('rooms.har.json'), { ...ENV, BASE_URL: MARKER });
+
+    assert.equal(sha256(printed), hash);
   });
 }

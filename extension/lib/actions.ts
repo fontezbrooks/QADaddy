@@ -225,10 +225,15 @@ export const withRows = (
 export const addEvents = (
   actions: RecordedAction[],
   events: unknown[]
-): RecordedAction[] =>
-  [...actions, ...events.filter(isEvent)]
-    .toSorted(byTime)
-    .reduce<RecordedAction[]>(withAction, []);
+): RecordedAction[] => {
+  let added: RecordedAction[] = [];
+  for (const action of [...actions, ...events.filter(isEvent)].toSorted(
+    byTime
+  )) {
+    added = withAction(added, action);
+  }
+  return added;
+};
 
 // "user[newPassword]" -> QADADDY_NEW_PASSWORD, as the scripts name the variable of such a field in a form.
 const variableOf = (field: string): string => {

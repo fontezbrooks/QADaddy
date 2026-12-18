@@ -173,12 +173,12 @@ const doneCode = (action: Action, element: string): string => {
 const indent = (lines: string[]): string[] => lines.map((line) => `  ${line}`);
 
 /** The steps whose answers a part of an address comes from. */
-const stepsOf = (part: PlanPart): number[] =>
-  typeof part === "string"
-    ? []
-    : part.secret === undefined
-      ? [part.step]
-      : (part.sources ?? []);
+const stepsOf = (part: PlanPart): number[] => {
+  if (typeof part === "string") {
+    return [];
+  }
+  return part.secret === undefined ? [part.step] : (part.sources ?? []);
+};
 
 /** The address of a step as the text of a template literal. An id of a step that `isKnown` denies is a "*". */
 const addressText = (
@@ -273,14 +273,16 @@ const rowTook = (
 const rowSeconds = (took: number): number => Math.max(ROW_S, 10 + 2 * took);
 
 /** The row of an element as Playwright code: page.locator("li").filter({ hasText: `${rooms4.data.id}` }) */
-const rowCode = ({ rows }: Row, plan: TestPlan): string =>
-  rows.reduce((around, part) => {
+const rowCode = ({ rows }: Row, plan: TestPlan): string => {
+  const codeOf = (part: RowPart): string => {
     const id = idText(part, plan);
     if (part.isOwn) {
-      return `${around}.locator(\`${part.kind}[${part.in}*="${id}"]\`)${shownCode(part)}`;
+      return `.locator(\`${part.kind}[${part.in}*="${id}"]\`)${shownCode(part)}`;
     }
-    return `${around}.locator(${quote(part.kind)}).filter({ ${part.in === "text" ? `hasText: \`${id}\`` : `has: page.locator(\`[${part.in}*="${id}"]\`)`} })${shownCode(part)}`;
-  }, "page");
+    return `.locator(${quote(part.kind)}).filter({ ${part.in === "text" ? `hasText: \`${id}\`` : `has: page.locator(\`[${part.in}*="${id}"]\`)`} })${shownCode(part)}`;
+  };
+  return `page${rows.map(codeOf).join("")}`;
+};
 
 const doneLines = (
   { actions, kept, plan }: Context,
@@ -358,12 +360,14 @@ const withAnswers = (
 };
 
 // A redirect or a 304 depends on what the browser has kept, so any of them will do. `all` are the answers it can have got.
-const statusLine = (step: SentStep, plan: TestPlan, all: number[]): string =>
-  all.length > 1
-    ? `expect(${JSON.stringify(all)}, await refusal(response)).toContain(response.status());`
-    : step.status >= 300 && step.status < 400
-      ? "expect(response.status(), await refusal(response)).toBeLessThan(400);"
-      : statusCheck(step, plan);
+const statusLine = (step: SentStep, plan: TestPlan, all: number[]): string => {
+  if (all.length > 1) {
+    return `expect(${JSON.stringify(all)}, await refusal(response)).toContain(response.status());`;
+  }
+  return step.status >= 300 && step.status < 400
+    ? "expect(response.status(), await refusal(response)).toBeLessThan(400);"
+    : statusCheck(step, plan);
+};
 
 /** What is checked of the answer to one call, and the `name` of its body when a later address needs it. */
 const checkOf = (
@@ -441,11 +445,13 @@ const wantedCode = (
   const recorded = itemAt(steps, index);
   const call = `\`${escapeTemplate(recorded.method)} ${addressText(sentAt(plan, index), plan, (step) => !isSameAction(step))}${operationOf(recorded)}\``;
   // The id of a record that was there before is the value of its variable here too.
-  const askCode = (asks: CheckedCall["like" | "unlike"]): string =>
-    plan.records.reduce(
-      (code, { id, name }) => code.replaceAll(`:${quote(id)}`, `:${name}`),
-      JSON.stringify(asks)
-    );
+  const askCode = (asks: CheckedCall["like" | "unlike"]): string => {
+    let code = JSON.stringify(asks);
+    for (const { id, name } of plan.records) {
+      code = code.replaceAll(`:${quote(id)}`, `:${name}`);
+    }
+    return code;
+  };
   const extras = [
     ...Object.entries(more).map(([name, value]) => `${name}: ${value}`),
     ...(like === undefined

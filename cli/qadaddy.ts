@@ -521,11 +521,8 @@ const run = async (args: string[]): Promise<void> => {
   if (values.browser && values.refusals) {
     throw new Error("Use --browser or --refusals, not both.");
   }
-  const format = values.browser
-    ? "browser"
-    : values.refusals
-      ? "refusals"
-      : "playwright";
+  const apiFormat = values.refusals ? "refusals" : "playwright";
+  const format = values.browser ? "browser" : apiFormat;
   // All of it is checked before anything is written or started.
   const tests = nameTests(files).map((test) => ({
     ...test,

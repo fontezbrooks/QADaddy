@@ -548,11 +548,15 @@ export const removeSecrets = (
 
   const notes = new Map<string | number, Secret>();
   const visit = noting(notes, stays);
-  entries.forEach((entry, index) => cleanEntry(entry, index, fieldKeys, visit));
+  for (const [index, entry] of entries.entries()) {
+    cleanEntry(entry, index, fieldKeys, visit);
+  }
   for (const value of typed) {
     visit.secret(value, { isTyped: true });
   }
-  actions.forEach((action) => cleanAction(action, visit));
+  for (const action of actions) {
+    cleanAction(action, visit);
+  }
   for (const part of partsOfSecrets(entries, notes)) {
     visit.secret(part, { isWeak: true });
   }

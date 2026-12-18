@@ -284,6 +284,7 @@ const kindsAt = (
   const isAspNet = headersOf(index, "token").every(({ name }) =>
     ASP_NET_TOKEN.test(name)
   );
+  const noTokenAlone = isAspNet ? ASP_NET : unnamed;
   const noToken: FittingKind[] =
     isWrite && headersOf(index, "token").length > 0
       ? [
@@ -293,9 +294,7 @@ const kindsAt = (
               old ||
               (hasTokenTwice
                 ? "it has the token in its address or its body too"
-                : isAspNet
-                  ? ASP_NET
-                  : unnamed),
+                : noTokenAlone),
             sets: [undefined],
           },
         ]
@@ -308,11 +307,11 @@ const kindsAt = (
     ])
     .find(([, reason]) => reason !== "");
   const sets = foreignSets(index, facts);
-  const reason = blocked
-    ? `step ${blocked[0] + 1} ${blocked[1]}`
-    : sets.length === 0
+  const noOwner =
+    sets.length === 0
       ? "no POST of this recording gave its id, so nothing shows whose record it is"
       : unnamed;
+  const reason = blocked ? `step ${blocked[0] + 1} ${blocked[1]}` : noOwner;
   const hasId = itemAt(recordLinks, index).length > 0 || hasOldId[index];
   return [
     {
@@ -372,7 +371,9 @@ const readMarks = (
     const fitting = marks.filter((mark) =>
       [call, `${kind.mark}: ${call}`].includes(mark)
     );
-    fitting.forEach((mark) => used.add(mark));
+    for (const mark of fitting) {
+      used.add(mark);
+    }
     return fitting.length > 0;
   };
   return { marks, used, isOpen };
@@ -425,11 +426,11 @@ export interface Refusals extends Pick<
 /** Each note once, with the steps that it is about when they are several. */
 const countedNotes = (found: FoundStep[]): string[] => {
   const numbers = new Map<string, number[]>();
-  found.forEach(({ notes }, index) =>
-    notes.forEach((note) =>
-      numbers.set(note, [...(numbers.get(note) ?? []), index + 1])
-    )
-  );
+  for (const [index, { notes }] of found.entries()) {
+    for (const note of notes) {
+      numbers.set(note, [...(numbers.get(note) ?? []), index + 1]);
+    }
+  }
   return [...numbers].map(([note, at]) =>
     at.length === 1
       ? note
@@ -506,15 +507,21 @@ export const planRefusals = (
   });
   const calls = tested.filter((_, at) => keys.indexOf(itemAt(keys, at)) === at);
   const testedSteps = new Set(calls.map(({ index }) => index));
-  const stateOf = ({ state, tests, notes }: FoundStep, index: number): State =>
-    state ??
-    (testedSteps.has(index)
-      ? "tested"
-      : tests.length > 0
-        ? "repeated"
-        : notes.length > 0
-          ? "leftOut"
-          : "open");
+  const stateOf = (
+    { state, tests, notes }: FoundStep,
+    index: number
+  ): State => {
+    if (state !== undefined) {
+      return state;
+    }
+    if (testedSteps.has(index)) {
+      return "tested";
+    }
+    if (tests.length > 0) {
+      return "repeated";
+    }
+    return notes.length > 0 ? "leftOut" : "open";
+  };
   const states = found.map(stateOf);
   const numberOf = (state: State): number =>
     states.filter((one) => one === state).length;

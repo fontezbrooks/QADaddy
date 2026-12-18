@@ -15,8 +15,12 @@ const FIELD_NAME = /^[@$_A-Za-z][\w$-]*$/u;
 // The fields that name a record.
 const NAMING_FIELDS = ["id", "key", "name", "slug", "username"];
 
-const kindOf = (value: Json): string =>
-  value === null ? "null" : Array.isArray(value) ? "list" : typeof value;
+const kindOf = (value: Json): string => {
+  if (value === null) {
+    return "null";
+  }
+  return Array.isArray(value) ? "list" : typeof value;
+};
 
 // What redact.ts puts in the place of a token. Its digits are in one place, but the token it replaced was an id.
 const STAND_IN = /qadaddy-redacted-\d/u;

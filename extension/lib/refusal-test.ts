@@ -114,13 +114,10 @@ const withoutParameters = (parts: PlanPart[], names: string[]): PlanPart[] => {
     );
   return `${path}${kept.length === 0 ? "" : `?${kept.join("&")}`}`
     .split("\0")
-    .flatMap((piece, index) =>
-      index % 2 === 1
-        ? [itemAt(parts, Number(piece))]
-        : piece === ""
-          ? []
-          : [piece]
-    );
+    .map((piece, index) =>
+      index % 2 === 1 ? itemAt(parts, Number(piece)) : piece
+    )
+    .filter((piece) => piece !== "");
 };
 
 /** The plan as the second user sees it: the answers it got itself are in `own`. Those of the steps in `foreign` are the first user's. */

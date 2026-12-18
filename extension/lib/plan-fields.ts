@@ -53,13 +53,18 @@ export const toRef = (link: Link): Ref => {
   };
 };
 
-const mergeStrings = (parts: PlanPart[]): PlanPart[] =>
-  parts.reduce<PlanPart[]>((merged, part) => {
+const mergeStrings = (parts: PlanPart[]): PlanPart[] => {
+  const merged: PlanPart[] = [];
+  for (const part of parts) {
     const last = merged.at(-1);
-    return typeof part === "string" && typeof last === "string"
-      ? [...merged.slice(0, -1), last + part]
-      : [...merged, part];
-  }, []);
+    if (typeof part === "string" && typeof last === "string") {
+      merged.splice(-1, 1, last + part);
+    } else {
+      merged.push(part);
+    }
+  }
+  return merged;
+};
 
 const joinParts = (groups: PlanPart[][], separator: string): PlanPart[] =>
   groups.flatMap((group, index) =>
@@ -98,14 +103,11 @@ export const urlParts = (
     ([name, value], index): PlanPart[] => {
       const ref = refAt("query", index);
       const secret = secretAt("query", index);
+      const fixed = secret ? { secret } : encodeURIComponent(value);
       // A linked value is percent-encoded like a secret: the value a replay gets back may hold "&" or "+".
       return [
         `${encodeURIComponent(name)}=`,
-        ref
-          ? { ...ref, encoded: true }
-          : secret
-            ? { secret }
-            : encodeURIComponent(value),
+        ref ? { ...ref, encoded: true } : fixed,
       ];
     }
   );
@@ -154,7 +156,8 @@ const planForm = (
       (candidate) => candidate.where === "form" && candidate.at === at
     );
     const secret = secretAt("form", at);
-    const value = link ? toRef(link) : secret ? { secret } : null;
+    const hidden = secret ? { secret } : null;
+    const value = link ? toRef(link) : hidden;
     return value === null ? [] : [{ start, end, value }];
   });
   if (form === null || replaced.length === 0) {
@@ -309,11 +312,9 @@ export const answerName = (plan: Plan, index: number): string =>
 export const jsAccess = (path: JsonPath): string =>
   path
     .map((key) =>
-      typeof key === "number"
-        ? `[${key}]`
-        : JS_IDENTIFIER.test(key)
-          ? `.${key}`
-          : `[${JSON.stringify(key)}]`
+      typeof key === "string" && JS_IDENTIFIER.test(key)
+        ? `.${key}`
+        : `[${JSON.stringify(key)}]`
     )
     .join("");
 

@@ -109,13 +109,13 @@ export const comparedCalls = (
   }: { ownIds?: Set<string>; typed?: string[] } = {}
 ): ComparedCalls => {
   const firstSeen = new Map<string, number>();
-  steps.forEach((step, index) =>
-    leaves(parseJson(step.responseBody)).forEach(({ value }) => {
+  for (const [index, step] of steps.entries()) {
+    for (const { value } of leaves(parseJson(step.responseBody))) {
       if (isLinkable(value) && !firstSeen.has(String(value))) {
         firstSeen.set(String(value), index);
       }
-    })
-  );
+    }
+  }
   const secrets = [
     ...new Set([
       ...secretFields(steps, links).map(({ value }) => value),
@@ -175,7 +175,10 @@ export const comparedCalls = (
   // The paths that differ between two calls and stay as they are in both, the plainest values first.
   const rankOf = (path: string, index: number): number => {
     const value = askedBy(index).get(path) ?? "";
-    return isReturned(value, index) ? 2 : value.length > MAX_TEXT ? 1 : 0;
+    if (isReturned(value, index)) {
+      return 2;
+    }
+    return value.length > MAX_TEXT ? 1 : 0;
   };
   const isSteady = (path: string, index: number): boolean => {
     const value = askedBy(index).get(path);
@@ -201,11 +204,12 @@ export const comparedCalls = (
       const weight = (path: string): number =>
         left.filter((paths) => paths.includes(path)).length -
         left.length * rankOf(path, index);
-      picked.push(
-        [...new Set(left.flat())].reduce((best, path) =>
-          weight(path) > weight(best) ? path : best
-        )
-      );
+      const [first = "", ...more] = new Set(left.flat());
+      let best = first;
+      for (const path of more) {
+        best = weight(path) > weight(best) ? path : best;
+      }
+      picked.push(best);
     }
     return Object.fromEntries(
       picked.map((path) => [path, short(askedBy(index).get(path) ?? "")])

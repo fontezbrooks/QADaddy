@@ -420,7 +420,7 @@ const nameTokens = (
       [...tokens.values()].some((token) => token.variable === variable);
     return isTaken ? freeName(name, index + 1) : variable;
   };
-  bases.forEach(({ origin }, index) => {
+  for (const [index, { origin }] of bases.entries()) {
     for (const { name, value, header } of secretHeaders.filter(
       (secret) => secret.origin === origin
     )) {
@@ -433,7 +433,7 @@ const nameTokens = (
         (taken.length === 0 ? name : freeName(name, index));
       tokens.set(tokenKey(origin, header), { name, value, variable });
     }
-  });
+  }
   return tokens;
 };
 

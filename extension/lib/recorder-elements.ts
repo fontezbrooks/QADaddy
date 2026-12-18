@@ -201,11 +201,12 @@ export const elementRules = () => {
       return el.hasAttribute("href") ? "link" : "";
     }
     if (isOneOf(el, "input")) {
-      return el.type === "hidden"
-        ? ""
-        : el.list && /^(?:text|search|email|tel|url)$/u.test(el.type)
-          ? "combobox"
-          : (INPUT_ROLES[el.type] ?? "textbox");
+      if (el.type === "hidden") {
+        return "";
+      }
+      return el.list && /^(?:text|search|email|tel|url)$/u.test(el.type)
+        ? "combobox"
+        : (INPUT_ROLES[el.type] ?? "textbox");
     }
     if (isOneOf(el, "select")) {
       return el.multiple || el.size > 1 ? "listbox" : "combobox";
@@ -220,11 +221,10 @@ export const elementRules = () => {
     }
     const table = el.closest("table");
     const tableRole = table === null ? "" : roleOf(table);
-    return isPlainRole(tableRole)
-      ? tableRole
-      : tableRole.endsWith("grid")
-        ? "gridcell"
-        : "cell";
+    if (isPlainRole(tableRole)) {
+      return tableRole;
+    }
+    return tableRole.endsWith("grid") ? "gridcell" : "cell";
   };
   const roleOf = (el: Element): string => {
     const given = words(attribute(el, "role").toLowerCase()).find((role) =>

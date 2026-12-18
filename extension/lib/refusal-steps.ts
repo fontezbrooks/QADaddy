@@ -315,6 +315,17 @@ export interface Facts {
   isApps: (value: unknown, link?: Link) => boolean;
 }
 
+/** What the cookies of a step say: 'none', 'everybody' (only such as everybody gets), or 'unknown'. */
+const whatCookiesSay = (
+  sent: string[],
+  known: Set<string>
+): "none" | "everybody" | "unknown" => {
+  if (sent.length === 0) {
+    return known.size > 0 ? "unknown" : "none";
+  }
+  return sent.every((name) => known.has(name)) ? "everybody" : "unknown";
+};
+
 /** What the steps of a recording tell, as questions about the step at a place. `plan` comes from buildPlan(). */
 export const readSteps = (steps: Step[], links: Link[], plan: Plan): Facts => {
   const signIn = findSignIn(steps);
@@ -560,14 +571,7 @@ export const readSteps = (steps: Step[], links: Link[], plan: Plan): Facts => {
     return steps.map((step, index) => {
       const known = given.get(originOf(step)) ?? new Set<string>();
       const sent = cookieNames(step);
-      const says =
-        sent.length > 0
-          ? sent.every((name) => known.has(name))
-            ? "everybody"
-            : "unknown"
-          : known.size > 0
-            ? "unknown"
-            : "none";
+      const says = whatCookiesSay(sent, known);
       const hadNone =
         says === "none" &&
         step.headers.some(({ name }) => FROM_NETWORK.test(name));

@@ -21,13 +21,18 @@ const COOKIE_HEADER = /^cookie$/i;
 const ORIGIN_HEADER = /^origin$/i;
 const HIDDEN_RESPONSE = 'it can hold a session token';
 const HIDDEN_SOURCE = 'a later step sends a value from it in a secret header';
-const KEPT_HEADER = /^(content-type|x-.+)$/i; // browser noise (user-agent, sec-*, referer...) is dropped
+const KEPT_HEADER = /^(accept|content-type|x-.+)$/i; // browser noise (user-agent, sec-*, referer...) is dropped
+const ACCEPT_HEADER = /^accept$/i;
+const HEADER_TEXT = /^[\x20-\x7e]+$/;
 export const PLAIN_SEGMENT = /^[A-Za-z0-9_.~-]*$/;
 const HTTP_ORIGIN = /^https?:\/\//i;
 export const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 /** True for a header the script sends exactly as recorded: kept, and not read from an environment variable. */
 export const isHardCodedHeader = (name: string): boolean => KEPT_HEADER.test(name) && !SECRET_HEADER.test(name);
+
+// "*/*" is what curl, fetch and Playwright send by themselves. A line end would end the header, and a sign that is not ASCII each of them sends in its own way, or not at all.
+const isWorthSending = (accept: string): boolean => HEADER_TEXT.test(accept) && !['', '*/*'].includes(accept.trim());
 
 /** The lowest Node that runs a .mts file without a flag. Node 23 does so from 23.6: https://nodejs.org/api/typescript.html */
 export const LOWEST_NODE = '22.18';
@@ -409,6 +414,7 @@ export function buildPlan(allSteps: Step[], allLinks: Link[], redact: boolean): 
       // Origin follows the base URL it was recorded as, so it stays right when BASE_URL points elsewhere.
       if (ORIGIN_HEADER.test(name)) return [{ name, base: bases.find(({ origin }) => origin === value)?.name, value }];
       if (SECRET_HEADER.test(name)) return [{ name, secret: headerVariable(step, name) }];
+      if (ACCEPT_HEADER.test(name) && !isWorthSending(value)) return [];
       return KEPT_HEADER.test(name) ? [{ name, value }] : [];
     });
     // COOKIE goes on every step to its origin: Chrome records some requests without their Cookie header.

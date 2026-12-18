@@ -46,7 +46,7 @@ The tests use the extension and the command line tool as they are built, and bui
 npm test
 ```
 
-This also builds the app once, starts it with `next start` on a free port with a temporary database, and runs 331 tests: over HTTP the API tests (`tests/api.spec.mjs`), the Server Action tests (`tests/actions.spec.mjs`), the replay (`tests/replay.spec.mjs`), the replay against a session cookie that changes (`tests/rotation.spec.mjs`), the replay as a Playwright test (`tests/playwright.spec.mjs`), the command line tool (`tests/cli.spec.mjs`) and the 14 of the refusal test (`tests/refusals.spec.mjs`), and in a browser the 27 tests of the extension's panel (`tests/panel.spec.mjs`), the 24 of recording clicks (`tests/clicks.spec.mjs`), the 33 of presses that give no usable click (`tests/presses.spec.mjs`), the 48 of finding an element again (`tests/locators.spec.mjs`), the 54 of the written browser test (`tests/browser.spec.mjs`) and the 6 of that test from the command line (`tests/cli-browser.spec.mjs`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. `npm test` at the repo root does not run these tests.
+This also checks the types of the tests, builds the app once, starts it with `next start` on a free port with a temporary database, and runs 334 tests: over HTTP the API tests (`tests/api.spec.ts`), the Server Action tests (`tests/actions.spec.ts`), the replay (`tests/replay.spec.ts`), the replay against a session cookie that changes (`tests/rotation.spec.ts`), the replay as a Playwright test (`tests/playwright.spec.ts`), the command line tool (`tests/cli.spec.ts`) and the 15 of the refusal test (`tests/refusals.spec.ts`), and in a browser the 27 tests of the extension's panel (`tests/panel.spec.ts`), the 24 of recording clicks (`tests/clicks.spec.ts`), the 33 of presses that give no usable click (`tests/presses.spec.ts`), the 48 of finding an element again (`tests/locators.spec.ts`), the 54 of the written browser test (`tests/browser.spec.ts` and `tests/browser-rows.spec.ts`) and the 6 of that test from the command line (`tests/cli-browser.spec.ts`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. `npm test` at the repo root does not run these tests.
 
 The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
@@ -72,16 +72,16 @@ The replay takes the recordings in `../extension/test/fixtures/`, generates the 
 - The whole chain runs twice with only `PASSWORD` set. The scripts leave the rename out and send the JSON calls before and after it. Each run makes its own clock and room and adds the one to the other, and the room keeps the name it was created with, because nothing renamed it.
 - While it runs, each script says on stderr which steps it left out: the rename and the two page fetches after the sign-in.
 
-`tests/playwright.spec.mjs` takes the same four recordings, writes the Playwright test of each into a small Playwright project, and starts it with the command the panel shows. It needs no browser.
+`tests/playwright.spec.ts` takes the same four recordings, writes the Playwright test of each into a small Playwright project, and starts it with the command the panel shows. It needs no browser.
 
 - Each chain runs twice and leaves new records with new ids each time: the whole chain, also on a site that replaces the session cookie part-way, the chain with only `COOKIE`, both API key chains, the share chain and the chain around the Server Action.
 - Against a small server of its own it checks that a run that fails (a refused request, another status, no answer, the time limit) names the step and prints and writes no password, key, token or cookie, and that every kind of body arrives as it was recorded.
 - The generated files pass a strict `tsc`.
 
-`tests/refusals.spec.mjs` writes the refusal test of the CSRF, the API key and the share recording and runs it with the command line tool, with two accounts that it makes itself. It needs no browser.
+`tests/refusals.spec.ts` writes the refusal test of the CSRF, the API key and the share recording and runs it with the command line tool, with two accounts that it makes itself. It needs no browser.
 
 - The three chains run twice on one database. Every call that must be refused is refused.
-- Four broken versions of the site, one fault each: the sign-in is not checked, the CSRF token is not checked, a room can be read by another user, a room can be changed by another user. The run names the right step each time. The faults are in a proxy in front of the site (`brokenSite` in `tests/proxy.mjs`). **The site itself has none of them.**
+- Four broken versions of the site, one fault each: the sign-in is not checked, the CSRF token is not checked, a room can be read by another user, a room can be changed by another user. The run names the right step each time. The faults are in a proxy in front of the site (`brokenSite` in `tests/proxy.ts`). **The site itself has none of them.**
 - What a run prints and writes, the HTML report too, holds no password, cookie, token or key.
 
 `demo-signin-chain.har.json`, next to them, was recorded before the site asked for a CSRF token. The site refuses its writes now, so it is not replayed; the extension's unit tests still read it.
@@ -99,7 +99,7 @@ npm run record -- share   # demo-share-chain.har.json
 npm run record -- action  # demo-action-chain.har.json
 ```
 
-`tests/record-fixture.mjs` starts the site on an empty temporary database, opens Chromium with `../dist/extension` loaded and DevTools open, and uses the page.
+`tests/record-fixture.ts` starts the site on an empty temporary database, opens Chromium with `../dist/extension` loaded and DevTools open, and uses the page.
 
 - `csrf`: sign in as the demo user, create a clock, create a room, add the clock to the room. The page asks for its CSRF token before the first write, so that call is recorded too.
 - `share`: the `csrf` chain, then open **Share this room**, create an invite, check it and revoke it.
@@ -129,7 +129,7 @@ Better Auth serves these under `/api/auth`. Bodies and responses are JSON.
 
 The cookie is `better-auth.session_token`, HttpOnly and `SameSite=Lax`. A POST needs an `Origin` header that matches `BETTER_AUTH_URL`; browsers send it for you. A wrong password is a 401. In the production build Better Auth allows 3 sign-in attempts per 10 seconds from one address, then answers 429. `AUTH_RATE_LIMIT=off` in the server's environment turns the limit off; the replay test sets it.
 
-`AUTH_ROTATE_SESSION=on` in the server's environment is a second setting for tests, off by default: `GET /api/csrf` then answers with a new session (a `Set-Cookie` with a new value, and that session's token) and deletes the one that asked, so the old cookie gets 401. `tests/rotation.spec.mjs` sets it.
+`AUTH_ROTATE_SESSION=on` in the server's environment is a second setting for tests, off by default: `GET /api/csrf` then answers with a new session (a `Set-Cookie` with a new value, and that session's token) and deletes the one that asked, so the old cookie gets 401. `tests/rotation.spec.ts` sets it.
 
 After a successful sign-in the page moves to `/` with a client-side navigation, not a page load. Chrome does not give a DevTools extension a request that finishes while the page unloads, so with a page load the recorder would never see the sign-in call.
 
@@ -344,18 +344,21 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 - `lib/validation.ts`: input checks
 - `lib/schema.ts`, `lib/db.ts`, `drizzle/`: tables, the connection and the SQL migrations. After changing `lib/schema.ts`, run `npm run db:generate`
 - `lib/auth.ts`, `instrumentation.ts`: Better Auth setup with the API key plugin, and the demo user, seeded at startup
-- `tests/api.spec.mjs`: the API tests
-- `tests/actions.spec.mjs`: the Server Action tests. They read the action's id from the build
-- `tests/panel.spec.mjs`: the extension's panel in a browser, fed with a recorded fixture
-- `tests/clicks.spec.mjs`: recording clicks: the panel beside a page of this site, or beside small pages made in the test
-- `tests/clicks-page.mjs`: the page with the panel beside it, for the tests of recorded clicks
-- `tests/presses.spec.mjs`: what counts as a click when a list or a tab acts on the press, on small pages
-- `tests/locators.spec.mjs`: the rules for finding an element again, checked with the real Playwright on small pages
-- `tests/browser.spec.mjs`: records a chain on this site, and runs the browser test that the panel writes from it
-- `tests/panel-page.mjs`: the Chromium and the small server that these use
-- `tests/replay.spec.mjs`: runs the scripts generated from the recorded fixtures against this site
-- `tests/playwright.spec.mjs`: runs the Playwright tests generated from those fixtures with the real test runner
-- `tests/refusals.spec.mjs`: runs the refusal tests made from those fixtures against this site and against broken versions of it
-- `tests/rotation.spec.mjs`: runs the scripts against this site with `AUTH_ROTATE_SESSION=on`, where the session cookie changes part-way
-- `tests/site.mjs`: builds and starts the site for the tests
-- `tests/record-fixture.mjs`: records a fixture (`npm run record`)
+- `tests/api.spec.ts`: the API tests
+- `tests/actions.spec.ts`: the Server Action tests. They read the action's id from the build
+- `tests/panel.spec.ts`: the extension's panel in a browser, fed with a recorded fixture
+- `tests/clicks.spec.ts`: recording clicks: the panel beside a page of this site, or beside small pages made in the test
+- `tests/clicks-page.ts`: the page with the panel beside it, for the tests of recorded clicks
+- `tests/presses.spec.ts`: what counts as a click when a list or a tab acts on the press, on small pages
+- `tests/locators.spec.ts`: the rules for finding an element again, checked with the real Playwright on small pages
+- `tests/browser.spec.ts`: records a chain on this site, and runs the browser test that the panel writes from it
+- `tests/browser-rows.spec.ts`: the same on small pages with rows, and with calls of one name
+- `tests/browser-project.ts`: the Playwright project that these two run the test in
+- `tests/panel-page.ts`: the Chromium and the small server that these use
+- `tests/replay.spec.ts`: runs the scripts generated from the recorded fixtures against this site
+- `tests/playwright.spec.ts`: runs the Playwright tests generated from those fixtures with the real test runner
+- `tests/refusals.spec.ts`: runs the refusal tests made from those fixtures against this site and against broken versions of it
+- `tests/rotation.spec.ts`: runs the scripts against this site with `AUTH_ROTATE_SESSION=on`, where the session cookie changes part-way
+- `tests/site.ts`: builds and starts the site for the tests
+- `tests/reading.ts`: checks what the tests read from the site and from a program they ran
+- `tests/record-fixture.ts`: records a fixture (`npm run record`)

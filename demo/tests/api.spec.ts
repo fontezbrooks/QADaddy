@@ -53,17 +53,20 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function createAsset(body: object = CLOCK, client = api): Promise<Item> {
+const createAsset = async (
+  body: object = CLOCK,
+  client = api
+): Promise<Item> => {
   const { status, json } = await client("POST", "/api/assets", body);
   assert.equal(status, 201);
   return itemOf(get(json, "data"));
-}
+};
 
-async function createRoom(name = "Boardroom", client = api): Promise<Item> {
+const createRoom = async (name = "Boardroom", client = api): Promise<Item> => {
   const { status, json } = await client("POST", "/api/rooms", { name });
   assert.equal(status, 201);
   return itemOf(get(json, "data"));
-}
+};
 
 // ---------- pages and sign-in ----------
 

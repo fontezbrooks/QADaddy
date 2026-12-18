@@ -80,7 +80,7 @@ const cookiesOf = (
       })
   );
 
-function listen(name: string): Promise<Server> {
+const listen = (name: string): Promise<Server> => {
   const server = createServer(async (request, response) => {
     for await (const chunk of request) {
       void chunk;
@@ -119,7 +119,7 @@ function listen(name: string): Promise<Server> {
   return new Promise((resolve) =>
     server.listen(0, "127.0.0.1", () => resolve(server))
   );
-}
+};
 
 before(async () => {
   servers = [await listen("A"), await listen("B")];
@@ -179,7 +179,7 @@ const scripts: [
   ["TypeScript", process.execPath, "chain.mts", generateTypeScript, false],
 ];
 
-function environment(name: string) {
+const environment = (name: string) => {
   const tmp = join(dir, `tmp-${name}`);
   mkdirSync(tmp, { recursive: true });
   const [a, b] = servers.map((server) => `http://127.0.0.1:${portOf(server)}`);
@@ -193,13 +193,13 @@ function environment(name: string) {
       QADADDY_PASSWORD: "pw",
     },
   };
-}
+};
 
-function writeScript(name: string, text: string): string {
+const writeScript = (name: string, text: string): string => {
   const script = join(dir, name);
   writeFileSync(script, text);
   return script;
-}
+};
 
 for (const [language, command, file, generate, needs] of scripts) {
   test(

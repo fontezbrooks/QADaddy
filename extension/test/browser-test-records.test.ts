@@ -403,7 +403,10 @@ test("a record of a list that nobody had read before a write to its address is f
     ]
   );
 
-  assert.ok(text.includes(`filter({ hasText: \`\${rooms2.data[0].id}\` })`), text);
+  assert.ok(
+    text.includes(`filter({ hasText: \`\${rooms2.data[0].id}\` })`),
+    text
+  );
 });
 
 test("a read that an address needs is sent after the write that ended last, and not after the one that began last", () => {

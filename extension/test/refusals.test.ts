@@ -496,7 +496,7 @@ test("a text that says it is JSON and is not is sent as bytes, in the refused ca
 });
 
 /** What the test of a call with a token says when the server refuses the call, and the token of this run has expired. */
-async function saysOfExpired(): Promise<string> {
+const saysOfExpired = async (): Promise<string> => {
   const token = (year: number): string =>
     `Bearer ${jwt({ exp: Date.UTC(year, 0, 2, 3, 4, 5) / 1000 })}`;
   const read = harEntry({
@@ -510,7 +510,7 @@ async function saysOfExpired(): Promise<string> {
     { env: { QADADDY_AUTHORIZATION: token(2026) } }
   );
   return messageOf(error);
-}
+};
 
 test("a refused real call whose token has expired is named with the time, and with the variable for a new one", async () => {
   assert.match(

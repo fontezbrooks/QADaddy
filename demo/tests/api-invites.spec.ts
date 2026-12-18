@@ -46,24 +46,27 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function createAsset(body: object = CLOCK, client = api): Promise<Item> {
+const createAsset = async (
+  body: object = CLOCK,
+  client = api
+): Promise<Item> => {
   const { status, json } = await client("POST", "/api/assets", body);
   assert.equal(status, 201);
   return itemOf(get(json, "data"));
-}
+};
 
-async function createRoom(name = "Boardroom", client = api): Promise<Item> {
+const createRoom = async (name = "Boardroom", client = api): Promise<Item> => {
   const { status, json } = await client("POST", "/api/rooms", { name });
   assert.equal(status, 201);
   return itemOf(get(json, "data"));
-}
+};
 
 // ---------- API keys ----------
 
-async function createKey(
+const createKey = async (
   sessionCookie = cookie,
   name = "Test key"
-): Promise<Item & { key: string }> {
+): Promise<Item & { key: string }> => {
   const result = await auth(
     app.base,
     "/api-key/create",
@@ -79,7 +82,7 @@ async function createKey(
     ...itemOf(result.json),
     key: textOf(get(result.json, "key"), "the key"),
   };
-}
+};
 
 /** Sends the key, with no cookie and no CSRF token. `extra` adds headers. */
 const keyClient =
@@ -93,11 +96,11 @@ const keyClient =
 // The owner of a room makes an invite, reads it by id and revokes it. Another signed-in user who
 // has the invite's id accepts it, and can then read the room until the invite is revoked.
 
-async function createInvite(roomId: string, client = api): Promise<Item> {
+const createInvite = async (roomId: string, client = api): Promise<Item> => {
   const { status, json } = await client("POST", `/api/rooms/${roomId}/invites`);
   assert.equal(status, 201, `no invite: ${JSON.stringify(json)}`);
   return itemOf(get(json, "data"));
-}
+};
 
 test("the owner creates an invite for a room, lists it, reads it by id and revokes it", async () => {
   const room = await createRoom("Shared room");

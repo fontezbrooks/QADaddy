@@ -68,11 +68,11 @@ after(async () => {
 });
 
 /** The recording with a `GET` of `path` after the call that `isBefore` finds, sent with the same cookie. `path` gets the address of that call. */
-function withRead(
+const withRead = (
   recording: Recording,
   isBefore: (entry: Entry) => boolean,
   path: (url: URL) => string
-): Recording {
+): Recording => {
   const at = recording.entries.findIndex(isBefore);
   const { request, response, ...rest } = itemAt(recording.entries, at);
   const url = path(new URL(request.url));
@@ -91,7 +91,7 @@ function withRead(
     ...recording,
     entries: recording.entries.toSpliced(at + 1, 0, read),
   };
-}
+};
 const addsAsset = ({ request }: Entry): boolean =>
   /\/api\/rooms\/[^/]+\/assets$/.test(request.url);
 // The page of the demo never asks for one room. A `GET` of it stands here as a page would send it.
@@ -107,7 +107,7 @@ const RECORDINGS = {
 };
 
 /** A project with Playwright and these recordings, as the panel saves them. */
-function makeProject(recordings: Record<string, Recording>): string {
+const makeProject = (recordings: Record<string, Recording>): string => {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   symlinkSync(NODE_MODULES, join(folder, "node_modules"));
@@ -116,7 +116,7 @@ function makeProject(recordings: Record<string, Recording>): string {
     writeFileSync(join(folder, `${name}.har.json`), save(recording));
   }
   return folder;
-}
+};
 
 // ---------- the healthy site ----------
 

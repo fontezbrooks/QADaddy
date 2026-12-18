@@ -83,11 +83,11 @@ const pageStep = ({ page }: { page: string }): Step => ({
 });
 
 // What was typed as a secret is asked for when the test runs. The address of a sign-in has the recorded one as its default.
-function typedVariables(
+const typedVariables = (
   actions: Action[],
   steps: Step[],
   links: Link[]
-): PlannedSecret[] {
+): PlannedSecret[] => {
   const { secrets } = buildPlan(steps, links, true);
   return [...new Set(actions.flatMap(({ secret }) => secret ?? []))].map(
     (name) => {
@@ -101,7 +101,7 @@ function typedVariables(
       };
     }
   );
-}
+};
 
 // ---------- where an id comes from ----------
 
@@ -135,12 +135,12 @@ const valuesAt = (body: Json | undefined, path: JsonPath): Json[] =>
  * Whether the list at `path` of the answer of a step holds records that the step made. A search can be sent by POST too, and
  * answer 200 like a creation. It returns another number of records than were sent, or is sent again.
  */
-function madeRecords(
+const madeRecords = (
   index: number,
   path: JsonPath,
   steps: Step[],
   typed: string[]
-): boolean {
+): boolean => {
   const step = itemAt(steps, index);
   if (isRead(step)) {
     return false;
@@ -158,7 +158,7 @@ function madeRecords(
     (other, at) => at !== index && callOf(other) === callOf(step)
   );
   return !isAgain && count === (Array.isArray(sent) ? sent.length : 1);
-}
+};
 
 const textsIn = (value: Json | undefined): Set<string> =>
   new Set(
@@ -174,12 +174,12 @@ const textsIn = (value: Json | undefined): Set<string> =>
  * record has a text that the write sent. One that all records of the list have, such as a type, says nothing, unless it was
  * typed. Many pages note each visit with a small write, and that one makes nothing.
  */
-function isMadeBy(
+const isMadeBy = (
   step: Step,
   body: Json | undefined,
   path: JsonPath,
   typed: string[]
-): boolean {
+): boolean => {
   const at = path.findLastIndex((key) => typeof key === "number");
   const list = path.slice(0, at).reduce(childOf, body);
   const records = expected(
@@ -205,7 +205,7 @@ function isMadeBy(
           others.length === 0 ||
           !others.every((other) => other.has(text)))
     );
-}
+};
 
 /**
  * `links` without those to a record that was there before the recording: the same one has the same id in every run, and its
@@ -213,13 +213,13 @@ function isMadeBy(
  * `unsure` are the steps whose id was first seen after a write that may have made it, or not. They keep the recorded id: a
  * record that is gone fails the test, and a wrong "new" one would open another record without a word.
  */
-function lastingLinks(
+const lastingLinks = (
   links: Link[],
   steps: Step[],
   actionOf: (index: number) => number,
   typed: string[],
   { keyOf }: ComparedCalls
-): { links: LastingLink[]; unsure: Set<number> } {
+): { links: LastingLink[]; unsure: Set<number> } => {
   const judged = links.flatMap((link): LastingLink[] => {
     const { fromStep, fromPath, value } = link;
     const source = itemAt(steps, fromStep);
@@ -289,19 +289,19 @@ function lastingLinks(
       judged.filter(({ isUnsure }) => isUnsure).map(({ toStep }) => toStep)
     ),
   };
-}
+};
 
 /**
  * The plan of plan.ts for the checked calls, the opened pages and the ids of the rows. Those two stand after the steps, so
  * that the steps keep their numbers. Only ids in addresses are linked: the page itself fills its headers and bodies.
  */
-export function planTest({
+export const planTest = ({
   actions,
   kept,
   steps,
   links,
   typedSecrets = [],
-}: TestInput): TestPlan {
+}: TestInput): TestPlan => {
   const pages = actions.filter(isOpen);
   const ids = actions.flatMap((action) =>
     (action.row?.rows ?? []).map((part) => ({
@@ -489,4 +489,4 @@ export function planTest({
     secrets,
     unsure,
   };
-}
+};

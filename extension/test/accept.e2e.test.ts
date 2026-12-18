@@ -68,11 +68,11 @@ const withAccept = (
 const asksForJson = (accept: unknown): boolean =>
   /application\/json/.test(String(accept));
 /** The answer of the site: the notes API as JSON, or a page with the same status. */
-function siteAnswer(
+const siteAnswer = (
   method: string,
   path: string,
   accept: unknown
-): { status: number; body: string } {
+): { status: number; body: string } => {
   const [status, value]: [number, unknown] =
     path === "/login"
       ? [200, { accessToken: "token-of-this-run-0001" }]
@@ -80,7 +80,7 @@ function siteAnswer(
         ? [201, { id: UUID }]
         : [200, { id: UUID, text: "hi" }];
   return { status, body: asksForJson(accept) ? JSON.stringify(value) : PAGE };
-}
+};
 
 // ---------- each kind of script, run ----------
 
@@ -128,7 +128,7 @@ const scriptOf = (
 };
 
 /** Starts a script in `dir`, so that a command that got out of its quotes leaves its file there. */
-async function start(program: string, script: string): Promise<Ran> {
+const start = async (program: string, script: string): Promise<Ran> => {
   // bash does not look at the name
   const file = join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
@@ -144,9 +144,9 @@ async function start(program: string, script: string): Promise<Ran> {
     get(ended, "code") === 0 &&
     text(get(ended, "stdout"), "its output").includes('"hi"');
   return { isPassed, said: text(get(ended, "stderr"), "its errors"), accepts };
-}
+};
 
-async function playTest(script: string): Promise<Ran> {
+const playTest = async (script: string): Promise<Ran> => {
   const { sent, error } = await play(script, {
     env: { QADADDY_PASSWORD: "a" },
     reply: ({ method, url, headers }) => {
@@ -163,10 +163,10 @@ async function playTest(script: string): Promise<Ran> {
     said: error === null ? "" : messageOf(error),
     accepts: sent.map(({ headers }) => headers.Accept),
   };
-}
+};
 
 /** The refusal test, on a site that sends a call without sign-in on to the sign-in page when it does not ask for JSON. */
-async function playRefusals(entries: Entry[]): Promise<Ran> {
+const playRefusals = async (entries: Entry[]): Promise<Ran> => {
   const { sent, problems } = await runNotes(
     entries,
     (call, kind) =>
@@ -183,7 +183,7 @@ async function playRefusals(entries: Entry[]): Promise<Ran> {
     said: problems.join("\n"),
     accepts: sent.map(({ headers }) => headers.Accept),
   };
-}
+};
 
 const missingTools = ["bash", "curl", "jq"].filter(
   (tool) => spawnSync(tool, ["--version"]).error !== undefined

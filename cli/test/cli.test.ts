@@ -278,7 +278,7 @@ test("a test made from a file that holds its secrets has none on disk", async ()
 });
 
 /** The process of the stand-in, once it has started. */
-async function startedPid(folder: string): Promise<number> {
+const startedPid = async (folder: string): Promise<number> => {
   const file = join(folder, "started.txt");
   for (
     const deadline = Date.now() + START_MS;
@@ -290,7 +290,7 @@ async function startedPid(folder: string): Promise<number> {
     }
   }
   throw new Error("Playwright was not started");
-}
+};
 
 const isAlive = (pid: number): boolean => {
   try {

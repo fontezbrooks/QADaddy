@@ -53,7 +53,7 @@ after(async () => {
 });
 
 /** Signs the demo user in and returns the session as a Cookie header value. */
-async function signIn(): Promise<string> {
+const signIn = async (): Promise<string> => {
   const response = await post(app.base, "/sign-in/email", DEMO_USER);
   assert.equal(
     response.status,
@@ -64,7 +64,7 @@ async function signIn(): Promise<string> {
     .getSetCookie()
     .map((line) => line.split(";")[0])
     .join("; ");
-}
+};
 
 const getData = async (path: string, cookie: string): Promise<unknown> =>
   get(
@@ -74,14 +74,14 @@ const getData = async (path: string, cookie: string): Promise<unknown> =>
     "data"
   );
 
-async function serverState(
+const serverState = async (
   cookie: string
-): Promise<{ assets: Item[]; rooms: Item[] }> {
+): Promise<{ assets: Item[]; rooms: Item[] }> => {
   return {
     assets: itemsOf(await getData("/api/assets", cookie)),
     rooms: itemsOf(await getData("/api/rooms", cookie)),
   };
-}
+};
 const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({
   ...cleanEnv,
   BASE_URL: app.base,
@@ -93,7 +93,7 @@ const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({
  * `recorded` holds the ids of the recording the script was made from.
  * `moreIds` checks what else a run left in its new room and returns the ids of it.
  */
-async function checkTwoRuns(
+const checkTwoRuns = async (
   command: string,
   script: string,
   env: (
@@ -101,7 +101,7 @@ async function checkTwoRuns(
   ) => NodeJS.ProcessEnv | Promise<NodeJS.ProcessEnv> = scriptEnv,
   recorded = recordedIds,
   moreIds: (room: Item, cookie: string) => Promise<string[]> = async () => []
-): Promise<void> {
+): Promise<void> => {
   const cookie = await signIn();
   const created: string[] = [];
   for (let attempt = 1; attempt <= RUNS; attempt += 1) {
@@ -130,13 +130,13 @@ async function checkTwoRuns(
   for (const id of created) {
     assert.ok(!recorded.includes(id), "no recorded id was reused");
   }
-}
+};
 
-function writeScript(name: string, text: string): string {
+const writeScript = (name: string, text: string): string => {
   const script = join(dir, name);
   writeFileSync(script, text);
   return script;
-}
+};
 
 // ---------- the whole chain, sign-in included ----------
 
@@ -171,7 +171,7 @@ const listKeys = async (cookie: string): Promise<Item[]> =>
     )
   );
 
-async function createKey(cookie: string): Promise<Item & { key: string }> {
+const createKey = async (cookie: string): Promise<Item & { key: string }> => {
   const response = await post(
     app.base,
     "/api-key/create",
@@ -182,7 +182,7 @@ async function createKey(cookie: string): Promise<Item & { key: string }> {
   assert.equal(response.status, 200, `no API key: ${text}`);
   const created = itemOf(parse(text));
   return { ...created, key: textOf(created.key, "the key") };
-}
+};
 
 // Only the key: no QADADDY_COOKIE, no QADADDY_PASSWORD, no QADADDY_X_CSRF_TOKEN.
 const keyEnv = (key?: string): NodeJS.ProcessEnv => ({

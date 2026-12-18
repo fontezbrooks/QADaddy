@@ -90,7 +90,7 @@ interface DevToolsClient {
 }
 
 /** A minimal DevTools-protocol client over the browser's WebSocket. */
-async function connect(port: number): Promise<DevToolsClient> {
+const connect = async (port: number): Promise<DevToolsClient> => {
   const version: unknown = await (
     await fetch(`http://127.0.0.1:${port}/json/version`)
   ).json();
@@ -125,12 +125,12 @@ async function connect(port: number): Promise<DevToolsClient> {
       socket.send(JSON.stringify({ id: lastId, method, params, sessionId }));
     });
   return { send, close: () => socket.close() };
-}
+};
 
 /** Attaches to the extension's devtools.html, the page that has chrome.devtools.network. */
-async function attachToExtension(
+const attachToExtension = async (
   browser: DevToolsClient
-): Promise<(expression: string) => Promise<unknown>> {
+): Promise<(expression: string) => Promise<unknown>> => {
   const deadline = Date.now() + DEVTOOLS_TIMEOUT_MS;
   for (;;) {
     const targets = listOf(
@@ -177,7 +177,7 @@ async function attachToExtension(
     }
     await sleep(POLL_MS);
   }
-}
+};
 
 // The same listener as onRequestFinished in extension/panel.ts, keeping every entry.
 const LISTEN = `
@@ -196,7 +196,7 @@ const LISTEN = `
 `;
 
 /** Opens the settings, creates a key there and ticks "Use this key". Returns the key. */
-async function switchToKey(page: Page): Promise<string> {
+const switchToKey = async (page: Page): Promise<string> => {
   await page.click('summary:has-text("API keys")');
   await page.fill('input[placeholder="Replay script"]', "Replay script");
   await page.click('button:has-text("Create key")');
@@ -204,10 +204,10 @@ async function switchToKey(page: Page): Promise<string> {
   await page.check('label:has-text("Use this key") input');
   await page.waitForSelector("text=This page now calls the API with the key");
   return key;
-}
+};
 
 /** Shares the one room on the page: makes an invite, reads it by its id, then revokes it. */
-async function shareRoom(page: Page): Promise<void> {
+const shareRoom = async (page: Page): Promise<void> => {
   await page.click('summary:has-text("Share this room")');
   await page.waitForSelector("text=No invites yet.");
   await page.click('button:has-text("Create invite")');
@@ -216,18 +216,18 @@ async function shareRoom(page: Page): Promise<void> {
   await page.waitForSelector("text=Checked an invite to Boardroom");
   await page.click('button:text-is("Revoke")');
   await page.waitForSelector("text=Revoked an invite to Boardroom");
-}
+};
 
 /** Renames the one room on the page with the form that calls a Server Action. */
-async function renameRoom(page: Page): Promise<void> {
+const renameRoom = async (page: Page): Promise<void> => {
   await page.click('summary:has-text("Rename this room")');
   await page.fill(".rename input[name=name]", "Main boardroom");
   await page.click('button:has-text("Rename room")');
   await page.waitForSelector('h3:has-text("Main boardroom")');
-}
+};
 
 /** Returns the API key the page made, or null for a chain without one. */
-async function usePage(page: Page, base: string): Promise<string | null> {
+const usePage = async (page: Page, base: string): Promise<string | null> => {
   await page.goto(`${base}/`);
   await page.waitForURL("**/sign-in");
   await page.fill("input[name=password]", DEMO_PASSWORD);
@@ -250,17 +250,17 @@ async function usePage(page: Page, base: string): Promise<string | null> {
   }
   await sleep(SETTLE_MS);
   return key;
-}
+};
 
 /**
  * Revokes the recorded API key and ends the recorded session, so the key and the cookie in the
  * fixture open nothing. Throws if either still does.
  */
-async function endAccess(
+const endAccess = async (
   context: BrowserContext,
   base: string,
   key: string | null
-): Promise<void> {
+): Promise<void> => {
   const cookie = (await context.cookies(base))
     .map(({ name, value }) => `${name}=${value}`)
     .join("; ");
@@ -306,7 +306,7 @@ async function endAccess(
       `The recorded session is still live (sign-out ${signOut.status}, check ${check.status}); nothing written.`
     );
   }
-}
+};
 
 const withoutBody = (entry: Entry): Entry => ({
   ...entry,
@@ -324,7 +324,7 @@ const startOf = (entry: Entry): number =>
   Date.parse(there(entry.startedDateTime, "the start of a call"));
 
 /** Every fetch/XHR entry with its body, plus one document, one script and one stylesheet as noise, without theirs. */
-function trim(entries: Entry[]): Entry[] {
+const trim = (entries: Entry[]): Entry[] => {
   const noise = NOISE_RESOURCE_TYPES.flatMap(
     (type) => entries.find((entry) => entry._resourceType === type) ?? []
   ).map(withoutBody);
@@ -332,7 +332,7 @@ function trim(entries: Entry[]): Entry[] {
     API_RESOURCE_TYPES.has(String(entry._resourceType))
   );
   return [...noise, ...api].toSorted((a, b) => startOf(a) - startOf(b));
-}
+};
 
 /** Text replace: the origin is in URLs, its host in the Host header, its hostname in each cookie's domain. */
 const moveOrigin = (text: string, from: URL, to: URL): string =>
@@ -341,7 +341,10 @@ const moveOrigin = (text: string, from: URL, to: URL): string =>
     .replaceAll(from.host, to.host)
     .replaceAll(from.hostname, to.hostname);
 
-async function record(base: string, executablePath: string): Promise<Entry[]> {
+const record = async (
+  base: string,
+  executablePath: string
+): Promise<Entry[]> => {
   const debugPort = await freePort();
   const profile = mkdtempSync(join(tmpdir(), "qadaddy-profile-"));
   const context = await chromium.launchPersistentContext(profile, {
@@ -377,7 +380,7 @@ async function record(base: string, executablePath: string): Promise<Entry[]> {
     await context.close();
     rmSync(profile, { recursive: true, force: true });
   }
-}
+};
 
 const executablePath = process.env.CHROMIUM ?? chromium.executablePath();
 if (!existsSync(executablePath)) {

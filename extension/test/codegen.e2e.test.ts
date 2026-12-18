@@ -103,12 +103,12 @@ interface Start {
 }
 
 /** Starts the script of `steps` with no other variable than those in `env`, on a server that answers with `replies`, one after the other. */
-async function start(
+const start = async (
   generate: Generate,
   command: string[],
   steps: Step[],
   { env = { BASE_URL: base }, redact = true, replies = [] }: Start = {}
-) {
+) => {
   const script = generate(steps, correlate(steps).links, { redact });
   // bash does not look at the name
   const file = join(dir, `${randomUUID()}.mts`);
@@ -129,7 +129,7 @@ async function start(
     stdout: text(get(ended, "stdout"), "its output"),
     stderr: text(get(ended, "stderr"), "its errors"),
   };
-}
+};
 
 // The demo page made a clock, then a room, then put the clock into the room.
 const [CLOCK, ROOM] = [

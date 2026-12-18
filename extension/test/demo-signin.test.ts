@@ -36,11 +36,11 @@ const headerValues = (headers: NamedValue[], name: string): string[] =>
     .map(({ value }) => value);
 
 /** Every form the recorded session token takes: the Set-Cookie value, raw and decoded, and the token in the JSON body. */
-function recordedSessionValues(): [
+const recordedSessionValues = (): [
   cookie: string,
   decoded: string,
   token: string,
-] {
+] => {
   const entry = there(
     loadDemoEntries().find(({ request }) =>
       request.url.endsWith("/api/auth/sign-in/email")
@@ -65,7 +65,7 @@ function recordedSessionValues(): [
       "the token"
     ),
   ];
-}
+};
 
 const scripts = (
   steps: Step[],

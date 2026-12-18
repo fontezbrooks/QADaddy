@@ -110,23 +110,23 @@ let state: State = {
   isFinishing: false,
 };
 
-function setState(patch: Partial<State>): void {
+const setState = (patch: Partial<State>): void => {
   state = { ...state, ...patch };
   render();
-}
+};
 
 // Calls arrive in bursts, and each render goes through the whole recording: one render serves a burst.
 let pendingRender: ReturnType<typeof setTimeout> | null = null;
-function renderSoon(): void {
+const renderSoon = (): void => {
   pendingRender ??= setTimeout(() => {
     pendingRender = null;
     render();
   }, RENDER_DELAY_MS);
-}
+};
 
 // ---------- recording ----------
 
-function onRequestFinished(request: chrome.devtools.network.Request): void {
+const onRequestFinished = (request: chrome.devtools.network.Request): void => {
   // origins are applied when rendering, so the filter can be changed afterwards
   if (!isApiEntry(request)) {
     return;
@@ -153,12 +153,12 @@ function onRequestFinished(request: chrome.devtools.network.Request): void {
     state = { ...state, entries: addEntry(state.entries, entry) };
     renderSoon();
   });
-}
+};
 
 // One small `eval` puts the recorder into the page when it is not there, and returns the new events. That alone survives
 // page loads. While a page is loading Chrome holds every `eval` and then fails it: the next one gets the events.
 // Only a recording with clicks fetches them, so `clicksFrom` is a time here.
-function fetchClicks({
+const fetchClicks = ({
   clicksFrom = state.clicksFrom,
   isLast = false,
   tries = 1,
@@ -166,7 +166,7 @@ function fetchClicks({
   clicksFrom?: number | null;
   isLast?: boolean;
   tries?: number;
-} = {}): void {
+} = {}): void => {
   chrome.devtools.inspectedWindow.eval<unknown>(
     recorderCall({
       startedAt: expected(
@@ -200,18 +200,18 @@ function fetchClicks({
       }
     }
   );
-}
+};
 
 // What the page gave back. Any page can give anything: addEvents() keeps only what is an event.
-function addClicks(events: unknown[], clicksError: string): void {
+const addClicks = (events: unknown[], clicksError: string): void => {
   if (events.length === 0 && clicksError === state.clicksError) {
     return;
   }
   state = { ...state, actions: addEvents(state.actions, events), clicksError };
   renderSoon();
-}
+};
 
-function stopRecording(): void {
+const stopRecording = (): void => {
   if (!state.isRecording) {
     return;
   }
@@ -229,9 +229,9 @@ function stopRecording(): void {
   if (isFinishing) {
     fetchClicks({ isLast: true });
   }
-}
+};
 
-function startRecording(): void {
+const startRecording = (): void => {
   const text = ui.seconds.value.trim();
   const seconds = Number(text);
   if (text !== "" && !(Number.isFinite(seconds) && seconds > 0)) {
@@ -271,10 +271,10 @@ function startRecording(): void {
   if (ui.clicks.checked) {
     fetchClicks();
   }
-}
+};
 
 // While recording, the list starts again on the page that is open now.
-function clearRecording(): void {
+const clearRecording = (): void => {
   const clicksFrom =
     state.isRecording && state.clicksFrom !== null ? Date.now() : null;
   setState({
@@ -289,7 +289,7 @@ function clearRecording(): void {
     clicksError: "",
     isFinishing: false,
   });
-}
+};
 
 // ---------- saving and opening ----------
 
@@ -303,11 +303,11 @@ const currentRecording = (): Recording => ({
   isCleaned: state.isCleaned,
 });
 
-function savedMessage(
+const savedMessage = (
   name: string,
   count: number,
   { removed, isSameScript }: { removed: number; isSameScript: boolean }
-): Message {
+): Message => {
   const done = state.actions.length;
   const start = `Saved ${requestCount(count)}${done === 0 ? "" : ` and ${done} action${done === 1 ? "" : "s"}`} as ${name}.`;
   if (!state.isCleaned && !ui.redact.checked) {
@@ -326,9 +326,9 @@ function savedMessage(
         text: `${text} A step sends a removed secret as it was recorded. Scripts made from this file will send a stand-in there.`,
         isError: true,
       };
-}
+};
 
-function saveRecording(): void {
+const saveRecording = (): void => {
   try {
     const recording = currentRecording();
     const name = fileName(recording);
@@ -348,9 +348,9 @@ function saveRecording(): void {
       },
     });
   }
-}
+};
 
-async function openRecording(): Promise<void> {
+const openRecording = async (): Promise<void> => {
   const [file] = expected(
     ui.file.files ?? undefined,
     "the files of a file field"
@@ -397,16 +397,16 @@ async function openRecording(): Promise<void> {
   }
   // or choosing the same file again would not be noticed
   ui.file.value = "";
-}
+};
 
 // ---------- rendering ----------
 
-function statusText(
+const statusText = (
   count: number,
   leftOut: number,
   hiddenCount: number,
   invalidOrigins: string[]
-): string {
+): string => {
   if (state.error) {
     return state.error;
   }
@@ -425,28 +425,28 @@ function statusText(
       ? ""
       : ` ${Math.max(0, Math.ceil((state.stopAt - Date.now()) / 1000))} s left.`;
   return `Recording…${left} ${requests}.`;
-}
+};
 
-function removeEntry(entry: Entry): void {
+const removeEntry = (entry: Entry): void => {
   // Link keys hold step numbers, which shift when a step goes, so the unticked set is reset.
   setState({
     entries: state.entries.filter((candidate) => candidate !== entry),
     disabledLinks: new Set(),
   });
-}
+};
 
 const removeAction = (index: number): void =>
   setState({ actions: state.actions.toSpliced(index, 1) });
 
 // Adds an address to the filter. The calls are already recorded, so they show at once.
-function keepOrigin(origin: string): void {
+const keepOrigin = (origin: string): void => {
   ui.origins.value = [ui.origins.value.trim().replace(/,$/, ""), origin].join(
     ", "
   );
   render();
-}
+};
 
-function toggleLink(key: string, isEnabled: boolean): void {
+const toggleLink = (key: string, isEnabled: boolean): void => {
   const disabledLinks = new Set(state.disabledLinks);
   if (isEnabled) {
     disabledLinks.delete(key);
@@ -454,14 +454,14 @@ function toggleLink(key: string, isEnabled: boolean): void {
     disabledLinks.add(key);
   }
   setState({ disabledLinks });
-}
+};
 
-function stepItem(
+const stepItem = (
   step: Step,
   index: number,
   entry: Entry,
   isOneAddress: boolean
-): HTMLLIElement {
+): HTMLLIElement => {
   const request = [
     el("code", {}, requestText(step, isOneAddress)),
     el(
@@ -495,15 +495,15 @@ function stepItem(
       () => removeEntry(entry)
     )
   );
-}
+};
 
 // An action with the calls it made in a list of its own, which goes on with the numbers of the steps.
-function actionItem(
+const actionItem = (
   actions: RecordedAction[],
   index: number,
   firstStep: number | undefined,
   calls: HTMLLIElement[]
-): HTMLLIElement {
+): HTMLLIElement => {
   const text = actionText(itemAt(actions, index));
   const note = actionNote(actions, index);
   return el(
@@ -533,9 +533,9 @@ function actionItem(
           ),
         ])
   );
-}
+};
 
-function render(): void {
+const render = (): void => {
   const { origins, invalid } = parseOrigins(ui.origins.value);
   const recording = currentRecording();
   const { kept, steps, links, activeLinks, unlinked } = chainOf(recording);
@@ -682,15 +682,15 @@ function render(): void {
   ui.run.replaceChildren(
     ...(run === null ? [] : [`${run.intro} `, el("code", {}, run.command)])
   );
-}
+};
 
-function copyOutput(): void {
+const copyOutput = (): void => {
   // execCommand works in DevTools panels, where navigator.clipboard is often blocked.
   ui.output.select();
   ui.copied.textContent = document.execCommand("copy")
     ? "Copied."
     : "Copy failed: select the text and press Ctrl/Cmd+C.";
-}
+};
 
 ui.toggle.addEventListener("click", () =>
   state.isRecording ? stopRecording() : startRecording()

@@ -130,11 +130,11 @@ test(
 );
 
 /** Records `use(page)` on a small site, writes the test and gives its text and the calls the recording made. `api` is the address of its API, if that is another one. */
-async function recordOnSite(
+const recordOnSite = async (
   site: Listening,
   use: (page: Page) => Promise<unknown>,
   api = ""
-): Promise<{ text: string; made: string[] }> {
+): Promise<{ text: string; made: string[] }> => {
   let text = "";
   await withPage(`${site.base}/`, async ({ page, panel, begin, toggle }) => {
     if (api) {
@@ -160,21 +160,21 @@ async function recordOnSite(
       .filter(({ method }) => method !== "GET")
       .map(({ method, url }) => `${method} ${url}`),
   };
-}
+};
 const writesOf = (site: Listening): string[] =>
   site.received
     .splice(0)
     .filter(({ method }) => method !== "GET")
     .map(({ method, url }) => `${method} ${url}`);
 /** A site with a list of records, whose newest comes first. POST gives no id. `row(record)` is the HTML of one, `press` does its write. */
-async function listSite(
+const listSite = async (
   row: string,
   {
     count = 4,
     around = '<ul id="list"></ul>',
     draw = 'list.innerHTML = records.map(row).join("");',
   }: { count?: number; around?: string; draw?: string } = {}
-): Promise<Listening & { records: { id: string; name: string }[] }> {
+): Promise<Listening & { records: { id: string; name: string }[] }> => {
   const records = Array.from({ length: count }, (_, n) => ({
     id: uuid(n + 1),
     name: "Same",
@@ -198,7 +198,7 @@ async function listSite(
     }
   });
   return { ...site, records };
-}
+};
 const onlyOne = (id: string): string => `[data-record="${id}"]`;
 
 // Where the id of a row can be, and what is clicked: [the row, the target in the row of `id`].

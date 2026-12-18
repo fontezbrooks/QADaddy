@@ -8,13 +8,13 @@ import type { Content, Cookie, Entry, PostData, Step } from "./types.ts";
 
 const API_RESOURCE_TYPES = new Set(["fetch", "xhr"]);
 
-export function originOf(url: string): string | null {
+export const originOf = (url: string): string | null => {
   try {
     return new URL(url).origin;
   } catch {
     return null;
   }
-}
+};
 
 // "app.example.com/feed" or "localhost:3000", as a person types it or the address bar shows it: a
 // scheme is added. A single word is not taken for an address.
@@ -35,10 +35,12 @@ const isUsable = (
   entry.origin !== null && entry.origin !== "null";
 
 /** Splits "https://a.test, localhost:3000" into origins. Unparseable items are returned in `invalid`. */
-export function parseOrigins(text: string): {
+export const parseOrigins = (
+  text: string
+): {
   origins: string[];
   invalid: string[];
-} {
+} => {
   const items = text.split(/[\s,]+/).filter(Boolean);
   const parsed = items.map((item): ParsedOrigin => ({
     item,
@@ -48,7 +50,7 @@ export function parseOrigins(text: string): {
     origins: [...new Set(parsed.filter(isUsable).map(({ origin }) => origin))],
     invalid: parsed.filter((entry) => !isUsable(entry)).map(({ item }) => item),
   };
-}
+};
 
 const RSC_TYPE = /^\s*text\/x-component\s*(;|$)/i;
 const SERVER_ACTION =
@@ -63,7 +65,7 @@ const RSC_ANSWER =
  * Why a script cannot replay this entry, or null when it can. Such an entry stays a step, so the
  * panel can show it, and the generators leave it out.
  */
-export function leftOutReason(entry: Entry): string | null {
+export const leftOutReason = (entry: Entry): string | null => {
   const headers = new Set(
     (entry.request.headers ?? []).map(({ name }) => name.toLowerCase())
   );
@@ -79,7 +81,7 @@ export function leftOutReason(entry: Entry): string | null {
     return PAGE_FETCH;
   }
   return isRsc ? RSC_ANSWER : null;
-}
+};
 
 // What every reader of an entry needs. The rest can be missing, and is taken to be what HAR 1.2 says when it is there.
 const isEntry = (entry: unknown): entry is Entry =>
@@ -89,10 +91,10 @@ const isEntry = (entry: unknown): entry is Entry =>
   typeof entry.request.url === "string";
 
 /** True for a fetch/XHR call to one of `origins`. An empty `origins` list means any origin. */
-export function isApiEntry(
+export const isApiEntry = (
   entry: unknown,
   origins: string[] = []
-): entry is Entry {
+): entry is Entry => {
   if (
     !isEntry(entry) ||
     entry.request.method === "" ||
@@ -117,33 +119,33 @@ export function isApiEntry(
     /json/i.test(entry.response?.content?.mimeType ?? "") ||
     leftOutReason(entry) !== null
   );
-}
+};
 
 /** When a call was sent, in ms. 0 when the entry does not say. */
-export function startedAt(entry: Entry): number {
+export const startedAt = (entry: Entry): number => {
   const time = Date.parse(entry.startedDateTime ?? "");
   return Number.isNaN(time) ? 0 : time;
-}
+};
 
 /** When a call had its whole answer, in ms. */
 export const endOf = (entry: Entry): number =>
   startedAt(entry) + (entry.time ?? 0);
 
 /** The entries that become steps, in the order they were sent. */
-export function selectEntries(
+export const selectEntries = (
   entries: unknown[],
   origins: string[] = []
-): Entry[] {
+): Entry[] => {
   return entries
     .filter((entry) => isApiEntry(entry, origins))
     .toSorted((a, b) => startedAt(a) - startedAt(b));
-}
+};
 
 /** The addresses whose API calls the filter `origins` hides, as `{ origin, count }`, the most calls first. */
-export function hiddenOrigins(
+export const hiddenOrigins = (
   entries: unknown[],
   origins: string[]
-): { origin: string; count: number }[] {
+): { origin: string; count: number }[] => {
   const hidden = entries.flatMap((entry) =>
     !isApiEntry(entry, origins) && isApiEntry(entry)
       ? (originOf(entry.request.url) ?? [])
@@ -155,7 +157,7 @@ export function hiddenOrigins(
       count: hidden.filter((other) => other === origin).length,
     }))
     .toSorted((a, b) => b.count - a.count);
-}
+};
 
 // The two clocks are rounded to a millisecond, each by itself.
 export const CLOCK_SLACK_MS = 2;
@@ -166,7 +168,7 @@ const bodyText = (entry: Entry): string => entry.response?.content?.text ?? "";
 // True when `sent` is the request a service worker sent to answer the page's call `asked`. The worker's
 // copy has no body, or the same one when the worker read it too (to put it into its cache). Another body
 // is another call, and an answer from the cache needed no request.
-function isWorkerCopy(sent: Entry, asked: Entry): boolean {
+const isWorkerCopy = (sent: Entry, asked: Entry): boolean => {
   const same = (read: (entry: Entry) => string | undefined): boolean =>
     read(sent) === read(asked);
   const delay = startedAt(sent) - startedAt(asked);
@@ -183,14 +185,14 @@ function isWorkerCopy(sent: Entry, asked: Entry): boolean {
     delay >= -CLOCK_SLACK_MS &&
     delay <= (asked.time ?? 0) + CLOCK_SLACK_MS
   );
-}
+};
 
 /**
  * `entries` with `entry` added. When a site's service worker passes a call on, Chrome delivers it
  * twice, in either order: the page's call, with the response body but not all headers, and the
  * worker's, with the headers and no body. They become one entry, or a replay would send it twice.
  */
-export function addEntry(entries: Entry[], entry: Entry): Entry[] {
+export const addEntry = (entries: Entry[], entry: Entry): Entry[] => {
   const index = entries.findIndex(
     (other) => isWorkerCopy(entry, other) || isWorkerCopy(other, entry)
   );
@@ -205,9 +207,9 @@ export function addEntry(entries: Entry[], entry: Entry): Entry[] {
     response: { ...sent.response, content: asked.response?.content },
   };
   return entries.with(index, merged);
-}
+};
 
-function decodeContent(content: Content | undefined): string | null {
+const decodeContent = (content: Content | undefined): string | null => {
   if (typeof content?.text !== "string") {
     return null;
   }
@@ -221,13 +223,13 @@ function decodeContent(content: Content | undefined): string | null {
   } catch {
     return null;
   }
-}
+};
 
 const FORM_TYPE = /^\s*application\/x-www-form-urlencoded\s*(;|$)/i;
 
 // ponytail: a form body with no text is rebuilt from params taken as decoded values, as the HAR
 // spec has them. Chrome's params are still percent-encoded, but Chrome always sends the text too.
-function requestBody(postData: PostData | undefined): string | null {
+const requestBody = (postData: PostData | undefined): string | null => {
   if (typeof postData?.text === "string") {
     return postData.text;
   }
@@ -238,12 +240,12 @@ function requestBody(postData: PostData | undefined): string | null {
   return new URLSearchParams(
     params.map(({ name, value }) => [name ?? "", value ?? ""])
   ).toString();
-}
+};
 
 type TimedCookie = Omit<Cookie, "expires"> & { expires: number };
 
 // One Set-Cookie line -> its cookie, with `expires` as a time in ms (NaN when the cookie has none).
-function parseSetCookie(line: string, now: number): TimedCookie {
+const parseSetCookie = (line: string, now: number): TimedCookie => {
   const [first, ...attributes] = line.split(";").map((part) => part.trim());
   const pair = expected(first, "the first part of a Set-Cookie line");
   const attribute = (wanted: string): string | undefined =>
@@ -259,10 +261,10 @@ function parseSetCookie(line: string, now: number): TimedCookie {
       ? Date.parse(attribute("expires") ?? "")
       : now + maxAge * 1000,
   };
-}
+};
 
 /** The names of the cookies a response set. A cookie it deleted (empty, or already expired) is not one. */
-function setCookieNames(entry: Entry): string[] {
+const setCookieNames = (entry: Entry): string[] => {
   const started = Date.parse(entry.startedDateTime ?? "");
   const now = Number.isNaN(started) ? Date.now() : started;
   const recorded = entry.response?.cookies ?? [];
@@ -281,13 +283,13 @@ function setCookieNames(entry: Entry): string[] {
     ({ name, value, expires }) => name && value !== "" && !(expires <= now)
   );
   return [...new Set(live.map(({ name }) => name))];
-}
+};
 
 // Statuses whose response has no body. 0 is a call that got no response.
 const NO_BODY_STATUSES = new Set([0, 204, 205, 304]);
 
 /** The step of one entry. Throws for anything without a request that has a method and an address. */
-export function entryToStep(entry: unknown): Step {
+export const entryToStep = (entry: unknown): Step => {
   if (!isEntry(entry)) {
     throw new Error("This is not an entry of a HAR file.");
   }
@@ -310,8 +312,8 @@ export function entryToStep(entry: unknown): Step {
     setCookies: setCookieNames(entry),
     leftOut: leftOutReason(entry),
   };
-}
+};
 
-export function toSteps(entries: unknown[], origins: string[] = []): Step[] {
+export const toSteps = (entries: unknown[], origins: string[] = []): Step[] => {
   return selectEntries(entries, origins).map(entryToStep);
-}
+};

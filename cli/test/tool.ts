@@ -57,9 +57,9 @@ export const dir = mkdtempSync(join(tmpdir(), "qadaddy-cli-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A new folder, with the stand-in for Playwright unless `hasPlaywright` is false. */
-export function makeProject({
+export const makeProject = ({
   hasPlaywright = true,
-}: { hasPlaywright?: boolean } = {}): string {
+}: { hasPlaywright?: boolean } = {}): string => {
   const folder = join(dir, randomUUID());
   const fake = join(folder, "node_modules/@playwright/test");
   mkdirSync(hasPlaywright ? fake : folder, { recursive: true });
@@ -72,7 +72,7 @@ export function makeProject({
     writeFileSync(join(fake, "cli.js"), FAKE_PLAYWRIGHT);
   }
   return folder;
-}
+};
 
 /** Runs the tool and returns how it ended. */
 /** How the tool ended: its exit code, or the error code when it could not start, and what it printed. */

@@ -51,33 +51,33 @@ const centre = async (page: Page, target: string): Promise<Point> => {
 };
 
 /** Presses and releases as a person does. */
-async function press(
+const press = async (
   page: Page,
   target: string,
   { button = "left" }: { button?: "left" | "right" | "middle" } = {}
-): Promise<void> {
+): Promise<void> => {
   await page.mouse.move(...(await centre(page, target)));
   await page.mouse.down({ button });
   await sleep(HOLD_MS);
   await page.mouse.up({ button });
   await sleep(20);
-}
+};
 
 /** Presses on one place and releases on another. */
-async function drag(page: Page, from: Point, to: Point): Promise<void> {
+const drag = async (page: Page, from: Point, to: Point): Promise<void> => {
   await page.mouse.move(...from);
   await page.mouse.down();
   await page.mouse.move(...to, { steps: 5 });
   await page.mouse.up();
   await sleep(20);
-}
+};
 
 /** The actions `use` gives on a page with `html`, without the opening, as [kind, locator]. `options` are those of the browser context. */
-async function actionsOf(
+const actionsOf = async (
   html: string,
   use: Use,
   options: BrowserContextOptions = {}
-): Promise<Done[]> {
+): Promise<Done[]> => {
   const context = await browser.newContext(options);
   try {
     let result: Done[] | undefined;
@@ -90,7 +90,7 @@ async function actionsOf(
   } finally {
     await context.close();
   }
-}
+};
 
 // A list whose button opens it on pointerdown and then shuts the page off, and whose options choose on pointerup.
 const LIST = `<button role="combobox" aria-label="Fruit"><span>Pick</span></button><p id="chosen"></p><script>

@@ -37,7 +37,7 @@ type ElementOf<Tag extends string> = Tag extends keyof HTMLElementTagNameMap
  * differs finds nothing. Left out: names inside a table, figure or fieldset, and `aria-owns`. What is in a field was typed, so no name
  * that holds it is used.
  */
-export function elementRules() {
+export const elementRules = () => {
   // stands for what is in a field. No name on a page has it
   const TYPED = "\0";
   const words = (text: string): string[] => text.split(" ");
@@ -472,4 +472,4 @@ export function elementRules() {
     labelledBy,
     accessibleName,
   };
-}
+};

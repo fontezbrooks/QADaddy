@@ -31,7 +31,7 @@ const BROWSER_HASH =
   "41e1672b567a42a413316082a3867a41db427d890304aa3d53a234d9ca25ce03";
 
 /** { typescript: { redacted, kept }, bash: { redacted, kept }, playwright: { redacted, kept } } for one recording, every address kept. */
-function hashesOf(fixture: string) {
+const hashesOf = (fixture: string) => {
   const steps = toSteps(
     listOf(get(read(`./fixtures/${fixture}`), "log", "entries"), "the entries")
   );
@@ -45,7 +45,7 @@ function hashesOf(fixture: string) {
       },
     ])
   );
-}
+};
 
 test("there is a hash for each of the six recordings", () => {
   assert.equal(Object.keys(recorded).length, 6);
@@ -58,7 +58,7 @@ for (const [fixture, hashes] of Object.entries(recorded)) {
 }
 
 /** The CSRF recording with a typed password and a click on "Sign in". */
-function withClicks() {
+const withClicks = () => {
   const recording = fromHar(
     JSON.stringify(read("./fixtures/demo-csrf-chain.har.json"))
   );
@@ -92,7 +92,7 @@ function withClicks() {
     },
   ];
   return { ...recording, actions };
-}
+};
 
 test("the browser test of a recording with clicks is the same byte for byte", () => {
   assert.equal(sha256(browserTest(withClicks()).text), BROWSER_HASH);

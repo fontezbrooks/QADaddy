@@ -56,13 +56,23 @@ const fieldCleaner =
 
 // ---------- walking an entry ----------
 
+/** A secret out of a JSON value. */
+const cleanSecret = (
+  value: string | number,
+  visit: Visit,
+  about: Partial<Secret>
+): string | number =>
+  typeof value === "number"
+    ? visit.secretNumber(value, about)
+    : visit.secret(value, about);
+
 /** A JSON value with each string and number given to `clean(value, path)`, and each field name to `visit.known`. */
-function mapJson(
+const mapJson = (
   value: Json,
   visit: Visit,
   clean: (value: string | number, path: JsonPath) => Json,
   path: JsonPath = []
-): Json {
+): Json => {
   if (Array.isArray(value)) {
     return value.map((item, index) =>
       mapJson(item, visit, clean, [...path, index])
@@ -79,7 +89,7 @@ function mapJson(
   return typeof value === "string" || typeof value === "number"
     ? clean(value, path)
     : value;
-}
+};
 
 // Always written anew: a text in which a name is there twice holds a value that the parsed JSON does not have.
 const cleanJson = (
@@ -98,11 +108,11 @@ const groupOf = (pattern: RegExp, text: string, group: number): string =>
 const PARAMETER = /^([^=]*=?)(.*)$/s;
 
 // `isField(at)` says whether the engine takes the parameter at that index for a secret.
-function cleanUrl(
+const cleanUrl = (
   text: string,
   visit: Visit,
   isField: (at: number) => boolean
-): string {
+): string => {
   const { origin, pathname, search } = new URL(text);
   const path = pathname
     .split("/")
@@ -127,7 +137,7 @@ function cleanUrl(
     })
     .join("&");
   return `${origin}${path}${search === "" ? "" : `?${query}`}`;
-}
+};
 
 // "a=1; b=2", or the first part of a Set-Cookie line.
 const cleanCookies = (text: string, visit: Visit): string =>
@@ -148,7 +158,7 @@ const cleanSetCookie = (text: string, visit: Visit): string =>
 const isSecretHeader = (header: NamedValue): boolean =>
   isSecretHeaderName(header.name) || ruleOf(header) === "secret";
 
-function cleanHeader(header: NamedValue, visit: Visit): NamedValue {
+const cleanHeader = (header: NamedValue, visit: Visit): NamedValue => {
   const { name, value } = header;
   if (/^cookie$/i.test(name)) {
     return { name, value: cleanCookies(value, visit) };
@@ -161,7 +171,7 @@ function cleanHeader(header: NamedValue, visit: Visit): NamedValue {
   }
   const [, scheme = "", token = value] = SCHEME.exec(value) ?? [];
   return { name, value: `${scheme}${visit.secret(token, { isTyped: true })}` };
-}
+};
 
 const isPasswordPath = (path: JsonPath): boolean =>
   path.some((key) => typeof key === "string" && PASSWORD_FIELD.test(key));
@@ -172,22 +182,22 @@ type IsField = (
 ) => boolean;
 
 // `body` is the body of the step. `isField(where, at)` says whether the engine takes the field for a secret.
-function cleanRequestBody(
+const cleanRequestBody = (
   step: Step,
   body: string,
   visit: Visit,
   isField: IsField
-): string {
+): string => {
   const json = parseJson(body);
   if (json !== null && typeof json === "object") {
     return cleanJson(json, visit, (value, path) => {
       const isTyped = isPasswordPath(path);
       if (isField("body", path) || (isTyped && typeof value === "number")) {
-        return visit.secret(value, { isTyped });
+        return cleanSecret(value, visit, { isTyped });
       }
       return typeof value === "string"
         ? cleanText(value, visit, REQUEST)
-        : visit.known(value);
+        : visit.knownNumber(value);
     });
   }
   const form = formFields(step);
@@ -214,9 +224,9 @@ function cleanRequestBody(
     ...pieces,
     cleanText(body.slice(form.fields.at(-1)?.end ?? 0), visit, REQUEST),
   ].join("");
-}
+};
 
-function cleanAnswer(text: string, visit: Visit): string {
+const cleanAnswer = (text: string, visit: Visit): string => {
   const json = parseJson(text);
   const only = text.trim();
   // An answer that is one value and nothing else: a token, as some sign-ins return it.
@@ -235,21 +245,23 @@ function cleanAnswer(text: string, visit: Visit): string {
         isPasswordPath(path) ||
         names.some((name) => SECRET_CODE_FIELD.test(name)));
     if (isNamed || (path.length === 0 && isLinkable(value))) {
-      return visit.secret(value, { isWeak: !names.some(isRequestSecretName) });
+      return cleanSecret(value, visit, {
+        isWeak: !names.some(isRequestSecretName),
+      });
     }
     return typeof value === "string"
       ? cleanText(value, visit, ANSWER)
-      : visit.known(value);
+      : visit.knownNumber(value);
   });
-}
+};
 
 /** A saved entry (from recording.ts) with all its text walked by `visit`. */
-function cleanEntry(
+const cleanEntry = (
   entry: SavedEntry,
   index: number,
   fieldKeys: Set<string>,
   visit: Visit
-): SavedEntry {
+): SavedEntry => {
   const { request, response } = entry;
   const isField: IsField = (where, at) =>
     fieldKeys.has(`${index}:${where}:${JSON.stringify(at)}`);
@@ -286,7 +298,7 @@ function cleanEntry(
             },
     },
   };
-}
+};
 
 // An action of the page (from actions.ts): its address, what was typed, and the words on the element, which its locator
 // repeats. The words are a text for people, not data: only what is known as a secret from elsewhere is replaced in them.
@@ -348,10 +360,10 @@ const keyOf = (value: string | number): string | number =>
  * `isTyped`: a password or a header, so an answer that repeats it is cleaned too. `isWeak`: only its name in an answer
  * says that it is a secret, so it is none when a script has to send it as it was recorded (`stays`).
  */
-function noting(
+const noting = (
   notes: Map<string | number, Secret>,
   stays: Set<string>
-): Visit {
+): Visit => {
   const note = <V extends string | number>(
     value: V,
     { isTyped = false, isWeak = false }: Partial<Secret> = {}
@@ -368,6 +380,7 @@ function noting(
   };
   return {
     secret: note,
+    secretNumber: note,
     // An answer can hold the same value without the encoding or the quotes of a cookie.
     cookie: (value) => {
       for (const form of [
@@ -379,16 +392,15 @@ function noting(
       }
       return value;
     },
-    known: <V extends string | number>(value: V): V => {
-      if (typeof value === "string") {
-        for (const [token] of value.matchAll(JWTS)) {
-          note(token);
-        }
+    known: (value) => {
+      for (const [token] of value.matchAll(JWTS)) {
+        note(token);
       }
       return value;
     },
+    knownNumber: (value) => value,
   };
-}
+};
 
 const escapePattern = (text: string): string =>
   text.replaceAll(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
@@ -416,10 +428,10 @@ const isLong = (value: string | number, isTyped: boolean): value is string =>
   (isTyped || !WORDS.test(value));
 
 /** The visit that puts a stand-in in the place of each secret. `use` is told each secret it replaced. */
-function replacing(
+const replacing = (
   standIns: Map<string | number, StandIn>,
   use: (secret: string | number) => void
-): Visit {
+): Visit => {
   const forms = new Map(
     [...standIns].flatMap(([value, { isTyped, standIn }]) =>
       isLong(value, isTyped)
@@ -444,28 +456,24 @@ function replacing(
             .join("|"),
           "g"
         );
-  const replace = (
-    value: string | number,
-    { standIn }: StandIn
-  ): string | number => {
+  const textFor = (value: string, { standIn }: StandIn): string => {
     use(keyOf(value));
-    return typeof value === "number" ? Number(standIn) : standIn;
+    return standIn;
   };
-  function known(value: string, place?: { isAnswer?: boolean }): string;
-  function known(
-    value: string | number,
-    place?: { isAnswer?: boolean }
-  ): string | number;
-  function known(
-    value: string | number,
+  const numberFor = (value: number, { standIn }: StandIn): number => {
+    use(keyOf(value));
+    return Number(standIn);
+  };
+  const known = (
+    value: string,
     { isAnswer = false }: { isAnswer?: boolean } = {}
-  ): string | number {
+  ): string => {
     const found = standIns.get(keyOf(value));
     // A plain word is replaced only where an answer repeats what was typed. Elsewhere it is just a word.
     if (found && (isLinkable(value) || (isAnswer && found.isTyped))) {
-      return replace(value, found);
+      return textFor(value, found);
     }
-    if (pattern === null || typeof value === "number") {
+    if (pattern === null) {
       return value;
     }
     return value.replace(pattern, (form) => {
@@ -476,23 +484,29 @@ function replacing(
       use(own);
       return text;
     });
-  }
-  function secret(value: string): string;
-  function secret(value: string | number): string | number;
-  function secret(value: string | number): string | number {
+  };
+  const knownNumber = (value: number): number => {
+    const found = standIns.get(keyOf(value));
+    return found && isLinkable(value) ? numberFor(value, found) : value;
+  };
+  const secret = (value: string): string => {
     const found = standIns.get(keyOf(value));
     return value === "" || found === undefined
       ? known(value)
-      : replace(value, found);
-  }
-  return { secret, cookie: secret, known };
-}
+      : textFor(value, found);
+  };
+  const secretNumber = (value: number): number => {
+    const found = standIns.get(keyOf(value));
+    return found === undefined ? knownNumber(value) : numberFor(value, found);
+  };
+  return { secret, secretNumber, cookie: secret, known, knownNumber };
+};
 
 // The id-like values of an answer that are a part of a secret: the session id inside a signed cookie.
-function partsOfSecrets(
+const partsOfSecrets = (
   entries: SavedEntry[],
   notes: Map<string | number, Secret>
-): string[] {
+): string[] => {
   const secrets = [...notes].flatMap(([value, { isWeak }]) =>
     typeof value === "string" && !isWeak ? [value] : []
   );
@@ -508,18 +522,18 @@ function partsOfSecrets(
       isLinkable(value) &&
       secrets.some((secret) => secret.includes(value))
   );
-}
+};
 
 /**
  * `entries` (as recording.ts writes them) and `actions` (as actions.ts saves them) with a stand-in for each secret, and
  * `removed`, how many secrets that were. `typed` are the secrets that were typed: the actions no longer hold them, but
  * another one can repeat them. What counts as a secret is written in extension/README.md.
  */
-export function removeSecrets(
+export const removeSecrets = (
   entries: SavedEntry[],
   actions: Action[] = [],
   typed: string[] = []
-): { entries: SavedEntry[]; actions: Action[]; removed: number } {
+): { entries: SavedEntry[]; actions: Action[]; removed: number } => {
   const steps = entries.map(entryToStep);
   const { links, unlinked } = correlate(steps);
   const stays = new Set(
@@ -563,4 +577,4 @@ export function removeSecrets(
     actions: actions.map((action) => cleanAction(action, replacer)),
   };
   return { ...cleaned, removed: replaced.size };
-}
+};

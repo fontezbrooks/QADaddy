@@ -161,7 +161,11 @@ const scriptOf = (
   return GENERATORS[language](steps, activeLinks);
 };
 
-async function start(program: string, script: string, env: Env): Promise<Ran> {
+const start = async (
+  program: string,
+  script: string,
+  env: Env
+): Promise<Ran> => {
   // bash does not look at the name
   const file = join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
@@ -177,7 +181,7 @@ async function start(program: string, script: string, env: Env): Promise<Ran> {
     said: text(get(ended, "stderr"), "its errors"),
     got: JSON.stringify(got),
   };
-}
+};
 
 const outcome = (problem: string, sent: unknown): Ran => ({
   isPassed: problem === "",
@@ -185,25 +189,25 @@ const outcome = (problem: string, sent: unknown): Ran => ({
   got: JSON.stringify(sent),
 });
 
-async function playTest(script: string, env: Env): Promise<Ran> {
+const playTest = async (script: string, env: Env): Promise<Ran> => {
   const { sent, error } = await play(script, {
     env,
     reply: ({ method, url }) =>
       answer(...siteAnswer(method, new URL(url).pathname)),
   });
   return outcome(error === null ? "" : messageOf(error), sent);
-}
+};
 
-async function playRefusals(entries: Entry[], env: Env): Promise<Ran> {
+const playRefusals = async (entries: Entry[], env: Env): Promise<Ran> => {
   const { sent, problems, skippedTests } = await runNotes(entries, REFUSE, {
     env,
   });
   return outcome([...problems, ...skippedTests].join("\n"), sent);
-}
+};
 
 const OPENED = "the page was opened";
 /** Runs a browser test up to the place where it opens its first page. It has read its variables then. `got` is the address. */
-async function playBrowser(env: Env): Promise<Ran> {
+const playBrowser = async (env: Env): Promise<Ran> => {
   const opened: string[] = [];
   const page = {
     on: () => page,
@@ -230,7 +234,7 @@ async function playBrowser(env: Env): Promise<Ran> {
   );
   const said = messageOf(error);
   return outcome(said === OPENED ? "" : said, opened);
-}
+};
 
 // A visit to the page of an old room, where somebody signs in and types a token.
 const CLICKS = [

@@ -79,10 +79,10 @@ after(async () => {
 });
 
 /** What the panel saves of `use` on the demo site, which begins at the sign-in. */
-async function record(
+const record = async (
   site: Site,
   use: (page: Page) => Promise<void>
-): Promise<string> {
+): Promise<string> => {
   let text: string | undefined;
   await clicksPage.withPage(
     { browser, extension },
@@ -99,16 +99,16 @@ async function record(
     }
   );
   return there<string | undefined>(text, "the saved file");
-}
+};
 
 const cardOf = (page: Page, name: string): Locator =>
   page.locator("li.card", { hasText: name });
-async function addTo(page: Page, name: string): Promise<void> {
+const addTo = async (page: Page, name: string): Promise<void> => {
   await cardOf(page, name)
     .getByRole("button", { name: "Add", exact: true })
     .click();
   await page.getByText(`Added to ${name}`).waitFor();
-}
+};
 const newRoom = async (page: Page): Promise<void> => {
   await create(page, "Lobby clock", "Create asset");
   await create(page, "Boardroom", "Create room");
@@ -116,7 +116,7 @@ const newRoom = async (page: Page): Promise<void> => {
 };
 
 /** Makes a room and a clock on the site without recording it. Returns the id of the room. */
-async function makeRoom(site: Site, name: string): Promise<string> {
+const makeRoom = async (site: Site, name: string): Promise<string> => {
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
@@ -139,10 +139,10 @@ async function makeRoom(site: Site, name: string): Promise<string> {
   } finally {
     await context.close();
   }
-}
+};
 
 /** A project with Playwright and `recordings`, { name: text }. */
-function makeProject(recordings: Record<string, string>): string {
+const makeProject = (recordings: Record<string, string>): string => {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   symlinkSync(NODE_MODULES, join(folder, "node_modules"));
@@ -151,7 +151,7 @@ function makeProject(recordings: Record<string, string>): string {
     writeFileSync(join(folder, `${name}.har.json`), text);
   }
   return folder;
-}
+};
 
 interface Ended {
   code: number | null;
@@ -159,11 +159,11 @@ interface Ended {
 }
 
 /** Starts the tool in `folder`. `ended` gives its exit code and what it printed. */
-function startRun(
+const startRun = (
   folder: string,
   args: string[],
   env: NodeJS.ProcessEnv
-): { child: ChildProcess; ended: Promise<Ended> } {
+): { child: ChildProcess; ended: Promise<Ended> } => {
   const child = spawn(process.execPath, [CLI, "run", "--browser", ...args], {
     cwd: folder,
     env: { ...cleanEnv, PLAYWRIGHT_HTML_OPEN: "never", ...env },
@@ -181,7 +181,7 @@ function startRun(
       child.once("close", (code) => resolve({ code, printed }))
     ),
   };
-}
+};
 const runTool = (
   folder: string,
   args: string[],
@@ -222,7 +222,7 @@ test(
 );
 
 /** The data of the HTML report as text: it is a ZIP file in the page. */
-function reportOf(folder: string): string {
+const reportOf = (folder: string): string => {
   const zip = there(
     /data:application\/zip;base64,([^"<]+)/.exec(
       readFileSync(join(folder, "playwright-report/index.html"), "utf-8")
@@ -236,7 +236,7 @@ function reportOf(folder: string): string {
   });
   assert.match(text, /Sign in/, "the steps are in it");
   return text;
-}
+};
 
 test(
   "a wrong password ends with code 1 at the click, with the answer of the server, and is neither printed nor written",
@@ -316,12 +316,12 @@ const processes = (): Record<string, string | undefined> =>
       .split("\n")
       .map((line) => line.trim().split(/\s+/))
   );
-function startedBy(pid: number | string, all = processes()): string[] {
+const startedBy = (pid: number | string, all = processes()): string[] => {
   const children = Object.keys(all).filter(
     (child) => all[child] === String(pid)
   );
   return children.flatMap((child) => [child, ...startedBy(child, all)]);
-}
+};
 
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   test(

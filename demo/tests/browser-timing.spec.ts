@@ -33,7 +33,7 @@ const makeProject = (text: string): string => projectIn(dir, text);
 
 // ---------- calls that come earlier or later than in the recording ----------
 
-function timedSite(broken = ""): Promise<Listening> {
+const timedSite = (broken = ""): Promise<Listening> => {
   const rooms = [OLD];
   const page = `<button onclick="fetch('/api/menu')">Menu</button><button onclick="${broken === "no write" ? "" : "fetch('/api/save', { method: 'POST' })"}">Save</button>
     <button onclick="fetch('/api/done', { method: 'POST' })">Done</button><button onclick="create()">Create</button><button onclick="remove(1)">Delete new</button><button onclick="remove(0)">Delete old</button><script>
@@ -64,7 +64,7 @@ function timedSite(broken = ""): Promise<Listening> {
       json(response, {});
     }
   });
-}
+};
 
 // As a person was recorded on it: the click came just before the lists, and the timers fell under clicks that have nothing to do with them.
 const lists = [
@@ -192,7 +192,7 @@ for (const [speed, env] of Object.entries(SPEEDS)) {
 
 // The sign-in leads to a page that reads and notes something every 12 seconds. The clicks came right before the timer fired. The page
 // before it notes the same thing every 5 seconds, and on the new page a button does.
-function homeSite(isBroken = false): Promise<Listening> {
+const homeSite = (isBroken = false): Promise<Listening> => {
   const every = (seconds: number, calls: string) =>
     `<script>setInterval(() => { ${calls} }, ${seconds * 1000});</script>`;
   const note = "fetch('/api/note', { method: 'POST' })";
@@ -211,7 +211,7 @@ function homeSite(isBroken = false): Promise<Listening> {
       );
     }
   });
-}
+};
 const atHome = (seconds: number, name: string) => ({
   ...click(seconds, name),
   page: `${SITE}/home`,

@@ -44,13 +44,13 @@ export const skip = existsSync(executablePath)
   : `no Chromium at ${executablePath}`;
 
 /** The text of an element as a person sees it. Its textContent would hold the hidden parts too. */
-export async function shownText(locator: Locator): Promise<string> {
+export const shownText = async (locator: Locator): Promise<string> => {
   await locator.waitFor({ state: "attached" });
   return (await locator.allInnerTexts()).join("");
-}
+};
 
 /** Starts a server for `handler` on a free port. Returns its address and a function that stops it. */
-export async function serve(handler: RequestListener): Promise<Site> {
+export const serve = async (handler: RequestListener): Promise<Site> => {
   const server = createServer(handler);
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
@@ -61,7 +61,7 @@ export async function serve(handler: RequestListener): Promise<Site> {
       server.closeAllConnections();
     });
   return { base: `http://127.0.0.1:${portOf(server)}`, stop };
-}
+};
 
 /** Serves the built folder of the extension as it is, so panel.html runs as a page. */
 export const serveExtension = (): Promise<Site> =>

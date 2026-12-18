@@ -21,17 +21,13 @@ export interface StandIn {
   standIn: string;
 }
 export type Convert = (text: string) => string;
-/** What is done with each value of an entry or an action: it is noted, or replaced by its stand-in. Both give a text for a text. */
+/** What is done with each value of an entry or an action: it is noted, or replaced by its stand-in. */
 export interface Visit {
-  secret: {
-    (value: string, about?: Partial<Secret>): string;
-    (value: string | number, about?: Partial<Secret>): string | number;
-  };
+  secret: (value: string, about?: Partial<Secret>) => string;
+  secretNumber: (value: number, about?: Partial<Secret>) => number;
   cookie: Convert;
-  known: {
-    (value: string, place?: { isAnswer?: boolean }): string;
-    (value: string | number, place?: { isAnswer?: boolean }): string | number;
-  };
+  known: (value: string, place?: { isAnswer?: boolean }) => string;
+  knownNumber: (value: number) => number;
 }
 
 // ---------- stand-ins ----------
@@ -42,7 +38,7 @@ const toBase64Url = (value: Json): string =>
     .replaceAll("/", "_")
     .replace(/=+$/, "");
 
-function expiryOf(token: string): number | null {
+const expiryOf = (token: string): number | null => {
   try {
     const { exp }: { exp?: unknown } = JSON.parse(
       atob(
@@ -56,10 +52,10 @@ function expiryOf(token: string): number | null {
     // not a JWT
     return null;
   }
-}
+};
 
 /** The stand-in for secret number `number`. The engine treats it as it treats the secret: it links, is encoded and expires the same. */
-export function standInFor(value: string | number, number: number): string {
+export const standInFor = (value: string | number, number: number): string => {
   if (typeof value === "number" || DIGITS.test(value)) {
     return String(FIRST_STAND_IN_NUMBER + number);
   }
@@ -80,7 +76,7 @@ export function standInFor(value: string | number, number: number): string {
   return (
     (isLinkable(value) && idLike.find(isSameKind)) || `(redacted ${number})`
   );
-}
+};
 
 // ---------- secrets inside a text ----------
 
@@ -163,11 +159,11 @@ interface FoundValue {
   write: Convert;
 }
 
-function valueAt(
+const valueAt = (
   text: string,
   index: number,
   isBareAllowed: boolean
-): FoundValue | null {
+): FoundValue | null => {
   for (const { pattern, quote, decode, encode, isBare } of VALUES) {
     if (isBare && !isBareAllowed) {
       continue;
@@ -189,7 +185,7 @@ function valueAt(
     };
   }
   return null;
-}
+};
 
 /** Which names hold a secret there. */
 interface TextPlace {
@@ -201,11 +197,11 @@ interface TextPlace {
  * `text` with the value after each secret name given to `visit.secret`: JSON, a query string, code or XML inside a text.
  * In a request `password: $password` is GraphQL and has no value. In an answer `password: abc` is YAML or a log line.
  */
-function cleanNamed(
+const cleanNamed = (
   text: string,
   visit: Visit,
   { isSecretName, isAnswer }: TextPlace
-): string {
+): string => {
   const pieces: string[] = [];
   let done = 0;
   for (const match of text.matchAll(NAME)) {
@@ -239,19 +235,19 @@ function cleanNamed(
     .replaceAll(ATTRIBUTE, inMarkup)
     .replaceAll(USER_INFO, always)
     .replaceAll(AFTER_SCHEME, always);
-}
+};
 
 // A value that is written in another way there. Text that does not change keeps its exact form.
-export function recode(
+export const recode = (
   raw: string,
   decode: Convert,
   encode: Convert,
   clean: Convert
-): string {
+): string => {
   const value = decode(raw);
   const cleaned = clean(value);
   return cleaned === value ? raw : encode(cleaned);
-}
+};
 
 export const isRequestSecretName = (name: string): boolean =>
   SECRET_FIELD.test(name);
@@ -262,15 +258,15 @@ export const REQUEST = { isSecretName: isRequestSecretName, isAnswer: false };
 export const ANSWER = { isSecretName: isAnswerSecretName, isAnswer: true };
 
 /** `text` with the secrets in it given to `visit`, those with a name and those known from elsewhere. `place` is REQUEST or ANSWER. */
-export function cleanText(
+export const cleanText = (
   text: string,
   visit: Visit,
   place: TextPlace
-): string {
+): string => {
   if (ENCODED_JSON.test(text)) {
     return recode(text, decodePercent, encodePercent, (json) =>
       visit.known(cleanNamed(json, visit, place), place)
     );
   }
   return visit.known(cleanNamed(text, visit, place), place);
-}
+};

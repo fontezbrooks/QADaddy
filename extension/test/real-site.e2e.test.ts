@@ -66,7 +66,7 @@ const addPost = (id: string, title: unknown): string => {
   return id;
 };
 
-function graphql(request: unknown) {
+const graphql = (request: unknown) => {
   const [operationName, variables] = [
     get(request, "operationName"),
     get(request, "variables"),
@@ -97,17 +97,17 @@ function graphql(request: unknown) {
     ],
   ]);
   return { addComment: { post: { id: postId } } };
-}
+};
 
 // Each answers [status, body, headers].
-function answerPage(): Answer {
+const answerPage = (): Answer => {
   return [
     200,
     { apiUrl: api },
     { "set-cookie": `page-session=${randomUUID()}; Path=/; HttpOnly` },
   ];
-}
-function answerApi({ method, url, headers, body }: Call): Answer {
+};
+const answerApi = ({ method, url, headers, body }: Call): Answer => {
   if (headers.origin !== app) {
     return [403, { error: `Origin ${headers.origin} is not allowed` }];
   }
@@ -139,9 +139,12 @@ function answerApi({ method, url, headers, body }: Call): Answer {
   }
   const post = posts.get(String(there(url, "the path").split("/")[2]));
   return post ? [200, { data: post }] : [404, { error: "No such post" }];
-}
+};
 
-function listen(name: string, answer: (call: Call) => Answer): Promise<Server> {
+const listen = (
+  name: string,
+  answer: (call: Call) => Answer
+): Promise<Server> => {
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) {
@@ -164,10 +167,10 @@ function listen(name: string, answer: (call: Call) => Answer): Promise<Server> {
   return new Promise((resolve) =>
     server.listen(0, "127.0.0.1", () => resolve(server))
   );
-}
+};
 
 /** Uses the app as its page does, and returns the calls as the HAR entries Chrome hands to the panel. */
-async function recordVisit() {
+const recordVisit = async () => {
   let entries: Entry[] = [];
   // one jar per address, as for two real host names
   const cookies = new Map<string, string>();
@@ -263,7 +266,7 @@ async function recordVisit() {
   );
   await operation("AddComment", { postId: get(post, "id"), text: "First" });
   return { entries, accessToken };
-}
+};
 
 before(async () => {
   servers = [await listen("page", answerPage), await listen("api", answerApi)];

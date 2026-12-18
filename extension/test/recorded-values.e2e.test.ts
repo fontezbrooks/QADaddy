@@ -78,10 +78,10 @@ interface Call {
 }
 
 /** The text of a file whose calls and actions have `mark` in every field. `kind` says what else is special. */
-function fileWith(
+const fileWith = (
   mark: string,
   kind: "whole" | "blocked" | "left out"
-): string {
+): string => {
   const oddHost = `http://h${mark}.test`;
   const form = new URLSearchParams([
     [mark, mark],
@@ -286,13 +286,13 @@ function fileWith(
       },
     },
   });
-}
+};
 
 /**
  * A recording from which a refusal test is made, with calls that are tested, and calls named in its notes. The marked calls come
  * after it, with the cookie and the CSRF token of the session: one is tested, and one is named in a note.
  */
-function refusalsWith(mark: string): Recording {
+const refusalsWith = (mark: string): Recording => {
   const saved = fromHar(
     readFileSync(
       new URL("fixtures/demo-csrf-chain.har.json", import.meta.url),
@@ -338,13 +338,13 @@ function refusalsWith(mark: string): Recording {
     entries: [...saved.entries, ...marked],
     refusals: { statuses: {}, openCalls: [mark, `other user: ${mark}`] },
   };
-}
+};
 
 /** The recording of such a file, with `mark` in the method of most calls, also of the one that is left out. Opening a file refuses such a method, so it is put in afterwards. */
-function recordingWith(
+const recordingWith = (
   mark: string,
   kind: "whole" | "blocked" | "left out"
-): Recording {
+): Recording => {
   const recording = fromHar(fileWith(mark, kind));
   const entries = recording.entries.map((entry, index) =>
     index < 1 && kind === "whole"
@@ -352,13 +352,13 @@ function recordingWith(
       : { ...entry, request: { ...entry.request, method: `M${mark}` } }
   );
   return { ...recording, entries };
-}
+};
 const KINDS = ["whole", "blocked", "left out"] as const;
 
 // ---------- the TypeScript outputs ----------
 
 /** What is wrong with `code`: where it does not parse, and where `leaked` is code. */
-function faultsIn(code: string): string[] {
+const faultsIn = (code: string): string[] => {
   const { diagnostics = [] } = ts.transpileModule(code, {
     reportDiagnostics: true,
     compilerOptions: {
@@ -388,7 +388,7 @@ function faultsIn(code: string): string[] {
     ),
     ...leaks,
   ];
-}
+};
 
 const OUTPUTS: Record<
   string,
@@ -435,7 +435,9 @@ test("the check of the TypeScript outputs finds a call that got out of a comment
     [1, 1, 1, 1]
   );
   assert.deepEqual(
-    faultsIn(`// leaked()\nconst a = \`leaked() \\\${leaked()}\` + "leaked()";`),
+    faultsIn(
+      `// leaked()\nconst a = \`leaked() \\\${leaked()}\` + "leaked()";`
+    ),
     []
   );
 });
@@ -472,7 +474,11 @@ interface Run {
 }
 
 /** Runs the bash script of a recording, each secret of it set to `secret`. */
-function runBash(recording: Recording, redact: boolean, secret: string): Run {
+const runBash = (
+  recording: Recording,
+  redact: boolean,
+  secret: string
+): Run => {
   const own = mkdtempSync(join(folder, "run-"));
   const at = (name: string): string => join(own, name);
   for (const name of ["bin", "calls", "answers"]) {
@@ -521,7 +527,7 @@ function runBash(recording: Recording, redact: boolean, secret: string): Run {
     leaks: existsSync(at("leaks")),
     methods: calls.map((args) => args[args.indexOf("-X") + 1] ?? ""),
   };
-}
+};
 
 for (const [what, around] of Object.entries(MARKERS)) {
   test(

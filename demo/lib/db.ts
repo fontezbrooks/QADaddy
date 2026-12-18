@@ -13,7 +13,7 @@ export type Db = BetterSQLite3Database<typeof schema>;
 // Kept on globalThis so a dev-server reload reuses the open connection.
 const cache = globalThis as { demoDb?: Db };
 
-function open(): Db {
+const open = (): Db => {
   // Relative paths are relative to the folder the server is started in (demo/).
   const file = process.env.DATABASE_FILE ?? DEFAULT_DATABASE_FILE;
   try {
@@ -30,10 +30,10 @@ function open(): Db {
       { cause: error }
     );
   }
-}
+};
 
 /** The database, opened and migrated on first use (so `next build` never touches it). */
-export function getDb(): Db {
+export const getDb = (): Db => {
   cache.demoDb ??= open();
   return cache.demoDb;
-}
+};

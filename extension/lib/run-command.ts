@@ -51,13 +51,13 @@ export const requiredNames = (plan: Plan, redact: boolean): string[] =>
 
 // The command that runs a script. `token` (an entry of plan.expiring) is shown as the one to replace. A test that `qadaddy run` wrote is
 // under no name of RUN: it is made and started `again`.
-export function runCommand(
+export const runCommand = (
   language: Output,
   plan: Plan,
   redact: boolean,
   token: ExpiringToken | null = null,
   { more = [], again }: CommandOptions = {}
-): string {
+): string => {
   const names = new Set([
     ...requiredNames(plan, redact),
     ...more,
@@ -65,7 +65,7 @@ export function runCommand(
   ]);
   const { program, file } = RUN[language];
   return `${[...names].map((name) => `${name}='${name === token?.name ? token.example : "..."}' `).join("")}${again ?? `${program} ${file}`}`;
-}
+};
 
 export const runFile = (language: Output): string => RUN[language].file;
 
@@ -73,16 +73,16 @@ export const runIntro = (language: Output, again?: string): string =>
   `${again === undefined ? `Save as ${RUN[language].file}${RUN[language].where ?? ""} and run` : "Run it again"} with ${RUN[language].needs}:`;
 
 // The comment beside a variable: when its recorded token expires.
-export function expiryComment(
+export const expiryComment = (
   name: string,
   plan: Plan,
   comment: string
-): string {
+): string => {
   const token = plan.expiring.find((candidate) => candidate.name === name);
   return token
     ? ` ${comment} The recorded token expires at ${token.expires}.`
     : "";
-}
+};
 
 export const renewal = (
   language: Output,

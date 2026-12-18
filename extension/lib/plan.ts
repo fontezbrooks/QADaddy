@@ -106,7 +106,7 @@ const PLACES: Record<Place["where"], string> = {
 
 // ---------- plan: the language-neutral shape every generator renders ----------
 
-function stepName(step: Step, index: number, stepLinks: Link[]): string {
+const stepName = (step: Step, index: number, stepLinks: Link[]): string => {
   const linked = new Set(
     stepLinks.filter((link) => link.where === "path").map((link) => link.at)
   );
@@ -123,7 +123,7 @@ function stepName(step: Step, index: number, stepLinks: Link[]): string {
   return camel === ""
     ? `step${index + 1}`
     : `${camel.charAt(0).toLowerCase()}${camel.slice(1)}${index + 1}`;
-}
+};
 const NEW_KEY = "IDEMPOTENCY_KEY";
 /** Why a script makes such a key itself, for a comment. */
 export const NEW_IN_EACH_RUN =
@@ -155,7 +155,7 @@ const withoutLeftOut = (steps: Step[]): ReplayedStep[] =>
 
 // A step in words, for a comment or a message: the method and the path as recorded. Query values are
 // not shown (one may be a secret), and the path segment `hiddenSegment` is shown as a placeholder.
-function plainLabel(step: Step, hiddenSegment = -1): string {
+const plainLabel = (step: Step, hiddenSegment = -1): string => {
   const url = new URL(step.url);
   const path = url.pathname
     .split("/")
@@ -167,7 +167,7 @@ function plainLabel(step: Step, hiddenSegment = -1): string {
     .map((name) => `${encodeURIComponent(name)}=…`)
     .join("&");
   return `${step.method} ${path}${query === "" ? "" : `?${query}`}`;
-}
+};
 
 const leftOutLine = (step: Step, index: number): string =>
   `${index + 1}. Left out: ${plainLabel(step)} (${step.leftOut})`;
@@ -183,7 +183,7 @@ const sentCookies = (step: Step): string[] =>
     .flatMap(({ value }) => cookieNames(value));
 // The first left-out step that set a cookie which a later step to its origin sends, and which no step
 // that is sent had set by then. -1 when there is none. `steps` come from withoutLeftOut.
-function lostCookieSetter(steps: ReplayedStep[]): number {
+const lostCookieSetter = (steps: ReplayedStep[]): number => {
   const sameOrigin = (a: Step, b: Step): boolean => originOf(a) === originOf(b);
   return steps.findIndex((setter, at) =>
     (setter.lostCookies ?? []).some((name) =>
@@ -201,7 +201,7 @@ function lostCookieSetter(steps: ReplayedStep[]): number {
       )
     )
   );
-}
+};
 
 type CookieMode = "jar" | "variable";
 
@@ -214,7 +214,7 @@ type CookieMode = "jar" | "variable";
  *   And when a step needs a cookie that only a left-out step set: a jar would never hold it.
  * A cookie no response ever sets (set by the page's own JavaScript) decides nothing, and is not replayed by a jar.
  */
-function cookieModes(steps: ReplayedStep[]): Map<string, CookieMode> {
+const cookieModes = (steps: ReplayedStep[]): Map<string, CookieMode> => {
   const origins = [...new Set(steps.map(originOf))];
   return new Map(
     origins.flatMap((origin): [origin: string, mode: CookieMode][] => {
@@ -239,7 +239,7 @@ function cookieModes(steps: ReplayedStep[]): Map<string, CookieMode> {
       return [[origin, isOlder ? "variable" : "jar"]];
     })
   );
-}
+};
 
 // The addresses that are sent requests, in the order of their first one: BASE_URL, BASE_URL_2...
 const baseOrigins = (steps: Step[]): string[] => [
@@ -247,7 +247,7 @@ const baseOrigins = (steps: Step[]): string[] => [
 ];
 
 /** A note for the panel when the script will need QADADDY_COOKIE, or '' when it will not. */
-export function cookieNote(steps: Step[]): string {
+export const cookieNote = (steps: Step[]): string => {
   const sent = withoutLeftOut(steps);
   const modes = cookieModes(sent);
   const origins = baseOrigins(sent);
@@ -270,7 +270,7 @@ export function cookieNote(steps: Step[]): string {
   return setter === -1
     ? `No sign-in call was recorded before the session was used, so the script will need ${needed}. If you did sign in, the page navigated before Chrome delivered the request.`
     : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script will need ${needed}. Copy a live session cookie from the browser.`;
-}
+};
 
 const stepAt = (steps: Step[], index: number): Step =>
   expected(steps[index], "a step at this place");
@@ -283,12 +283,12 @@ const headerAt = (
 // Why each response is not printed, or null when it is. One can hold a session token: to a step that sends a
 // password, or the first one to set a cookie. And when secrets are redacted, one that holds a value a later
 // step sends in a secret header (a CSRF token, a bearer token), whether it is the linked response or repeats it.
-function hiddenResponses(
+const hiddenResponses = (
   steps: Step[],
   fields: SecretField[],
   links: Link[],
   redact: boolean
-): (string | null)[] {
+): (string | null)[] => {
   // By its name: the value, which an answer gave, is often an id as random as a token.
   const isSecret = (link: Link): boolean =>
     link.where === "header" &&
@@ -318,7 +318,7 @@ function hiddenResponses(
       ? HIDDEN_SOURCE
       : null;
   });
-}
+};
 
 export const numbered = (name: string, index: number): string =>
   index === 0 ? name : `${name}_${index + 1}`;
@@ -328,28 +328,28 @@ export const numbered = (name: string, index: number): string =>
  * sends as it is. A secret-named value is read from an environment variable, and a header is sent as
  * recorded only when it is kept and is not a secret.
  */
-export function hardCoded<T extends Target>(
+export const hardCoded = <T extends Target>(
   targets: T[],
   steps: Step[],
   links: Link[]
-): T[] {
+): T[] => {
   const secretKeys = new Set(secretFields(steps, links).map(({ key }) => key));
   return targets.filter((target) =>
     target.where === "header"
       ? isHardCodedHeader(headerAt(steps, target))
       : !secretKeys.has(target.key)
   );
-}
+};
 
 /**
  * Why the chain cannot be replayed, one entry per value: a step that is sent needs a value that only
  * the response of a left-out step returned. Each is correlate's `blocked` target plus `message`.
  * Empty when the script can run. The scripts stop before their first request when it is not.
  */
-export function blockers(
+export const blockers = (
   steps: Step[],
   links: Link[]
-): (Blocked & { message: string })[] {
+): (Blocked & { message: string })[] => {
   return hardCoded(correlate(steps).blocked, steps, links).map((target) => {
     const { toStep, fromStep, where, at } = target;
     const label = plainLabel(stepAt(steps, toStep), where === "path" ? at : -1);
@@ -358,19 +358,19 @@ export function blockers(
       message: `Step ${toStep + 1} (${label}) sends a value in its ${PLACES[where]} that only the response of step ${fromStep + 1} returned, and step ${fromStep + 1} is left out (${stepAt(steps, fromStep).leftOut}).`,
     };
   });
-}
+};
 
 /** What to do about `blockers`, in one sentence. */
-export function blockerAdvice(found: Pick<Blocked, "toStep">[]): string {
+export const blockerAdvice = (found: Pick<Blocked, "toStep">[]): string => {
   const numbers = [...new Set(found.map(({ toStep }) => toStep + 1))];
   return `Remove step${numbers.length === 1 ? "" : "s"} ${numbers.join(", ")} in the panel to get a script that runs the rest.`;
-}
+};
 
 // A JWT, after its scheme word if it has one ("Bearer ").
 const JWT = /^([A-Za-z]+ +)?[\w-]+\.([\w-]+)\.[\w-]*$/;
 
 // When the JWT in a header value expires, as 2026-12-15T17:30:00Z. null when it is not a JWT or does not say.
-function tokenExpiry(value: string): string | null {
+const tokenExpiry = (value: string): string | null => {
   const claims = JWT.exec(value)?.[2];
   if (claims === undefined) {
     return null;
@@ -386,7 +386,7 @@ function tokenExpiry(value: string): string | null {
     // no JSON after all, or a time no date can hold
     return null;
   }
-}
+};
 
 interface Token {
   name: string;
@@ -408,10 +408,10 @@ const tokenKey = (origin: string, header: string): string =>
  * ponytail: it holds the first value recorded for the address. A token that rotates between steps and
  * that no recorded response returned is sent as that one value.
  */
-function nameTokens(
+const nameTokens = (
   secretHeaders: SentSecret[],
   bases: PlannedBase[]
-): Map<string, Token> {
+): Map<string, Token> => {
   const tokens = new Map<string, Token>();
   const headerNames = new Set(secretHeaders.map(({ name }) => name));
   const freeName = (name: string, index: number): string => {
@@ -436,15 +436,15 @@ function nameTokens(
     }
   });
   return tokens;
-}
+};
 
 type HeaderLink = Extract<Link, { where: "header" }>;
 
-export function buildPlan(
+export const buildPlan = (
   allSteps: Step[],
   allLinks: Link[],
   redact: boolean
-): Plan {
+): Plan => {
   const steps = withoutLeftOut(allSteps);
   const links = allLinks.filter(
     ({ toStep, fromStep }) =>
@@ -650,7 +650,7 @@ export function buildPlan(
     hasUrlSecret,
     needsUrlencode: hasUrlSecret || fillsForm || fillsQuery,
   };
-}
+};
 
 export const stepRefs = (
   step: Pick<PlannedStep, "url" | "headers" | "body">
@@ -665,7 +665,7 @@ export const stepRefs = (
   );
 
 // The first lines of a script, without the comment sign.
-export function intro(plan: Plan): string[] {
+export const intro = (plan: Plan): string[] => {
   const leftOut = plan.steps.length - plan.sent.length;
   return [
     `Generated by QADaddy: replays ${plan.sent.length} recorded request${plan.sent.length === 1 ? "" : "s"}.`,
@@ -676,15 +676,15 @@ export function intro(plan: Plan): string[] {
       : []),
     "Values returned by earlier steps are passed to later steps instead of being hard-coded.",
   ];
-}
+};
 
 /** How to run the script that the generator of `language` ('typescript', 'bash' or 'playwright') writes, or null when there is nothing to run. */
-export function howToRun(
+export const howToRun = (
   language: Output,
   steps: Step[],
   links: Link[],
   { redact = true }: { redact?: boolean } = {}
-): HowToRun | null {
+): HowToRun | null => {
   if (steps.every(isLeftOut)) {
     return null;
   }
@@ -693,7 +693,7 @@ export function howToRun(
     intro: runIntro(language),
     command: runCommand(language, buildPlan(steps, links, redact), redact),
   };
-}
+};
 
 // For a recording with nothing a script can send.
 export const nothingToReplay = (plan: Plan, comment: string): string =>

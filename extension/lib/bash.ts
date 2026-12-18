@@ -43,7 +43,7 @@ const bashVar = (ref: Ref): string =>
     .toUpperCase()
     .replaceAll(/[^A-Z0-9]+/g, "_")}`;
 
-function jqPath(path: JsonPath): string {
+const jqPath = (path: JsonPath): string => {
   const text = path
     .map((key) =>
       typeof key === "string" && JQ_IDENTIFIER.test(key)
@@ -52,7 +52,7 @@ function jqPath(path: JsonPath): string {
     )
     .join("");
   return text.startsWith(".") ? text : `.${text}`;
-}
+};
 
 /** What jq puts at a place of the body. */
 interface Filling {
@@ -61,11 +61,11 @@ interface Filling {
 }
 
 // The body with every linked value and secret blanked, so no recorded id or secret is left in the script.
-function blank(
+const blank = (
   value: Json,
   path: JsonPath,
   filled: Map<string, Filling>
-): Json {
+): Json => {
   if (filled.has(pathKey(path))) {
     return null;
   }
@@ -81,12 +81,14 @@ function blank(
     );
   }
   return value;
-}
+};
 
-function bashBody(body: PlannedBody | null): {
+const bashBody = (
+  body: PlannedBody | null
+): {
   setup: string[];
   arg: string[];
-} {
+} => {
   if (body === null) {
     return { setup: [], arg: [] };
   }
@@ -134,14 +136,14 @@ function bashBody(body: PlannedBody | null): {
     ],
     arg: ['--data-raw "$BODY"'],
   };
-}
+};
 
-function bashStep(
+const bashStep = (
   step: PlannedStep,
   index: number,
   plan: Plan,
   extracted: Ref[]
-): string[] {
+): string[] => {
   if (step.leftOut !== undefined) {
     return [
       "",
@@ -194,7 +196,7 @@ function bashStep(
         `${bashVar(ref)}=$(jq -er ${shellQuote(jqPath(ref.path))} <<<"$R${index + 1}")`
     ),
   ];
-}
+};
 
 // `call` of a bash script whose recorded token has an expiry: it needs the status, so curl writes that on a last line.
 const bashExpiringCall = (plan: Plan, redact: boolean): string[] => [
@@ -237,11 +239,11 @@ const bashNewValues = (plan: Plan): string[] => [
 ];
 
 /** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
-export function generateBash(
+export const generateBash = (
   steps: Step[],
   links: Link[],
   { redact = true }: { redact?: boolean } = {}
-): string {
+): string => {
   if (steps.length === 0) {
     return `# ${EMPTY}\n`;
   }
@@ -321,4 +323,4 @@ export function generateBash(
       : `echo ${shellQuote(`The response of step ${last} is not printed: ${lastStep.hidden}.`)} >&2`,
     "",
   ].join("\n");
-}
+};

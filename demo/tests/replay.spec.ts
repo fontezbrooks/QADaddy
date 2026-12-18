@@ -80,7 +80,7 @@ after(async () => {
 });
 
 /** Signs the demo user in and returns the session as a Cookie header value. */
-async function signIn(): Promise<string> {
+const signIn = async (): Promise<string> => {
   const response = await post(app.base, "/sign-in/email", DEMO_USER);
   assert.equal(
     response.status,
@@ -91,14 +91,14 @@ async function signIn(): Promise<string> {
     .getSetCookie()
     .map((line) => line.split(";")[0])
     .join("; ");
-}
+};
 
-async function signOut(cookie: string): Promise<void> {
+const signOut = async (cookie: string): Promise<void> => {
   assert.equal(
     (await post(app.base, "/sign-out", {}, { Cookie: cookie })).status,
     200
   );
-}
+};
 
 const getData = async (path: string, cookie: string): Promise<unknown> =>
   get(
@@ -108,14 +108,14 @@ const getData = async (path: string, cookie: string): Promise<unknown> =>
     "data"
   );
 
-async function serverState(
+const serverState = async (
   cookie: string
-): Promise<{ assets: Item[]; rooms: Item[] }> {
+): Promise<{ assets: Item[]; rooms: Item[] }> => {
   return {
     assets: itemsOf(await getData("/api/assets", cookie)),
     rooms: itemsOf(await getData("/api/rooms", cookie)),
   };
-}
+};
 const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({
   ...cleanEnv,
   BASE_URL: app.base,
@@ -127,7 +127,7 @@ const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({
  * `recorded` holds the ids of the recording the script was made from.
  * `moreIds` checks what else a run left in its new room and returns the ids of it.
  */
-async function checkTwoRuns(
+const checkTwoRuns = async (
   command: string,
   script: string,
   env: (
@@ -135,7 +135,7 @@ async function checkTwoRuns(
   ) => NodeJS.ProcessEnv | Promise<NodeJS.ProcessEnv> = scriptEnv,
   recorded = recordedIds,
   moreIds: (room: Item, cookie: string) => Promise<string[]> = async () => []
-): Promise<void> {
+): Promise<void> => {
   const cookie = await signIn();
   const created: string[] = [];
   for (let attempt = 1; attempt <= RUNS; attempt += 1) {
@@ -164,13 +164,13 @@ async function checkTwoRuns(
   for (const id of created) {
     assert.ok(!recorded.includes(id), "no recorded id was reused");
   }
-}
+};
 
-function writeScript(name: string, text: string): string {
+const writeScript = (name: string, text: string): string => {
   const script = join(dir, name);
   writeFileSync(script, text);
   return script;
-}
+};
 
 test("the chain recorded after the sign-in links two ids and the token header of its three writes", () => {
   assert.equal(steps.filter((step) => step.method === "POST").length, 3);

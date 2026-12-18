@@ -78,10 +78,10 @@ after(async () => {
 });
 
 /** A new Playwright project that holds the test made from `steps`. */
-function makeProject(
+const makeProject = (
   steps: Step[],
   options: { redact?: boolean } = {}
-): Project {
+): Project => {
   const folder = join(dir, randomUUID());
   const { links } = correlate(steps);
   const { file, command } = there(
@@ -95,9 +95,9 @@ function makeProject(
   writeFileSync(join(folder, "playwright.config.ts"), CONFIG);
   writeFileSync(join(folder, "tests", file), text);
   return { folder, command, text };
-}
+};
 
-async function signIn(site: Site): Promise<string> {
+const signIn = async (site: Site): Promise<string> => {
   const response = await fetch(`${site.base}/api/auth/sign-in/email`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: site.base },
@@ -112,7 +112,7 @@ async function signIn(site: Site): Promise<string> {
     .getSetCookie()
     .map((line) => line.split(";")[0])
     .join("; ");
-}
+};
 
 const getJson = async (
   site: Site,
@@ -136,7 +136,7 @@ interface TwoRuns {
 }
 
 /** Runs the project twice and checks that each run left a new clock in a new room. */
-async function checkTwoRuns(
+const checkTwoRuns = async (
   project: Project,
   {
     site = app,
@@ -144,7 +144,7 @@ async function checkTwoRuns(
     recorded,
     moreIds = async () => [],
   }: TwoRuns
-): Promise<void> {
+): Promise<void> => {
   const cookie = await signIn(site);
   const created: string[] = [];
   for (let attempt = 1; attempt <= RUNS; attempt += 1) {
@@ -176,7 +176,7 @@ async function checkTwoRuns(
   for (const id of created) {
     assert.ok(!recorded.includes(id), "no recorded id was reused");
   }
-}
+};
 
 const recordedIds = (steps: Step[]): string[] =>
   steps
@@ -356,11 +356,11 @@ const CHAINS = {
 };
 
 /** Creates an asset as the page does, with the cookie of a session. */
-async function createAsset(
+const createAsset = async (
   site: Site,
   cookie: string,
   body: object
-): Promise<void> {
+): Promise<void> => {
   const csrfToken = textOf(
     get(await getJson(site, "/api/csrf", cookie), "data", "csrfToken"),
     "the CSRF token"
@@ -376,7 +376,7 @@ async function createAsset(
     body: JSON.stringify(body),
   });
   assert.equal(response.status, 201, await response.text());
-}
+};
 
 test("four chains run three times on one database, also when the lists hold other kinds of items, and no field check fails", async () => {
   const site = await start(join(dir, "fields.db"), { AUTH_RATE_LIMIT: "off" });

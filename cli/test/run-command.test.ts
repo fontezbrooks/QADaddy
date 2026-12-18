@@ -59,7 +59,7 @@ const FAKE_LIBRARY =
   "module.exports = { chromium: { launch: async () => ({ close: async () => {} }) } };";
 
 /** A recording with a sign-in, records for a second user, clicks, and a token that says when it ends. */
-function expiring(): string {
+const expiring = (): string => {
   const entries = loadCsrfEntries();
   const signIn = Date.parse(
     String(
@@ -108,7 +108,7 @@ function expiring(): string {
     },
     { version: "0.1.0" }
   ).text;
-}
+};
 
 let dir: string;
 before(() => {
@@ -117,7 +117,7 @@ before(() => {
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A new folder with the stand-in for Playwright and the recording under each of these names. */
-function makeProject(...names: string[]): string {
+const makeProject = (...names: string[]): string => {
   const folder = join(dir, randomUUID());
   const fake = join(folder, "node_modules/@playwright/test");
   mkdirSync(fake, { recursive: true });
@@ -131,7 +131,7 @@ function makeProject(...names: string[]): string {
     writeFileSync(join(folder, name), expiring());
   }
   return folder;
-}
+};
 
 // A BASE_URL of the shell that runs these tests would be in each command.
 const start = (
@@ -161,10 +161,10 @@ const written = (folder: string, name = "rooms"): string =>
 const textOfRun = (...args: string[]): Promise<string> =>
   textOfRunWith({}, ...args);
 /** The same, with more in the environment of the run. */
-async function textOfRunWith(
+const textOfRunWith = async (
   env: Record<string, string>,
   ...args: string[]
-): Promise<string> {
+): Promise<string> => {
   const folder = makeProject("rooms.har.json");
   await start(
     process.execPath,
@@ -173,7 +173,7 @@ async function textOfRunWith(
     { ...ENV, ...env }
   );
   return written(folder);
-}
+};
 /** The command at the top of a test, and the one for a new token or undefined. */
 const commandsIn = (
   text: string

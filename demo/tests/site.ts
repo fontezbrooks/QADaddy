@@ -33,7 +33,9 @@ const serverEnv = (dbFile: string, base: string): NodeJS.ProcessEnv => ({
 });
 
 /** Runs `next build`. The build never opens the database; `dbFile` only has to be a path. */
-export function build(dbFile = join(tmpdir(), "qadaddy-demo-build.db")): void {
+export const build = (
+  dbFile = join(tmpdir(), "qadaddy-demo-build.db")
+): void => {
   const result = spawnSync(process.execPath, [NEXT_BIN, "build"], {
     cwd: DEMO_DIR,
     env: serverEnv(dbFile, `http://${HOST}:3000`),
@@ -42,9 +44,9 @@ export function build(dbFile = join(tmpdir(), "qadaddy-demo-build.db")): void {
   if (result.status !== 0) {
     throw new Error(`next build failed:\n${result.stdout}\n${result.stderr}`);
   }
-}
+};
 
-export function freePort(): Promise<number> {
+export const freePort = (): Promise<number> => {
   return new Promise((resolve, reject) => {
     const probe = createServer();
     probe.once("error", reject);
@@ -53,16 +55,16 @@ export function freePort(): Promise<number> {
       probe.close(() => resolve(port));
     });
   });
-}
+};
 
 /**
  * Starts `next start` on a free port with its own database file. Rejects if the server exits first.
  * `env` is added to the server's environment, e.g. `{ AUTH_RATE_LIMIT: 'off' }`.
  */
-export async function start(
+export const start = async (
   dbFile: string,
   env: NodeJS.ProcessEnv = {}
-): Promise<Site> {
+): Promise<Site> => {
   const port = await freePort();
   const base = `http://${HOST}:${port}`;
   const child = spawn(
@@ -107,7 +109,7 @@ export async function start(
     }
     await sleep(POLL_MS);
   }
-}
+};
 
 if (process.argv[1] === import.meta.filename && !process.env.SKIP_BUILD) {
   build();

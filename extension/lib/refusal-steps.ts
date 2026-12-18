@@ -65,7 +65,7 @@ const sentValues = (step: Step): string[] => [
 ];
 
 // The places of the writes in a batch of GraphQL. Any other write is one as a whole: [null].
-function writePlaces(step: Step): (number | null)[] {
+const writePlaces = (step: Step): (number | null)[] => {
   const body = parseJson(step.body);
   if (!Array.isArray(body) || !isGraphql(step)) {
     return [null];
@@ -73,7 +73,7 @@ function writePlaces(step: Step): (number | null)[] {
   return body.flatMap((operation, place) =>
     isRead({ ...step, body: JSON.stringify(operation) }) ? [] : [place]
   );
-}
+};
 const isAt = (place: number | null, path: JsonPath): boolean =>
   place === null || path[0] === place;
 
@@ -84,7 +84,7 @@ const operationNames = (step: Step): string[] =>
     .filter((name) => typeof name === "string");
 
 /** A call in words that stay the same in the next recording: GET /api/rooms/*, and the operation of GraphQL. */
-function callName(step: Step, linked: Set<Place["at"]>): string {
+const callName = (step: Step, linked: Set<Place["at"]>): string => {
   const path = segmentsOf(step)
     .map((segment, at) =>
       linked.has(at) || isIdLike(safeDecode(segment)) || DIGITS.test(segment)
@@ -93,7 +93,7 @@ function callName(step: Step, linked: Set<Place["at"]>): string {
     )
     .join("/");
   return [step.method, path, ...operationNames(step)].join(" ");
-}
+};
 
 // ---------- what surely holds no secret ----------
 
@@ -133,7 +133,7 @@ const graphqlTexts = (step: Step): string[] =>
     .map(({ value }) => String(value));
 
 /** True for a GraphQL query in which every argument is a variable. A text, a number or a word in it can be a secret, and so can what is no query. */
-function isPlainQuery(text: string): boolean {
+const isPlainQuery = (text: string): boolean => {
   const outside = text.replaceAll(/\([^()]*\)/g, " ");
   const inside = (text.match(/\([^()]*\)/g) ?? []).map((list) =>
     list.slice(1, -1)
@@ -151,9 +151,9 @@ function isPlainQuery(text: string): boolean {
       (list.match(/\b\w+(?=\s*:)/g) ?? []).every(isPlainName)
     )
   );
-}
+};
 
-function isPlainField(field: RequestField): boolean {
+const isPlainField = (field: RequestField): boolean => {
   const { keys, value } = field;
   const name = keys.at(-1) ?? "";
   if (!keys.every(isPlainName)) {
@@ -167,10 +167,10 @@ function isPlainField(field: RequestField): boolean {
     return /^\w+$/.test(String(value));
   }
   return isPlain(value) || (isTextField(field) && isPlainQuery(String(value)));
-}
+};
 
 /** True when every part of a call can be read and none of them can say who is calling. Its cookies are not looked at. */
-function isHarmless(step: Step): boolean {
+const isHarmless = (step: Step): boolean => {
   const canBeRead =
     !step.body ||
     parseJson(step.body) !== undefined ||
@@ -185,7 +185,7 @@ function isHarmless(step: Step): boolean {
         (!IDENTITY.test(name) && !CSRF.test(name) && isPlain(value))
     )
   );
-}
+};
 
 // ---------- whose record an id is ----------
 
@@ -196,7 +196,7 @@ const bare = (text: string): string =>
   text.toLowerCase().replaceAll(/[^a-z]/g, "");
 
 /** True when the value at `path` of the answer to `step` is the id of what the step made, and not of its owner. */
-function isOwnId(path: JsonPath, step: Step): boolean {
+const isOwnId = (path: JsonPath, step: Step): boolean => {
   const address = bare(
     [segmentsOf(step).join(" "), ...operationNames(step)].join(" ")
   );
@@ -217,7 +217,7 @@ function isOwnId(path: JsonPath, step: Step): boolean {
         !OTHERS.test(bare(name)) ||
         address.includes(bare(name).replace(/s$/, ""))
     );
-}
+};
 
 // ---------- the steps ----------
 
@@ -232,7 +232,7 @@ export interface SignIn {
 }
 
 // A sign-in sends a password and an address. Without the address nobody else can be signed in.
-function findSignIn(steps: Step[]): SignIn | null {
+const findSignIn = (steps: Step[]): SignIn | null => {
   const typed = (step: Step): RequestField[] =>
     requestFields(step).filter(
       ({ where, value }) =>
@@ -260,7 +260,7 @@ function findSignIn(steps: Step[]): SignIn | null {
     account: expected(accountOf(step), "the user name of a sign-in"),
     passwords: passwordsOf(step),
   };
-}
+};
 
 const cookieNames = (step: Step): string[] =>
   step.headers
@@ -316,7 +316,7 @@ export interface Facts {
 }
 
 /** What the steps of a recording tell, as questions about the step at a place. `plan` comes from buildPlan(). */
-export function readSteps(steps: Step[], links: Link[], plan: Plan): Facts {
+export const readSteps = (steps: Step[], links: Link[], plan: Plan): Facts => {
   const signIn = findSignIn(steps);
   const start = signIn?.index ?? -1;
   const stepAt = (index: number): Step => itemAt(steps, index);
@@ -663,4 +663,4 @@ export function readSteps(steps: Step[], links: Link[], plan: Plan): Facts {
     namesNoRecord,
     isApps,
   };
-}
+};

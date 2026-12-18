@@ -33,19 +33,19 @@ interface RouteInput {
 type RouteResult = [status: number, data: unknown, setCookies?: string[]];
 type RouteHandler = (input: RouteInput) => RouteResult | Promise<RouteResult>;
 
-function json(
+const json = (
   status: number,
   payload: unknown,
   setCookies: string[] = []
-): Response {
+): Response => {
   const headers = new Headers({ "Cache-Control": "no-store" });
   for (const line of setCookies) {
     headers.append("Set-Cookie", line);
   }
   return Response.json(payload, { status, headers });
-}
+};
 
-export async function readJsonBody(request: Request): Promise<JsonObject> {
+export const readJsonBody = async (request: Request): Promise<JsonObject> => {
   const tooLarge = new HttpError(
     413,
     `Request body is larger than ${MAX_BODY_BYTES} bytes`
@@ -68,18 +68,18 @@ export async function readJsonBody(request: Request): Promise<JsonObject> {
     throw new HttpError(400, "Request body must be a JSON object");
   }
   return body as JsonObject;
-}
+};
 
 /**
  * The CSRF token of one session: an HMAC of the session's own token under the server secret.
  * Nothing is stored. It lasts as long as the session, and a new sign-in gets a new one.
  */
-async function csrfTokenFor(sessionToken: string): Promise<string> {
+const csrfTokenFor = async (sessionToken: string): Promise<string> => {
   const { secret } = await getAuth().$context;
   return createHmac("sha256", secret)
     .update(`csrf:${sessionToken}`)
     .digest("hex");
-}
+};
 
 /** True when AUTH_ROTATE_SESSION=on: a setting for tests, off by default. GET /api/csrf then answers with a new session. */
 export const isRotatingSessions = (): boolean =>
@@ -90,9 +90,9 @@ export const isRotatingSessions = (): boolean =>
  * The old session is deleted, so its cookie and its token are refused from then on. That includes a
  * request made at the same moment with the same cookie: when it arrives second, it is not signed in.
  */
-export async function replaceSession(
+export const replaceSession = async (
   request: Request
-): Promise<{ csrfToken: string; setCookies: string[] }> {
+): Promise<{ csrfToken: string; setCookies: string[] }> => {
   const rotated = await getAuth()
     .api.rotateSession({ headers: request.headers, returnHeaders: true })
     .catch((error: unknown) => {
@@ -106,13 +106,13 @@ export async function replaceSession(
     csrfToken: await csrfTokenFor(rotated.response.token),
     setCookies: rotated.headers.getSetCookie(),
   };
-}
+};
 
 /** Compares in constant time, so a wrong token does not show how much of it was right. */
-function isSameToken(given: string | null, expected: string): boolean {
+const isSameToken = (given: string | null, expected: string): boolean => {
   const [a, b] = [Buffer.from(given ?? ""), Buffer.from(expected)];
   return a.length === b.length && timingSafeEqual(a, b);
-}
+};
 
 /**
  * Who a request is from. A request that sends X-Api-Key is decided by the key alone: its owner when
@@ -121,9 +121,9 @@ function isSameToken(given: string | null, expected: string): boolean {
  * with a key of its own it only reaches its own data. So a key needs no CSRF token.
  * Without the header it is the session cookie, and a write must send that session's CSRF token.
  */
-async function identify(
+const identify = async (
   request: Request
-): Promise<Pick<RouteInput, "userId" | "csrfToken">> {
+): Promise<Pick<RouteInput, "userId" | "csrfToken">> => {
   const key = request.headers.get(API_KEY_HEADER);
   if (key !== null) {
     const { valid, key: found } = await getAuth().api.verifyApiKey({
@@ -152,14 +152,14 @@ async function identify(
     );
   }
   return { userId: session.user.id, csrfToken };
-}
+};
 
 /**
  * Wraps a handler as a Next.js route: 401 without a good API key or a session, 403 for a write
  * with the cookie and without the session's CSRF token, `{ data }` on success, `{ error }` for an
  * HttpError, and a logged 500 for anything else.
  */
-export function route(handler: RouteHandler) {
+export const route = (handler: RouteHandler) => {
   return async (
     request: Request,
     context: { params: Promise<Params> }
@@ -182,4 +182,4 @@ export function route(handler: RouteHandler) {
       return json(500, { error: "Internal server error" });
     }
   };
-}
+};

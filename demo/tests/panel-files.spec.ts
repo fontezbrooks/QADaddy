@@ -46,7 +46,7 @@ after(async () => {
 });
 
 /** Opens the panel, records `entries` as the extension would receive them, and stops. */
-async function record(entries: Entry[]): Promise<Page> {
+const record = async (entries: Entry[]): Promise<Page> => {
   const page = await browser.newPage();
   await page.addInitScript(FAKE_CHROME);
   await page.goto(`${extension.base}/panel.html`);
@@ -62,7 +62,7 @@ async function record(entries: Entry[]): Promise<Page> {
   }, entries);
   await page.click("#toggle");
   return page;
-}
+};
 
 // ---------- saving and opening ----------
 
@@ -74,7 +74,7 @@ const QADADDY_PASSWORD = "demo-password";
 const API_CALLS = 15;
 
 /** Presses Save and returns the file name and the text of the download. */
-async function save(page: Page): Promise<{ name: string; text: string }> {
+const save = async (page: Page): Promise<{ name: string; text: string }> => {
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Save" }).click(),
@@ -83,7 +83,7 @@ async function save(page: Page): Promise<{ name: string; text: string }> {
     name: download.suggestedFilename(),
     text: readFileSync(await download.path(), "utf-8"),
   };
-}
+};
 
 const open = (
   page: Page,
@@ -106,17 +106,17 @@ const isUnticked = (page: Page): Promise<boolean[]> =>
     );
 
 /** Runs `check` with the panel after a recording, and closes the page. */
-async function withPanel(
+const withPanel = async (
   entries: Entry[],
   check: (page: Page) => Promise<void>
-): Promise<void> {
+): Promise<void> => {
   const page = await record(entries);
   try {
     await check(page);
   } finally {
     await page.close();
   }
-}
+};
 
 test(
   "Save downloads the steps in the list: not the removed one, not the calls to a hidden address",

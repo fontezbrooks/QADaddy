@@ -90,14 +90,14 @@ export interface RecorderOptions {
  * `startedAt` (ms) names the recording. With `isLast` the recorder takes itself away and leaves nothing behind.
  * `makeLocatorOf` is `locatorRules` with the `elementRules`.
  */
-function recorder(
+const recorder = (
   {
     startedAt,
     isLast = false,
     passwordNames,
   }: RecorderOptions & { passwordNames: string },
   makeLocatorOf: () => LocatorRules
-): unknown[] {
+): unknown[] => {
   const SLOT: unique symbol = Symbol.for("QADaddy recorder");
   // the place in sessionStorage for events the page before could not hand over
   const STORED = "qadaddy-recorder";
@@ -772,7 +772,7 @@ function recorder(
   const slot: Running = { startedAt, take, stop, lookUp };
   Object.defineProperty(window, SLOT, { value: slot, configurable: true });
   return take(false);
-}
+};
 
 /** The expression that the panel evaluates in the page. See `recorder` for the options. */
 export const recorderCall = (options: RecorderOptions): string =>

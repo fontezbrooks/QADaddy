@@ -88,10 +88,10 @@ const dialogsOf = ({ dialogs }: RecordedAction): Dialog[] =>
 // A page that a click loaded is no action. Typed text is one action: the click into the field and typing that was
 // stopped for a moment become a part of it. The time and the locator are those of its beginning, when the page did not
 // yet show anything about what was typed.
-function withAction(
+const withAction = (
   actions: RecordedAction[],
   action: RecordedAction | DialogEvent
-): RecordedAction[] {
+): RecordedAction[] => {
   const last = actions.at(-1);
   if (action.kind === "dialog") {
     return last === undefined
@@ -131,7 +131,7 @@ function withAction(
     ...action,
     ...first,
   });
-}
+};
 
 const isText = (value: unknown): value is string => typeof value === "string";
 const isTime = (value: unknown): value is string =>
@@ -194,11 +194,11 @@ const isRow = (row: unknown): row is Row =>
  * `actions` with the row of each element: the first of its `ways` whose ids an answer from before the action returned.
  * Nothing else of a row is kept, as nobody knows what the other words are.
  */
-export function withRows(
+export const withRows = (
   actions: RecordedAction[],
   steps: Step[],
   kept: Entry[]
-): RecordedAction[] {
+): RecordedAction[] => {
   const seen = steps.map((step, index) => ({
     at: startedAt(expected(kept[index], "an entry for each step")),
     values: leaves(parseJson(step.responseBody)),
@@ -219,7 +219,7 @@ export function withRows(
     );
     return row === undefined ? action : { ...action, row };
   });
-}
+};
 
 /** `actions` with the events of the recorder added. An event can come late, after newer ones: it goes to its place by time. */
 export const addEvents = (
@@ -231,24 +231,24 @@ export const addEvents = (
     .reduce<RecordedAction[]>(withAction, []);
 
 // "user[newPassword]" -> QADADDY_NEW_PASSWORD, as the scripts name the variable of such a field in a form.
-function variableOf(field: string): string {
+const variableOf = (field: string): string => {
   const keys = field.split(/[[\]]+/).filter(Boolean);
   const nearest = keys.findLastIndex((key) => SECRET_FIELD.test(key));
   // -1 takes the last one
   return keys.length === 0
     ? `${PREFIX}PASSWORD`
     : fieldVariable(keys.slice(nearest));
-}
+};
 
 /**
  * `actions` with each typed secret replaced by the name of its variable: what a password field held, what a request of
  * `steps` sends as a secret, the address of a sign-in (QADADDY_EMAIL), and what was typed into a field with a secret name.
  */
-export function withVariables(
+export const withVariables = (
   actions: RecordedAction[],
   steps: Step[],
   links: Link[]
-): RecordedAction[] {
+): RecordedAction[] => {
   if (actions.length === 0) {
     return actions;
   }
@@ -268,7 +268,7 @@ export function withVariables(
     const secret = sent ?? (isSecret ? variableOf(field) : undefined);
     return secret === undefined ? unchanged : { ...action, secret };
   });
-}
+};
 
 /** What was typed as a secret: the values that `withVariables` left out of `named`. Not the address of a sign-in, which is no secret. */
 export const typedSecrets = (
@@ -288,10 +288,10 @@ export const typedSecrets = (
  * Which entries each action caused: the last action before a call made it. `before` are the calls before the first
  * action. Both hold places in `entries`, which are in the order they were sent.
  */
-export function callsByAction(
+export const callsByAction = (
   actions: Timed[],
   entries: Entry[]
-): { before: number[]; byAction: number[][] } {
+): { before: number[]; byAction: number[][] } => {
   const owners = entries.map((entry) =>
     actions.findLastIndex(
       (action) => timeOf(action) <= startedAt(entry) + CLOCK_SLACK_MS
@@ -303,7 +303,7 @@ export function callsByAction(
     before: callsOf(-1),
     byAction: actions.map((_, index) => callsOf(index)),
   };
-}
+};
 
 // ---------- in words ----------
 
@@ -319,7 +319,7 @@ const answered = ({ type, isAccepted }: Dialog): string =>
 export const actionText = (action: RecordedAction): string =>
   [doneText(action), ...dialogsOf(action).map(answered)].join(", then ");
 
-function doneText(action: RecordedAction): string {
+const doneText = (action: RecordedAction): string => {
   if (action.kind === "open") {
     return `Open ${action.page}`;
   }
@@ -347,10 +347,13 @@ function doneText(action: RecordedAction): string {
       return `Click ${name}`;
     }
   }
-}
+};
 
 /** What could not be recorded at the action at `index`, or ''. */
-export function actionNote(actions: RecordedAction[], index: number): string {
+export const actionNote = (
+  actions: RecordedAction[],
+  index: number
+): string => {
   const action = expected(actions[index], "an action at this place");
   if (action.isHost) {
     return HIDDEN_INSIDE;
@@ -362,11 +365,11 @@ export function actionNote(actions: RecordedAction[], index: number): string {
     before !== undefined &&
     originOf(before.page) !== originOf(action.page);
   return isElsewhere ? ANOTHER_ADDRESS : "";
-}
+};
 
 // ---------- in a file ----------
 
-function savedLocator(locator: Locator): Locator {
+const savedLocator = (locator: Locator): Locator => {
   const { name, nth, of, isShown } = locator;
   const found = {
     name,
@@ -377,7 +380,7 @@ function savedLocator(locator: Locator): Locator {
   return locator.by === "role"
     ? { by: locator.by, role: locator.role, ...found }
     : { by: locator.by, ...found };
-}
+};
 const savedRow = ({ rows, locator }: Row): Row => ({
   rows: rows.map(({ kind, in: place, isOwn, id, isShown }) => ({
     kind,
@@ -390,7 +393,7 @@ const savedRow = ({ rows, locator }: Row): Row => ({
 });
 
 /** An action as it is saved, field by field, so that nothing else the recorder knew gets into the file. */
-export function savedAction(action: RecordedAction): Action {
+export const savedAction = (action: RecordedAction): Action => {
   const {
     at,
     page,
@@ -446,7 +449,7 @@ export function savedAction(action: RecordedAction): Action {
       : {}),
     ...more,
   };
-}
+};
 
 // A file has the names without the prefix, as before there was one. So an older QADaddy can read it, and no file can name a variable of the computer.
 const withSecret = (action: Action, change: (name: string) => string): Action =>

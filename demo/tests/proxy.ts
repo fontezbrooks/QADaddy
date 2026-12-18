@@ -39,18 +39,18 @@ export interface Proxy extends Listening {
 }
 
 /** All of a request or an answer. */
-async function bodyOf(message: IncomingMessage): Promise<Buffer> {
+const bodyOf = async (message: IncomingMessage): Promise<Buffer> => {
   const chunks: Buffer[] = [];
   for await (const chunk of message) {
     chunks.push(Buffer.from(chunk));
   }
   return Buffer.concat(chunks);
-}
+};
 
 /** Starts a server for `handle(call, response)` and returns its address, the calls it got, and `stop`. */
-export async function listen(
+export const listen = async (
   handle: (call: Call, response: ServerResponse) => void
-): Promise<Listening> {
+): Promise<Listening> => {
   const received: Call[] = [];
   const server = createServer(async (request, response) => {
     const body = (await bodyOf(request)).toString();
@@ -72,13 +72,13 @@ export async function listen(
       server.closeAllConnections();
     });
   return { base: `http://127.0.0.1:${portOf(server)}`, received, stop };
-}
+};
 
 /** A proxy in front of `site` that passes each JSON answer through `change(call, json)`, and a page or a script as it is. `answers` are the JSON texts and the cookies it gave. */
-export async function changedSite(
+export const changedSite = async (
   site: Pick<Site, "base">,
   change: (call: Call, json: unknown) => unknown
-): Promise<Proxy> {
+): Promise<Proxy> => {
   const { hostname, port, host } = new URL(site.base);
   const answers: string[] = [];
   const proxy = await listen((call, response) => {
@@ -112,7 +112,7 @@ export async function changedSite(
     forwarded.end(call.body);
   });
   return { ...proxy, answers };
-}
+};
 
 const statusOf = (answer: IncomingMessage): number =>
   there(answer.statusCode, "a status");
@@ -141,10 +141,10 @@ export type Fault = "sign-in" | "token" | "read" | "write" | "none";
  *   'read'     everybody can read a room when they know its id
  *   'write'    everybody can change a room when they know its id, with a token of their own and their own assets
  */
-export async function brokenSite(
+export const brokenSite = async (
   site: Pick<Site, "base">,
   fault: Fault
-): Promise<Proxy> {
+): Promise<Proxy> => {
   const { hostname, port, host } = new URL(site.base);
   // the cookie of a session -> its CSRF token
   const tokens = new Map<string | undefined, string>();
@@ -183,7 +183,7 @@ export async function brokenSite(
   const whoIs = ({ cookie, "x-api-key": key }: IncomingHttpHeaders): Who =>
     key ? { "x-api-key": key } : { cookie };
 
-  async function answerTo(call: Call): Promise<Answer> {
+  const answerTo = async (call: Call): Promise<Answer> => {
     const { cookie, "x-api-key": key, "x-csrf-token": token } = call.headers;
     const isApi = !call.url.startsWith("/api/auth/");
     const [, id] = ROOM.exec(call.url) ?? [];
@@ -240,7 +240,7 @@ export async function brokenSite(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ data: { ...owner.room, assetIds: [assetId] } }),
     };
-  }
+  };
 
   const proxy = await listen(async (call, response) => {
     const answer = await answerTo(call);
@@ -268,7 +268,7 @@ export async function brokenSite(
     response.writeHead(answer.status, kept).end(answer.body);
   });
   return { ...proxy, answers: given };
-}
+};
 
 /** The paths of all files in a folder and the folders in it. */
 export const filesUnder = (folder: string): string[] =>

@@ -72,7 +72,7 @@ after(async () => {
 });
 
 /** Opens the panel, records `entries` as the extension would receive them, and stops. */
-async function record(entries: Entry[]): Promise<Page> {
+const record = async (entries: Entry[]): Promise<Page> => {
   const page = await browser.newPage();
   await page.addInitScript(FAKE_CHROME);
   await page.goto(`${extension.base}/panel.html`);
@@ -88,7 +88,7 @@ async function record(entries: Entry[]): Promise<Page> {
   }, entries);
   await page.click("#toggle");
   return page;
-}
+};
 
 test(
   "the panel strikes a Server Action and the page fetches through and writes the reason next to each",

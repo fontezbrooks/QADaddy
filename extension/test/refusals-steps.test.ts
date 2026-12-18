@@ -287,7 +287,7 @@ const NOTE_CHANGED = { data: { changeNote: { id: UUID } } };
 const ADD_NOTE = mutation("AddNote", "addNote { id }");
 const NOTE_ADDED = { data: { addNote: { id: OTHER_UUID } } };
 /** What the refusal test does with the last of these writes: the kinds it sends, and the notes about it. */
-function handled(write: Entry) {
+const handled = (write: Entry) => {
   const { calls, notes } = made([SIGN_IN, TOKEN, MAKE, write]);
   return {
     kinds: [
@@ -297,7 +297,7 @@ function handled(write: Entry) {
     ],
     notes: notes.join("\n"),
   };
-}
+};
 
 const NAMES_NO_RECORD: Record<string, Entry> = {
   "a PUT without an id": writeOf(

@@ -24,7 +24,7 @@ export interface AssetInput {
   durationSeconds: number | null;
 }
 
-export function requireName(value: unknown): string {
+export const requireName = (value: unknown): string => {
   if (typeof value !== "string" || value.trim() === "") {
     throw new HttpError(
       400,
@@ -39,9 +39,9 @@ export function requireName(value: unknown): string {
     );
   }
   return name;
-}
+};
 
-function requireTimezone(value: unknown): string {
+const requireTimezone = (value: unknown): string => {
   if (typeof value !== "string" || value === "") {
     throw new HttpError(
       400,
@@ -57,9 +57,9 @@ function requireTimezone(value: unknown): string {
     );
   }
   return value;
-}
+};
 
-function requireUrl(value: unknown): string {
+const requireUrl = (value: unknown): string => {
   if (
     typeof value !== "string" ||
     value.length > MAX_URL_LENGTH ||
@@ -74,9 +74,9 @@ function requireUrl(value: unknown): string {
     );
   }
   return value;
-}
+};
 
-function optionalDuration(value: unknown): number | null {
+const optionalDuration = (value: unknown): number | null => {
   if (value === undefined || value === null) {
     return null;
   }
@@ -84,9 +84,9 @@ function optionalDuration(value: unknown): number | null {
     throw new HttpError(400, '"durationSeconds" must be a positive number');
   }
   return value;
-}
+};
 
-export function requireAssetType(value: unknown): AssetType {
+export const requireAssetType = (value: unknown): AssetType => {
   const type = ASSET_TYPES.find((candidate) => candidate === value);
   if (!type) {
     throw new HttpError(
@@ -95,10 +95,10 @@ export function requireAssetType(value: unknown): AssetType {
     );
   }
   return type;
-}
+};
 
 /** Picks and validates the fields of the asset's own type. Everything else in the body is ignored. */
-export function parseAsset(body: JsonObject): AssetInput {
+export const parseAsset = (body: JsonObject): AssetInput => {
   const type = requireAssetType(body.type);
   return {
     type,
@@ -108,11 +108,11 @@ export function parseAsset(body: JsonObject): AssetInput {
     durationSeconds:
       type === "video" ? optionalDuration(body.durationSeconds) : null,
   };
-}
+};
 
-export function requireAssetId(value: unknown): string {
+export const requireAssetId = (value: unknown): string => {
   if (typeof value !== "string" || value === "") {
     throw new HttpError(400, '"assetId" is required and must be a string');
   }
   return value;
-}
+};

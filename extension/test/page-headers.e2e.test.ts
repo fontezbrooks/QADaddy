@@ -72,11 +72,11 @@ const small = (headers: Headers): Headers =>
   Object.fromEntries(
     Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])
   );
-function siteAnswer({
+const siteAnswer = ({
   method,
   path,
   headers,
-}: Call): [status: number, body: unknown] {
+}: Call): [status: number, body: unknown] => {
   if (headers.apikey === undefined) {
     return [401, { message: "No API key found in request" }];
   }
@@ -85,7 +85,7 @@ function siteAnswer({
     : method === "POST"
       ? [201, { id: UUID }]
       : [200, { id: UUID, text: "hi" }];
-}
+};
 
 before(async () => {
   server = createServer((request, response) => {
@@ -125,7 +125,11 @@ const scriptOf = (
   return GENERATORS[language](steps, activeLinks, { redact });
 };
 
-async function start(program: string, script: string, env: Env): Promise<Ran> {
+const start = async (
+  program: string,
+  script: string,
+  env: Env
+): Promise<Ran> => {
   // bash does not look at the name
   const file = join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
@@ -142,9 +146,9 @@ async function start(program: string, script: string, env: Env): Promise<Ran> {
     said: text(get(ended, "stderr"), "its errors"),
     calls,
   };
-}
+};
 
-async function playTest(script: string, env: Env): Promise<Ran> {
+const playTest = async (script: string, env: Env): Promise<Ran> => {
   const callOf = ({
     method,
     url,
@@ -167,10 +171,10 @@ async function playTest(script: string, env: Env): Promise<Ran> {
     said: error === null ? "" : messageOf(error),
     calls: sent.map(callOf),
   };
-}
+};
 
 /** The refusal test. Its calls without sign-in are among `calls`. */
-async function playRefusals(entries: Entry[], env: Env): Promise<Ran> {
+const playRefusals = async (entries: Entry[], env: Env): Promise<Ran> => {
   const { sent, problems, skippedTests } = await runNotes(entries, REFUSE, {
     env,
     real: ({ headers }) =>
@@ -185,7 +189,7 @@ async function playRefusals(entries: Entry[], env: Env): Promise<Ran> {
       headers: small(headers),
     })),
   };
-}
+};
 
 const missingTools = ["bash", "curl", "jq"].filter(
   (tool) => spawnSync(tool, ["--version"]).error !== undefined

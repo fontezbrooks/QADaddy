@@ -63,13 +63,13 @@ export const save = (recording: Recording): string =>
 
 export const exec = promisify(execFile);
 /** Runs the tool in `folder`, as a person does. */
-export async function run(
+export const run = async (
   folder: string,
   names: string[],
   env: NodeJS.ProcessEnv,
   options: string[] = [],
   command = [CLI]
-): Promise<{ code: unknown; printed: string }> {
+): Promise<{ code: unknown; printed: string }> => {
   const args = [
     ...command,
     "run",
@@ -85,10 +85,10 @@ export async function run(
     })
   );
   return { code: result.code, printed: `${result.stdout}${result.stderr}` };
-}
+};
 
 /** The texts inside a zip file, as Playwright puts one into its HTML report. */
-function unzipped(zip: Buffer): string[] {
+const unzipped = (zip: Buffer): string[] => {
   const texts: string[] = [];
   for (
     let at = zip.indexOf("PK\u0001\u0002", 0, "latin1");
@@ -106,18 +106,18 @@ function unzipped(zip: Buffer): string[] {
     texts.push((method === 0 ? data : inflateRawSync(data)).toString());
   }
   return texts;
-}
+};
 export const inReport = (html: string): string[] =>
   [...html.matchAll(/data:application\/zip;base64,([A-Za-z0-9+/=]+)/g)].flatMap(
     ([, data = ""]) => unzipped(Buffer.from(data, "base64"))
   );
 
 /** Everything that a run wrote in `folder`: the tests, the results, and the HTML report, when there is one, with what is packed in it. */
-export function writtenIn(folder: string): string {
+export const writtenIn = (folder: string): string => {
   const files = [".qadaddy", "playwright-report"]
     .filter((name) => existsSync(join(folder, name)))
     .flatMap((name) =>
       filesUnder(join(folder, name)).map((file) => readFileSync(file, "utf-8"))
     );
   return [...files, ...files.flatMap(inReport)].join("\n");
-}
+};

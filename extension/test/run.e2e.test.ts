@@ -82,7 +82,10 @@ let base: string;
 let dir: string;
 let received: Call[] = [];
 
-function answer({ url, authorization }: Call): [status: number, body: unknown] {
+const answer = ({
+  url,
+  authorization,
+}: Call): [status: number, body: unknown] => {
   if (authorization === NOT_ALLOWED) {
     return [403, { error: "Not allowed" }];
   }
@@ -90,7 +93,7 @@ function answer({ url, authorization }: Call): [status: number, body: unknown] {
     return [401, { error: "Unauthorized" }];
   }
   return [201, { data: { id: randomUUID(), url } }];
-}
+};
 
 before(async () => {
   server = createServer(async (request, response) => {
@@ -133,13 +136,13 @@ interface Start {
   packageJson?: string | null;
 }
 
-async function start({
+const start = async ({
   language,
   generate,
   node,
   token,
   packageJson = null,
-}: Start) {
+}: Start) => {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
   if (packageJson !== null) {
@@ -181,7 +184,7 @@ async function start({
     script,
     printed: `${stdout}${stderr}`,
   };
-}
+};
 
 const LANGUAGES: [
   name: string,

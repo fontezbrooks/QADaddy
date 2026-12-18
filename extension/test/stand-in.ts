@@ -109,19 +109,19 @@ export const asRecorded = (steps: Step[]): Reply => {
     answer(itemAt(sent, index).status, itemAt(sent, index).responseBody ?? "");
 };
 
-function setVariable(name: string, value: string | undefined): void {
+const setVariable = (name: string, value: string | undefined): void => {
   if (value === undefined) {
     delete process.env[name];
   } else {
     process.env[name] = value;
   }
-}
+};
 
 /** Does `work` with `env`, and with none of VARIABLES that is not in it. After that process.env is as it was. */
-async function withEnv<T>(
+const withEnv = async <T>(
   env: Record<string, string>,
   work: () => Promise<T>
-): Promise<T> {
+): Promise<T> => {
   const before = [...new Set([...VARIABLES, ...Object.keys(env)])].map(
     (name) => [name, process.env[name]] as const
   );
@@ -135,17 +135,17 @@ async function withEnv<T>(
       setVariable(name, value);
     }
   }
-}
+};
 
 /**
  * Loads the file with `env` set and gives `work` what it noted: its tests, and later their steps. The tests run in `work`, because
  * after it process.env and globalThis are as they were.
  */
-export async function withLoaded<T>(
+export const withLoaded = async <T>(
   text: string,
   env: Record<string, string>,
   work: (recorded: Recorded) => Promise<T>
-): Promise<T> {
+): Promise<T> => {
   const file = join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, text);
   const recorded: Recorded = {
@@ -166,7 +166,7 @@ export async function withLoaded<T>(
       Reflect.deleteProperty(globalThis, "recorded");
     }
   });
-}
+};
 
 interface Play {
   env?: Record<string, string>;
@@ -178,10 +178,10 @@ interface Play {
  * Loads the file without a variable set, runs its test with `env`, and returns what it sent and how it ended. `reply(call, index)`
  * makes the response of each request. `timeout` is the time limit that the project sets.
  */
-export async function play(
+export const play = async (
   text: string,
   { env = {}, reply, timeout = 30_000 }: Play
-) {
+) => {
   const sent: SentCall[] = [];
   const send =
     (method: string) => async (url: string, options?: CallOptions) => {
@@ -220,4 +220,4 @@ export async function play(
     );
     return { tests, titles, skipped, limits, sent, error };
   });
-}
+};

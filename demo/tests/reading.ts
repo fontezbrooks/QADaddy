@@ -8,7 +8,7 @@ export interface Item {
   [field: string]: unknown;
 }
 
-export function itemOf(value: unknown): Item {
+export const itemOf = (value: unknown): Item => {
   const id = get(value, "id");
   if (typeof id !== "string") {
     throw new TypeError(
@@ -16,7 +16,7 @@ export function itemOf(value: unknown): Item {
     );
   }
   return { ...Object(value), id };
-}
+};
 
 export const itemsOf = (value: unknown): Item[] =>
   listOf(value, "the records").map(itemOf);

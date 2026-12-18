@@ -256,7 +256,9 @@ test("links a bearer token in the base64 alphabet to the response that returned 
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.ok(ts.includes(`{ authorization: \`Bearer \${login1.accessToken}\` }`));
+  assert.ok(
+    ts.includes(`{ authorization: \`Bearer \${login1.accessToken}\` }`)
+  );
   assert.ok(bash.includes(`-H "authorization: Bearer \${R1_ACCESSTOKEN}"`));
   for (const script of [ts, bash]) {
     assert.ok(
@@ -343,7 +345,9 @@ test("an id with a character that is special in a path is percent-encoded there"
   ]);
 
   assert.ok(
-    ts.includes(`\`\${BASE_URL}/products/\${encodeURIComponent(products1.id)}\``)
+    ts.includes(
+      `\`\${BASE_URL}/products/\${encodeURIComponent(products1.id)}\``
+    )
   );
   assert.ok(bash.includes(`"\${BASE_URL}/products/$(urlencode "\${R1_ID}")"`));
   assert.match(bash, /^urlencode\(\)/m);

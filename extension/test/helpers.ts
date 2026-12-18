@@ -27,7 +27,7 @@ const isNamedValues = (value: unknown): boolean =>
 export const parse = (text: string): unknown => JSON.parse(text);
 
 /** What `value.a.b` reads: `get(value, 'a', 'b')`. A step into null or undefined throws a TypeError, as in JavaScript. */
-export function get(value: unknown, ...path: (string | number)[]): unknown {
+export const get = (value: unknown, ...path: (string | number)[]): unknown => {
   return path.reduce<unknown>((inside, key) => {
     if (inside === null || inside === undefined) {
       throw new TypeError(
@@ -36,74 +36,77 @@ export function get(value: unknown, ...path: (string | number)[]): unknown {
     }
     return Reflect.get(Object(inside), key);
   }, value);
-}
+};
 
 /** A value that the test knows is text. */
-export function text(value: unknown, what: string): string {
+export const text = (value: unknown, what: string): string => {
   if (typeof value !== "string") {
     throw new TypeError(`Expected ${what} to be text, got ${typeof value}.`);
   }
   return value;
-}
+};
 
 /** The message of what a test threw, which the test knows is an error with one. */
 export const messageOf = (error: unknown): string =>
   text(get(error, "message"), "the message of the error");
 
 /** A value that the test knows is a list. */
-export function listOf(value: unknown, what: string): unknown[] {
+export const listOf = (value: unknown, what: string): unknown[] => {
   if (!Array.isArray(value)) {
     throw new TypeError(`Expected ${what} to be a list.`);
   }
   return value;
-}
+};
 
 /** A value that the test knows is an object, with its fields still to be looked at. */
-export function recordOf(
+export const recordOf = (
   value: unknown,
   what: string
-): Record<string, unknown> {
+): Record<string, unknown> => {
   if (!isObject(value)) {
     throw new TypeError(`Expected ${what} to be an object.`);
   }
   return value;
-}
+};
 
 /** The port of a server that listens on one. */
-export function portOf(server: Server): number {
+export const portOf = (server: Server): number => {
   const address = server.address();
   if (address === null || typeof address === "string") {
     throw new TypeError("Expected a server that listens on a port.");
   }
   return address.port;
-}
+};
 
 /**
  * A copy of `value` without the fields `names`, though its type still says it has them: for a test of what the code does
  * when a caller leaves them out. No cast: the fields are deleted from the copy.
  */
-export function omitted<T extends object>(value: T, ...names: (keyof T)[]): T {
+export const omitted = <T extends object>(
+  value: T,
+  ...names: (keyof T)[]
+): T => {
   const copy = { ...value };
   for (const name of names) {
     Reflect.deleteProperty(copy, name);
   }
   return copy;
-}
+};
 
 /** A value that the test knows is there. */
-export function there<T>(value: T, what: string): NonNullable<T> {
+export const there = <T>(value: T, what: string): NonNullable<T> => {
   if (value === null || value === undefined) {
     throw new TypeError(`Expected ${what}.`);
   }
   return value;
-}
+};
 
 /** The item at `index` of `list`, which the test knows is there. As `list[index]`: -1 is no index. */
 export const itemAt = <T>(list: readonly T[], index: number): NonNullable<T> =>
   there(list[index], `an item at ${index}`);
 
 /** True for an entry of a HAR file with the fields that `Entry` names, each of its type where it is there. */
-export function isEntry(value: unknown): value is Entry {
+export const isEntry = (value: unknown): value is Entry => {
   if (!isObject(value) || !isObject(value.request)) {
     return false;
   }
@@ -139,16 +142,16 @@ export function isEntry(value: unknown): value is Entry {
     isNumberOrMissing(value.time) &&
     isTextOrMissing(value._resourceType)
   );
-}
+};
 
 /** The entries of the HAR file in `text`. */
-export function entriesIn(text: string, what: string): Entry[] {
+export const entriesIn = (text: string, what: string): Entry[] => {
   const entries = get(parse(text), "log", "entries");
   if (!Array.isArray(entries) || !entries.every(isEntry)) {
     throw new TypeError(`Expected the entries of a HAR file in ${what}.`);
   }
   return entries;
-}
+};
 
 // ---------- the recordings ----------
 
@@ -306,13 +309,13 @@ interface HandStep {
 }
 
 /** A minimal step for hand-built cases. It sets no cookie, is not left out and has its answer. */
-export function makeStep({
+export const makeStep = ({
   method = "GET",
   url,
   body = null,
   response = null,
   headers = [],
-}: HandStep): Step {
+}: HandStep): Step => {
   return {
     method,
     url,
@@ -324,7 +327,7 @@ export function makeStep({
     setCookies: [],
     leftOut: null,
   };
-}
+};
 
 const asHeaders = (headers: Record<string, string>): NamedValue[] =>
   Object.entries(headers).map(([name, value]) => ({ name, value }));
@@ -347,7 +350,7 @@ interface HandEntry {
 }
 
 /** A HAR entry as Chrome delivers it, for hand-built cases. `body` and `response` are JSON values, or text that is used as it is. */
-export function harEntry({
+export const harEntry = ({
   method = "GET",
   url,
   headers = {},
@@ -359,7 +362,7 @@ export function harEntry({
   second = 0,
   resourceType = "fetch",
   ...content
-}: HandEntry): Entry {
+}: HandEntry): Entry => {
   const asText = (value: unknown): string =>
     typeof value === "string" ? value : JSON.stringify(value);
   return {
@@ -389,7 +392,7 @@ export function harEntry({
       },
     },
   };
-}
+};
 
 /** An unsigned JWT with these claims. */
 export const jwt = (claims: unknown): string =>

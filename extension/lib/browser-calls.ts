@@ -34,13 +34,13 @@ export const isFrame = ({ kind }: Pick<Action, "kind">): boolean =>
 export const itemAt = <T>(list: T[], index: number): T =>
   expected(list[index], "an item at this place");
 /** The step at `index` of the plan, which is one that the test waits for or opens. */
-export function sentAt(plan: Plan, index: number): SentStep {
+export const sentAt = (plan: Plan, index: number): SentStep => {
   const step = itemAt(plan.steps, index);
   return expected(
     step.leftOut === undefined ? step : undefined,
     "a step that is not left out"
   );
-}
+};
 
 /** A call that an action waits for, see checkedCalls(). */
 export interface CheckedCall extends Partial<
@@ -77,7 +77,7 @@ export type LastingLink = Link & {
 // ---------- what a call is ----------
 
 // The words of a GraphQL text outside all brackets: "query A" or "fragment F on T mutation B".
-function outerWords(text: string): string {
+const outerWords = (text: string): string => {
   const bare = text.replaceAll(
     /"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|#[^\n]*/g,
     " "
@@ -94,10 +94,10 @@ function outerWords(text: string): string {
     },
     { depth: 0, words: "" }
   ).words;
-}
+};
 
 // A GraphQL operation that only reads. Without its text, as when a page sends only a hash, nobody can tell.
-function isQuery(operation: Json): boolean {
+const isQuery = (operation: Json): boolean => {
   if (!isObject(operation) || typeof operation.query !== "string") {
     return false;
   }
@@ -115,7 +115,7 @@ function isQuery(operation: Json): boolean {
   return found.length === 0
     ? /^\s*\{/.test(operation.query.replaceAll(/#[^\n]*/g, ""))
     : found.every(({ type }) => type === "query");
-}
+};
 
 const operationsOf = (step: Pick<Step, "body">): Json[] =>
   [parseJson(step.body) ?? []].flat();
@@ -144,11 +144,11 @@ const doneAt = (action: Action): number =>
   );
 
 /** Which calls followed from their action: right after it, or right after a call that did. `made` are the calls of each action. */
-function causedCalls(
+const causedCalls = (
   actions: Action[],
   made: number[][],
   kept: Entry[]
-): Set<number> {
+): Set<number> => {
   return new Set(
     made.flatMap(
       (calls, at) =>
@@ -167,19 +167,19 @@ function causedCalls(
         ).caused
     )
   );
-}
+};
 
 /**
  * The same for reads, with less time after a call. A page also reads when it is scrolled or when the mouse is over a link, and
  * the recorder sees neither. A page that needed an answer for its next read sends it at once, and a person takes longer.
  */
-function promptCalls(
+const promptCalls = (
   actions: Action[],
   made: number[][],
   kept: Entry[],
   caused: Set<number>,
   isWrite: (index: number) => boolean
-): Set<number> {
+): Set<number> => {
   return new Set(
     made.flatMap((calls, at) =>
       calls.reduce<number[]>((prompt, index) => {
@@ -201,17 +201,19 @@ function promptCalls(
       }, [])
     )
   );
-}
+};
 
 // Where a page is, without what changes in it. Some pages keep their place after a "#".
 const placeOfPage = ({ page }: Pick<Action, "page">): string =>
   `${withoutQuery(page)}${/^#!?\//.test(new URL(page).hash) ? new URL(page).hash : ""}`;
 
 /** For each action the one that opened its page: an opening, or an earlier action after which the address was another one. */
-function pageOpeners(actions: Action[]): {
+const pageOpeners = (
+  actions: Action[]
+): {
   leads: Set<number>;
   openers: number[];
-} {
+} => {
   const done = actions
     .map((action, at) => ({ action, at }))
     .filter(({ action }) => !isFrame(action));
@@ -237,7 +239,7 @@ function pageOpeners(actions: Action[]): {
           )
     ),
   };
-}
+};
 
 /**
  * The calls each action waits for, as lists of { index, nth, isNeeded, isFresh, after, seconds, isRead, beside, like, unlike }, `index` is the place in `steps`:
@@ -250,7 +252,7 @@ function pageOpeners(actions: Action[]): {
  * `after` is the place in the list of the write of the same action that a needed read followed on, and `isFresh` says that it
  * came after the writes of the actions before.
  */
-export function checkedCalls({
+export const checkedCalls = ({
   actions,
   kept,
   steps,
@@ -264,7 +266,7 @@ export function checkedCalls({
   links: LastingLink[];
   neededByPages: number[];
   compared: ComparedCalls;
-}): ChosenCalls {
+}): ChosenCalls => {
   const { before, byAction } = callsByAction(actions, kept);
   const made = byAction.map((calls, at) =>
     at === 0 ? [...before, ...calls] : calls
@@ -482,7 +484,7 @@ export function checkedCalls({
     ])
   );
   return { calls, skipped, leads, made, caused, notChecked, mixed };
-}
+};
 
 // ---------- where an id comes from ----------
 

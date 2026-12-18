@@ -41,7 +41,9 @@ const USABLE = [
  * Checks the locators of all visible elements of a page that can be used, as usual and as if there were no test ids. It only
  * reads the page. Returns a list of { hasTestIds, locator, tag, role, result }, see checkFound().
  */
-export async function surveyLocators(page: Page): Promise<
+export const surveyLocators = async (
+  page: Page
+): Promise<
   {
     hasTestIds: boolean;
     locator: Written | undefined;
@@ -49,7 +51,7 @@ export async function surveyLocators(page: Page): Promise<
     role: string;
     result: Result;
   }[]
-> {
+> => {
   const looked = await page.evaluateHandle((usable) => {
     const { lookUp }: RecorderInPage = Reflect.get(
       window,
@@ -95,7 +97,7 @@ export async function surveyLocators(page: Page): Promise<
     await element.dispose();
   }
   return checked;
-}
+};
 
 /** The row of one of the recorder's ways as a Playwright locator, as the browser test writes it. */
 const rowLocator = (page: Page, { rows, locator }: Row): Locator => {
@@ -139,11 +141,11 @@ interface SurveyedRow {
  * such an id too, and what the way through that id finds for the first thing in the row that can be used: 'right', 'none',
  * 'several', 'wrong', 'no way', or 'nothing to use'. Only reads.
  */
-export async function surveyRows(
+export const surveyRows = async (
   page: Page,
   known: Set<string>,
   limit = 80
-): Promise<SurveyedRow[]> {
+): Promise<SurveyedRow[]> => {
   const looked = await page.evaluateHandle(
     ([usable, most]) => {
       const { lookUp }: RecorderInPage = Reflect.get(
@@ -252,4 +254,4 @@ export async function surveyRows(
     });
   }
   return checked;
-}
+};

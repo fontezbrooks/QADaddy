@@ -284,6 +284,23 @@ test('a step whose response body Chrome did not deliver says so', { skip }, asyn
   }
 });
 
+test('an answer that Chrome hands over in base64 is read: its id is linked to the call that sends it', { skip }, async () => {
+  const page = await record([]);
+  try {
+    await page.click('#toggle');
+    await page.evaluate(([made, read]) => {
+      window.__deliver({ ...made, getContent: (done) => done(btoa('{"id":"post-77aa01bc9"}'), 'base64') });
+      window.__deliver({ ...read, getContent: (done) => done('{}') });
+    }, [entry('POST', '/api/posts', {}, 1), entry('GET', '/api/posts/post-77aa01bc9', {}, 2)] as const);
+    await page.click('#toggle');
+
+    assert.equal(await page.locator('#steps li').count(), 2);
+    assert.equal(await page.locator('#links input').count(), 1);
+  } finally {
+    await page.close();
+  }
+});
+
 test('a burst of calls is drawn once, not once per call, so a busy site does not freeze the panel', { skip }, async () => {
   const page = await record([]);
   try {

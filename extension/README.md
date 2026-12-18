@@ -14,11 +14,11 @@ Version 0.1.0. It is a DevTools panel, so DevTools must be open while you record
 4. Click **Load unpacked** and choose the folder `dist/extension/` of the repo, not this one.
 5. If DevTools is already open on a tab, close and reopen it. The panel is added when DevTools opens.
 
-Needs Chrome 110 or newer, and Node 22.18 or newer to build it. The extension asks for no permissions. After each `git pull` it has to be built again, which [a git hook can do](../.github/README.md#after-a-git-pull).
+Needs Chrome 110 or newer, and Node 22.18 or newer to build it. The extension asks for no permissions. After each `git pull` it has to be built again, which [a git hook can do](../.github/README.md#updating).
 
 ## Use it on the demo site
 
-1. Set up and start the demo site as the [root README's quick start](../.github/README.md#quick-start-record-copy-run) says, then open http://localhost:3000. You get the sign-in page. Do not sign in yet.
+1. Set up and start the demo site as the [root README](../.github/README.md#use) says, then open http://localhost:3000. You get the sign-in page. Do not sign in yet.
 2. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **QADaddy** tab. It may be behind the `»` menu.
 3. Check **Origins to keep**. It is filled in with the page's origin, `http://localhost:3000`.
 4. Optional: enter a number of seconds in **Stop after** to stop automatically.
@@ -201,7 +201,7 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 
 ### What the command line tool writes
 
-[`qadaddy run`](../.github/README.md#run-recordings-from-the-command-line) writes into `.qadaddy/`, in the folder you start it in:
+[`qadaddy run`](../docs/command-line.md) writes into `.qadaddy/`, in the folder you start it in:
 
 | File | What it is |
 |---|---|
@@ -350,7 +350,7 @@ A left-out step is neither the source nor the target of a link. Its response is 
 
 ## Limits
 
-What this version does not handle is listed in the [root README](../.github/README.md#what-it-doesnt-handle-yet).
+What this version does not handle is listed in [docs/limits.md](../docs/limits.md).
 
 ## Tests
 

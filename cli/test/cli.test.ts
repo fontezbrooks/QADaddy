@@ -681,7 +681,7 @@ test('the packed README is the one for npm, and nothing in it needs the reposito
   assert.match(text, /^# qadaddy\n/);
   assert.match(text, /npm install -D qadaddy @playwright\/test/);
   assert.doesNotMatch(text, /\]\((?!https:|#)|<img|\bsrc=/, 'a relative link or a picture');
-  assert.match(readFileSync(join(ROOT, '.github/README.md'), 'utf8'), /^# QADaddy\n/);
+  assert.match(readFileSync(join(ROOT, '.github/README.md'), 'utf8'), /^<h1 align="center">\n  <img src="\.\.\/docs\/banner\.svg" alt="QADaddy"/);
 });
 
 test('package.json is ready for npm: public, without links to a private page, and the tests and the build run before a publish', () => {

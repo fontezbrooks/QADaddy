@@ -1,6 +1,7 @@
 // What the tests of recorded clicks share: a page in one tab and the panel beside it in another. The stand-in for
 // chrome.devtools runs each `eval` of the panel in the page, and hands the panel every call the page makes. What only a
 // real DevTools does (holding an `eval` while a page loads) is done here by `hold`.
+
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -209,10 +210,10 @@ export async function withPage(
   }
 }
 
-const isLocator = (value: unknown): value is Locator => typeof value === 'object' && value !== null && 'elementHandles' in value && 'filter' in value;
+export const isLocator = (value: unknown): value is Locator => typeof value === 'object' && value !== null && 'elementHandles' in value && 'filter' in value;
 
 /** The Playwright locator in `around` (a page, or a row of it) that the browser test has for a locator of the recorder: its own code is run. */
-function finderOf(around: Page | Locator, locator: Written): Locator {
+export function finderOf(around: Page | Locator, locator: Written): Locator {
   const made: unknown = new Function('page', `return ${locatorCode(locator)}`)(around);
   if (!isLocator(made)) throw new TypeError(`No locator of Playwright: ${locatorCode(locator)}`);
   return made;
@@ -253,10 +254,10 @@ export async function recordOn(
   }
 }
 
-type Result = 'right' | 'none' | 'several' | 'wrong' | 'missing';
+export type Result = 'right' | 'none' | 'several' | 'wrong' | 'missing';
 
 /** Whether `found` is what was used. getByText finds the words inside the element, and a drawn checkbox is clicked by its label. */
-const isUsed = (found: Element, used: Element): boolean => found === used || used.contains(found) || found.closest('label')?.control === used;
+export const isUsed = (found: Element, used: Element): boolean => found === used || used.contains(found) || found.closest('label')?.control === used;
 
 /**
  * What Playwright finds for a locator of the recorder: 'right' is `element` and nothing else, 'none', 'several', 'wrong' is
@@ -283,88 +284,6 @@ export async function checkLocator(page: Page, target: Locator): Promise<{ locat
   });
   const { locator, tag, role } = await looked.evaluate(({ locator: found, element }) => ({ locator: found, tag: element.localName, role: element.getAttribute('role') ?? '' }));
   return { locator, tag, role, result: await checkFound(page, locator, await looked.getProperty('element')) };
-}
-
-/** Runs in the page: the element of the item at `index`. */
-const elementAt = (items: { element?: Element }[], index: number): Element => {
-  const element = items[index]?.element;
-  if (element === undefined) throw new TypeError(`No element at ${index}`);
-  return element;
-};
-
-const USABLE = ['a[href]', 'button', 'input:not([type=hidden])', 'select', 'textarea', 'summary',
-  ...['button', 'link', 'checkbox', 'radio', 'switch', 'tab', 'menuitem', 'option', 'combobox', 'treeitem'].map((role) => `[role=${role}]`)].join(', ');
-
-/**
- * Checks the locators of all visible elements of a page that can be used, as usual and as if there were no test ids. It only
- * reads the page. Returns a list of { hasTestIds, locator, tag, role, result }, see checkFound().
- */
-export async function surveyLocators(page: Page): Promise<{ hasTestIds: boolean; locator: Written | undefined; tag: string; role: string; result: Result }[]> {
-  const looked = await page.evaluateHandle((usable) => {
-    const { lookUp }: RecorderInPage = Reflect.get(window, Symbol.for('QADaddy recorder'));
-    const within = (root: ParentNode): Element[] => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
-    const isShown = (el: Element) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
-    return within(document).filter((el) => el.matches(usable) && isShown(el)).flatMap((el) => [true, false].map((hasTestIds) => ({ hasTestIds, ...lookUp(el, { hasTestIds }) })));
-  }, USABLE);
-  const list = await looked.evaluate((items) => items.map(({ hasTestIds, locator, element }) => ({ hasTestIds, locator, tag: element.localName, role: element.getAttribute('role') ?? '' })));
-  const checked = [];
-  for (const [at, item] of list.entries()) {
-    const element = await looked.evaluateHandle(elementAt, at);
-    const result = await checkFound(page, item.locator, element).catch((): Result => 'wrong');
-    const isThere = await element.evaluate((el) => el.isConnected); // the page can have drawn it anew meanwhile
-    if (result === 'right' || isThere) checked.push({ ...item, result });
-    await element.dispose();
-  }
-  return checked;
-}
-
-/** The row of one of the recorder's ways as a Playwright locator, as the browser test writes it. */
-const rowLocator = (page: Page, { rows, locator }: Row): Locator => {
-  const row = rows.reduce<Page | Locator>((around, { kind, in: place, isOwn, id, isShown }) => {
-    const found = isOwn ? around.locator(`${kind}[${place}*="${id}"]`) : around.locator(kind).filter(place === 'text' ? { hasText: id } : { has: page.locator(`[${place}*="${id}"]`) });
-    return isShown ? found.and(page.locator(':not([aria-hidden="true"], [aria-hidden="true"] *, [inert], [inert] *)')) : found;
-  }, page);
-  return locator === undefined ? there(isLocator(row) ? row : null, 'a row') : finderOf(row, locator);
-};
-
-interface SurveyedRow { kind: string; places: string[]; isKnown: boolean; hasCopy: boolean; result: Exclude<Result, 'missing'> | 'no way' | 'nothing to use' }
-
-/**
- * The visible rows of a page. `known` are the values of the answers so far. Returns a list of { kind, places, isKnown, hasCopy, result }:
- * where ids stand ('text', 'link', 'attribute'), whether one of them is known, whether a hidden part of the page has a row with
- * such an id too, and what the way through that id finds for the first thing in the row that can be used: 'right', 'none',
- * 'several', 'wrong', 'no way', or 'nothing to use'. Only reads.
- */
-export async function surveyRows(page: Page, known: Set<string>, limit = 80): Promise<SurveyedRow[]> {
-  const looked = await page.evaluateHandle(([usable, most]) => {
-    const { lookUp }: RecorderInPage = Reflect.get(window, Symbol.for('QADaddy recorder'));
-    const idsIn = (text: string) => [...text.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi) ?? [], ...text.split(/[^\w.~:+=-]+/), ...text.split(/[^A-Za-z0-9]+/)].filter((word) => /^\d{6,}$/.test(word) || (word.length >= 12 && /\d/.test(word) && /[a-z]/i.test(word)));
-    const { copy = [], real = [] } = Object.groupBy(document.querySelectorAll('li, tr, article, [role=listitem], [role=row], [role=treeitem]'), (row) => (row.closest('[aria-hidden="true"], [inert]') ? 'copy' : 'real'));
-    const copies = copy.map((row) => row.outerHTML).join();
-    return real.filter((row) => row.checkVisibility() && row.getBoundingClientRect().height > 0).slice(0, most).map((row) => {
-      const all = [row, ...row.querySelectorAll('*')];
-      const attributes = (test: (name: string) => boolean) => all.flatMap((node) => node.getAttributeNames().filter(test).flatMap((name) => idsIn(node.getAttribute(name) ?? '')));
-      const used = all.find((node) => node !== row && node.matches(usable) && node.checkVisibility() && node.getBoundingClientRect().width > 0 && node.closest('li, tr, article, [role=listitem], [role=row], [role=treeitem]') === row);
-      const ids = { text: idsIn(row.textContent), link: attributes((name) => name === 'href'), attribute: attributes((name) => /^(id|data-.*)$/.test(name)) };
-      return { kind: row.getAttribute('role') ?? row.localName, ids, copied: Object.values(ids).flat().filter((id) => copies.includes(id)), ...(used ? lookUp(used, { hasWays: true }) : {}) };
-    });
-  }, [USABLE, limit] as const);
-  const list = await looked.evaluate((items) => items.map(({ kind, ids, copied, ways }) => ({ kind, ids, copied, ways })));
-  const checked = [];
-  for (const [at, { kind, ids, copied, ways }] of list.entries()) {
-    const way = ways?.find(({ rows }) => rows.every(({ id }) => known.has(id)));
-    let result: SurveyedRow['result'] = ways === undefined ? 'nothing to use' : 'no way';
-    if (way !== undefined) {
-      const element = await looked.evaluateHandle(elementAt, at);
-      const written = rowLocator(page, way);
-      const count = await written.count();
-      const isRight = count === 1 && await written.evaluate(isUsed, element);
-      result = count === 1 ? (isRight ? 'right' : 'wrong') : count === 0 ? 'none' : 'several';
-      if (result !== 'right' && !await element.evaluate((el) => el.isConnected)) continue; // drawn anew meanwhile
-    }
-    checked.push({ kind, places: Object.entries(ids).filter(([, found]) => found.length > 0).map(([place]) => place), isKnown: Object.values(ids).flat().some((id) => known.has(id)), hasCopy: copied.some((id) => known.has(id)), result });
-  }
-  return checked;
 }
 
 /** Signs in with the keyboard: types the password and presses Enter. */

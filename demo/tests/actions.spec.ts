@@ -2,6 +2,7 @@
 // A browser calls an action with a POST to the page's own URL: the action's id in the Next-Action
 // header and the arguments in React's own encoding. The id is made by the build, so the test reads it
 // from the build's manifest; a recorded id would be wrong after the next build.
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';

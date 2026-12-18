@@ -1,4 +1,5 @@
 // The recordings from which the refusal tests are made, for refusals.test.ts and refusals-steps.test.ts.
+
 import { readFileSync } from 'node:fs';
 import { NO_CHOICES } from '../lib/refusals.ts';
 import { fromHar, refusalTest } from '../lib/recording.ts';

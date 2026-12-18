@@ -1,28 +1,18 @@
 // Pure: the plan of a script, made from steps + links (from correlate.ts), and what every generator says of it: how to run it, which
 // variables it needs, and a step in words. The generators turn the plan into a language: codegen.ts, bash.ts and playwright.ts.
-import { correlate, expected, formFields, isIdLike, leaves, parseJson } from './correlate.ts';
-import { SECRET_FIELD, isSendable, ruleOf } from './headers.ts';
-import type {
-  Blocked, CommandOptions, ExpiringToken, HowToRun, JsonPath, Link, NamedValue, Output, Place, Plan, PlanPart, PlannedBase, PlannedBody, PlannedHeader, PlannedSecret,
-  PlannedStep, Ref, RequestField, SecretField, SentStep, Step, Target,
-} from './types.ts';
+
+import { correlate, expected, isIdLike, leaves, parseJson } from './correlate.ts';
+import { isSendable, ruleOf } from './headers.ts';
+import type { Blocked, HowToRun, Link, NamedValue, Output, Place, Plan, PlannedBase, PlannedHeader, PlannedStep, Ref, SecretField, SentStep, Step, Target } from './types.ts';
+import { PREFIX, PASSWORD_FIELD, EMAIL, toRef, urlParts, planBody, secretName, fieldKey, secretFields, nameSecrets } from './plan-fields.ts';
+import type { SecretAt } from './plan-fields.ts';
+import { RUN, runCommand, runIntro, inComment } from './run-command.ts';
+export { PREFIX, PASSWORD_FIELD, PLAIN_SEGMENT, JS_IDENTIFIER, pathKey, planBody, fieldVariable, fieldKey, requestFields, secretFields, answerName, jsAccess, label } from './plan-fields.ts';
+export type { SecretAt } from './plan-fields.ts';
+export { LOWEST_NODE, RUN, requiredNames, runCommand, runFile, runIntro, expiryComment, renewal, inComment } from './run-command.ts';
 
 export { SECRET_FIELD, SECRET_HEADER } from './headers.ts';
-/**
- * Begins the name of each variable whose value goes to the site, so that a script never takes a value that the computer has for something
- * else, such as GITHUB_TOKEN. Always put in front, also of a name that begins with it: so two names that differ stay apart.
- */
-export const PREFIX = 'QADADDY_';
-// Names a secret field must not take: bash sets PWD and OLDPWD itself, so they are never "not
-// set", and the bash script keeps responses and the values read from them in R1, R1_DATA_ID...
-// The script's own variables are out too: the cookie jar, the base URLs, the cookie and the address. Since there is PREFIX, only the
-// last two could still meet a field. The others stay, so that each name is the one of before with PREFIX in front.
-const TAKEN_VARIABLE = /^(PWD|OLDPWD|R\d+(_.*)?|JAR(_\d+|_DIR)?|(BASE_URL|COOKIE|EMAIL)(_\d+)?)$/;
-// A step that sends one of these signs in: its address becomes QADADDY_EMAIL and its response is not printed.
-export const PASSWORD_FIELD = /pass(word|wd|phrase|code)|pwd/i;
-const EMAIL = `${PREFIX}EMAIL`;
 const COOKIE = `${PREFIX}COOKIE`;
-const EMAIL_FIELD = /^e-?mail(_?address)?$/i;
 /** The variable for the address of a sign-in, which is no secret. */
 export const ADDRESS_VARIABLE = new RegExp(`^${EMAIL}(_\\d+)?$`);
 const COOKIE_HEADER = /^cookie$/i;
@@ -30,9 +20,7 @@ const ORIGIN_HEADER = /^origin$/i;
 const HIDDEN_RESPONSE = 'it can hold a session token';
 const HIDDEN_SOURCE = 'a later step sends a value from it in a secret header';
 const ACCEPT_HEADER = /^accept$/i;
-export const PLAIN_SEGMENT = /^[A-Za-z0-9_.~-]*$/;
 const HTTP_ORIGIN = /^https?:\/\//i;
-export const JS_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 /** True for a header the script sends exactly as recorded, and does not read from an environment variable. */
 export const isHardCodedHeader = (header: NamedValue): boolean => ruleOf(header) === 'recorded';
@@ -40,18 +28,6 @@ const isSecretHeader = (header: NamedValue): boolean => ruleOf(header) === 'secr
 
 // "*/*" is what curl, fetch and Playwright send by themselves.
 const isWorthSending = (accept: string): boolean => isSendable(accept) && accept.trim() !== '*/*';
-
-/** The lowest Node that runs a .mts file without a flag. Node 23 does so from 23.6: https://nodejs.org/api/typescript.html */
-export const LOWEST_NODE = '22.18';
-// .mts, not .ts: Node then reads the script as a module whatever package.json is nearby.
-export const RUN: Record<Output, { file: string; where?: string; program: string; needs: string }> = {
-  typescript: { file: 'chain.mts', program: 'node', needs: `Node ${LOWEST_NODE} or newer (on Node 23: 23.6 or newer)` },
-  bash: { file: 'chain.sh', program: 'bash', needs: 'curl 7.76 or newer and jq' },
-  // 1.50 has test.step.skip. Playwright runs a test only from the project's test folder.
-  playwright: { file: 'chain.spec.ts', where: ' in the test folder of your project', program: 'npx playwright test', needs: '@playwright/test 1.50 or newer' },
-  refusals: { file: 'refusals.spec.ts', where: ' in the test folder of your project', program: 'npx playwright test', needs: '@playwright/test 1.50 or newer' },
-  browser: { file: 'clicks.spec.ts', where: ' in the test folder of your project', program: 'npx playwright test', needs: '@playwright/test 1.50 or newer and its Chromium (npx playwright install chromium)' },
-};
 
 export const EMPTY = 'No requests to replay: none was recorded, or "Origins to keep" hides them all.';
 const ALL_LEFT_OUT = 'No requests to replay: every recorded request was left out.';
@@ -61,77 +37,6 @@ const PLACES: Record<Place['where'], string> = { path: 'URL path', query: 'query
 
 // ---------- plan: the language-neutral shape every generator renders ----------
 
-export const pathKey = (path: JsonPath | number): string => JSON.stringify(path);
-
-// A ref is "the value at `path` in the response of step `step`".
-function toRef(link: Link): Ref {
-  const inBody = link.where === 'body';
-  return {
-    step: link.fromStep,
-    path: link.fromPath,
-    cast: inBody && link.toType !== link.fromType ? link.toType : null,
-    asNumber: inBody && link.toType === 'number',
-  };
-}
-
-function mergeStrings(parts: PlanPart[]): PlanPart[] {
-  return parts.reduce<PlanPart[]>((merged, part) => {
-    const last = merged.at(-1);
-    return typeof part === 'string' && typeof last === 'string' ? [...merged.slice(0, -1), last + part] : [...merged, part];
-  }, []);
-}
-
-const joinParts = (groups: PlanPart[][], separator: string): PlanPart[] => groups.flatMap((group, index) => (index === 0 ? group : [separator, ...group]));
-
-// The variable for the value at a place of a step, when that is a secret.
-export type SecretAt = (where: Place['where'], at: JsonPath | number) => string | undefined;
-
-// The URL after the origin as a list of literal strings, refs and secrets ({ secret: variable name }).
-function urlParts(step: Step, stepLinks: Link[], secretAt: SecretAt): PlanPart[] {
-  const url = new URL(step.url);
-  const refAt = (where: 'path' | 'query', at: number): Ref | null => {
-    const link = stepLinks.find((candidate) => candidate.where === where && candidate.at === at);
-    if (!link) return null;
-    // A plain id is put into a path as it is. One with "/" or ":" in it is percent-encoded, as it was recorded.
-    return where === 'path' && !PLAIN_SEGMENT.test(link.value) ? { ...toRef(link), encoded: true } : toRef(link);
-  };
-  const segments = url.pathname.split('/').map((segment, index) => [refAt('path', index) ?? segment]);
-  const params = [...url.searchParams].map(([name, value], index): PlanPart[] => {
-    const ref = refAt('query', index);
-    const secret = secretAt('query', index);
-    // A linked value is percent-encoded like a secret: the value a replay gets back may hold "&" or "+".
-    return [`${encodeURIComponent(name)}=`, ref ? { ...ref, encoded: true } : secret ? { secret } : encodeURIComponent(value)];
-  });
-  return mergeStrings([...joinParts(segments, '/'), ...(params.length > 0 ? ['?', ...joinParts(params, '&')] : [])]);
-}
-
-export function planBody(step: Step, stepLinks: Link[], secretAt: SecretAt): PlannedBody | null {
-  if (step.body === null || step.body === '') return null;
-  const json = parseJson(step.body);
-  if (json === null || typeof json !== 'object') return planForm(step, step.body, stepLinks, secretAt);
-  const refs = new Map(stepLinks.filter((link) => link.where === 'body').map((link): [key: string, ref: Ref] => [pathKey(link.at), toRef(link)]));
-  const secrets = new Map(leaves(json).flatMap(({ path }): [key: string, variable: string][] => {
-    const secret = secretAt('body', path);
-    return secret ? [[pathKey(path), secret]] : [];
-  }));
-  return { json, refs, secrets };
-}
-
-// A form or multipart body as literal text, refs and secrets. Text that is not replaced stays as recorded.
-function planForm(step: Step, body: string, stepLinks: Link[], secretAt: SecretAt): PlannedBody {
-  const form = formFields(step);
-  const replaced = (form?.fields ?? []).flatMap(({ start, end }, at) => {
-    const link = stepLinks.find((candidate) => candidate.where === 'form' && candidate.at === at);
-    const secret = secretAt('form', at);
-    const value = link ? toRef(link) : secret ? { secret } : null;
-    return value === null ? [] : [{ start, end, value }];
-  });
-  if (form === null || replaced.length === 0) return { raw: body };
-  const endOf = (index: number): number => expected(replaced.at(index), 'a value that is replaced').end;
-  const parts = replaced.flatMap(({ start, value }, index) => [body.slice(index === 0 ? 0 : endOf(index - 1), start), value]);
-  return { parts: mergeStrings([...parts, body.slice(endOf(-1))]), encoded: form.encoded };
-}
-
 function stepName(step: Step, index: number, stepLinks: Link[]): string {
   const linked = new Set(stepLinks.filter((link) => link.where === 'path').map((link) => link.at));
   const segments = new URL(step.url).pathname.split('/');
@@ -139,72 +44,9 @@ function stepName(step: Step, index: number, stepLinks: Link[]): string {
   const camel = word.replace(/[^A-Za-z0-9]+(.)?/g, (_, next?: string) => (next ? next.toUpperCase() : '')).replace(/^[^A-Za-z]+/, '');
   return camel === '' ? `step${index + 1}` : `${camel.charAt(0).toLowerCase()}${camel.slice(1)}${index + 1}`;
 }
-
-const plainName = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
 const NEW_KEY = 'IDEMPOTENCY_KEY';
 /** Why a script makes such a key itself, for a comment. */
 export const NEW_IN_EACH_RUN = 'New in each run: to the recorded key the site gives the recorded answer again, or it refuses the call.';
-
-// A header must not take the variable of the cookie or of the address either.
-function secretName(header: string): string {
-  const name = plainName(header);
-  return `${PREFIX}${TAKEN_VARIABLE.test(name) ? 'SECRET_' : ''}${name}`;
-}
-
-// ["user", "apiKey"] -> QADADDY_USER_API_KEY. Always a name both bash and TypeScript accept.
-export function fieldVariable(keys: string[]): string {
-  const name = plainName(keys.join('_').replace(/([a-z0-9])([A-Z])/g, '$1_$2')).replace(/^_+|_+$/g, '');
-  return `${PREFIX}${/^[A-Z]/.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`}`;
-}
-
-export const fieldKey = (stepIndex: number, where: Place['where'], at: JsonPath | number): string => `${stepIndex}:${where}:${pathKey(at)}`;
-
-/** Every value in the query, the JSON body and the form of a step, with the names it stands under: the form field user[password] has two. */
-export const requestFields = (step: Step): RequestField[] => [
-  ...[...new URL(step.url).searchParams].map(([name, value], at): RequestField => ({ where: 'query', at, keys: [name], value })),
-  ...leaves(parseJson(step.body)).map(({ value, path }): RequestField => ({ where: 'body', at: path, keys: path.filter((key) => typeof key === 'string'), value })),
-  ...(formFields(step)?.fields ?? []).map(({ name, value }, at): RequestField => ({ where: 'form', at, keys: name.split(/[[\]]+/).filter(Boolean), value })),
-];
-
-/**
- * The query parameters, JSON body fields and form fields that hold a secret: a non-empty string
- * under a secret-looking name. A linked value is never one, because it comes from an earlier response.
- * `name` is built from the nearest secret-looking key outwards: { tokens: { access } } -> QADADDY_TOKENS_ACCESS,
- * and the form field user[password] -> QADADDY_PASSWORD.
- * In the body of a step that sends a password, the address (email) is listed too, as `optional`:
- * it is not hidden, it is a variable whose default is the recorded address.
- */
-export function secretFields(steps: Step[], links: Link[]): SecretField[] {
-  return steps.flatMap((step, index) => {
-    const isLinked = ({ where, at }: RequestField): boolean => links.some((link) => link.toStep === index && link.where === where && pathKey(link.at) === pathKey(at));
-    const isUsable = (field: RequestField): field is RequestField & { value: string } => typeof field.value === 'string' && field.value !== '' && !isLinked(field);
-    const usable = requestFields(step).filter(isUsable);
-    const isSecret = ({ keys }: RequestField): boolean => keys.some((key) => SECRET_FIELD.test(key));
-    const signsIn = usable.some((field) => field.where !== 'query' && isSecret(field) && field.keys.some((key) => PASSWORD_FIELD.test(key)));
-    return usable.flatMap((field): SecretField[] => {
-      const { where, at, keys, value } = field;
-      const key = fieldKey(index, where, at);
-      if (isSecret(field)) return [{ key, name: fieldVariable(keys.slice(keys.findLastIndex((name) => SECRET_FIELD.test(name)))), value }];
-      // Not a secret: the address a sign-in was recorded with, which a replay may want to change.
-      return signsIn && where !== 'query' && EMAIL_FIELD.test(keys.at(-1) ?? '') ? [{ key, name: EMAIL, value, optional: true }] : [];
-    });
-  });
-}
-
-// One variable per (name, value): the same secret sent twice shares a variable, and a different
-// value under a taken name gets NAME_2, NAME_3... so a replay never sends the wrong one.
-function nameSecrets(headerSecrets: NamedValue[], fields: SecretField[]): { secrets: PlannedSecret[]; variables: Map<string, string> } {
-  const values = new Map(headerSecrets.map(({ name, value }) => [name, { value, optional: false }]));
-  const variables = new Map<string, string>();
-  const hasOther = (variable: string, value: string): boolean => values.has(variable) && values.get(variable)?.value !== value;
-  for (const { key, name, value, optional = false } of fields) {
-    let variable = name;
-    for (let suffix = 2; hasOther(variable, value); suffix += 1) variable = `${name}_${suffix}`;
-    values.set(variable, { value, optional });
-    variables.set(key, variable);
-  }
-  return { secrets: [...values].map(([name, { value, optional }]) => ({ name, value, optional })), variables };
-}
 
 const originOf = (step: Pick<Step, 'url'>): string => new URL(step.url).origin;
 const isLeftOut = (step: Pick<Step, 'leftOut'>): boolean => Boolean(step.leftOut);
@@ -485,48 +327,11 @@ export function intro(plan: Plan): string[] {
   ];
 }
 
-// The variables that must be set to run a script.
-export const requiredNames = (plan: Plan, redact: boolean): string[] => (redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : []);
-
-// The command that runs a script. `token` (an entry of plan.expiring) is shown as the one to replace. A test that `qadaddy run` wrote is
-// under no name of RUN: it is made and started `again`.
-export function runCommand(language: Output, plan: Plan, redact: boolean, token: ExpiringToken | null = null, { more = [], again }: CommandOptions = {}): string {
-  const names = new Set([...requiredNames(plan, redact), ...more, ...(token ? [token.name] : [])]);
-  const { program, file } = RUN[language];
-  return `${[...names].map((name) => `${name}='${name === token?.name ? token.example : '...'}' `).join('')}${again ?? `${program} ${file}`}`;
-}
-
-export const runFile = (language: Output): string => RUN[language].file;
-
-export const runIntro = (language: Output, again?: string): string => `${again === undefined ? `Save as ${RUN[language].file}${RUN[language].where ?? ''} and run` : 'Run it again'} with ${RUN[language].needs}:`;
-
 /** How to run the script that the generator of `language` ('typescript', 'bash' or 'playwright') writes, or null when there is nothing to run. */
 export function howToRun(language: Output, steps: Step[], links: Link[], { redact = true }: { redact?: boolean } = {}): HowToRun | null {
   if (steps.every(isLeftOut)) return null;
   return { file: RUN[language].file, intro: runIntro(language), command: runCommand(language, buildPlan(steps, links, redact), redact) };
 }
 
-// The comment beside a variable: when its recorded token expires.
-export function expiryComment(name: string, plan: Plan, comment: string): string {
-  const token = plan.expiring.find((candidate) => candidate.name === name);
-  return token ? ` ${comment} The recorded token expires at ${token.expires}.` : '';
-}
-
-export const renewal = (language: Output, plan: Plan, redact: boolean, token: ExpiringToken, options?: CommandOptions): string => `Copy the ${token.header} header of a new request from the browser's Network tab and run:  ${runCommand(language, plan, redact, token, options)}`;
-
-// Whatever JavaScript or bash takes for the end of a line would end the comment, and the rest of the text would be code.
-export const inComment = (text: string): string => text.replace(/[\n\r\u2028\u2029]+/g, ' ');
-
 // For a recording with nothing a script can send.
 export const nothingToReplay = (plan: Plan, comment: string): string => `${[ALL_LEFT_OUT, ...plan.steps.map((step) => step.leftOut)].map((line) => `${comment} ${inComment(line ?? '')}`).join('\n')}\n`;
-
-/** The name of the variable that holds the answer of the step at `index`. */
-export const answerName = (plan: Plan, index: number): string => expected(plan.steps[index], 'a step for each linked value').name;
-
-export const jsAccess = (path: JsonPath): string =>
-  path.map((key) => (typeof key === 'number' ? `[${key}]` : JS_IDENTIFIER.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`)).join('');
-
-export function label(step: SentStep, plan: Plan): string {
-  const path = step.url.map((part) => (typeof part === 'string' ? part : `{${part.secret ?? `${answerName(plan, part.step)}${jsAccess(part.path)}`}}`));
-  return `${step.method} ${path.join('')}`;
-}

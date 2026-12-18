@@ -1,6 +1,7 @@
 // Pure: which recorded calls are equal, and how the browser test tells calls with one name apart. A name is the method, the
 // address without its query, and for GraphQL the operation. A page can send several calls with one name at once, with
 // other variables and other answers.
+
 import { SECRET_FIELD, secretFields } from './codegen.ts';
 import { expected, formFields, isIdLike, isLinkable, isObject, isQueryHash, leaves, parseJson } from './correlate.ts';
 import type { JsonScalar, Link, Step } from './types.ts';

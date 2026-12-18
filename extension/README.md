@@ -397,32 +397,32 @@ The end-to-end check against the demo site is in `demo/`: it builds the site, ge
 npm ci && cd demo && npm install && npm test
 ```
 
-The same command runs the panel's own tests (`demo/tests/panel.spec.ts`) and those of the recorded clicks (`demo/tests/clicks.spec.ts`), presses without a click (`demo/tests/presses.spec.ts`), the way elements are found (`demo/tests/locators.spec.ts`) and the browser test (`demo/tests/browser.spec.ts` and `demo/tests/browser-rows.spec.ts`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
+The same command runs the panel's own tests (`demo/tests/panel*.spec.ts`) and those of the recorded clicks (`demo/tests/clicks*.spec.ts`), presses without a click (`demo/tests/presses.spec.ts`), the way elements are found (`demo/tests/locators.spec.ts`) and the browser test (`demo/tests/browser*.spec.ts`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
 
 ## Files
 
 Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` file for each `.ts` file, with the other three as they are.
 
 - `manifest.json`, `devtools.html`, `devtools.ts`: register the DevTools panel
-- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`
+- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`. `panel-parts.ts` holds the elements of the page and the small parts of it
 - `lib/recording.ts`: from a recording to its steps, links and scripts, and to and from a HAR file
-- `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again. The only code that runs there
+- `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again (`lib/recorder-locators.ts`) and for what an element is and how it is named (`lib/recorder-elements.ts`). The only code that runs there
 - `lib/actions.ts`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
-- `lib/redact.ts`: takes the secrets out of a recording that is saved
+- `lib/redact.ts`: takes the secrets out of a recording that is saved, with `lib/redact-text.ts` (secrets inside a text, and their stand-ins)
 - `lib/headers.ts`: which recorded request headers a script sends, which are a secret and which are left out
 - `lib/har.ts`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.ts`: finds the links, and the values that only a left-out step returned
-- `lib/plan.ts`: works out what a script needs, how it is run, and each step in words
+- `lib/plan.ts`: works out what a script needs, and each step in words, with `lib/plan-fields.ts` (the fields of a request and the names of their variables) and `lib/run-command.ts` (how a script is run)
 - `lib/codegen.ts`, `lib/bash.ts`: write the TypeScript script and the bash script
 - `lib/calls.ts`: which recorded calls are equal, and how the browser test tells calls with one name apart
 - `lib/records.ts`: the variables of the browser test for records that were there before
 - `lib/timers.ts`: which recorded calls came from a timer of the page
 - `lib/playwright.ts`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
-- `lib/browser-test.ts`: writes the browser test from the actions and their calls, with `lib/browser-plan.ts` (which calls each action waits for, and where the ids come from) and `lib/browser-helpers.ts` (the helpers the test brings with it)
-- `lib/refusals.ts`: which calls of a chain must be refused when something is missing, what counts as refused, and the choices saved for it
-- `lib/refusal-test.ts`: writes the refusal test
+- `lib/browser-test.ts`: writes the browser test from the actions and their calls, with `lib/browser-calls.ts` (which calls each action waits for), `lib/browser-plan.ts` (the plan of the test, and where the ids come from) and `lib/browser-helpers.ts` (the helpers the test brings with it)
+- `lib/refusals.ts`: which calls of a chain must be refused when something is missing, what counts as refused, and the choices saved for it, with `lib/refusal-steps.ts` (what each recorded call is and holds)
+- `lib/refusal-test.ts`: writes the refusal test, with `lib/refusal-helpers.ts` (the helpers the test brings with it)
 - `lib/fields.ts`: the names and types of the fields in each response, and the check both Playwright tests make with them
 - `lib/types.ts`: the types that more than one module uses
 - `test/`: the tests, the hashes of what the code before the port to TypeScript wrote (`baseline.json`), a file that it saved (`saved/`) and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
-The `lib/` modules are pure (no `chrome.*`), so their tests run in Node. The exceptions are the functions in `recorder.ts`, which need a page.
+The `lib/` modules are pure (no `chrome.*`), so their tests run in Node. The exceptions are the functions in the three `recorder` modules, which need a page.

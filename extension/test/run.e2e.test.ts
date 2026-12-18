@@ -1,5 +1,6 @@
 // End-to-end: a generated script is started the way its own run line says, with the lowest Node version it
 // names, against a local server that asks for a bearer token. Covers a token that expired since the recording.
+
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';

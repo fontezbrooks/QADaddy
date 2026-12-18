@@ -1,6 +1,7 @@
 // No script takes a value that the computer has for something else, such as GITHUB_TOKEN: the name of each variable whose value goes
 // to the site begins with QADADDY_. The bash and the TypeScript script are started as a person starts them, against a local
 // server. The Playwright, the refusal and the browser test run against stand-ins.
+
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';

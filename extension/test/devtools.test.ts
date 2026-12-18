@@ -1,5 +1,6 @@
 // The page that adds the panel to DevTools, as the build gives it to Chrome. It loads its script as a classic one, in which
 // an `import` or an `export` is a syntax error: then there is no QADaddy tab, and nothing says why.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

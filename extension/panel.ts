@@ -1,41 +1,22 @@
 // The DevTools panel: the only file (with devtools.ts) that touches chrome.*.
 // Recording stores raw HAR entries; everything shown is derived from them by the pure modules in lib/.
+
 import { actionNote, actionText, addEvents, callsByAction, withVariables } from './lib/actions.ts';
 import { addEntry, hiddenOrigins, isApiEntry, originOf, parseOrigins } from './lib/har.ts';
-import { expected, formFields, parseJson } from './lib/correlate.ts';
-import { blockerAdvice, blockers, cookieNote, hardCoded, howToRun } from './lib/codegen.ts';
+import { expected } from './lib/correlate.ts';
+import { blockerAdvice, blockers, cookieNote, hardCoded } from './lib/codegen.ts';
 import { parseFields } from './lib/fields.ts';
-import { childOf, itemAt } from './lib/browser-plan.ts';
+import { itemAt } from './lib/browser-plan.ts';
 import { recorderCall } from './lib/recorder.ts';
-import { GENERATORS, browserTest, chainOf, fileName, fromHar, refusalTest, toHar } from './lib/recording.ts';
-import { DEFAULT_STATUSES, KINDS, parseStatuses } from './lib/refusals.ts';
-
-import type { RefusalTest } from './lib/refusal-test.ts';
-import type { Choices, Entry, HowToRun, JsonPath, Link, RecordedAction, Recording, Step, Target } from './lib/types.ts';
+import { browserTest, chainOf, fileName, fromHar, refusalTest, toHar } from './lib/recording.ts';
+import { DEFAULT_STATUSES, KINDS } from './lib/refusals.ts';
+import type { Entry, RecordedAction, Recording, Step } from './lib/types.ts';
+import { ui, el, shorten, jsonPath, describeTarget, currentRefusals, download, messageOf, requestCount, requestText, removeButton, renderRefusals, chosenLanguage, generated, isChecked } from './panel-parts.ts';
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
 const CLICKS_MS = 100; // how often the clicks are fetched from the page
 const LAST_CLICKS_TRIES = 100; // after Stop, while a page is still loading
-const MAX_VALUE_CHARS = 18;
-const DOWNLOAD_MS = 10_000; // how long the address of a download stays valid
-
-/** The element of panel.html with this id, of this kind. Without it the panel cannot work, so it says at once which one is missing. */
-function element<T extends HTMLElement>(id: string, kind: new () => T): T {
-  const found = document.getElementById(id);
-  if (found instanceof kind) return found;
-  throw new Error(`panel.html has no ${kind.name} with the id "${id}".`);
-}
-const input = (id: string): HTMLInputElement => element(id, HTMLInputElement);
-const button = (id: string): HTMLButtonElement => element(id, HTMLButtonElement);
-const box = (id: string): HTMLElement => element(id, HTMLElement);
-const ui = {
-  clicks: input('clicks'), clicksNote: box('clicks-note'), origins: input('origins'), seconds: input('seconds'), toggle: button('toggle'), clear: button('clear'), status: box('status'), hidden: box('hidden'),
-  save: button('save'), open: button('open'), file: input('file'), saved: box('saved'), redactNote: box('redact-note'), skipFields: input('skip-fields'), skipFieldsRow: box('skip-fields-row'),
-  steps: box('steps'), links: box('links'), unlinked: box('unlinked'), note: box('note'), browserNote: box('browser-note'), redact: input('redact'), copy: button('copy'), copied: box('copied'), run: box('run'), output: element('output', HTMLTextAreaElement),
-  refusalsRow: box('refusals-row'), openCalls: input('open-calls'), statusesError: box('statuses-error'), refusalNotes: box('refusal-notes'),
-  statuses: { noSignIn: input('statuses-noSignIn'), noToken: input('statuses-noToken'), otherUser: input('statuses-otherUser') } satisfies Record<keyof typeof DEFAULT_STATUSES, HTMLInputElement>,
-};
 
 interface Message { text: string; isError: boolean }
 type Timer = ReturnType<typeof setInterval>;
@@ -82,23 +63,6 @@ function renderSoon(): void {
     pendingRender = null;
     render();
   }, RENDER_DELAY_MS);
-}
-
-function el<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, props: Partial<HTMLElementTagNameMap[Tag]> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[Tag] {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-
-const shorten = (value: string): string => (value.length > MAX_VALUE_CHARS ? `${value.slice(0, MAX_VALUE_CHARS)}…` : value);
-const jsonPath = (path: JsonPath): string => path.map((key) => (typeof key === 'number' ? `[${key}]` : `.${key}`)).join('');
-
-function describeTarget({ toStep, where, at }: Target, steps: Step[]): string {
-  if (where === 'path') return `step ${toStep + 1} URL path`;
-  if (where === 'query') return `step ${toStep + 1} query "${[...new URL(itemAt(steps, toStep).url).searchParams.keys()][at]}"`;
-  if (where === 'header') return `step ${toStep + 1} header "${itemAt(itemAt(steps, toStep).headers, at).name}"`;
-  if (where === 'form') return `step ${toStep + 1} form field "${itemAt(expected(formFields(itemAt(steps, toStep)) ?? undefined, 'a form body').fields, at).name}"`;
-  return `step ${toStep + 1} body ${jsonPath(at)}`;
 }
 
 // ---------- recording ----------
@@ -177,12 +141,6 @@ function clearRecording(): void {
 
 // ---------- saving and opening ----------
 
-// The choices for the refusal test. An empty box means the statuses that it shows.
-const currentRefusals = (): Choices => ({
-  statuses: Object.fromEntries(KINDS.map(({ id }): [string, number[]] => [id, parseStatuses(ui.statuses[id].value).statuses]).filter(([, statuses]) => statuses.length > 0)),
-  openCalls: parseFields(ui.openCalls.value),
-});
-
 const currentRecording = (): Recording => ({
   entries: state.entries, origins: parseOrigins(ui.origins.value).origins, untickedLinks: [...state.disabledLinks], skipFields: parseFields(ui.skipFields.value),
   refusals: currentRefusals(), actions: state.actions, isCleaned: state.isCleaned,
@@ -196,16 +154,6 @@ function savedMessage(name: string, count: number, { removed, isSameScript }: { 
   const text = `${start} ${secrets} Names, email addresses and other values are still in it.`;
   return isSameScript ? { text, isError: false } : { text: `${text} A step sends a removed secret as it was recorded. Scripts made from this file will send a stand-in there.`, isError: true };
 }
-
-// A plain download link needs no permission. showSaveFilePicker is refused in a DevTools panel.
-function download(name: string, text: string): void {
-  const href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  el('a', { href, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(href), DOWNLOAD_MS);
-}
-
-// What a caught error says, as `${error.message}` read it. All that is thrown here is an Error, which the compiler cannot know.
-const messageOf = (error: unknown): string => `${typeof error === 'object' && error !== null && 'message' in error ? error.message : undefined}`;
 
 function saveRecording(): void {
   try {
@@ -237,8 +185,6 @@ async function openRecording(): Promise<void> {
 
 // ---------- rendering ----------
 
-const requestCount = (count: number, word = ''): string => `${count} ${word}request${count === 1 ? '' : 's'}`;
-
 function statusText(count: number, leftOut: number, hiddenCount: number, invalidOrigins: string[]): string {
   if (state.error) return state.error;
   if (invalidOrigins.length > 0) return `Not a valid origin: ${invalidOrigins.join(', ')}. Use the form https://example.com`;
@@ -262,22 +208,12 @@ function keepOrigin(origin: string): void {
   render();
 }
 
-// What a request is, in words. With several addresses the path alone does not say where it went, and in
-// GraphQL every path is the same, so the operation is named.
-function requestText({ method, url, body }: Step, isOneAddress: boolean): string {
-  const { origin, pathname, search } = new URL(url);
-  const operation = childOf(parseJson(body), 'operationName');
-  return `${method} ${isOneAddress ? '' : origin}${pathname}${search}${typeof operation === 'string' ? ` ${operation}` : ''}`;
-}
-
 function toggleLink(key: string, isEnabled: boolean): void {
   const disabledLinks = new Set(state.disabledLinks);
   if (isEnabled) disabledLinks.delete(key);
   else disabledLinks.add(key);
   setState({ disabledLinks });
 }
-
-const removeButton = (title: string, ariaLabel: string, onclick: () => void): HTMLButtonElement => el('button', { type: 'button', className: 'remove', title, ariaLabel, onclick }, '×');
 
 function stepItem(step: Step, index: number, entry: Entry, isOneAddress: boolean): HTMLLIElement {
   const request = [el('code', {}, requestText(step, isOneAddress)), el('span', { className: step.status >= 400 ? 'error' : 'muted' }, ` → ${step.status}`)];
@@ -297,43 +233,6 @@ function actionItem(actions: RecordedAction[], index: number, firstStep: number 
     ...(note === '' ? [] : [' ', el('span', { className: 'note muted' }, note)]),
     removeButton('Remove this action from the list', `Remove: ${text}`, () => removeAction(index)),
     ...(calls.length === 0 ? [] : [el('ol', { start: expected(firstStep, 'the number of the first call') + 1 }, ...calls)]));
-}
-
-const callCount = (count: number): string => `${count} call${count === 1 ? '' : 's'}`;
-
-// What the refusal test sends, and what it cannot test, one line each.
-function refusalLines({ run, calls, notes, noSignIn, summary, second }: RefusalTest): string[] {
-  const count = (mark: string): number => calls.filter(({ kind }) => kind === mark).length;
-  const sent: [number, string][] = [[count('no sign-in'), 'without sign-in'], [count('no CSRF token'), 'without the CSRF token'], [second.calls, 'as another user, with the account in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2']];
-  const missing = noSignIn === '' ? [] : [noSignIn];
-  if (run === null) return [...missing, ...notes.map((note) => `Not tested: ${note}`)];
-  return [
-    ...missing,
-    `Sends ${sent.filter(([number]) => number > 0).map(([number, how]) => `${callCount(number)} ${how}`).join(', ')}. One that is not refused does its work: use a test system only, with accounts made for testing.`,
-    summary,
-    ...(second.reason === '' ? [] : [`Not tested as another user: ${second.reason}`]), ...notes.map((note) => `Not tested: ${note}`),
-  ];
-}
-
-function renderRefusals(script: RefusalTest | null): void {
-  ui.refusalsRow.hidden = script === null;
-  const invalid = KINDS.flatMap(({ id }) => parseStatuses(ui.statuses[id].value).invalid);
-  ui.statusesError.textContent = invalid.length === 0 ? '' : `Not the status of a refusal: ${invalid.join(', ')}. 2xx, 400, 408, 422, 429 and 5xx never count as one.`;
-  ui.refusalNotes.replaceChildren(...(script === null ? [] : refusalLines(script)).map((line) => el('li', {}, line)));
-}
-
-// The output that is chosen: the value of the radio button that is checked. Without one, reading it fails as before.
-function chosenLanguage(): string {
-  const chosen = document.querySelector('input[name="language"]:checked');
-  if (chosen instanceof HTMLInputElement) return chosen.value;
-  throw new TypeError('No output is chosen.');
-}
-
-// The script of a plain generator. A value of panel.html that names none fails as calling it did before.
-const isGenerated = (language: string): language is keyof typeof GENERATORS => Object.hasOwn(GENERATORS, language);
-function generated(language: string, steps: Step[], links: Link[], options: { redact: boolean; skipFields: string[] }): { text: string; run: HowToRun | null; note: string } {
-  if (!isGenerated(language)) throw new TypeError(`No output is called ${language}.`);
-  return { text: GENERATORS[language](steps, links, options), run: howToRun(language, steps, links, options), note: cookieNote(steps) };
 }
 
 function render(): void {
@@ -396,9 +295,6 @@ function render(): void {
   ui.output.value = script.text;
   ui.run.replaceChildren(...(run === null ? [] : [`${run.intro} `, el('code', {}, run.command)]));
 }
-
-// Whether the box of a link is ticked: the target of its change event.
-const isChecked = (target: EventTarget | null): boolean => target instanceof HTMLInputElement && target.checked;
 
 function copyOutput(): void {
   // execCommand works in DevTools panels, where navigator.clipboard is often blocked.

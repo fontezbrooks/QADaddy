@@ -1,5 +1,6 @@
 // The rules for the files of this repository: TypeScript only, no file over 800 lines and no way around the type check. New
 // files count before they are committed. That the code that runs in Chrome uses no Node API, `npm run typecheck` checks.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

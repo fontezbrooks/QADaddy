@@ -1,4 +1,5 @@
 // Shared plumbing for the JSON route handlers: API key or session check, CSRF token check, JSON bodies and the response envelope.
+
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { getAuth } from './auth';
 import { HttpError, type JsonObject } from './validation';

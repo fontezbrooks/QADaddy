@@ -1,5 +1,6 @@
 // A stand-in for @playwright/test and its request context, so that a generated test can run with nothing installed.
 // demo/tests/playwright.spec.mjs runs the tests with the real one.
+
 import { before, after } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

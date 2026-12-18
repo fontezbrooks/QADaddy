@@ -1,6 +1,7 @@
 // Pure: turns HAR entries (as delivered by chrome.devtools.network, with the
 // response body stored in response.content.text) into the steps the correlator
 // and generators work on. No chrome.* calls here.
+
 import { expected, isObject } from './correlate.ts';
 import { joinRepeated } from './headers.ts';
 import type { Content, Cookie, Entry, PostData, Step } from './types.ts';

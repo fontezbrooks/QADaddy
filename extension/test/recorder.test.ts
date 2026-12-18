@@ -1,5 +1,6 @@
 // The recorder is sent to the page as text, so nothing from outside that text may be used in it. It is checked as it is
 // written and as the build gives it to the panel: a helper function that a compiler adds would break it in every page.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

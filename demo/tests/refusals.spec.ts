@@ -2,32 +2,19 @@
 // refused is refused, and against the same site with one fault (brokenSite in proxy.ts), which the run has to name.
 // Both accounts are made here. Needs no browser. Run alone:
 //   node --test tests/refusals.spec.ts
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import { inflateRawSync } from 'node:zlib';
-import { fromHar, refusalTest, toHar } from '../../extension/lib/recording.ts';
+import { refusalTest } from '../../extension/lib/recording.ts';
 import type { Entry, Recording } from '../../extension/lib/types.ts';
-import { get, itemAt, parse, recordOf, text as textOf, there } from '../../extension/test/helpers.ts';
-import { type Fault, brokenSite, filesUnder, listen } from './proxy.ts';
-import { ranOf } from './reading.ts';
+import { get, itemAt, recordOf, text as textOf, there } from '../../extension/test/helpers.ts';
+import { type Fault, brokenSite } from './proxy.ts';
 import { type Site, build, start } from './site.ts';
-
-const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const CLI = join(ROOT, 'dist/cli/qadaddy.js');
-const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
-const FIRST = { name: 'First', email: 'first@example.com', password: 'first-test-password' };
-const SECOND = { name: 'Second', email: 'second@example.com', password: 'second-test-password' };
-const ENV = { QADADDY_EMAIL: FIRST.email, QADADDY_PASSWORD: FIRST.password };
-const BOTH = { ...ENV, QADADDY_EMAIL_2: SECOND.email, QADADDY_PASSWORD_2: SECOND.password };
-// Nothing of the caller's shell may stand in for a value the test should ask for, or change what Playwright prints.
-const { QADADDY_COOKIE: ignored1, QADADDY_EMAIL: ignored2, QADADDY_PASSWORD: ignored3, QADADDY_EMAIL_2: ignored4, QADADDY_PASSWORD_2: ignored5, BASE_URL: ignored6, CI: ignored7, ...cleanEnv } = process.env;
+import { NODE_MODULES, FIRST, SECOND, ENV, BOTH, fixture, save, run, inReport, writtenIn } from './refusals-shared.ts';
 
 let dir: string;
 let app: Site;
@@ -46,9 +33,6 @@ after(async () => {
   await app?.stop();
   rmSync(dir, { recursive: true, force: true });
 });
-
-const fixture = (name: string): Recording => fromHar(readFileSync(new URL(`../../extension/test/fixtures/demo-${name}-chain.har.json`, import.meta.url), 'utf8'));
-const save = (recording: Recording): string => toHar(recording, { version: '0.1.0' }).text;
 
 /** The recording with a `GET` of `path` after the call that `isBefore` finds, sent with the same cookie. `path` gets the address of that call. */
 function withRead(recording: Recording, isBefore: (entry: Entry) => boolean, path: (url: URL) => string): Recording {
@@ -72,33 +56,6 @@ function makeProject(recordings: Record<string, Recording>): string {
   writeFileSync(join(folder, 'package.json'), '{"private":true}');
   for (const [name, recording] of Object.entries(recordings)) writeFileSync(join(folder, `${name}.har.json`), save(recording));
   return folder;
-}
-
-const exec = promisify(execFile);
-/** Runs the tool in `folder`, as a person does. */
-async function run(folder: string, names: string[], env: NodeJS.ProcessEnv, options: string[] = [], command = [CLI]): Promise<{ code: unknown; printed: string }> {
-  const args = [...command, 'run', '--refusals', ...names.map((name) => `${name}.har.json`), ...(options.length > 0 ? ['--', ...options] : [])];
-  const result = await ranOf(exec(process.execPath, args, { cwd: folder, env: { ...cleanEnv, PLAYWRIGHT_HTML_OPEN: 'never', ...env }, maxBuffer: 1e8 }));
-  return { code: result.code, printed: `${result.stdout}${result.stderr}` };
-}
-
-/** The texts inside a zip file, as Playwright puts one into its HTML report. */
-function unzipped(zip: Buffer): string[] {
-  const texts: string[] = [];
-  for (let at = zip.indexOf('PK\x01\x02', 0, 'latin1'); at !== -1; at = zip.indexOf('PK\x01\x02', at + 4, 'latin1')) {
-    const [method, size, local] = [zip.readUInt16LE(at + 10), zip.readUInt32LE(at + 20), zip.readUInt32LE(at + 42)];
-    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
-    const data = zip.subarray(start, start + size);
-    texts.push((method === 0 ? data : inflateRawSync(data)).toString());
-  }
-  return texts;
-}
-const inReport = (html: string): string[] => [...html.matchAll(/data:application\/zip;base64,([A-Za-z0-9+/=]+)/g)].flatMap(([, data = '']) => unzipped(Buffer.from(data, 'base64')));
-
-/** Everything that a run wrote in `folder`: the tests, the results, and the HTML report, when there is one, with what is packed in it. */
-function writtenIn(folder: string): string {
-  const files = ['.qadaddy', 'playwright-report'].filter((name) => existsSync(join(folder, name))).flatMap((name) => filesUnder(join(folder, name)).map((file) => readFileSync(file, 'utf8')));
-  return [...files, ...files.flatMap(inReport)].join('\n');
 }
 
 // ---------- the healthy site ----------
@@ -235,120 +192,6 @@ test('a fault that only looks like a refusal is found: without its own token the
 
     assert.equal(code, 1);
     assert.match(printed, /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused as another user\.\s+It was sent by the second user, signed in with QADADDY_EMAIL_2, with the record of the first user from step 10, and the site answered 201\./);
-  } finally {
-    await site.stop();
-  }
-});
-
-// ---------- a recording without its sign-in ----------
-
-test('a site whose sign-in is at another address: the call that the page sent before it is no false alarm, and a hole behind it is found', async () => {
-  const TOKEN = 'Bearer token-from-elsewhere-123';
-  const ask = (operationName: string, at: number, isSignedIn: boolean, data: object, setCookie?: string): Entry => ({
-    startedDateTime: new Date(Date.UTC(2026, 11, 14, 18, 0, at)).toISOString(), time: 5,
-    request: { method: 'POST', url: 'http://localhost:3000/graphql', headers: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Accept-Encoding', value: 'gzip' }, ...(at > 0 ? [{ name: 'Cookie', value: 'visit=abc' }] : []), ...(isSignedIn ? [{ name: 'Authorization', value: TOKEN }] : [])], postData: { mimeType: 'application/json', text: JSON.stringify({ operationName, query: `query ${operationName} { x }`, variables: { at } }) } },
-    response: { status: 200, headers: setCookie ? [{ name: 'Set-Cookie', value: setCookie }] : [], content: { mimeType: 'application/json', text: JSON.stringify({ data }) } },
-  });
-  const entries = [ask('Hello', 0, false, { a: 1 }, 'visit=abc; Path=/'), ask('Flags', 1, false, { a: 1 }), ask('Me', 2, true, { a: 1 }), ask('Notes', 3, true, { a: 1 }), ask('Flags', 4, true, { a: 1 })];
-  const folder = makeProject({});
-  writeFileSync(join(folder, 'app.har.json'), save(fromHar(JSON.stringify({ log: { entries } }))));
-  const siteWith = (open: string[]) => listen((call, response) => {
-    const operationName = textOf(get(parse(call.body), 'operationName'), 'the name of the operation');
-    const isOpen = call.headers.authorization === TOKEN || open.includes(operationName);
-    response.writeHead(200, { 'Content-Type': 'application/json', ...(operationName === 'Hello' ? { 'Set-Cookie': 'visit=new; Path=/' } : {}) }).end(isOpen ? '{"data":{"a":1}}' : '{"errors":[{"message":"Unauthorized"}]}');
-  });
-  const play = async (open: string[]) => {
-    const site = await siteWith(open);
-    try { return await run(folder, ['app'], { QADADDY_AUTHORIZATION: TOKEN, BASE_URL: site.base }); } finally { await site.stop(); }
-  };
-
-  const strict = await play(['Hello']);
-  const healthy = await play(['Hello', 'Flags']);
-  const broken = await play(['Hello', 'Flags', 'Me']);
-
-  // The recording shows that the page gets Flags before the sign-in. A site that refuses it there fails at the real call, not at a refused one.
-  assert.doesNotMatch(strict.printed, /was NOT refused/);
-  assert.match(healthy.printed, /qadaddy: app\.har\.json: The recording holds no sign-in/);
-  assert.match(healthy.printed, /Of 5 recorded calls 3 are tested\. 1 is left out, and the reasons are listed\. 1 was sent without a session/);
-  assert.deepEqual(healthy.printed.match(/Step \d+, .* was NOT refused .*/g), ['Step 5, POST /graphql Flags, was NOT refused without sign-in.']);
-  assert.match(healthy.printed, /The page sends this call before the sign-in too, so it may be open on purpose\./);
-  assert.deepEqual(broken.printed.match(/Step \d+, .* was NOT refused .*/g), ['Step 3, POST /graphql Me, was NOT refused without sign-in.', 'Step 5, POST /graphql Flags, was NOT refused without sign-in.']);
-  assert.equal(broken.printed.match(/The page sends this call before the sign-in too/g)?.length, 1);
-});
-
-// ---------- accounts, and a site that does not answer ----------
-
-test('the wrong password of the second account, and one account twice, are said in a clear line', async () => {
-  const folder = makeProject({ csrf: fixture('csrf') });
-
-  const wrong = await run(folder, ['csrf'], { ...BOTH, QADADDY_PASSWORD_2: 'a-wrong-password', BASE_URL: app.base });
-  const twice = await run(folder, ['csrf'], { ...BOTH, QADADDY_EMAIL_2: FIRST.email, BASE_URL: app.base });
-
-  assert.equal(wrong.code, 1);
-  assert.match(wrong.printed, /NOT tested as another user: step 13, POST \/api\/rooms\/\*\/assets\.\s+The second user could not do step 1 \(POST \/api\/auth\/sign-in\/email\) itself: the site answered 401\. Check QADADDY_EMAIL_2 and QADADDY_PASSWORD_2\./);
-  assert.doesNotMatch(wrong.printed + writtenIn(folder), /a-wrong-password/);
-  assert.equal(twice.code, 2);
-  assert.equal(twice.printed, 'qadaddy: csrf.har.json: QADADDY_EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.\n');
-});
-
-test('a refused call that gets no answer is not a refusal, and its cookie and token are not printed', async () => {
-  // Hangs up on every write without a token, and passes the rest on.
-  const site = await brokenSite(app, 'none');
-  const gate = await listen((call, response) => {
-    if (call.method === 'POST' && !call.url.startsWith('/api/auth/') && !call.headers['x-csrf-token']) {
-      response.destroy();
-      return;
-    }
-    fetch(site.base + call.url, { method: call.method, headers: Object.fromEntries(Object.entries(call.headers).filter(([name]) => !['host', 'connection', 'content-length'].includes(name)).map(([name, value]) => [name, String(value)])), ...(call.body ? { body: call.body } : {}) })
-      .then(async (answer) => response.writeHead(answer.status, { 'content-type': 'application/json', 'set-cookie': answer.headers.getSetCookie() }).end(await answer.text()));
-  });
-  try {
-    const folder = makeProject({ csrf: fixture('csrf') });
-    const { code, printed } = await run(folder, ['csrf'], { ...ENV, BASE_URL: gate.base });
-
-    assert.equal(code, 1);
-    assert.match(printed, /Step 7, POST \/api\/assets: it is not clear whether this is refused without the CSRF token\.\s+It was sent by the first user, signed in, without the CSRF token, and there was no answer\./);
-    assert.doesNotMatch(printed + writtenIn(folder), /session_token=|Call log/);
-  } finally {
-    await gate.stop();
-    await site.stop();
-  }
-});
-
-// ---------- the file, and the package ----------
-
-test('the refusal tests of all chains pass a strict tsc', async () => {
-  const folder = makeProject({});
-  for (const name of ['csrf', 'api-key', 'share', 'action', 'signin']) writeFileSync(join(folder, `${name}.spec.ts`), refusalTest(fixture(name)).text);
-  writeFileSync(join(folder, 'tsconfig.json'), JSON.stringify({
-    compilerOptions: { strict: true, noUncheckedIndexedAccess: true, noEmit: true, skipLibCheck: true, module: 'nodenext', types: [] }, include: ['*.spec.ts'],
-  }));
-
-  const result = await ranOf(exec(process.execPath, [join(NODE_MODULES, 'typescript/bin/tsc'), '-p', folder]));
-
-  assert.equal(result.stdout + result.stderr, '');
-});
-
-test('the tool works from its packed file, installed in an empty folder: a healthy site passes, a fault is found', async () => {
-  const folder = join(dir, randomUUID());
-  mkdirSync(folder);
-  const npmEnv = Object.fromEntries(Object.entries(cleanEnv).filter(([name]) => !/^npm_/i.test(name)));
-  // Without --ignore-scripts npm would build dist/ again, under the other spec files that use it at the same time.
-  const [packedFile] = [parse((await exec('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', folder], { cwd: ROOT, env: npmEnv })).stdout)].flat();
-  const filename = textOf(get(packedFile, 'filename'), 'the name of the packed file');
-  writeFileSync(join(folder, 'package.json'), '{"private":true}');
-  await exec('npm', ['install', '-D', '--offline', '--no-audit', '--no-fund', `./${filename}`], { cwd: folder, env: npmEnv });
-  for (const name of ['@playwright', 'playwright', 'playwright-core']) symlinkSync(join(NODE_MODULES, name), join(folder, 'node_modules', name));
-  writeFileSync(join(folder, 'csrf.har.json'), save(fixture('csrf')));
-  const packed = [join(folder, 'node_modules/qadaddy/dist/cli/qadaddy.js')];
-  const site = await brokenSite(app, 'write');
-  try {
-    const healthy = await run(folder, ['csrf'], { ...BOTH, BASE_URL: app.base }, [], packed);
-    const broken = await run(folder, ['csrf'], { ...BOTH, BASE_URL: site.base }, [], packed);
-
-    assert.equal(healthy.code, 0, healthy.printed);
-    assert.equal(broken.code, 1, broken.printed);
-    assert.match(broken.printed, /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused as another user/);
   } finally {
     await site.stop();
   }

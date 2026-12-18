@@ -1,6 +1,7 @@
 // The links and the scripts of the fixture recorded on demo/ (the Next.js site with real sign-in). Pure: no server needed. What the
 // fixture holds is checked in fixtures.test.ts.
 // The end-to-end replay of this fixture is demo/tests/replay.spec.mjs.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

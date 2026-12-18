@@ -1,4 +1,5 @@
 // Which calls a timer of the page made (lib/timers.ts). What the browser test does with that is in browser-test.test.ts.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { timerCalls } from '../lib/timers.ts';

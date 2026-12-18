@@ -46,7 +46,7 @@ The tests use the extension and the command line tool as they are built, and bui
 npm test
 ```
 
-This also checks the types of the tests, builds the app once, starts it with `next start` on a free port with a temporary database, and runs 335 tests: over HTTP the API tests (`tests/api.spec.ts`), the Server Action tests (`tests/actions.spec.ts`), the replay (`tests/replay.spec.ts`), the replay against a session cookie that changes (`tests/rotation.spec.ts`), the replay as a Playwright test (`tests/playwright.spec.ts`), the command line tool (`tests/cli.spec.ts`) and the 15 of the refusal test (`tests/refusals.spec.ts`), and in a browser the 28 tests of the extension's panel (`tests/panel.spec.ts`), the 24 of recording clicks (`tests/clicks.spec.ts`), the 33 of presses that give no usable click (`tests/presses.spec.ts`), the 48 of finding an element again (`tests/locators.spec.ts`), the 54 of the written browser test (`tests/browser.spec.ts` and `tests/browser-rows.spec.ts`) and the 6 of that test from the command line (`tests/cli-browser.spec.ts`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. `npm test` at the repo root does not run these tests.
+This also checks the types of the tests, builds the app once, starts it with `next start` on a free port with a temporary database, and runs 335 tests: over HTTP the API tests (`tests/api*.spec.ts`), the Server Action tests (`tests/actions.spec.ts`), the replay (`tests/replay*.spec.ts`), the replay against a session cookie that changes (`tests/rotation.spec.ts`), the replay as a Playwright test (`tests/playwright*.spec.ts`), the command line tool (`tests/cli.spec.ts`) and the 15 of the refusal test (`tests/refusals*.spec.ts`), and in a browser the 28 tests of the extension's panel (`tests/panel*.spec.ts`), the 24 of recording clicks (`tests/clicks*.spec.ts`), the 33 of presses that give no usable click (`tests/presses.spec.ts`), the 48 of finding an element again (`tests/locators.spec.ts`), the 54 of the written browser test (`tests/browser*.spec.ts`) and the 6 of that test from the command line (`tests/cli-browser.spec.ts`). The tests in a browser need a Chromium (`npx playwright-core install chromium`, or set `CHROMIUM` to one you have) and are skipped without it; any Chromium will do, headless. Set `SKIP_BUILD=1` to reuse the last build. `npm test` at the repo root does not run these tests.
 
 The replay takes the recordings in `../extension/test/fixtures/`, generates the bash and TypeScript scripts with the extension's own code, and runs them against this site. It needs `bash`, `curl` and `jq`.
 
@@ -344,20 +344,20 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 - `lib/validation.ts`: input checks
 - `lib/schema.ts`, `lib/db.ts`, `drizzle/`: tables, the connection and the SQL migrations. After changing `lib/schema.ts`, run `npm run db:generate`
 - `lib/auth.ts`, `instrumentation.ts`: Better Auth setup with the API key plugin, and the demo user, seeded at startup
-- `tests/api.spec.ts`: the API tests
+- `tests/api.spec.ts`, `tests/api-keys.spec.ts`, `tests/api-invites.spec.ts`: the API tests, with `tests/api-client.ts`
 - `tests/actions.spec.ts`: the Server Action tests. They read the action's id from the build
-- `tests/panel.spec.ts`: the extension's panel in a browser, fed with a recorded fixture
-- `tests/clicks.spec.ts`: recording clicks: the panel beside a page of this site, or beside small pages made in the test
-- `tests/clicks-page.ts`: the page with the panel beside it, for the tests of recorded clicks
+- `tests/panel.spec.ts`, `tests/panel-files.spec.ts`: the extension's panel in a browser, fed with a recorded fixture
+- `tests/clicks.spec.ts`, `tests/clicks-secrets.spec.ts`: recording clicks: the panel beside a page of this site, or beside small pages made in the test
+- `tests/clicks-page.ts`: the page with the panel beside it, for the tests of recorded clicks. `tests/clicks-survey.ts` goes through all its elements
 - `tests/presses.spec.ts`: what counts as a click when a list or a tab acts on the press, on small pages
 - `tests/locators.spec.ts`: the rules for finding an element again, checked with the real Playwright on small pages
-- `tests/browser.spec.ts`: records a chain on this site, and runs the browser test that the panel writes from it
-- `tests/browser-rows.spec.ts`: the same on small pages with rows, and with calls of one name
-- `tests/browser-project.ts`: the Playwright project that these two run the test in
+- `tests/browser.spec.ts`: records a chain on this site, and runs the browser test that the panel writes from it. `tests/browser-sites.spec.ts` does so on small sites
+- `tests/browser-rows.spec.ts`, `tests/browser-names.spec.ts`: the same on small pages with rows, and with calls of one name
+- `tests/browser-project.ts`: the Playwright project that these run the test in
 - `tests/panel-page.ts`: the Chromium and the small server that these use
-- `tests/replay.spec.ts`: runs the scripts generated from the recorded fixtures against this site
-- `tests/playwright.spec.ts`: runs the Playwright tests generated from those fixtures with the real test runner
-- `tests/refusals.spec.ts`: runs the refusal tests made from those fixtures against this site and against broken versions of it
+- `tests/replay.spec.ts`, `tests/replay-keys.spec.ts`: runs the scripts generated from the recorded fixtures against this site
+- `tests/playwright.spec.ts`: runs the Playwright tests generated from those fixtures with the real test runner. `tests/playwright-local.spec.ts` does so against a local server
+- `tests/refusals.spec.ts`, `tests/refusals-accounts.spec.ts`: runs the refusal tests made from those fixtures against this site and against broken versions of it
 - `tests/rotation.spec.ts`: runs the scripts against this site with `AUTH_ROTATE_SESSION=on`, where the session cookie changes part-way
 - `tests/site.ts`: builds and starts the site for the tests
 - `tests/reading.ts`: checks what the tests read from the site and from a program they ran

@@ -1,4 +1,5 @@
 // The stand-in for Playwright (stand-in.ts) runs scripts in the process of the tests. What it sets for one of them must not reach the next one.
+
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';

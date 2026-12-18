@@ -1,6 +1,7 @@
 // The recorded Accept header, in each kind of script that sends the calls itself. The site here answers JSON only when Accept
 // asks for JSON by name, and a page otherwise. The bash and the TypeScript script are started as a person starts them, against a
 // local server. The Playwright and the refusal test run against stand-ins.
+
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';

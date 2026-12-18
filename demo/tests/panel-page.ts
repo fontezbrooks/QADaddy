@@ -1,5 +1,6 @@
 // What the tests of the panel share: the Chromium they use, and a server for the files of the extension.
 // The tests are skipped when there is no Chromium:   npx playwright-core install chromium   or set CHROMIUM.
+
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import { extname, join, normalize } from 'node:path';

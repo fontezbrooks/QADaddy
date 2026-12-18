@@ -1,5 +1,6 @@
 // What real sites do that the demo does not: an API on another address than the page, calls that go
 // through a service worker, tokens and ids in other alphabets, GraphQL. Pure: no server.
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addEntry, entryToStep, hiddenOrigins, isApiEntry, parseOrigins, toSteps } from '../lib/har.ts';

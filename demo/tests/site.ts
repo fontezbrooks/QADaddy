@@ -1,6 +1,7 @@
 // Builds the demo and starts `next start` for the spec files and the fixture recorder.
 // Run as a script (`node tests/site.ts`) it only builds: `npm test` does that once, so
 // the spec files, which run side by side, do not each write to .next.
+
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';

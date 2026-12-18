@@ -1,6 +1,7 @@
 // No recorded value may become code in a script. Every field of a recording holds a marker here, written so that it would
 // call `leaked` if it got out of its quotes, its comment or its template literal. The bash script is run, with stand-ins
 // for curl and for `leaked`, and the TypeScript outputs are parsed. So a place that nobody thought of is found too.
+
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';

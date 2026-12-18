@@ -62,13 +62,14 @@ export const surveyLocators = async (
         el,
         ...(el.shadowRoot ? within(el.shadowRoot) : []),
       ]);
-    // Runs in the page, so it has to be in here.
-    const isShown = (el: Element) =>
-      el.checkVisibility({ visibilityProperty: true }) &&
-      el.getBoundingClientRect().width > 0 &&
-      el.getBoundingClientRect().height > 0;
     return within(document)
-      .filter((el) => el.matches(usable) && isShown(el))
+      .filter(
+        (el) =>
+          el.matches(usable) &&
+          el.checkVisibility({ visibilityProperty: true }) &&
+          el.getBoundingClientRect().width > 0 &&
+          el.getBoundingClientRect().height > 0
+      )
       .flatMap((el) =>
         [true, false].map((hasTestIds) => ({
           hasTestIds,
@@ -134,6 +135,18 @@ interface SurveyedRow {
   result: Exclude<Result, "missing"> | "no way" | "nothing to use";
 }
 
+/** The words in a text that can be the id of a record. */
+const idsIn = (text: string): string[] =>
+  [
+    ...(text.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu) ?? []),
+    ...text.split(/[^\w.~:+=-]+/u),
+    ...text.split(/[^A-Za-z0-9]+/u),
+  ].filter(
+    (word) =>
+      /^\d{6,}$/u.test(word) ||
+      (word.length >= 12 && /\d/u.test(word) && /[a-z]/iu.test(word))
+  );
+
 /**
  * The visible rows of a page. `known` are the values of the answers so far. Returns a list of { kind, places, isKnown, hasCopy, result }:
  * where ids stand ('text', 'link', 'attribute'), whether one of them is known, whether a hidden part of the page has a row with
@@ -151,18 +164,6 @@ export const surveyRows = async (
         window,
         Symbol.for("QADaddy recorder")
       );
-      // Runs in the page, so it has to be in here.
-      const idsIn = (text: string) =>
-        [
-          ...(text.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu) ??
-            []),
-          ...text.split(/[^\w.~:+=-]+/u),
-          ...text.split(/[^A-Za-z0-9]+/u),
-        ].filter(
-          (word) =>
-            /^\d{6,}$/u.test(word) ||
-            (word.length >= 12 && /\d/u.test(word) && /[a-z]/iu.test(word))
-        );
       const { copy = [], real = [] } = Object.groupBy(
         document.querySelectorAll(
           "li, tr, article, [role=listitem], [role=row], [role=treeitem]"
@@ -184,7 +185,7 @@ export const surveyRows = async (
               node
                 .getAttributeNames()
                 .filter(test)
-                .flatMap((name) => idsIn(node.getAttribute(name) ?? ""))
+                .map((name) => node.getAttribute(name) ?? "")
             );
           const used = all.find(
             (node) =>
@@ -196,17 +197,15 @@ export const surveyRows = async (
                 "li, tr, article, [role=listitem], [role=row], [role=treeitem]"
               ) === row
           );
-          const ids = {
-            text: idsIn(row.textContent),
+          const texts = {
+            text: [row.textContent],
             link: attributes((name) => name === "href"),
             attribute: attributes((name) => /^(?:id|data-.*)$/u.test(name)),
           };
           return {
             kind: row.getAttribute("role") ?? row.localName,
-            ids,
-            copied: Object.values(ids)
-              .flat()
-              .filter((id) => copies.includes(id)),
+            texts,
+            copies,
             ...(used ? lookUp(used, { hasWays: true }) : {}),
           };
         });
@@ -214,10 +213,20 @@ export const surveyRows = async (
     [USABLE, limit] as const
   );
   const list = await looked.evaluate((items) =>
-    items.map(({ kind, ids, copied, ways }) => ({ kind, ids, copied, ways }))
+    items.map(({ kind, texts, copies, ways }) => ({
+      kind,
+      texts,
+      copies,
+      ways,
+    }))
   );
   const checked = [];
-  for (const [at, { kind, ids, copied, ways }] of list.entries()) {
+  for (const [at, { kind, texts, copies, ways }] of list.entries()) {
+    const places = Object.entries(texts).map(([place, found]) => ({
+      place,
+      ids: found.flatMap(idsIn),
+    }));
+    const ids = places.flatMap((one) => one.ids);
     const way = ways?.find(({ rows }) => rows.every(({ id }) => known.has(id)));
     let result: SurveyedRow["result"] =
       ways === undefined ? "nothing to use" : "no way";
@@ -239,13 +248,11 @@ export const surveyRows = async (
     }
     checked.push({
       kind,
-      places: Object.entries(ids)
-        .filter(([, found]) => found.length > 0)
-        .map(([place]) => place),
-      isKnown: Object.values(ids)
-        .flat()
-        .some((id) => known.has(id)),
-      hasCopy: copied.some((id) => known.has(id)),
+      places: places
+        .filter((one) => one.ids.length > 0)
+        .map(({ place }) => place),
+      isKnown: ids.some((id) => known.has(id)),
+      hasCopy: ids.some((id) => copies.includes(id) && known.has(id)),
       result,
     });
   }

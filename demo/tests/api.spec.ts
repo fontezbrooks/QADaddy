@@ -350,7 +350,11 @@ test("rejects invalid asset input with 400", async () => {
     { type: "clock", name: "Bad zone", timezone: "Mars/Olympus" },
     { type: "ip_stream", name: "No url" },
     { type: "ip_stream", name: "Bad url", url: "not a url" },
-    { type: "video", name: "Bad scheme", url: "javascript:alert(1)" },
+    ...["javascript", "data", "file", "ftp"].map((scheme) => ({
+      type: "video",
+      name: `Bad scheme ${scheme}`,
+      url: `${scheme}:alert(1)`,
+    })),
     {
       type: "video",
       name: "Bad duration",

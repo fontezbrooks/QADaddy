@@ -21,8 +21,12 @@ const newFolder = (): string => {
   return folder;
 };
 
+// In a terminal `node --test` sets FORCE_COLOR for each test file. Set here too, so that these tests run the same everywhere.
+process.env['FORCE_COLOR'] = '1';
+
 // Without what npm and git tell the processes they start: these tests also run inside `npm publish` and could run in a hook.
-const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(npm_|git_)/i.test(name)));
+// Without FORCE_COLOR too: tsc would put colour codes inside the message that a test looks for.
+const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(npm_|git_|force_color$)/i.test(name)));
 
 // ---------- npm run build ----------
 

@@ -12,6 +12,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { GENERATORS, browserTest, chainOf, fromHar, refusalTest, toHar } from '../../extension/lib/recording.ts';
+import type { RecordedAction, Recording } from '../../extension/lib/types.ts';
+import { get, itemAt, listOf, parse, portOf, recordOf, text, there } from '../../extension/test/helpers.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const CLI = join(ROOT, 'dist/cli/qadaddy.js');
@@ -44,12 +46,12 @@ const launch = async () => {
 module.exports = { chromium: { launch, executablePath: () => process.env.FAKE_HEADED ?? __filename } };
 `;
 
-let dir;
+let dir: string;
 before(() => { dir = mkdtempSync(join(tmpdir(), 'qadaddy-cli-')); });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A new folder, with the stand-in for Playwright unless `hasPlaywright` is false. */
-function makeProject({ hasPlaywright = true } = {}) {
+function makeProject({ hasPlaywright = true }: { hasPlaywright?: boolean } = {}): string {
   const folder = join(dir, randomUUID());
   const fake = join(folder, 'node_modules/@playwright/test');
   mkdirSync(hasPlaywright ? fake : folder, { recursive: true });
@@ -62,30 +64,34 @@ function makeProject({ hasPlaywright = true } = {}) {
 }
 
 /** Runs the tool and returns how it ended. */
-const cli = (args, { cwd = dir, env = {} } = {}) => new Promise((resolve) => {
+/** How the tool ended: its exit code, or the error code when it could not start, and what it printed. */
+interface Ended { code: number | string | null | undefined; stdout: string; stderr: string }
+const cli = (args: string[], { cwd = dir, env = {} }: { cwd?: string; env?: Record<string, string | undefined> } = {}) => new Promise<Ended>((resolve) => {
   execFile(process.execPath, [CLI, ...args], { cwd, env: { ...process.env, ...env }, maxBuffer: 1e8 }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
 });
 
-const write = (folder, name, text) => {
+const write = (folder: string, name: string, text: string): string => {
   mkdirSync(join(folder, name, '..'), { recursive: true });
   writeFileSync(join(folder, name), text);
   return name;
 };
-const scriptOf = (text, format) => {
+const isFormat = (name: string): name is keyof typeof GENERATORS => Object.hasOwn(GENERATORS, name);
+const scriptOf = (text: string, format: string): string => {
+  if (!isFormat(format)) throw new TypeError(`Expected a format, got ${format}.`);
   const recording = fromHar(text);
   const { steps, activeLinks } = chainOf(recording);
   return GENERATORS[format](steps, activeLinks, { redact: true, skipFields: recording.skipFields });
 };
 /** The CSRF recording as the panel saves it, with choices. */
-const saved = (more = {}, options = {}) => toHar({ ...fromHar(readFileSync(CSRF, 'utf8')), ...more }, { version: '0.1.0', ...options }).text;
+const saved = (more: Partial<Recording> = {}, options: { redact?: boolean } = {}): string => toHar({ ...fromHar(readFileSync(CSRF, 'utf8')), ...more }, { version: '0.1.0', ...options }).text;
 
 /** The CSRF recording with clicks, as the panel saves it: the password is typed, then "Sign in" is pressed. */
-const clicked = (more = {}, options = {}) => {
+const clicked = (more: Partial<Recording> = {}, options: { redact?: boolean } = {}): string => {
   const { entries } = fromHar(readFileSync(CSRF, 'utf8'));
   const signIn = entries.findIndex(({ request }) => request.url.includes('/sign-in'));
-  const at = (seconds) => new Date(Date.parse(entries[signIn].startedDateTime) - seconds * 1000).toISOString();
+  const at = (seconds: number): string => new Date(Date.parse(String(itemAt(entries, signIn).startedDateTime)) - seconds * 1000).toISOString();
   const page = 'http://localhost:3000/sign-in';
-  const actions = [
+  const actions: RecordedAction[] = [
     { at: at(9), page, kind: 'open' },
     { at: at(2), page, kind: 'fill', element: { tag: 'input', name: 'Password' }, field: 'password', isPassword: true, value: 'demo-password', locator: { by: 'label', name: 'Password' } },
     { at: at(0.1), page, kind: 'click', element: { tag: 'button', name: 'Sign in' }, locator: { by: 'role', role: 'button', name: 'Sign in' } },
@@ -93,18 +99,22 @@ const clicked = (more = {}, options = {}) => {
   return saved({ actions, ...more }, options);
 };
 /** A recording of step 1, when the clicks had no locators yet. */
-const withoutLocators = () => {
-  const { log } = JSON.parse(clicked());
-  return JSON.stringify({ log: { ...log, _QADaddy: { ...log._QADaddy, actions: log._QADaddy.actions.map(({ locator, ...action }) => action) } } });
+const withoutLocators = (): string => {
+  const log = recordOf(get(parse(clicked()), 'log'), 'the log');
+  const field = recordOf(log._QADaddy, 'the field of QADaddy');
+  return JSON.stringify({ log: { ...log, _QADaddy: { ...field, actions: listOf(field.actions, 'the actions').map((action) => {
+    const { locator, ...rest } = recordOf(action, 'an action');
+    return rest;
+  }) } } });
 };
-const browserTextOf = (text) => browserTest(fromHar(text)).text;
+const browserTextOf = (text: string): string => browserTest(fromHar(text)).text;
 
 // ---------- generate ----------
 
 for (const fixture of readdirSync(FIXTURES)) {
   test(`generate prints the script of ${fixture} in each format, Playwright by default`, async () => {
     const file = join(FIXTURES, fixture);
-    for (const [args, format] of [[[], 'playwright'], ...Object.keys(GENERATORS).map((name) => [['--format', name], name])]) {
+    for (const [args, format] of [[[], 'playwright'], ...Object.keys(GENERATORS).map((name): [string[], string] => [['--format', name], name])] satisfies [string[], string][]) {
       const { code, stdout, stderr } = await cli(['generate', file, ...args]);
 
       assert.deepEqual([code, stderr], [0, ''], format);
@@ -115,7 +125,7 @@ for (const fixture of readdirSync(FIXTURES)) {
 
 test('generate follows the choices in the file: the origins, the unticked links and the fields not to check', async () => {
   const all = saved();
-  const [link] = chainOf(fromHar(all)).links;
+  const link = itemAt(chainOf(fromHar(all)).links, 0);
   const text = saved({ origins: ['http://localhost:3000'], untickedLinks: [link.key], skipFields: ['data.assetIds'] });
   const folder = makeProject();
 
@@ -147,7 +157,7 @@ test('a file that starts with a byte order mark opens, as it does in the panel',
 
 test('generate --format browser prints the browser test that the panel shows with Redact secrets on, also for a file that holds its secrets', async () => {
   const folder = makeProject();
-  for (const [name, text] of [['cleaned.har.json', clicked()], ['kept.har.json', clicked({}, { redact: false })]]) {
+  for (const [name, text] of [['cleaned.har.json', clicked()], ['kept.har.json', clicked({}, { redact: false })]] satisfies [string, string][]) {
     const { code, stdout, stderr } = await cli(['generate', write(folder, name, text), '--format', 'browser'], { cwd: folder });
 
     assert.deepEqual([code, stderr], [0, ''], name);
@@ -166,14 +176,14 @@ test('run writes one test per file and starts the Playwright of the project with
   const { code, stdout, stderr } = await cli(['run', ...files, '--', '--reporter=junit', '--retries', '2'], { cwd: folder });
 
   assert.deepEqual([code, stderr], [0, '']);
-  const started = JSON.parse(stdout);
-  assert.deepEqual(started.args, ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--reporter=junit', '--retries', '2']);
+  const started = parse(stdout);
+  assert.deepEqual(get(started, 'args'), ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--reporter=junit', '--retries', '2']);
   assert.deepEqual(readdirSync(join(folder, '.qadaddy')).sort(), ['.gitignore', 'my-room-2.spec.ts', 'plain.spec.ts', 'playwright.config.mjs', 'rooms.spec.ts']);
   const [first, ...rest] = readFileSync(join(folder, '.qadaddy/rooms.spec.ts'), 'utf8').split('\n');
   assert.equal(first, '// Made by "qadaddy run" from recordings/rooms.har.json, and made again on each run.');
   assert.equal(rest.join('\n'), scriptOf(saved(), 'playwright'));
   assert.match(readFileSync(join(folder, '.qadaddy/.gitignore'), 'utf8'), /^\*$/m);
-  const { default: config } = await import(join(folder, '.qadaddy/playwright.config.mjs'));
+  const config = get(await import(join(folder, '.qadaddy/playwright.config.mjs')), 'default');
   assert.deepEqual(config, { testDir: '.', testMatch: ['rooms.spec.ts', 'my-room-2.spec.ts', 'plain.spec.ts'], workers: 1, outputDir: './results', use: { trace: 'off' } });
 });
 
@@ -223,7 +233,7 @@ test('a test made from a file that holds its secrets has none on disk', async ()
 });
 
 /** The process of the stand-in, once it has started. */
-async function startedPid(folder) {
+async function startedPid(folder: string): Promise<number> {
   const file = join(folder, 'started.txt');
   for (const deadline = Date.now() + START_MS; Date.now() < deadline; await sleep(POLL_MS)) {
     if (existsSync(file) && readFileSync(file, 'utf8') !== '') return Number(readFileSync(file, 'utf8'));
@@ -231,7 +241,7 @@ async function startedPid(folder) {
   throw new Error('Playwright was not started');
 }
 
-const isAlive = (pid) => {
+const isAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
@@ -240,7 +250,7 @@ const isAlive = (pid) => {
   }
 };
 
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] satisfies NodeJS.Signals[]) {
   test(`${signal} in the middle of a run is passed on to Playwright, and no process stays behind`, { skip: process.platform === 'win32' ? 'no such signals' : false }, async () => {
     const folder = makeProject();
     write(folder, 'a.har.json', saved());
@@ -263,13 +273,13 @@ const NO_BROWSER = "browserType.launch: Executable doesn't exist at /somewhere/c
 test('run --browser writes one browser test per file and starts the Playwright of the project with them', async () => {
   const folder = makeProject();
   const files = [write(folder, 'recordings/rooms.har.json', clicked()), write(folder, 'recordings/more.har.json', clicked({}, { redact: false }))];
-  await cli(['run', files[0]], { cwd: folder });
+  await cli(['run', itemAt(files, 0)], { cwd: folder });
 
   for (const args of [['run', '--browser', ...files], ['run', ...files, '--browser']]) {
     const { code, stdout, stderr } = await cli([...args, '--', '--retries', '2'], { cwd: folder, env: { PASSWORD: 'x' } });
 
     assert.deepEqual([code, stderr], [0, '']);
-    assert.deepEqual(JSON.parse(stdout).args, ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--retries', '2']);
+    assert.deepEqual(get(parse(stdout), 'args'), ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--retries', '2']);
     assert.deepEqual(readdirSync(join(folder, '.qadaddy')).sort(), ['.gitignore', 'more.spec.ts', 'playwright.config.mjs', 'rooms.spec.ts']);
     const [first, ...rest] = readFileSync(join(folder, '.qadaddy/rooms.spec.ts'), 'utf8').split('\n');
     assert.equal(first, '// Made by "qadaddy run" from recordings/rooms.har.json, and made again on each run.');
@@ -293,7 +303,7 @@ test('run --browser ends with the exit code of Playwright, and run without it ne
 test('run --browser without the browser of Playwright: one line with the command that installs it, code 2, and nothing is written', async () => {
   const folder = makeProject();
   write(folder, 'a.har.json', clicked());
-  for (const [args, env] of [[[], { FAKE_LAUNCH: NO_BROWSER }], [['--', '--headed'], { FAKE_HEADED: '/not/there' }]]) {
+  for (const [args, env] of [[[], { FAKE_LAUNCH: NO_BROWSER }], [['--', '--headed'], { FAKE_HEADED: '/not/there' }]] satisfies [string[], Record<string, string>][]) {
     const { code, stdout, stderr } = await cli(['run', '--browser', 'a.har.json', ...args], { cwd: folder, env: { PASSWORD: 'x', ...env } });
 
     assert.deepEqual([code, stdout], [2, '']);
@@ -345,7 +355,7 @@ test('run --refusals writes one refusal test per file, starts the Playwright of 
     const { code, stdout, stderr } = await cli(['run', '--refusals', 'a.har.json', '--', '--reporter=junit'], { cwd: folder, env: { PASSWORD: 'x', ...SECOND, FAKE_EXIT: String(exit) } });
 
     assert.deepEqual([code, stderr], [exit, `qadaddy: a.har.json: ${NUMBERS}\n`]);
-    assert.deepEqual(JSON.parse(stdout).args, ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--reporter=junit']);
+    assert.deepEqual(get(parse(stdout), 'args'), ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--reporter=junit']);
     const [, ...rest] = readFileSync(join(folder, '.qadaddy/a.spec.ts'), 'utf8').split('\n');
     assert.equal(rest.join('\n'), refusalTest(fromHar(saved())).text);
   }
@@ -354,7 +364,7 @@ test('run --refusals writes one refusal test per file, starts the Playwright of 
 test('run --refusals without a second account runs the other tests and says what is not tested and which variables are missing', async () => {
   const folder = makeProject();
   write(folder, 'a.har.json', saved());
-  for (const [env, names] of [[{}, 'EMAIL_2 and PASSWORD_2'], [{ ...SECOND, PASSWORD_2: '' }, 'PASSWORD_2']]) {
+  for (const [env, names] of [[{}, 'EMAIL_2 and PASSWORD_2'], [{ ...SECOND, PASSWORD_2: '' }, 'PASSWORD_2']] satisfies [Record<string, string>, string][]) {
     const { code, stderr } = await cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', ...env } });
 
     assert.equal(code, 0);
@@ -373,12 +383,12 @@ test('run --refusals says when a recording has no sign-in for a second user, and
 
   assert.equal(code, 0);
   const [missing, lateNumbers, late, numbers, another, end] = stderr.split('\n');
-  assert.match(missing, /^qadaddy: late\.har\.json: The recording holds no sign-in .* cannot tell for sure which calls were sent signed in.*another address.*"Origins to keep"/);
-  assert.match(lateNumbers, /^qadaddy: late\.har\.json: Of 14 recorded calls \d+ are tested\./);
+  assert.match(there(missing, 'the first line'), /^qadaddy: late\.har\.json: The recording holds no sign-in .* cannot tell for sure which calls were sent signed in.*another address.*"Origins to keep"/);
+  assert.match(there(lateNumbers, 'the second line'), /^qadaddy: late\.har\.json: Of 14 recorded calls \d+ are tested\./);
   assert.equal(late, 'qadaddy: late.har.json: NOT tested as another user: the recording has no sign-in call with an address and a password. Record again from the sign-in page.');
-  assert.match(another, /^qadaddy: lost\.har\.json: NOT tested as another user: no call sends the id of a record/);
-  assert.match(numbers, /^qadaddy: lost\.har\.json: Of 10 recorded calls \d+ are tested\./);
-  assert.ok(numbers.endsWith(`What is not tested, and why, is at the top of ${join('.qadaddy', 'lost.spec.ts')}.`));
+  assert.match(there(another, 'the fifth line'), /^qadaddy: lost\.har\.json: NOT tested as another user: no call sends the id of a record/);
+  assert.match(there(numbers, 'the fourth line'), /^qadaddy: lost\.har\.json: Of 10 recorded calls \d+ are tested\./);
+  assert.ok(there(numbers, 'the fourth line').endsWith(`What is not tested, and why, is at the top of ${join('.qadaddy', 'lost.spec.ts')}.`));
   assert.equal(end, '');
 });
 
@@ -388,7 +398,7 @@ test('run --refusals starts nothing when a value is missing, when both accounts 
   const { calls } = refusalTest(fromHar(saved()));
   const openCalls = calls.filter(({ kind }) => kind !== 'other user').map(({ kind, call }) => `${kind}: ${call}`);
   write(folder, 'others.har.json', saved({ refusals: { statuses: {}, openCalls } }));
-  const wrong = [
+  const wrong: [file: string, env: Record<string, string>, message: string][] = [
     ['a.har.json', {}, 'Not set in the environment: PASSWORD. A recorded secret is never in a test.'],
     ['a.har.json', { PASSWORD: 'x', ...SECOND, EMAIL_2: 'Demo@example.com ' }, 'a.har.json: EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.'],
     ['a.har.json', { PASSWORD: 'x', ...SECOND, EMAIL: SECOND.EMAIL_2 }, 'a.har.json: EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.'],
@@ -408,7 +418,7 @@ test('run --refusals takes the recorded address for the first user when it is in
     ? { ...entry, request: { ...entry.request, postData: { ...entry.request.postData, text: '{"username":"demo@example.com","password":"demo-password"}' } } }
     : entry));
   write(folder, 'a.har.json', saved({ entries }));
-  const run = (env) => cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', ...SECOND, ...env } });
+  const run = (env: Record<string, string>) => cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', ...SECOND, ...env } });
 
   const [other, same] = [await run({ null: SECOND.EMAIL_2 }), await run({ EMAIL_2: 'demo@example.com' })];
 
@@ -419,19 +429,19 @@ test('run --refusals takes the recorded address for the first user when it is in
 // ---------- a certificate that Node does not trust ----------
 
 /** A server with a certificate of its own, made for this run by openssl. Nobody trusts it unless told to. */
-async function ownCertificate(folder) {
+async function ownCertificate(folder: string) {
   const [key, cert] = [join(folder, 'key.pem'), join(folder, 'cert.pem')];
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', key, '-out', cert], { stdio: 'ignore' });
   const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (_request, response) => response.end('{}'));
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { base: `https://localhost:${server.address().port}`, cert, stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { base: `https://localhost:${portOf(server)}`, cert, stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
 }
 
 test('a run that failed names an address whose certificate Node does not trust, and the setting that helps', async () => {
   const folder = makeProject();
   const site = await ownCertificate(folder);
   write(folder, 'a.har.json', saved());
-  const run = (args, env) => cli(['run', ...args, 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_EXTRA_CA_CERTS: '', NODE_OPTIONS: '', ...SECOND, ...env } });
+  const run = (args: string[], env?: Record<string, string>) => cli(['run', ...args, 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_EXTRA_CA_CERTS: '', NODE_OPTIONS: '', ...SECOND, ...env } });
   try {
     for (const args of [[], ['--refusals']]) {
       const { code, stderr } = await run(args);
@@ -476,7 +486,8 @@ test('the help says what each command sends, and that refusal tests belong on a 
 const NO_STEPS = JSON.stringify({ log: { entries: [] } });
 
 // [what is wrong, the arguments, what the tool says]. The files are made below.
-const WRONG = [
+type Wrong = [reason: string, args: string[], message: RegExp];
+const WRONG: Wrong[] = [
   ['no command', [], USAGE],
   ['an unknown command', ['play', 'a.har.json'], USAGE],
   ['generate without a file', ['generate'], USAGE],
@@ -489,12 +500,12 @@ const WRONG = [
   ['an unknown option', ['generate', 'a.har.json', '--fast'], /^qadaddy: .*--fast.*\n$/],
   ['a Playwright option without "--"', ['run', 'a.har.json', '--headed'], /^qadaddy: .*--headed.*\n$/],
   ['an option for Playwright before "--", with --browser', ['run', '--browser', 'clicks.har.json', '--headed'], /^qadaddy: .*--headed.*\n$/],
-  ...[['generate', '--format', 'browser'], ['run', '--browser']].flatMap((command) => [
+  ...[['generate', '--format', 'browser'], ['run', '--browser']].flatMap((command): Wrong[] => [
     [`${command.join(' ')}: a file without clicks`, [...command, 'a.har.json'], /^qadaddy: a\.har\.json: No browser test: no clicks were recorded\. Tick "Record clicks" and record again\.\n$/],
     [`${command.join(' ')}: clicks from before there were locators`, [...command, 'old.har.json'], /^qadaddy: old\.har\.json: No browser test: 2 of the 2 recorded actions have no locator, .* Record it again\.\n$/],
     [`${command.join(' ')}: a file that is not a HAR`, [...command, 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
   ]),
-  ...[['generate', '--format', 'refusals'], ['run', '--refusals']].flatMap((command) => [
+  ...[['generate', '--format', 'refusals'], ['run', '--refusals']].flatMap((command): Wrong[] => [
     [`${command.join(' ')}: a file in which nobody is signed in`, [...command, 'open.har.json'], /^qadaddy: open\.har\.json: No refusal test: no call was sent with a session, a token or a key after a sign-in\.\n$/],
     [`${command.join(' ')}: a file with no requests`, [...command, 'none.har.json'], /^qadaddy: none\.har\.json: No requests to replay: [^\n]*\n$/],
     [`${command.join(' ')}: a file that is not a HAR`, [...command, 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
@@ -503,7 +514,7 @@ const WRONG = [
   ['run with --browser and --refusals', ['run', '--browser', '--refusals', 'clicks.har.json'], /^qadaddy: Use --browser or --refusals, not both\.\n$/],
   ['run --browser: a file without clicks after a good one', ['run', '--browser', 'clicks.har.json', 'a.har.json'], /^qadaddy: a\.har\.json: No browser test: no clicks/],
   ['run --browser: two files of one name', ['run', '--browser', 'clicks.har.json', 'folder/clicks.har.json'], /would both become clicks\.spec\.ts/],
-  ...['generate', 'run'].flatMap((command) => [
+  ...['generate', 'run'].flatMap((command): Wrong[] => [
     [`${command}: a file that is missing`, [command, 'recordings/*.har.json'], /^qadaddy: recordings\/\*\.har\.json: There is no such file\.\n$/],
     [`${command}: a folder`, [command, 'folder'], /^qadaddy: folder: This is a folder, not a file\.\n$/],
     [`${command}: a file that is not a HAR`, [command, 'not.har.json'], /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/],
@@ -520,7 +531,7 @@ for (const [reason, args, message] of WRONG) {
   test(`${reason}: one line, code 2, and nothing is written`, async () => {
     const folder = makeProject();
     const leftOut = fromHar(readFileSync(join(FIXTURES, 'demo-action-chain.har.json'), 'utf8')).entries.filter(({ request }) => request.url.includes('_rsc'));
-    const files = {
+    const files: Record<string, string> = {
       'a.har.json': saved(), 'b.har.json': saved(), 'folder/a.har.json': saved(), 'my room.har.json': saved(), 'folder/My-Room.har': saved(), 'not.har.json': 'hello',
       'clicks.har.json': clicked(), 'folder/clicks.har.json': clicked(), 'old.har.json': withoutLocators(),
       'open.har.json': saved({ entries: fromHar(saved()).entries.filter(({ request }) => request.url.includes('/sign-in')) }),
@@ -558,23 +569,25 @@ const REPOSITORY_LINK = /github\.com\//i;
 
 // These tests also run inside `npm publish`, which hands its own options down: with --dry-run, `npm pack` would write no file.
 const npmEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^npm_/i.test(name)));
-const npm = (args, cwd) => new Promise((resolve, reject) => {
+const npm = (args: string[], cwd: string) => new Promise<string>((resolve, reject) => {
   execFile('npm', args, { cwd, env: npmEnv, shell: process.platform === 'win32' }, (error, stdout, stderr) => (error ? reject(new Error(`npm ${args.join(' ')}: ${stderr}`)) : resolve(stdout)));
 });
-const readJson = (file) => JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
+const readJson = (file: string): unknown => parse(readFileSync(join(ROOT, file), 'utf8'));
 
 /**
  * Packs the tool and installs it in an empty folder, once for all tests: { folder, installed, paths }. `npm test` has just built
  * it. Without --ignore-scripts npm would build it again, under the tests that use it at the same time.
  */
-let packed;
-const installPacked = () => (packed ??= (async () => {
+interface Packed { folder: string; installed: string; paths: string[] }
+let packed: Promise<Packed> | undefined;
+const installPacked = (): Promise<Packed> => (packed ??= (async () => {
   const folder = join(dir, randomUUID());
   mkdirSync(folder);
-  const [{ filename, files }] = [JSON.parse(await npm(['pack', '--json', '--ignore-scripts', '--pack-destination', folder], ROOT))].flat();
+  const info = itemAt([parse(await npm(['pack', '--json', '--ignore-scripts', '--pack-destination', folder], ROOT))].flat(), 0);
+  const [filename, files] = [text(get(info, 'filename'), 'the name of the packed file'), listOf(get(info, 'files'), 'the packed files')];
   writeFileSync(join(folder, 'package.json'), '{"private":true}');
   await npm(['install', '-D', '--offline', '--no-audit', '--no-fund', `./${filename}`], folder);
-  return { folder, installed: join(folder, 'node_modules/qadaddy'), paths: files.map(({ path }) => path).sort() };
+  return { folder, installed: join(folder, 'node_modules/qadaddy'), paths: files.map((file) => text(get(file, 'path'), 'a packed path')).sort() };
 })());
 
 test('the packed file installs in an empty folder without a network or an account, works, and holds the engine of the panel', async () => {
@@ -598,7 +611,8 @@ test('a project can import each path that it could before the tool was built: th
 
   const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', code], { cwd: folder });
 
-  const { names, name, tool } = JSON.parse(stdout);
+  const imported = parse(stdout);
+  const [names, name, tool] = [get(imported, 'names'), get(imported, 'name'), text(get(imported, 'tool'), 'the path of the tool')];
   const own = await Promise.all(LIB.map(async (file) => Object.keys(await import(`../../extension/lib/${file}.${existsSync(join(ROOT, `extension/lib/${file}.ts`)) ? 'ts' : 'js'}`))));
   assert.deepEqual(names, own);
   assert.equal(name, 'qadaddy');
@@ -632,14 +646,14 @@ test('the packed README is the one for npm, and nothing in it needs the reposito
 });
 
 test('package.json is ready for npm: public, without links to a private page, and the tests and the build run before a publish', () => {
-  const { private: isPrivate, name, version, description, keywords, author, license, engines, scripts, dependencies, devDependencies, ...rest } = readJson('package.json');
+  const { private: isPrivate, name, version, description, keywords, author, license, engines, scripts, dependencies, devDependencies, ...rest } = recordOf(readJson('package.json'), 'package.json');
 
   assert.deepEqual([name, isPrivate, author, license, engines], ['qadaddy', undefined, 'appDaddy Studios', 'MIT', { node: '>=22' }]);
-  assert.ok(description.length > 0 && keywords.length > 0);
+  assert.ok(text(description, 'the description').length > 0 && listOf(keywords, 'the keywords').length > 0);
   assert.equal(dependencies, undefined);
   assert.deepEqual(devDependencies, { '@types/chrome': '0.3.10', '@types/node': '26.6.12', typescript: '6.0.3' });
-  assert.deepEqual([scripts.prepublishOnly, scripts.prepack], ['npm test', 'npm run build']);
-  assert.match(scripts.test, /^npm run typecheck && npm run build && node --test /);
+  assert.deepEqual([get(scripts, 'prepublishOnly'), get(scripts, 'prepack')], ['npm test', 'npm run build']);
+  assert.match(text(get(scripts, 'test'), 'the test script'), /^npm run typecheck && npm run build && node --test /);
   for (const field of ['repository', 'bugs', 'homepage']) assert.equal(Object.hasOwn(rest, field), false, field);
-  assert.equal(version, readJson('extension/manifest.json').version);
+  assert.equal(version, get(readJson('extension/manifest.json'), 'version'));
 });

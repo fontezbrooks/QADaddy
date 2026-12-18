@@ -15,7 +15,6 @@ const inFolder = (folder: string, extension: string, names: string): string[] =>
 
 // The JavaScript that the port has not reached yet. This list only gets shorter: a file leaves it when it becomes TypeScript.
 const NOT_PORTED_YET = [
-  ...inFolder('cli', '.js', 'test/cli.test'),
   ...inFolder('demo/tests', '.mjs', 'clicks-page panel-page proxy record-fixture site'),
   ...inFolder('demo/tests', '.spec.mjs', 'actions api browser cli-browser cli clicks locators panel playwright presses refusals replay rotation'),
 ];

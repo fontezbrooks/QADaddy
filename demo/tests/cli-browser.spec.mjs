@@ -1,6 +1,6 @@
 // `qadaddy run --browser` with the real Playwright: clicks are recorded on the demo site in a real Chromium, saved as the
 // panel saves them, and run from the command line as a CI job runs them. What the tool says about wrong calls is in
-// cli/test/cli.test.js, and what the test itself does in browser.spec.mjs. Run alone:
+// cli/test/cli.test.ts, and what the test itself does in browser.spec.mjs. Run alone:
 //   node --test tests/cli-browser.spec.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';

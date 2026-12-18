@@ -436,7 +436,7 @@ npm test
 It fails when a test fails, and also when the tests cover less than 99% of the lines, 97% of the branches or 99% of the functions. To run one file, build first, because the tests of the tool start `dist/cli/qadaddy.js`:
 
 ```sh
-npm run build && node --test cli/test/cli.test.js
+npm run build && node --test cli/test/cli.test.ts
 ```
 
 New code is TypeScript. The project is being ported, and `test/repo.test.ts` has the list of the JavaScript files that are left: any other one fails the tests.

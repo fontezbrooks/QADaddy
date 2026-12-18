@@ -1,5 +1,5 @@
 // The command line tool (cli/qadaddy.js) with the real Playwright, against the built site: recordings saved
-// without their secrets are run as a CI job runs them. What it says about wrong calls is in cli/test/cli.test.js.
+// without their secrets are run as a CI job runs them. What it says about wrong calls is in cli/test/cli.test.ts.
 // Needs no browser. Run alone:
 //   node --test tests/cli.spec.mjs
 import { test, before, after } from 'node:test';

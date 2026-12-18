@@ -1,11 +1,11 @@
 // Pure: turns steps + links (from correlate.ts) into one @playwright/test API test.
 import { expected, isObject, parseJson } from './correlate.ts';
 import {
-  EMPTY, JS_IDENTIFIER, buildPlan, intro, jsAccess, label, nothingToReplay, pathKey, renewal, runCommand, runIntro, stepRefs,
+  EMPTY, JS_IDENTIFIER, buildPlan, inComment, intro, jsAccess, label, nothingToReplay, pathKey, renewal, runCommand, runIntro, stepRefs,
   tsBody, tsHeaders, tsMissing, tsUrl, tsVariables,
 } from './codegen.ts';
 import { FIELD_CHANGES, responseShapes } from './fields.ts';
-import type { JsonPath, Link, NeededValue, Output, Plan, PlannedStep, SentStep, Shape, Step } from './types.ts';
+import type { CommandOptions, JsonPath, Link, NeededValue, Output, Plan, PlannedStep, SentStep, Shape, Step } from './types.ts';
 
 // The methods Playwright's request context has a function for. Any other one goes through request.fetch().
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
@@ -102,13 +102,13 @@ function testStep(step: PlannedStep, index: number, plan: Plan, shape: Shape | n
   ];
 }
 
-export const expiryHelper = (language: Output, plan: Plan, redact: boolean): string[] => [
+export const expiryHelper = (language: Output, plan: Plan, redact: boolean, options?: CommandOptions): string[] => [
   '',
   '// Says that a token has expired when the server refused it. The token itself is not shown.',
   'function expiredToken(response: APIResponse, name: string, token: string): string {',
   "  if (![401, 403].includes(response.status())) return '';",
   '  const renewals: Record<string, string> = {',
-  ...plan.expiring.map((token) => `    ${token.name}: ${JSON.stringify(renewal(language, plan, redact, token))},`),
+  ...plan.expiring.map((token) => `    ${token.name}: ${JSON.stringify(renewal(language, plan, redact, token, options))},`),
   '  };',
   '  try {',
   "    const [, claims = ''] = token.split('.');",
@@ -137,8 +137,8 @@ export const REASON_ONLY = [
   '',
 ];
 
-/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. */
-export function generatePlaywright(steps: Step[], links: Link[], { redact = true, skipFields = [] }: { redact?: boolean; skipFields?: string[] } = {}): string {
+/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. `again` is the command line that made the test, when one did. */
+export function generatePlaywright(steps: Step[], links: Link[], { redact = true, skipFields = [], again }: { redact?: boolean; skipFields?: string[]; again?: string | undefined } = {}): string {
   if (steps.length === 0) return `// ${EMPTY}\n`;
   const plan = buildPlan(steps, links, redact);
   if (plan.sent.length === 0) return nothingToReplay(plan, '//');
@@ -146,7 +146,7 @@ export function generatePlaywright(steps: Step[], links: Link[], { redact = true
   const shapes = responseShapes(steps, skipFields);
   return [
     ...intro(plan).map((line) => `// ${line}`),
-    `// ${runIntro('playwright')}  ${runCommand('playwright', plan, redact)}`,
+    `// ${runIntro('playwright', again)}  ${inComment(runCommand('playwright', plan, redact, null, { again }))}`,
     '// A Playwright trace holds all this test sends and receives, secrets too, and its HTML report can hold request headers. Share neither.',
     "import { test, expect, type APIResponse } from '@playwright/test';",
     '',
@@ -164,7 +164,7 @@ export function generatePlaywright(steps: Step[], links: Link[], { redact = true
     ...missing,
     ...(shapes.some((shape) => shape !== null) ? FIELD_CHANGES : []),
     ...REFUSAL,
-    ...(plan.expiring.length > 0 ? expiryHelper('playwright', plan, redact) : []),
+    ...(plan.expiring.length > 0 ? expiryHelper('playwright', plan, redact, { again }) : []),
     ...REASON_ONLY,
   ].join('\n');
 }

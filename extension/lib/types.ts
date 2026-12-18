@@ -153,6 +153,8 @@ export interface Plan {
 export type Output = 'typescript' | 'bash' | 'playwright' | 'refusals' | 'browser';
 /** How a person runs a script: the file to save it as, a sentence, and the command. */
 export interface HowToRun { file: string; intro: string; command: string }
+/** What only some commands have: `more` are variables that only some outputs read, and `again` is the command line that made the test, when one did. */
+export interface CommandOptions { more?: string[]; again?: string | undefined }
 
 // ---------- the Playwright tests ----------
 

@@ -241,6 +241,26 @@ test('the command for a run with a new token names the file of the refusal test'
   assert.match(await saysOfExpired(), /npx playwright test refusals\.spec\.ts/);
 });
 
+/** The commands in the refusal test of a recording with a token that says when it expires: the one at the top, and the one for a new token. */
+const commandsOf = (entries: Entry[]): string[] => {
+  const read = harEntry({ url: `${API}/reports`, headers: { 'X-Access-Token': jwt({ exp: Date.UTC(2100, 0, 1) / 1000 }) }, response: { ok: true }, second: 4 });
+  return [...made([...entries, read]).text.matchAll(/(?:\w+='[^']*' )+npx playwright test [\w.]+/g)].map(([command]) => command);
+};
+
+test('with a second user the command for a new token holds EMAIL_2 and PASSWORD_2, as the one at the top does', () => {
+  assert.deepEqual(commandsOf([SIGN_IN, MAKE, READ]), [
+    "X_ACCESS_TOKEN='...' PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx playwright test refusals.spec.ts",
+    "X_ACCESS_TOKEN='<new token>' PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx playwright test refusals.spec.ts",
+  ]);
+});
+
+test('without a second user neither command holds one', () => {
+  assert.deepEqual(commandsOf([]), [
+    "X_ACCESS_TOKEN='...' npx playwright test refusals.spec.ts",
+    "X_ACCESS_TOKEN='<new token>' npx playwright test refusals.spec.ts",
+  ]);
+});
+
 test('a token that does not say when it expires puts no command for a new one into the refusal test', () => {
   const { text } = made([harEntry({ url: `${API}/notes`, headers: { Authorization: 'Bearer opaque' }, response: { ok: true } })]);
 

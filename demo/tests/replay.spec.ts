@@ -2,20 +2,20 @@
 // TypeScript scripts twice each against `next start`, then check the server state.
 //
 // demo-csrf-chain is replayed three ways:
-// - whole, sign-in included, with only PASSWORD set: the scripts keep the session cookie the
+// - whole, sign-in included, with only QADADDY_PASSWORD set: the scripts keep the session cookie the
 //   sign-in sets and take the CSRF token from the response of GET /api/csrf;
-// - without the sign-in (a recording that starts after it), with a session cookie in COOKIE;
-// - its three writes alone (the token call was not recorded), with COOKIE and X_CSRF_TOKEN.
+// - without the sign-in (a recording that starts after it), with a session cookie in QADADDY_COOKIE;
+// - its three writes alone (the token call was not recorded), with QADADDY_COOKIE and QADADDY_X_CSRF_TOKEN.
 // demo-api-key-chain is replayed two ways:
-// - whole, sign-in included, with only PASSWORD set: the scripts create a key and send it on the
+// - whole, sign-in included, with only QADADDY_PASSWORD set: the scripts create a key and send it on the
 //   calls that follow;
 // - the calls made with the key alone (a recording that starts after the key was created), with
-//   a key in X_API_KEY and nothing else: no sign-in, no cookie, no CSRF token.
+//   a key in QADADDY_X_API_KEY and nothing else: no sign-in, no cookie, no CSRF token.
 // demo-share-chain goes four ids deep (clock -> room -> invite -> the calls that use the invite id):
-// - up to the read of the invite, with only PASSWORD set: each run leaves one new invite in its new room;
+// - up to the read of the invite, with only QADADDY_PASSWORD set: each run leaves one new invite in its new room;
 // - whole, revoke included: each run leaves none.
 // demo-action-chain has a Next.js Server Action (rename the room) between its JSON calls:
-// - whole, with only PASSWORD set: the scripts leave the action out and say so, and the JSON calls
+// - whole, with only QADADDY_PASSWORD set: the scripts leave the action out and say so, and the JSON calls
 //   before and after it still run. The room keeps its first name, because nothing renamed it.
 // Run alone for the transcript:
 //   node --test tests/replay.spec.ts
@@ -100,8 +100,8 @@ async function serverState(cookie: string): Promise<{ assets: Item[]; rooms: Ite
 }
 
 // The scripts get nothing from the caller's shell that they could use in place of a value they should find themselves.
-const { COOKIE: ignoredCookie, EMAIL: ignoredEmail, PASSWORD: ignoredPassword, X_API_KEY: ignoredKey, X_CSRF_TOKEN: ignoredToken, ...cleanEnv } = process.env;
-const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: app.base, COOKIE: cookie });
+const { QADADDY_COOKIE: ignoredCookie, QADADDY_EMAIL: ignoredEmail, QADADDY_PASSWORD: ignoredPassword, QADADDY_X_API_KEY: ignoredKey, QADADDY_X_CSRF_TOKEN: ignoredToken, ...cleanEnv } = process.env;
+const scriptEnv = (cookie: string): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: app.base, QADADDY_COOKIE: cookie });
 
 /**
  * `env` gets the cookie of the session the server state is read with, for a script that uses that session.
@@ -143,26 +143,26 @@ test('the chain recorded after the sign-in links two ids and the token header of
   assert.deepEqual(links.map(({ where }) => where).toSorted(), ['body', 'header', 'header', 'header', 'path']);
 });
 
-test('bash: the chain recorded after the sign-in runs twice with only COOKIE set, with fresh ids', { skip }, async () => {
+test('bash: the chain recorded after the sign-in runs twice with only QADADDY_COOKIE set, with fresh ids', { skip }, async () => {
   const text = generateBash(steps, links);
 
-  assert.doesNotMatch(text, /X_CSRF_TOKEN/);
+  assert.doesNotMatch(text, /QADADDY_X_CSRF_TOKEN/);
   await checkTwoRuns('bash', writeScript('chain.sh', text));
 });
 
-test('TypeScript: the chain recorded after the sign-in runs twice with only COOKIE set, with fresh ids', async () => {
+test('TypeScript: the chain recorded after the sign-in runs twice with only QADADDY_COOKIE set, with fresh ids', async () => {
   const text = generateTypeScript(steps, links);
 
-  assert.doesNotMatch(text, /X_CSRF_TOKEN/);
+  assert.doesNotMatch(text, /QADADDY_X_CSRF_TOKEN/);
   // .mts, so Node reads it as an ES module whatever package.json is nearby.
   await checkTwoRuns(process.execPath, writeScript('chain.mts', text));
 });
 
-test('a redacted script refuses to run until COOKIE is supplied', { skip }, async () => {
+test('a redacted script refuses to run until QADADDY_COOKIE is supplied', { skip }, async () => {
   const script = writeScript('redacted.sh', generateBash(steps, links));
-  const { COOKIE, ...env } = scriptEnv('');
+  const { QADADDY_COOKIE, ...env } = scriptEnv('');
 
-  await assert.rejects(run('bash', [script], { env }), /Set COOKIE/);
+  await assert.rejects(run('bash', [script], { env }), /Set QADADDY_COOKIE/);
 });
 
 test('with the session signed out, both scripts stop at the first call with 401', { skip }, async () => {
@@ -183,8 +183,8 @@ test('with the session signed out, both scripts stop at the first call with 401'
 
 const wholeChain = loadCsrfSteps();
 const wholeLinks = correlate(wholeChain).links;
-// Only PASSWORD: no COOKIE, no EMAIL, no X_CSRF_TOKEN. The recorded session was signed out before the fixture was written.
-const chainEnv = (extra: NodeJS.ProcessEnv = { PASSWORD: DEMO_USER.password }, base = app.base): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: base, ...extra });
+// Only QADADDY_PASSWORD: no QADADDY_COOKIE, no QADADDY_EMAIL, no QADADDY_X_CSRF_TOKEN. The recorded session was signed out before the fixture was written.
+const chainEnv = (extra: NodeJS.ProcessEnv = { QADADDY_PASSWORD: DEMO_USER.password }, base = app.base): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: base, ...extra });
 const languages = [
   ['bash', 'bash', 'whole.sh', generateBash, skip],
   ['TypeScript', process.execPath, 'whole.mts', generateTypeScript, false],
@@ -193,11 +193,11 @@ const languages = [
 for (const [language, command, file, generate, needs] of languages) {
   const script = () => writeScript(file, generate(wholeChain, wholeLinks));
 
-  test(`${language}: the whole recorded chain, sign-in included, runs twice with only PASSWORD set`, { skip: needs }, async () => {
+  test(`${language}: the whole recorded chain, sign-in included, runs twice with only QADADDY_PASSWORD set`, { skip: needs }, async () => {
     const text = generate(wholeChain, wholeLinks);
 
     assert.ok(isSignIn(itemAt(wholeChain, 0)), 'the chain starts with the sign-in');
-    assert.doesNotMatch(text, /\bCOOKIE\b|X_CSRF_TOKEN|demo-password|session_token/);
+    assert.doesNotMatch(text, /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/);
     await checkTwoRuns(command, script(), () => chainEnv());
   });
 
@@ -208,13 +208,13 @@ for (const [language, command, file, generate, needs] of languages) {
     assert.match(stdout, /Lobby clock/, 'the other responses are');
   });
 
-  test(`${language}: a wrong PASSWORD or EMAIL stops at step 1 with the server's message, and a missing PASSWORD is asked for`, { skip: needs }, async () => {
+  test(`${language}: a wrong QADADDY_PASSWORD or QADADDY_EMAIL stops at step 1 with the server's message, and a missing QADADDY_PASSWORD is asked for`, { skip: needs }, async () => {
     const live = await signIn();
     const beforeRun = await serverState(live);
 
-    await assert.rejects(run(command, [script()], { env: chainEnv({ PASSWORD: 'wrong-password' }) }), /Invalid email or password/);
-    await assert.rejects(run(command, [script()], { env: chainEnv({ PASSWORD: DEMO_USER.password, EMAIL: 'nobody@example.com' }) }), /Invalid email or password/);
-    await assert.rejects(run(command, [script()], { env: chainEnv({}) }), /PASSWORD/);
+    await assert.rejects(run(command, [script()], { env: chainEnv({ QADADDY_PASSWORD: 'wrong-password' }) }), /Invalid email or password/);
+    await assert.rejects(run(command, [script()], { env: chainEnv({ QADADDY_PASSWORD: DEMO_USER.password, QADADDY_EMAIL: 'nobody@example.com' }) }), /Invalid email or password/);
+    await assert.rejects(run(command, [script()], { env: chainEnv({}) }), /QADADDY_PASSWORD/);
     assert.deepEqual(await serverState(live), beforeRun, 'nothing was created');
   });
 
@@ -255,7 +255,7 @@ test('the sign-in rate limit is on by default and off with AUTH_RATE_LIMIT=off',
 // ---------- the three writes alone: the token call was not recorded ----------
 //
 // Every write sends X-CSRF-Token. With GET /api/csrf left out of the chain, no recorded response
-// explains the token, so the script reads it from X_CSRF_TOKEN, and it works only with the
+// explains the token, so the script reads it from QADADDY_X_CSRF_TOKEN, and it works only with the
 // current token of the session it uses.
 
 const writeLinks = correlate(csrfWrites).links;
@@ -265,20 +265,20 @@ for (const [language, command, file, generate, needs] of languages) {
   const writesScript = () => writeScript(`writes-${file}`, generate(csrfWrites, writeLinks));
 
   test(`${language}: the three writes alone run twice when given the session's cookie and its current token`, { skip: needs }, async () => {
-    const withCurrentToken = async (cookie: string): Promise<NodeJS.ProcessEnv> => ({ ...scriptEnv(cookie), X_CSRF_TOKEN: await csrfTokenOf(cookie) });
+    const withCurrentToken = async (cookie: string): Promise<NodeJS.ProcessEnv> => ({ ...scriptEnv(cookie), QADADDY_X_CSRF_TOKEN: await csrfTokenOf(cookie) });
 
     await checkTwoRuns(command, writesScript(), withCurrentToken);
   });
 
-  test(`${language}: those writes stop with 403 without the current token, and X_CSRF_TOKEN is asked for when it is not set`, { skip: needs }, async () => {
+  test(`${language}: those writes stop with 403 without the current token, and QADADDY_X_CSRF_TOKEN is asked for when it is not set`, { skip: needs }, async () => {
     const cookie = await signIn();
     const otherSession = await csrfTokenOf(await signIn());
     const recordedToken = there(itemAt(csrfWrites, 0).headers.find(({ name }) => name.toLowerCase() === 'x-csrf-token'), 'the token').value;
     const beforeRun = await serverState(cookie);
 
-    await assert.rejects(run(command, [writesScript()], { env: scriptEnv(cookie) }), /X_CSRF_TOKEN/);
+    await assert.rejects(run(command, [writesScript()], { env: scriptEnv(cookie) }), /QADADDY_X_CSRF_TOKEN/);
     for (const stale of [otherSession, recordedToken]) {
-      await assert.rejects(run(command, [writesScript()], { env: { ...scriptEnv(cookie), X_CSRF_TOKEN: stale } }), /403/);
+      await assert.rejects(run(command, [writesScript()], { env: { ...scriptEnv(cookie), QADADDY_X_CSRF_TOKEN: stale } }), /403/);
     }
     assert.deepEqual(await serverState(cookie), beforeRun, 'nothing was created');
   });
@@ -306,8 +306,8 @@ async function createKey(cookie: string): Promise<Item & { key: string }> {
   return { ...created, key: textOf(created.key, 'the key') };
 }
 
-// Only the key: no COOKIE, no PASSWORD, no X_CSRF_TOKEN.
-const keyEnv = (key?: string): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: app.base, ...(key === undefined ? {} : { X_API_KEY: key }) });
+// Only the key: no QADADDY_COOKIE, no QADADDY_PASSWORD, no QADADDY_X_CSRF_TOKEN.
+const keyEnv = (key?: string): NodeJS.ProcessEnv => ({ ...cleanEnv, BASE_URL: app.base, ...(key === undefined ? {} : { QADADDY_X_API_KEY: key }) });
 
 test('the recorded API key was revoked before the fixture was written', async () => {
   const response = await fetch(`${app.base}/api/assets`, { headers: { 'X-Api-Key': recordedKey } });
@@ -319,12 +319,12 @@ for (const [language, command, file, generate, needs] of languages) {
   const wholeScript = () => writeScript(`key-chain-${file}`, generate(keyChain, keyChainLinks));
   const keyOnlyScript = () => writeScript(`key-only-${file}`, generate(keyOnly, keyOnlyLinks));
 
-  test(`${language}: the chain that creates an API key and then uses it runs twice with only PASSWORD set`, { skip: needs }, async () => {
+  test(`${language}: the chain that creates an API key and then uses it runs twice with only QADADDY_PASSWORD set`, { skip: needs }, async () => {
     const text = generate(keyChain, keyChainLinks);
     const cookie = await signIn();
     const keysBefore = await listKeys(cookie);
 
-    assert.doesNotMatch(text, /\bCOOKIE\b|X_API_KEY|X_CSRF_TOKEN|demo-password|session_token/);
+    assert.doesNotMatch(text, /\bQADADDY_COOKIE\b|QADADDY_X_API_KEY|QADADDY_X_CSRF_TOKEN|demo-password|session_token/);
     assert.ok(!text.includes(recordedKey), 'the recorded key is not in the script');
     await checkTwoRuns(command, wholeScript(), () => chainEnv(), keyChainIds);
     const newKeys = (await listKeys(cookie)).filter(({ id }) => !keysBefore.some((key) => key.id === id));
@@ -339,15 +339,15 @@ for (const [language, command, file, generate, needs] of languages) {
     assert.match(stdout, /Lobby clock|Boardroom/, 'the other responses are');
   });
 
-  test(`${language}: the calls recorded with the key run twice with only X_API_KEY set, and keep no cookies`, { skip: needs }, async () => {
+  test(`${language}: the calls recorded with the key run twice with only QADADDY_X_API_KEY set, and keep no cookies`, { skip: needs }, async () => {
     const text = generate(keyOnly, keyOnlyLinks);
 
-    assert.doesNotMatch(text, /\bCOOKIE\b|\bJAR|[Cc]ookie|PASSWORD|X_CSRF_TOKEN/);
+    assert.doesNotMatch(text, /\bQADADDY_COOKIE\b|\bJAR|[Cc]ookie|QADADDY_PASSWORD|QADADDY_X_CSRF_TOKEN/);
     assert.ok(!text.includes(recordedKey), 'the recorded key is not in the script');
     await checkTwoRuns(command, keyOnlyScript(), async (cookie) => keyEnv((await createKey(cookie)).key), keyChainIds);
   });
 
-  test(`${language}: the script that reads X_API_KEY does not print the key`, { skip: needs }, async () => {
+  test(`${language}: the script that reads QADADDY_X_API_KEY does not print the key`, { skip: needs }, async () => {
     const { key } = await createKey(await signIn());
 
     const { stdout, stderr } = await run(command, [keyOnlyScript()], { env: keyEnv(key) });
@@ -356,13 +356,13 @@ for (const [language, command, file, generate, needs] of languages) {
     assert.match(stdout, /Lobby clock|Boardroom/);
   });
 
-  test(`${language}: without X_API_KEY the script asks for it; with a revoked, an unknown or the recorded key it stops with 401`, { skip: needs }, async () => {
+  test(`${language}: without QADADDY_X_API_KEY the script asks for it; with a revoked, an unknown or the recorded key it stops with 401`, { skip: needs }, async () => {
     const cookie = await signIn();
     const revoked = await createKey(cookie);
     assert.equal((await post(app.base, '/api-key/delete', { keyId: revoked.id }, { Cookie: cookie })).status, 200);
     const beforeRun = await serverState(cookie);
 
-    await assert.rejects(run(command, [keyOnlyScript()], { env: keyEnv() }), /X_API_KEY/);
+    await assert.rejects(run(command, [keyOnlyScript()], { env: keyEnv() }), /QADADDY_X_API_KEY/);
     for (const key of [revoked.key, 'f'.repeat(64), recordedKey]) {
       await assert.rejects(run(command, [keyOnlyScript()], { env: keyEnv(key) }), /401|unknown or revoked/);
     }
@@ -386,7 +386,7 @@ const shareIds = [...shareChain.filter(isDemoWrite).slice(0, 2).map(responseId),
 const invitesOf = async (room: Item, cookie: string): Promise<Item[]> => itemsOf(await getData(`/api/rooms/${room.id}/invites`, cookie));
 
 for (const [language, command, file, generate, needs] of languages) {
-  test(`${language}: the chain four ids deep (clock, room, invite, read the invite) runs twice with only PASSWORD set, with fresh ids at every hop`, { skip: needs }, async () => {
+  test(`${language}: the chain four ids deep (clock, room, invite, read the invite) runs twice with only QADADDY_PASSWORD set, with fresh ids at every hop`, { skip: needs }, async () => {
     const text = generate(shareUntilRead, correlate(shareUntilRead).links);
     const oneNewInvite = async (room: Item, cookie: string): Promise<string[]> => {
       const invites = await invitesOf(room, cookie);
@@ -395,7 +395,7 @@ for (const [language, command, file, generate, needs] of languages) {
     };
 
     assert.ok(shareUntilRead.at(-1)?.method === 'GET' && shareUntilRead.some((step) => step.url.endsWith(`/invites/${recordedInviteId}`)), 'the invite is read by its id');
-    assert.doesNotMatch(text, /\bCOOKIE\b|X_CSRF_TOKEN|demo-password|session_token/);
+    assert.doesNotMatch(text, /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/);
     assert.ok(!text.includes(recordedInviteId), 'the recorded invite id is not in the script');
     await checkTwoRuns(command, writeScript(`share-read-${file}`, text), () => chainEnv(), shareIds, oneNewInvite);
   });
@@ -433,7 +433,7 @@ const LEFT_OUT = new RegExp(`${actionAt + 1}\\. Left out: POST / \\(Next\\.js Se
 for (const [language, command, file, generate, needs] of languages) {
   const script = () => writeScript(`action-${file}`, generate(actionChain, actionLinks));
 
-  test(`${language}: the JSON calls around a Server Action run twice with only PASSWORD set, and the action is left out`, { skip: needs }, async () => {
+  test(`${language}: the JSON calls around a Server Action run twice with only QADADDY_PASSWORD set, and the action is left out`, { skip: needs }, async () => {
     const text = generate(actionChain, actionLinks);
     const notRenamed = async (room: Item): Promise<string[]> => {
       assert.equal(room.name, 'Boardroom', 'no run renamed its room: the rename was the Server Action');
@@ -443,7 +443,7 @@ for (const [language, command, file, generate, needs] of languages) {
     assert.ok(actionChain.findIndex((step) => step.method === 'POST' && step.url.endsWith('/api/rooms')) < actionAt, 'the room is made before the action');
     assert.ok(actionChain.findLastIndex(isDemoWrite) > actionAt, 'and the clock is added to it after the action');
     assert.match(text, LEFT_OUT);
-    assert.doesNotMatch(text, /\bCOOKIE\b|X_CSRF_TOKEN|demo-password|session_token|[Nn]ext-[Aa]ction|Main boardroom/);
+    assert.doesNotMatch(text, /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token|[Nn]ext-[Aa]ction|Main boardroom/);
     await checkTwoRuns(command, script(), () => chainEnv(), actionIds, notRenamed);
   });
 

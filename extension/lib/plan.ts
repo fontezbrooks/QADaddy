@@ -10,13 +10,23 @@ export const SECRET_HEADER = /^(authorization|cookie|x-.*(token|key|secret|auth|
 // ponytail: a query parameter, JSON body field or form field is a secret by its name alone. "tokenType" is
 // caught too, and a secret under a plain name ("key", "pin") is not. Score the value if this bites.
 export const SECRET_FIELD = /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/i;
+/**
+ * Begins the name of each variable whose value goes to the site, so that a script never takes a value that the computer has for something
+ * else, such as GITHUB_TOKEN. Always put in front, also of a name that begins with it: so two names that differ stay apart.
+ */
+export const PREFIX = 'QADADDY_';
 // Names a secret field must not take: bash sets PWD and OLDPWD itself, so they are never "not
 // set", and the bash script keeps responses and the values read from them in R1, R1_DATA_ID...
-// The script's own variables are out too: the cookie jar, the base URLs, the cookie and the address.
+// The script's own variables are out too: the cookie jar, the base URLs, the cookie and the address. Since there is PREFIX, only the
+// last two could still meet a field. The others stay, so that each name is the one of before with PREFIX in front.
 const TAKEN_VARIABLE = /^(PWD|OLDPWD|R\d+(_.*)?|JAR(_\d+|_DIR)?|(BASE_URL|COOKIE|EMAIL)(_\d+)?)$/;
-// A step that sends one of these signs in: its address becomes EMAIL and its response is not printed.
+// A step that sends one of these signs in: its address becomes QADADDY_EMAIL and its response is not printed.
 export const PASSWORD_FIELD = /pass(word|wd|phrase|code)|pwd/i;
+const EMAIL = `${PREFIX}EMAIL`;
+const COOKIE = `${PREFIX}COOKIE`;
 const EMAIL_FIELD = /^e-?mail(_?address)?$/i;
+/** The variable for the address of a sign-in, which is no secret. */
+export const ADDRESS_VARIABLE = new RegExp(`^${EMAIL}(_\\d+)?$`);
 const COOKIE_HEADER = /^cookie$/i;
 const ORIGIN_HEADER = /^origin$/i;
 const HIDDEN_RESPONSE = 'it can hold a session token';
@@ -133,12 +143,13 @@ function stepName(step: Step, index: number, stepLinks: Link[]): string {
   return camel === '' ? `step${index + 1}` : `${camel.charAt(0).toLowerCase()}${camel.slice(1)}${index + 1}`;
 }
 
-const secretName = (header: string): string => header.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+const plainName = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+const secretName = (header: string): string => `${PREFIX}${plainName(header)}`;
 
-// ["user", "apiKey"] -> USER_API_KEY. Always a name both bash and TypeScript accept.
+// ["user", "apiKey"] -> QADADDY_USER_API_KEY. Always a name both bash and TypeScript accept.
 export function fieldVariable(keys: string[]): string {
-  const name = secretName(keys.join('_').replace(/([a-z0-9])([A-Z])/g, '$1_$2')).replace(/^_+|_+$/g, '');
-  return /^[A-Z]/.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`;
+  const name = plainName(keys.join('_').replace(/([a-z0-9])([A-Z])/g, '$1_$2')).replace(/^_+|_+$/g, '');
+  return `${PREFIX}${/^[A-Z]/.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`}`;
 }
 
 export const fieldKey = (stepIndex: number, where: Place['where'], at: JsonPath | number): string => `${stepIndex}:${where}:${pathKey(at)}`;
@@ -153,8 +164,8 @@ export const requestFields = (step: Step): RequestField[] => [
 /**
  * The query parameters, JSON body fields and form fields that hold a secret: a non-empty string
  * under a secret-looking name. A linked value is never one, because it comes from an earlier response.
- * `name` is built from the nearest secret-looking key outwards: { tokens: { access } } -> TOKENS_ACCESS,
- * and the form field user[password] -> PASSWORD.
+ * `name` is built from the nearest secret-looking key outwards: { tokens: { access } } -> QADADDY_TOKENS_ACCESS,
+ * and the form field user[password] -> QADADDY_PASSWORD.
  * In the body of a step that sends a password, the address (email) is listed too, as `optional`:
  * it is not hidden, it is a variable whose default is the recorded address.
  */
@@ -170,7 +181,7 @@ export function secretFields(steps: Step[], links: Link[]): SecretField[] {
       const key = fieldKey(index, where, at);
       if (isSecret(field)) return [{ key, name: fieldVariable(keys.slice(keys.findLastIndex((name) => SECRET_FIELD.test(name)))), value }];
       // Not a secret: the address a sign-in was recorded with, which a replay may want to change.
-      return signsIn && where !== 'query' && EMAIL_FIELD.test(keys.at(-1) ?? '') ? [{ key, name: 'EMAIL', value, optional: true }] : [];
+      return signsIn && where !== 'query' && EMAIL_FIELD.test(keys.at(-1) ?? '') ? [{ key, name: EMAIL, value, optional: true }] : [];
     });
   });
 }
@@ -231,7 +242,7 @@ type CookieMode = 'jar' | 'variable';
  * How each origin's cookies are replayed, as a Map of origin -> 'jar' or 'variable':
  * - 'jar': a response set the session's cookies during the recording, so the script keeps what the server sets.
  * - 'variable': cookies were sent that the recording does not explain (it started after the sign-in), so
- *   the script reads them from COOKIE. Also when a cookie that responses set was already sent before
+ *   the script reads them from QADADDY_COOKIE. Also when a cookie that responses set was already sent before
  *   the first response set it: the session is older than the recording.
  *   And when a step needs a cookie that only a left-out step set: a jar would never hold it.
  * A cookie no response ever sets (set by the page's own JavaScript) decides nothing, and is not replayed by a jar.
@@ -254,12 +265,12 @@ function cookieModes(steps: ReplayedStep[]): Map<string, CookieMode> {
 // The addresses that are sent requests, in the order of their first one: BASE_URL, BASE_URL_2...
 const baseOrigins = (steps: Step[]): string[] => [...new Set(steps.filter((step) => !isLeftOut(step)).map(originOf))];
 
-/** A note for the panel when the script will need COOKIE, or '' when it will not. */
+/** A note for the panel when the script will need QADADDY_COOKIE, or '' when it will not. */
 export function cookieNote(steps: Step[]): string {
   const sent = withoutLeftOut(steps);
   const modes = cookieModes(sent);
   const origins = baseOrigins(sent);
-  const needed = origins.flatMap((origin, index) => (modes.get(origin) === 'variable' ? [origins.length === 1 ? 'COOKIE' : `${numbered('COOKIE', index)} (for ${origin})`] : [])).join(' and ');
+  const needed = origins.flatMap((origin, index) => (modes.get(origin) === 'variable' ? [origins.length === 1 ? COOKIE : `${numbered(COOKIE, index)} (for ${origin})`] : [])).join(' and ');
   if (needed === '') return '';
   // A sign-in that is a Server Action sets the cookie in a step the script cannot send.
   const setter = lostCookieSetter(sent);
@@ -340,7 +351,7 @@ const tokenKey = (origin: string, name: string): string => `${origin} ${name}`;
 
 /**
  * The variable of each unlinked secret header, per address, so that a token goes only where it was
- * recorded: AUTHORIZATION, and AUTHORIZATION_2 when BASE_URL_2 was sent another value. One value
+ * recorded: QADADDY_AUTHORIZATION, and QADADDY_AUTHORIZATION_2 when BASE_URL_2 was sent another value. One value
  * sent to two addresses is one variable. The number is a higher one when a header has that name itself.
  * ponytail: it holds the first value recorded for the address. A token that rotates between steps and
  * that no recorded response returned is sent as that one value.
@@ -376,7 +387,7 @@ export function buildPlan(allSteps: Step[], allLinks: Link[], redact: boolean): 
     name: numbered('BASE_URL', index),
     origin,
     jar: modes.get(origin) === 'jar' ? { name: numbered('JAR', index), file: index + 1 } : null,
-    cookie: modes.get(origin) === 'variable' ? numbered('COOKIE', index) : null,
+    cookie: modes.get(origin) === 'variable' ? numbered(COOKIE, index) : null,
   }));
   const baseOf = (step: Step): PlannedBase => expected(bases.find(({ origin }) => origin === originOf(step)), 'the address of a step that is sent');
   const headerLink = (stepIndex: number, at: number): HeaderLink | undefined => links.find((link): link is HeaderLink => link.toStep === stepIndex && link.where === 'header' && link.at === at);
@@ -385,7 +396,7 @@ export function buildPlan(allSteps: Step[], allLinks: Link[], redact: boolean): 
     step.headers.filter(({ name }, at) => SECRET_HEADER.test(name) && !COOKIE_HEADER.test(name) && !headerLink(stepIndex, at))
       .map(({ name, value }) => ({ origin: originOf(step), name: secretName(name), value })));
   const tokens = nameTokens(secretHeaders, bases);
-  // A Cookie header is a secret of its own origin (COOKIE, COOKIE_2...), and of no variable at all when that origin has a jar.
+  // A Cookie header is a secret of its own origin (QADADDY_COOKIE, QADADDY_COOKIE_2...), and of no variable at all when that origin has a jar.
   const headerVariable = (step: Step, name: string): string | undefined => (COOKIE_HEADER.test(name) ? baseOf(step).cookie ?? undefined : tokens.get(tokenKey(originOf(step), secretName(name)))?.variable);
   const recordedSecrets = steps.flatMap((step, stepIndex) => step.headers.flatMap(({ name, value }, at) => {
     const variable = SECRET_HEADER.test(name) && !headerLink(stepIndex, at) ? headerVariable(step, name) : undefined;
@@ -417,7 +428,7 @@ export function buildPlan(allSteps: Step[], allLinks: Link[], redact: boolean): 
       if (ACCEPT_HEADER.test(name) && !isWorthSending(value)) return [];
       return KEPT_HEADER.test(name) ? [{ name, value }] : [];
     });
-    // COOKIE goes on every step to its origin: Chrome records some requests without their Cookie header.
+    // QADADDY_COOKIE goes on every step to its origin: Chrome records some requests without their Cookie header.
     const lacksCookie = cookie !== null && !recorded.some(({ name }) => COOKIE_HEADER.test(name));
     return {
       name: stepName(step, index, stepLinks),

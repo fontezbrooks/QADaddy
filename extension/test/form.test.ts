@@ -33,11 +33,11 @@ test('a secret-named form field becomes a URL-encoded environment variable in bo
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.match(ts, /^const PASSWORD = process\.env\.PASSWORD \?\? missing\("PASSWORD"\);$/m);
-  assert.ok(ts.includes(`await call("POST", \`\${BASE_URL}/login\`, { "Content-Type": "${FORM}" }, \`grant_type=password&username=sam%40example.com&password=\${encodeURIComponent(PASSWORD)}&scope=read\`);`));
-  assert.ok(ts.includes("PASSWORD='...' node chain.mts"));
-  assert.ok(bash.includes(`PASSWORD=\${PASSWORD:?Set PASSWORD (${REDACTED})}`));
-  assert.ok(bash.includes('--data-raw "grant_type=password&username=sam%40example.com&password=$(urlencode "${PASSWORD}")&scope=read")'));
+  assert.match(ts, /^const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);$/m);
+  assert.ok(ts.includes(`await call("POST", \`\${BASE_URL}/login\`, { "Content-Type": "${FORM}" }, \`grant_type=password&username=sam%40example.com&password=\${encodeURIComponent(QADADDY_PASSWORD)}&scope=read\`);`));
+  assert.ok(ts.includes("QADADDY_PASSWORD='...' node chain.mts"));
+  assert.ok(bash.includes(`QADADDY_PASSWORD=\${QADADDY_PASSWORD:?Set QADADDY_PASSWORD (${REDACTED})}`));
+  assert.ok(bash.includes('--data-raw "grant_type=password&username=sam%40example.com&password=$(urlencode "${QADADDY_PASSWORD}")&scope=read")'));
   assert.ok(bash.includes('urlencode() {'));
   for (const script of [ts, bash]) assert.ok(!script.includes('hunter2'), 'the password is not in the script');
 });
@@ -55,16 +55,16 @@ test('redact: false keeps the decoded form secret as the default value', () => {
 
   const { ts, bash } = generateBoth(steps, { redact: false });
 
-  assert.ok(ts.includes(`const PASSWORD = process.env.PASSWORD ?? ${JSON.stringify(`p w+d&x=y%é"'`)};`));
-  assert.ok(bash.includes(`PASSWORD=\${PASSWORD:-'p w+d&x=y%é"'\\'''}`));
+  assert.ok(ts.includes(`const QADADDY_PASSWORD = process.env.QADADDY_PASSWORD ?? ${JSON.stringify(`p w+d&x=y%é"'`)};`));
+  assert.ok(bash.includes(`QADADDY_PASSWORD=\${QADADDY_PASSWORD:-'p w+d&x=y%é"'\\'''}`));
   for (const script of [ts, bash]) assert.doesNotMatch(script, /redacted/);
 });
 
 test('a malformed percent sequence is decoded the way a form parser reads it', () => {
   const steps = [formStep('password=p%41%&token=%zz+%C3%A9&secret=%E9')];
 
-  assert.deepEqual(variables(steps), [['PASSWORD', 'pA%'], ['TOKEN', '%zz é'], ['SECRET', '\uFFFD']]);
-  assert.ok(generateBoth(steps, { redact: false }).ts.includes('const PASSWORD = process.env.PASSWORD ?? "pA%";'));
+  assert.deepEqual(variables(steps), [['QADADDY_PASSWORD', 'pA%'], ['QADADDY_TOKEN', '%zz é'], ['QADADDY_SECRET', '\uFFFD']]);
+  assert.ok(generateBoth(steps, { redact: false }).ts.includes('const QADADDY_PASSWORD = process.env.QADADDY_PASSWORD ?? "pA%";'));
 });
 
 test('repeated and empty form fields: one variable per value, empty ones stay as recorded', () => {
@@ -72,10 +72,10 @@ test('repeated and empty form fields: one variable per value, empty ones stay as
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.deepEqual(variables(steps), [['PASSWORD', 'first'], ['PASSWORD', 'second'], ['PASSWORD', 'first']]);
-  assert.ok(ts.includes('`password=${encodeURIComponent(PASSWORD)}&token=&password=${encodeURIComponent(PASSWORD_2)}&flag&password=${encodeURIComponent(PASSWORD)}&secret`'));
-  assert.ok(bash.includes('--data-raw "password=$(urlencode "${PASSWORD}")&token=&password=$(urlencode "${PASSWORD_2}")&flag&password=$(urlencode "${PASSWORD}")&secret"'));
-  for (const script of [ts, bash]) assert.doesNotMatch(script, /first|second|\bTOKEN\b|\bSECRET\b/);
+  assert.deepEqual(variables(steps), [['QADADDY_PASSWORD', 'first'], ['QADADDY_PASSWORD', 'second'], ['QADADDY_PASSWORD', 'first']]);
+  assert.ok(ts.includes('`password=${encodeURIComponent(QADADDY_PASSWORD)}&token=&password=${encodeURIComponent(QADADDY_PASSWORD_2)}&flag&password=${encodeURIComponent(QADADDY_PASSWORD)}&secret`'));
+  assert.ok(bash.includes('--data-raw "password=$(urlencode "${QADADDY_PASSWORD}")&token=&password=$(urlencode "${QADADDY_PASSWORD_2}")&flag&password=$(urlencode "${QADADDY_PASSWORD}")&secret"'));
+  for (const script of [ts, bash]) assert.doesNotMatch(script, /first|second|\bQADADDY_TOKEN\b|\bQADADDY_SECRET\b/);
 });
 
 test('bracketed form names are named after the nearest secret-looking key', () => {
@@ -83,8 +83,8 @@ test('bracketed form names are named after the nearest secret-looking key', () =
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.deepEqual(variables(steps), [['EMAIL', 'sam@example.com'], ['PASSWORD', 'one'], ['PASSWORD_CONFIRMATION', 'two'], ['SECRET_PWD', 'three'], ['TOKENS', 'four']]);
-  assert.ok(ts.includes('`user%5Bemail%5D=${encodeURIComponent(EMAIL)}&user%5Bpassword%5D=${encodeURIComponent(PASSWORD)}&user[password_confirmation]=${encodeURIComponent(PASSWORD_CONFIRMATION)}&pwd=${encodeURIComponent(SECRET_PWD)}&tokens%5B%5D=${encodeURIComponent(TOKENS)}`'));
+  assert.deepEqual(variables(steps), [['QADADDY_EMAIL', 'sam@example.com'], ['QADADDY_PASSWORD', 'one'], ['QADADDY_PASSWORD_CONFIRMATION', 'two'], ['QADADDY_SECRET_PWD', 'three'], ['QADADDY_TOKENS', 'four']]);
+  assert.ok(ts.includes('`user%5Bemail%5D=${encodeURIComponent(QADADDY_EMAIL)}&user%5Bpassword%5D=${encodeURIComponent(QADADDY_PASSWORD)}&user[password_confirmation]=${encodeURIComponent(QADADDY_PASSWORD_CONFIRMATION)}&pwd=${encodeURIComponent(QADADDY_SECRET_PWD)}&tokens%5B%5D=${encodeURIComponent(QADADDY_TOKENS)}`'));
   for (const script of [ts, bash]) assert.doesNotMatch(script, /=one|=two|=three|=four/);
 });
 
@@ -94,8 +94,8 @@ test('a form secret shares the variable of a JSON or query secret with the same 
     formStep('token=same-value&password=form-pw'),
   ];
 
-  assert.deepEqual(variables(steps), [['TOKEN', 'same-value'], ['PASSWORD', 'json-pw'], ['TOKEN', 'same-value'], ['PASSWORD', 'form-pw']]);
-  assert.ok(generateBoth(steps).bash.includes('--data-raw "token=$(urlencode "${TOKEN}")&password=$(urlencode "${PASSWORD_2}")"'));
+  assert.deepEqual(variables(steps), [['QADADDY_TOKEN', 'same-value'], ['QADADDY_PASSWORD', 'json-pw'], ['QADADDY_TOKEN', 'same-value'], ['QADADDY_PASSWORD', 'form-pw']]);
+  assert.ok(generateBoth(steps).bash.includes('--data-raw "token=$(urlencode "${QADADDY_TOKEN}")&password=$(urlencode "${QADADDY_PASSWORD_2}")"'));
 });
 
 test('a linked form value is never treated as a secret: correlation wins', () => {
@@ -116,10 +116,10 @@ test('a linked form value is never treated as a secret: correlation wins', () =>
   assert.ok(linked[1].includes('--data-raw "grant_type=refresh_token&refresh_token=$(urlencode "${R1_REFRESH_TOKEN}")"'));
   assert.ok(linked[1].includes('urlencode() {'), 'a form with a link and no secret still gets the helper');
   assert.ok(linked[1].includes(`R1_REFRESH_TOKEN=$(jq -er '.refresh_token' <<<"$R1")`));
-  for (const script of linked) assert.doesNotMatch(script, /\bREFRESH_TOKEN\b|rt_9f8e7d6c5b4a/);
+  for (const script of linked) assert.doesNotMatch(script, /\bQADADDY_REFRESH_TOKEN\b|rt_9f8e7d6c5b4a/);
   // With the link unticked the value is an ordinary secret again.
   for (const script of unticked) {
-    assert.match(script, /\bREFRESH_TOKEN\b/);
+    assert.match(script, /\bQADADDY_REFRESH_TOKEN\b/);
     assert.ok(!script.includes('rt_9f8e7d6c5b4a'));
   }
 });
@@ -156,8 +156,8 @@ test('awkward text around a form secret survives in both languages', () => {
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.ok(ts.includes('`note=%22a%22+$x+\\`y\\`+\\${z}+\\\\&password=${encodeURIComponent(PASSWORD)}`'));
-  assert.ok(bash.includes('--data-raw "note=%22a%22+\\$x+\\`y\\`+\\${z}+\\\\&password=$(urlencode "${PASSWORD}")"'));
+  assert.ok(ts.includes('`note=%22a%22+$x+\\`y\\`+\\${z}+\\\\&password=${encodeURIComponent(QADADDY_PASSWORD)}`'));
+  assert.ok(bash.includes('--data-raw "note=%22a%22+\\$x+\\`y\\`+\\${z}+\\\\&password=$(urlencode "${QADADDY_PASSWORD}")"'));
 });
 
 // ---------- how HAR entries hold a form body ----------
@@ -175,8 +175,8 @@ test('a form body recorded by Chrome with text and params is redacted once, from
   }));
 
   assert.equal(step.body, 'grant_type=password&user%5Bpassword%5D=p+w%2Bd&empty=');
-  assert.deepEqual(variables([step]), [['PASSWORD', 'p w+d']]);
-  assert.ok(generateBash([step], []).includes('--data-raw "grant_type=password&user%5Bpassword%5D=$(urlencode "${PASSWORD}")&empty="'));
+  assert.deepEqual(variables([step]), [['QADADDY_PASSWORD', 'p w+d']]);
+  assert.ok(generateBash([step], []).includes('--data-raw "grant_type=password&user%5Bpassword%5D=$(urlencode "${QADADDY_PASSWORD}")&empty="'));
 });
 
 test('a form body held only in postData.params is rebuilt, and its secret redacted', () => {
@@ -185,8 +185,8 @@ test('a form body held only in postData.params is rebuilt, and its secret redact
   const { ts, bash } = generateBoth([step]);
 
   assert.equal(step.body, 'user=sam+smith&password=p+w%2Bd%26x%3Dy&flag=');
-  assert.deepEqual(variables([step]), [['PASSWORD', 'p w+d&x=y']]);
-  assert.ok(ts.includes('`user=sam+smith&password=${encodeURIComponent(PASSWORD)}&flag=`'));
+  assert.deepEqual(variables([step]), [['QADADDY_PASSWORD', 'p w+d&x=y']]);
+  assert.ok(ts.includes('`user=sam+smith&password=${encodeURIComponent(QADADDY_PASSWORD)}&flag=`'));
   for (const script of [ts, bash]) assert.doesNotMatch(script, /p\+w|p w/);
 });
 
@@ -199,7 +199,7 @@ test('params are not used for a body that is not a form, or when there are none'
 test('a field without a name is sent as recorded next to the variables of a sign-in', () => {
   const { ts } = generateBoth([formStep('=x&email=sam%40example.com&password=hunter2')]);
 
-  assert.ok(ts.includes('`=x&email=${encodeURIComponent(EMAIL)}&password=${encodeURIComponent(PASSWORD)}`'), ts);
+  assert.ok(ts.includes('`=x&email=${encodeURIComponent(QADADDY_EMAIL)}&password=${encodeURIComponent(QADADDY_PASSWORD)}`'), ts);
 });
 
 // ---------- multipart/form-data ----------
@@ -211,9 +211,9 @@ test('a secret-named multipart field becomes an environment variable, sent as ty
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.deepEqual(variables(steps), [['PASSWORD', 'hunter2 pw']]);
-  assert.ok(ts.includes(`name=\\"password\\"\\r\\n\\r\\n\${PASSWORD}\\r\\n--${BOUNDARY}\\r\\n`));
-  assert.ok(bash.includes(`name=\\"password\\"\r\n\r\n\${PASSWORD}\r\n--${BOUNDARY}\r\n`));
+  assert.deepEqual(variables(steps), [['QADADDY_PASSWORD', 'hunter2 pw']]);
+  assert.ok(ts.includes(`name=\\"password\\"\\r\\n\\r\\n\${QADADDY_PASSWORD}\\r\\n--${BOUNDARY}\\r\\n`));
+  assert.ok(bash.includes(`name=\\"password\\"\r\n\r\n\${QADADDY_PASSWORD}\r\n--${BOUNDARY}\r\n`));
   for (const script of [ts, bash]) {
     assert.ok(!script.includes('hunter2'), 'the password is not in the script');
     assert.ok(script.includes('file text'), 'an uploaded file is sent as recorded');

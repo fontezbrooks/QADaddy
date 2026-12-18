@@ -7,8 +7,8 @@ import { get, harEntry } from './helpers.ts';
 import { FIRST, SECOND, runRefusals } from './mini-site.ts';
 import type { SiteAnswer, SiteCall } from './mini-site.ts';
 
-export const ENV = { PASSWORD: FIRST.password };
-export const BOTH = { ...ENV, EMAIL_2: SECOND.email, PASSWORD_2: SECOND.password };
+export const ENV = { QADADDY_PASSWORD: FIRST.password };
+export const BOTH = { ...ENV, QADADDY_EMAIL_2: SECOND.email, QADADDY_PASSWORD_2: SECOND.password };
 export const API = 'https://api.example.com';
 export const UUID = '11111111-1111-4111-8111-111111111111';
 export const OTHER_UUID = '22222222-2222-4222-8222-222222222222';
@@ -32,7 +32,7 @@ export const notesOf = (entries: Entry[], refusals?: Choices): string => made(en
 export interface NotesOptions { env?: Record<string, string>; refusals?: Choices; real?: (call: SiteCall, who: string) => SiteAnswer | undefined }
 
 /** Runs the notes chain against answers of its own: `refused(call, kind)` gives the answer to the calls that should be refused. */
-export function runNotes(entries: Entry[], refused: (call: SiteCall, kind: string) => SiteAnswer, { env = { PASSWORD: 'a', EMAIL_2: 'b@example.com', PASSWORD_2: 'b' }, refusals, real = () => undefined }: NotesOptions = {}) {
+export function runNotes(entries: Entry[], refused: (call: SiteCall, kind: string) => SiteAnswer, { env = { QADADDY_PASSWORD: 'a', QADADDY_EMAIL_2: 'b@example.com', QADADDY_PASSWORD_2: 'b' }, refusals, real = () => undefined }: NotesOptions = {}) {
   let count = 0;
   const owners = new Map<string, string>();
   const answerTo = (call: SiteCall): SiteAnswer => {

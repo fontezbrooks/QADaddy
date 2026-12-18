@@ -33,7 +33,7 @@ test('correlation on the API key recording links the two ids and every key heade
   }
 });
 
-test('scripts from the API key recording take the key from the call that creates it: only PASSWORD is asked for', () => {
+test('scripts from the API key recording take the key from the call that creates it: only QADADDY_PASSWORD is asked for', () => {
   const steps = loadApiKeySteps();
   const key = recordedKey();
   const keyCreate = steps.findIndex(isKeyCreate) + 1;
@@ -42,18 +42,18 @@ test('scripts from the API key recording take the key from the call that creates
   const [bash, ts] = scripts(steps);
 
   for (const script of [bash, ts]) {
-    assert.doesNotMatch(script, /X_API_KEY|\bCOOKIE\b|demo-password|session_token/);
+    assert.doesNotMatch(script, /QADADDY_X_API_KEY|\bQADADDY_COOKIE\b|demo-password|session_token/);
     assert.ok(!script.includes(key), 'the recorded key is not in the script');
   }
-  assert.deepEqual(requiredInBash(bash), ['PASSWORD']);
-  assert.deepEqual(requiredInTypeScript(ts), ['missing("PASSWORD")']);
+  assert.deepEqual(requiredInBash(bash), ['QADADDY_PASSWORD']);
+  assert.deepEqual(requiredInTypeScript(ts), ['missing("QADADDY_PASSWORD")']);
   assert.equal(there(bash.match(new RegExp(`-H "X-Api-Key: \\$\\{R${keyCreate}_KEY\\}"`, 'g')), 'the headers').length, uses);
   assert.equal(there(ts.match(new RegExp(`"X-Api-Key": create${keyCreate}\\.key`, 'g')), 'the headers').length, uses);
   assert.ok(ts.includes(`create${keyCreate}: 'Not printed: a later step sends a value from it in a secret header.'`), 'the answer that holds the key is not printed');
   for (const script of scripts(steps, { redact: false })) assert.ok(!script.includes(key), 'a linked key is never in the script');
 });
 
-test('the calls made with the key, recorded alone, give a script that asks for X_API_KEY and keeps no cookies', () => {
+test('the calls made with the key, recorded alone, give a script that asks for QADADDY_X_API_KEY and keeps no cookies', () => {
   const steps = loadKeyOnlySteps();
   const key = recordedKey();
 
@@ -62,11 +62,11 @@ test('the calls made with the key, recorded alone, give a script that asks for X
   assert.equal(steps.filter(isDemoWrite).length, 3);
   assert.equal(correlate(steps).links.length, 2, 'the two ids; no answer in this chain holds the key');
   for (const script of [bash, ts]) {
-    assert.doesNotMatch(script, /\bCOOKIE\b|\bJAR|PASSWORD|[Cc]ookie/);
+    assert.doesNotMatch(script, /\bQADADDY_COOKIE\b|\bJAR|QADADDY_PASSWORD|[Cc]ookie/);
     assert.ok(!script.includes(key), 'the recorded key is not in a redacted script');
   }
-  assert.deepEqual(requiredInBash(bash), ['X_API_KEY']);
-  assert.deepEqual(requiredInTypeScript(ts), ['missing("X_API_KEY")']);
-  assert.equal(there(bash.match(/-H "X-Api-Key: \$X_API_KEY"/g), 'the headers').length, steps.length);
+  assert.deepEqual(requiredInBash(bash), ['QADADDY_X_API_KEY']);
+  assert.deepEqual(requiredInTypeScript(ts), ['missing("QADADDY_X_API_KEY")']);
+  assert.equal(there(bash.match(/-H "X-Api-Key: \$QADADDY_X_API_KEY"/g), 'the headers').length, steps.length);
   for (const script of scripts(steps, { redact: false })) assert.ok(script.includes(key));
 });

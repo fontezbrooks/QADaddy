@@ -58,10 +58,10 @@ test('scripts from the action recording leave the three steps out with a comment
     for (const id of [assetId, roomId]) assert.ok(!script.includes(id), `${id} is not in the script`);
     // The JSON call after the action keeps its recorded number.
     assert.ok(script.includes(`${steps.indexOf(addAsset) + 1}. POST /api/rooms/`));
-    assert.doesNotMatch(script, /X_CSRF_TOKEN|\bCOOKIE\b|demo-password|session_token/);
+    assert.doesNotMatch(script, /QADADDY_X_CSRF_TOKEN|\bQADADDY_COOKIE\b|demo-password|session_token/);
   }
-  assert.deepEqual(generateBash(steps, links).match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['PASSWORD']);
-  assert.deepEqual(generateTypeScript(steps, links).match(/missing\("[^"]+"\)/g), ['missing("PASSWORD")']);
+  assert.deepEqual(generateBash(steps, links).match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['QADADDY_PASSWORD']);
+  assert.deepEqual(generateTypeScript(steps, links).match(/missing\("[^"]+"\)/g), ['missing("QADADDY_PASSWORD")']);
 });
 
 test('both scripts say at run time which steps they leave out', () => {

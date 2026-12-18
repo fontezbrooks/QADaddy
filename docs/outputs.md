@@ -9,8 +9,8 @@ Needs Node 22.18 or newer (on Node 23: 23.6 or newer), and `curl` and `jq` for t
 Save the script as `chain.mts` or `chain.sh` and run it with the password. The panel shows the command above the script. It signs in by itself and asks the site for the CSRF token of its new session:
 
 ```sh
-PASSWORD='demo-password' bash chain.sh
-PASSWORD='demo-password' node chain.mts
+QADADDY_PASSWORD='demo-password' bash chain.sh
+QADADDY_PASSWORD='demo-password' node chain.mts
 ```
 
 Plain `node` runs the TypeScript script: no flag and nothing to install. Keep the `.mts` ending. Node then reads the file as a module in every folder, while a `.ts` file fails next to a `package.json` that says `"type": "commonjs"`. Do not use `npx ts-node`: it fetches TypeScript 7, which ts-node 10 does not work with, and fails before the script starts (`Cannot read properties of undefined (reading 'fileExists')`).
@@ -43,7 +43,7 @@ Save it as `chain.spec.ts` in the test folder of a project that has `@playwright
 mkdir chain-test && cd chain-test
 npm init -y && npm install -D @playwright/test
 # save the test here as chain.spec.ts
-PASSWORD='demo-password' npx playwright test chain.spec.ts
+QADADDY_PASSWORD='demo-password' npx playwright test chain.spec.ts
 ```
 
 When the site stops returning `assetIds`, the status is still 201, but the test fails at step 4 and says `data.assetIds is missing`. Values are never compared, so new ids and dates are fine. To leave a field out, type its path into **Fields not to check** above the test, for example `data.assetIds`. [All the rules](../extension/README.md#field-checks).
@@ -69,12 +69,12 @@ Copy it into the test folder of a Playwright project as `clicks.spec.ts`. It nee
 
 ```sh
 npx playwright install chromium
-PASSWORD='demo-password' npx playwright test clicks.spec.ts
+QADADDY_PASSWORD='demo-password' npx playwright test clicks.spec.ts
 ```
 
 When someone breaks `POST /api/rooms`, the test fails at `Click "Create room"` and says what was wrong with the call behind it.
 
-![The panel with Browser test chosen, after a sign-in, a new clock and a new room on the demo site. Above the test stand the command that runs it, with a place for PASSWORD, and a line that says the test can fail when the page shows repeated rows](panel-browser-test.png)
+![The panel with Browser test chosen, after a sign-in, a new clock and a new room on the demo site. Above the test stand the command that runs it, with a place for QADADDY_PASSWORD, and a line that says how a repeated row is found](panel-browser-test.png)
 
 **What is missing for now:**
 
@@ -94,7 +94,7 @@ Choose **Refusal test** to check that the API refuses what it must refuse. You g
 | Another user, signed in with a second account, asks for a record that the run has just made | One user can read or change what belongs to another |
 
 ```sh
-PASSWORD='demo-password' EMAIL_2='second@example.com' PASSWORD_2='...' npx playwright test refusals.spec.ts
+QADADDY_PASSWORD='demo-password' QADADDY_EMAIL_2='second@example.com' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts
 ```
 
 **Use it on a test system only, with two accounts made for testing that share nothing.** A call that should be refused and is not does its work. Writes that name no record, such as one that saves a setting, are left out. A setting that has an id of its own can still be changed: in a recording it looks like a new record. On the demo site, make the second account on the sign-in page.
@@ -103,7 +103,7 @@ When a site lets another user change a room, the run fails and says:
 
 ```
 Step 13, POST /api/rooms/*/assets, was NOT refused as another user.
-It was sent by the second user, signed in with EMAIL_2, with the record of the first user from step 10, and the site answered 201. A refusal is 403 or 404.
+It was sent by the second user, signed in with QADADDY_EMAIL_2, with the record of the first user from step 10, and the site answered 201. A refusal is 403 or 404.
 If that is a mistake of the site, it is a security bug: one user can change what belongs to another user.
 If this record is meant to be open to other users, or both accounts are in one team, add this to "Calls not to check" in the QADaddy panel and save the recording again:
   other user: POST /api/rooms/*/assets
@@ -121,10 +121,10 @@ Which calls are tested and what counts as refused is in [extension/README.md](..
 
 **Record clicks** is ticked when you open the panel. While you record, the list then also shows what you did on the page: the clicks, the texts you typed, the choices in a list and the ticks. Under each stand the calls it made. So you see at once that **Create room** sent `POST /api/rooms` and then loaded both lists again.
 
-![The panel after recording on the demo site with Record clicks on. Under Click "Sign in" stand the sign-in call and the page's first calls, under Click "Create asset" the token call and POST /api/assets, under Click "Create room" the call POST /api/rooms. The password is shown as "the value of PASSWORD"](panel-clicks.png)
+![The panel after recording on the demo site with Record clicks on. Under Click "Sign in" stand the sign-in call and the page's first calls, under Click "Create asset" the token call and POST /api/assets, under Click "Create room" the call POST /api/rooms. The password is shown as "the value of QADADDY_PASSWORD"](panel-clicks.png)
 
 - **Only the [browser test](#as-a-browser-test) uses them.** The TypeScript, bash and Playwright outputs are the same with the box on or off.
-- **A password is never read.** The list says `Type the value of PASSWORD in "Password"`, with **Redact secrets** on or off.
+- **A password is never read.** The list says `Type the value of QADADDY_PASSWORD in "Password"`, with **Redact secrets** on or off.
 - **Other texts you type are kept** as you typed them, in the list and in a saved file. Record with a test account.
 - `×` takes an action out of the list. It does not change the requests.
 - Untick the box before you start, and QADaddy does not touch the page.

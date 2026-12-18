@@ -162,9 +162,9 @@ test('reads and writes do not replace the session: only the token call does', as
 // ---------- replay ----------
 
 // The scripts get nothing from the caller's shell that they could use in place of a value they should find themselves.
-const { COOKIE: ignoredCookie, EMAIL: ignoredEmail, PASSWORD: ignoredPassword, X_CSRF_TOKEN: ignoredToken, ...cleanEnv } = process.env;
-// Only PASSWORD: no COOKIE, no X_CSRF_TOKEN.
-const chainEnv = () => ({ ...cleanEnv, BASE_URL: app.base, PASSWORD: DEMO_USER.password });
+const { QADADDY_COOKIE: ignoredCookie, QADADDY_EMAIL: ignoredEmail, QADADDY_PASSWORD: ignoredPassword, QADADDY_X_CSRF_TOKEN: ignoredToken, ...cleanEnv } = process.env;
+// Only QADADDY_PASSWORD: no QADADDY_COOKIE, no QADADDY_X_CSRF_TOKEN.
+const chainEnv = () => ({ ...cleanEnv, BASE_URL: app.base, QADADDY_PASSWORD: DEMO_USER.password });
 
 function writeScript(name: string, text: string): string {
   const script = join(dir, name);
@@ -175,7 +175,7 @@ function writeScript(name: string, text: string): string {
 const serverState = async (cookie: string): Promise<{ assets: Item[]; rooms: Item[] }> => ({ assets: itemsOf(await getData('/api/assets', cookie)), rooms: itemsOf(await getData('/api/rooms', cookie)) });
 
 // The same scripts with the cookie jar's updates switched off after the sign-in: they keep the
-// first cookie, as a script with a fixed COOKIE would. A change that matched nothing would prove
+// first cookie, as a script with a fixed QADADDY_COOKIE would. A change that matched nothing would prove
 // nothing, so each one checks that it found its place.
 const keepFirstCookie = {
   // curl reads the jar (-b) on every call but writes it (-c) only on the first.
@@ -204,12 +204,12 @@ test('the recorded chain signs in, reads, and only then asks for the token, with
 });
 
 for (const [language, command, file, generate, needs] of languages) {
-  test(`${language}: the chain runs twice against a site that replaces the session cookie part-way, with only PASSWORD set`, { skip: needs }, async () => {
+  test(`${language}: the chain runs twice against a site that replaces the session cookie part-way, with only QADADDY_PASSWORD set`, { skip: needs }, async () => {
     const text = generate(chain, links);
     const reader = await signIn(); // reads do not replace a session, so this cookie lasts the test
     const created: string[] = [];
 
-    assert.doesNotMatch(text, /\bCOOKIE\b|X_CSRF_TOKEN|demo-password|session_token/);
+    assert.doesNotMatch(text, /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/);
     for (let attempt = 1; attempt <= RUNS; attempt += 1) {
       const beforeRun = await serverState(reader);
       await run(command, [writeScript(file, text)], { env: chainEnv() });

@@ -87,7 +87,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
   test(`${language}: the calls are sent in the order of the recording, each with its method, its content type and its body`, { skip }, async () => {
     const steps = loadWriteSteps();
 
-    const { code, stderr } = await start(generate, command, steps, { env: { BASE_URL: base, AUTHORIZATION: 'Bearer live' }, replies: MADE });
+    const { code, stderr } = await start(generate, command, steps, { env: { BASE_URL: base, QADADDY_AUTHORIZATION: 'Bearer live' }, replies: MADE });
 
     assert.equal(code, 0, stderr);
     assert.deepEqual(received.map(({ method, headers }) => [method, headers['content-type']]), Array(3).fill(['POST', 'application/json']));
@@ -100,7 +100,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
   test(`${language}: a later call sends the ids that the earlier ones got in this run, in its address and in its body`, { skip }, async () => {
     const steps = loadWriteSteps();
 
-    await start(generate, command, steps, { env: { BASE_URL: base, AUTHORIZATION: 'Bearer live' }, replies: MADE });
+    await start(generate, command, steps, { env: { BASE_URL: base, QADADDY_AUTHORIZATION: 'Bearer live' }, replies: MADE });
 
     const last = itemAt(received, 2);
     assert.deepEqual([last.path, parse(last.body)], [`/api/rooms/${ROOM}/assets`, { assetId: CLOCK }]);
@@ -108,7 +108,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
   });
 
   test(`${language}: a token is read from its variable and sent with each call`, { skip }, async () => {
-    await start(generate, command, loadWriteSteps(), { env: { BASE_URL: base, AUTHORIZATION: 'Bearer live' }, replies: MADE });
+    await start(generate, command, loadWriteSteps(), { env: { BASE_URL: base, QADADDY_AUTHORIZATION: 'Bearer live' }, replies: MADE });
 
     assert.deepEqual(received.map(({ headers }) => headers.authorization), Array(3).fill('Bearer live'));
   });
@@ -118,11 +118,11 @@ for (const [language, generate, command, skip] of LANGUAGES) {
 
     assert.notEqual(code, 0);
     assert.equal(received.length, 0);
-    assert.match(stderr, /Set (the )?AUTHORIZATION .*\(its recorded value was redacted\)/);
+    assert.match(stderr, /Set (the )?QADADDY_AUTHORIZATION .*\(its recorded value was redacted\)/);
   });
 
   test(`${language}: the ${language === 'bash' ? 'answer to the last call is' : 'answers to all calls are'} printed`, { skip }, async () => {
-    const { stdout } = await start(generate, command, loadWriteSteps(), { env: { BASE_URL: base, AUTHORIZATION: 'Bearer live' }, replies: MADE });
+    const { stdout } = await start(generate, command, loadWriteSteps(), { env: { BASE_URL: base, QADADDY_AUTHORIZATION: 'Bearer live' }, replies: MADE });
 
     const printed = parse(stdout);
     if (language === 'bash') assert.deepEqual(printed, MADE[2]);
@@ -151,7 +151,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
   });
 
   test(`${language}: with the secrets kept a variable that is set goes before the recorded token`, { skip }, async () => {
-    await start(generate, command, loadWriteSteps(), { redact: false, env: { BASE_URL: base, AUTHORIZATION: 'Bearer live' }, replies: MADE });
+    await start(generate, command, loadWriteSteps(), { redact: false, env: { BASE_URL: base, QADADDY_AUTHORIZATION: 'Bearer live' }, replies: MADE });
 
     assert.deepEqual(received.map(({ headers }) => headers.authorization), Array(3).fill('Bearer live'));
   });
@@ -209,7 +209,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
   test(`${language}: a header with a secret name is read from its variable, and another one is sent as recorded`, { skip }, async () => {
     const steps = [makeStep({ url: `${API}/exports`, headers: [{ name: 'X-Api-Key', value: 'k-123' }, { name: 'X-Trace', value: 'on' }] })];
 
-    const { script } = await start(generate, command, steps, { env: { BASE_URL: base, X_API_KEY: 'live' } });
+    const { script } = await start(generate, command, steps, { env: { BASE_URL: base, QADADDY_X_API_KEY: 'live' } });
 
     assert.deepEqual(received.map(({ headers }) => [headers['x-api-key'], headers['x-trace']]), [['live', 'on']]);
     assert.ok(!script.includes('k-123'), 'the recorded key is not in the script');

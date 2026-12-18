@@ -32,35 +32,35 @@ test('correlation on the CSRF recording links the two ids and the token header o
   }
 });
 
-test('scripts from the CSRF recording take the token from the token call: only PASSWORD is asked for', () => {
+test('scripts from the CSRF recording take the token from the token call: only QADADDY_PASSWORD is asked for', () => {
   const token = recordedToken();
 
   const [bash, ts] = scripts(loadCsrfSteps());
 
   for (const script of [bash, ts]) {
-    assert.doesNotMatch(script, /X_CSRF_TOKEN|\bCOOKIE\b|demo-password|session_token/);
+    assert.doesNotMatch(script, /QADADDY_X_CSRF_TOKEN|\bQADADDY_COOKIE\b|demo-password|session_token/);
     assert.ok(!script.includes(token), 'the recorded token is not in the script');
   }
-  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['PASSWORD']);
-  assert.deepEqual(ts.match(/missing\("[^"]+"\)/g), ['missing("PASSWORD")']);
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['QADADDY_PASSWORD']);
+  assert.deepEqual(ts.match(/missing\("[^"]+"\)/g), ['missing("QADADDY_PASSWORD")']);
   assert.equal(there(bash.match(/-H "X-CSRF-Token: \$\{R6_DATA_CSRFTOKEN\}"/g), 'the headers').length, 3);
   assert.equal(there(ts.match(/"X-CSRF-Token": csrf6\.data\.csrfToken/g), 'the headers').length, 3);
   assert.ok(ts.includes("csrf6: 'Not printed: a later step sends a value from it in a secret header.'"));
   for (const script of scripts(loadCsrfSteps(), { redact: false })) assert.ok(!script.includes(token), 'a linked token is never in the script');
 });
 
-test('a CSRF recording that starts after the sign-in asks for COOKIE and still takes the token from the token call', () => {
+test('a CSRF recording that starts after the sign-in asks for QADADDY_COOKIE and still takes the token from the token call', () => {
   for (const script of scripts(loadCsrfSessionSteps())) {
-    assert.match(script, /\bCOOKIE\b/);
-    assert.doesNotMatch(script, /X_CSRF_TOKEN/);
+    assert.match(script, /\bQADADDY_COOKIE\b/);
+    assert.doesNotMatch(script, /QADADDY_X_CSRF_TOKEN/);
   }
 });
 
-test('with the token call left out of the recording, the scripts read the token from X_CSRF_TOKEN', () => {
+test('with the token call left out of the recording, the scripts read the token from QADADDY_X_CSRF_TOKEN', () => {
   const token = recordedToken();
 
   for (const script of scripts(loadCsrfWriteSteps())) {
-    assert.match(script, /X_CSRF_TOKEN/);
+    assert.match(script, /QADADDY_X_CSRF_TOKEN/);
     assert.ok(!script.includes(token), 'the recorded token is not in a redacted script');
   }
   for (const script of scripts(loadCsrfWriteSteps(), { redact: false })) assert.ok(script.includes(token));

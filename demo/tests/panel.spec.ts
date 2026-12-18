@@ -140,7 +140,7 @@ test('the command that runs the script is shown between the copy button and the 
   const page = await record([entry('GET', '/api/me', { headers: [{ name: 'Authorization', value: 'Bearer demo-token' }] })]);
   try {
     const text = () => page.locator('#run').innerText();
-    const nodeRun = "Save as chain.mts and run with Node 22.18 or newer (on Node 23: 23.6 or newer): AUTHORIZATION='...' node chain.mts";
+    const nodeRun = "Save as chain.mts and run with Node 22.18 or newer (on Node 23: 23.6 or newer): QADADDY_AUTHORIZATION='...' node chain.mts";
 
     assert.equal(await text(), nodeRun);
     assert.ok((await page.locator('#output').inputValue()).replace(':  ', ': ').includes(nodeRun), 'the script has the same line');
@@ -173,11 +173,11 @@ test('choosing Playwright shows the test and the command that runs it, and TypeS
     assert.match(text, /^import \{ test, expect, type APIResponse \} from '@playwright\/test';$/m);
     assert.equal(text.match(/await test\.step\("/g)?.length, 15);
     assert.match(text, /await test\.step\.skip\("13\. Left out: POST \/ \(Next\.js Server Action/);
-    assert.equal(await page.locator('#run').innerText(), "Save as chain.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer: PASSWORD='...' npx playwright test chain.spec.ts");
+    assert.equal(await page.locator('#run').innerText(), "Save as chain.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer: QADADDY_PASSWORD='...' npx playwright test chain.spec.ts");
 
     await page.uncheck('#redact');
     assert.match(await page.locator('#run').innerText(), /: npx playwright test chain\.spec\.ts$/);
-    assert.match(await output(), /const PASSWORD = process\.env\.PASSWORD \?\? "/);
+    assert.match(await output(), /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? "/);
   } finally {
     await page.close();
   }
@@ -325,7 +325,7 @@ test('a burst of calls is drawn once, not once per call, so a busy site does not
 // ---------- saving and opening ----------
 
 const CSRF_ENTRIES = entriesIn(readFileSync(join(FIXTURES_DIR, 'demo-csrf-chain.har.json'), 'utf8'), 'the CSRF recording');
-const PASSWORD = 'demo-password';
+const QADADDY_PASSWORD = 'demo-password';
 const API_CALLS = 15;
 
 /** Presses Save and returns the file name and the text of the download. */
@@ -392,7 +392,7 @@ test('with Redact secrets off, Save keeps the secrets and warns in red', { skip 
 
     const { text } = await save(page);
 
-    assert.ok(text.includes(PASSWORD));
+    assert.ok(text.includes(QADADDY_PASSWORD));
     assert.equal(await page.locator('#saved.error').innerText(),
       'Saved 15 requests as localhost-3000.har.json. This file holds your password, cookies and tokens. Do not share it.');
   });
@@ -462,7 +462,7 @@ test('after opening a file without secrets, Redact secrets is ticked and locked 
     assert.equal(await page.locator('#redact').isChecked(), true);
     assert.equal(await page.getByRole('checkbox', { name: 'Redact secrets' }).evaluate((box) => document.getElementById(box.getAttribute('aria-describedby') ?? '')?.innerText),
       'The opened file has no secrets to show.');
-    assert.match(await page.locator('#output').inputValue(), /missing\("PASSWORD"\)/);
+    assert.match(await page.locator('#output').inputValue(), /missing\("QADADDY_PASSWORD"\)/);
 
     const again = await save(page);
     assert.equal(again.text, text, 'it is not cleaned twice');
@@ -573,9 +573,9 @@ test('Refusal test: the panel shows the test, the command, what it sends and wha
     await page.getByRole('radio', { name: 'Refusal test' }).check();
 
     assert.equal(await page.locator('#output').inputValue(), refusalTest(fromHar(JSON.stringify({ log: { entries: CSRF_ENTRIES } }))).text);
-    assert.equal(await page.locator('#run code').innerText(), "PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx playwright test refusals.spec.ts");
+    assert.equal(await page.locator('#run code').innerText(), "QADADDY_PASSWORD='...' QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts");
     const notes = await page.getByRole('list', { name: 'What the refusal test sends' }).locator('li').allInnerTexts();
-    assert.deepEqual(notes, ['Sends 6 calls without sign-in, 3 calls without the CSRF token, 3 calls as another user, with the account in EMAIL_2 and PASSWORD_2. One that is not refused does its work: use a test system only, with accounts made for testing.', 'Of 15 recorded calls 6 are tested. 6 more are exactly the same as a tested one. 1 is the sign-in. 2 cannot be replayed.']);
+    assert.deepEqual(notes, ['Sends 6 calls without sign-in, 3 calls without the CSRF token, 3 calls as another user, with the account in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2. One that is not refused does its work: use a test system only, with accounts made for testing.', 'Of 15 recorded calls 6 are tested. 6 more are exactly the same as a tested one. 1 is the sign-in. 2 cannot be replayed.']);
     assert.equal(await page.locator('#skip-fields-row').isVisible(), false);
 
     await page.getByRole('button', { name: 'Remove step 1', exact: true }).click();

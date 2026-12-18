@@ -44,13 +44,13 @@ function wordInAnswers(id: string, steps: Step[]): string | undefined {
 
 /**
  * The records among `places`, the ids and addresses of a test in their order: { id } or { address }. Returns [{ id, name }] with
- * a name for each, such as ROOM_ID. None of `taken` is used. `isOld` tells of a value whether an answer returned it.
+ * a name for each, such as QADADDY_ROOM_ID. None of `taken` is used. `isOld` tells of a value whether an answer returned it.
  */
 export function namedRecords(places: ({ id: string } | { address: string })[], { steps, isOld, taken }: { steps: Step[]; isOld: (value: string) => boolean; taken: string[] }): NamedRecord[] {
   const found = places.flatMap((place): FoundId[] => ('id' in place ? [place] : idsInAddress(place.address, isOld)));
   return [...new Set(found.map(({ id }) => id))].reduce<NamedRecord[]>((records, id) => {
     const word = found.find((one) => one.id === id && one.word !== undefined)?.word ?? wordInAnswers(id, steps) ?? 'record';
-    const name = `${fieldVariable([singular(word)]).replace(/^SECRET_.*/, 'RECORD')}_ID`;
+    const name = `${fieldVariable([singular(word)]).replace(/(?<=^QADADDY_)SECRET_.*/, 'RECORD')}_ID`;
     const isFree = (candidate: string): boolean => !taken.includes(candidate) && records.every((other) => other.name !== candidate);
     const at = Array.from({ length: taken.length + records.length + 1 }, (_, index) => index).find((index) => isFree(numbered(name, index)));
     return [...records, { id, name: numbered(name, expected(at, 'a name that is free')) }];
@@ -70,7 +70,7 @@ export function withRecords(text: string, records: NamedRecord[], write = (name:
   return text.replace(new RegExp(`(?<=[/=&])(${forms.map(([form]) => escapePattern(form)).join('|')})(?=$|[/?&#])`, 'g'), (form) => expected(forms.find(([one]) => one === form), 'the id that was found')[1]);
 }
 
-/** `text` as code, with each of `ids` ([{ id, code }]) in it replaced by its code: `a[href="/rooms/${ROOM_ID}"]`. */
+/** `text` as code, with each of `ids` ([{ id, code }]) in it replaced by its code: `a[href="/rooms/${QADADDY_ROOM_ID}"]`. */
 export function textWithIds(text: string, ids: { id: string; code: string }[]): string {
   const known = ids.filter(({ id }) => text.includes(id)).toSorted((a, b) => b.id.length - a.id.length); // an id can begin with another one
   if (known.length === 0) return JSON.stringify(text);

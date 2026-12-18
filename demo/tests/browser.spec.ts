@@ -111,12 +111,12 @@ test('a chain recorded on the demo: each locator finds the one element that was 
   const { text, run: shown, note, hint, hasSkipFields } = await recordChain();
   const folder = makeProject(text);
 
-  assert.match(shown, /^Save as clicks\.spec\.ts in the test folder of your project .*PASSWORD='\.\.\.' npx playwright test clicks\.spec\.ts$/);
+  assert.match(shown, /^Save as clicks\.spec\.ts in the test folder of your project .*QADADDY_PASSWORD='\.\.\.' npx playwright test clicks\.spec\.ts$/);
   assert.equal(note, '');
   assert.match(hint, /is found by the id of its record\. The file keeps that id and nothing else of the row\./);
   assert.equal(hasSkipFields, true);
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const { code, printed } = await play(folder, { PASSWORD }, ['--reporter=json']);
+    const { code, printed } = await play(folder, { QADADDY_PASSWORD: PASSWORD }, ['--reporter=json']);
 
     assert.equal(code, 0, printed);
     const steps = stepsOf(printed);
@@ -160,7 +160,7 @@ test('when an answer loses a field, the browser test fails at the action that ma
   });
   try {
     const folder = makeProject(text);
-    const { code, printed } = await play(folder, { PASSWORD, BASE_URL: proxy.base });
+    const { code, printed } = await play(folder, { QADADDY_PASSWORD: PASSWORD, BASE_URL: proxy.base });
 
     assert.equal(code, 1);
     assert.match(printed, /› Click "Create room"/);
@@ -178,7 +178,7 @@ test('when an answer has another status, the browser test fails at its action an
   const { text } = await recordChain();
 
   const folder = makeProject(text);
-  const { code, printed } = await play(folder, { PASSWORD: 'wrong-password' });
+  const { code, printed } = await play(folder, { QADADDY_PASSWORD: 'wrong-password' });
 
   assert.equal(code, 1);
   assert.match(printed, /› Click "Sign in"/);
@@ -191,7 +191,7 @@ test('when an answer has another status, the browser test fails at its action an
 test('the password is in no step title: the HTML report shows those, also of a run that passed', { skip }, async () => {
   const { text } = await recordChain();
 
-  const { code, printed } = await play(makeProject(text), { PASSWORD }, ['--reporter=./steps.cjs']);
+  const { code, printed } = await play(makeProject(text), { QADADDY_PASSWORD: PASSWORD }, ['--reporter=./steps.cjs']);
 
   assert.equal(code, 0, printed);
   assert.match(printed, /Fill "Lobby clock"/, 'the report has what else was typed');
@@ -226,7 +226,7 @@ test('the browser test is the fourth output: it is missing when the box was off,
     await until(async () => (await output()).includes('Click \\"Create room\\"'), 'the test');
     assert.equal(await panel.locator('#note').innerText(), SIGNED_OUT);
     await panel.check('input[name=language][value=playwright]');
-    assert.match(await panel.locator('#note').innerText(), /the script will need COOKIE/, 'the API test has a variable for that');
+    assert.match(await panel.locator('#note').innerText(), /the script will need QADADDY_COOKIE/, 'the API test has a variable for that');
     assert.equal(await panel.locator('#browser-note').innerText(), '');
 
     await toggle();
@@ -254,7 +254,7 @@ const role = (kind: string, name: string): Written => ({ by: 'role', role: kind,
 /** An action `seconds` after the start, with the fields `more`. testOf() takes it only when it is a whole one. */
 const action = <Kind extends RecordedAction['kind'], More extends object>(kind: Kind, seconds: number, more: More) => ({ kind, at: at(seconds), page: `${SITE}/sign-in`, ...more });
 const click = (seconds: number, name: string) => action('click', seconds, { element: { tag: 'button', name }, locator: role('button', name) });
-const typed = action('fill', 2, { element: { tag: 'input', name: 'Password' }, secret: 'PASSWORD', locator: { by: 'label', name: 'Password' } });
+const typed = action('fill', 2, { element: { tag: 'input', name: 'Password' }, secret: 'QADADDY_PASSWORD', locator: { by: 'label', name: 'Password' } });
 const testOf = (entries: Entry[], actions: RecordedAction[]): string =>
   browserTest({ entries, actions: [action('open', 0, {}), ...actions], origins: [], untickedLinks: [], skipFields: [], refusals: { statuses: {}, openCalls: [] }, isCleaned: false }).text;
 
@@ -275,7 +275,7 @@ for (const [name, leave] of Object.entries(LEAVING)) {
       const text = testOf([entry(3, 'POST', '/api/sign-in', { user: { id: ID, name: 'Ann' } }), entry(9, 'GET', `/api/users/${ID}`, { ok: true })], [typed, click(2.9, 'Sign in'), click(8.9, 'Profile')]);
       const folder = makeProject(text);
 
-      const { code, printed } = await play(folder, { PASSWORD: 'x', BASE_URL: site.base }, [`--repeat-each=${TIMES}`]);
+      const { code, printed } = await play(folder, { QADADDY_PASSWORD: 'x', BASE_URL: site.base }, [`--repeat-each=${TIMES}`]);
 
       assert.equal(code, 0, printed);
       assert.match(printed, new RegExp(`${TIMES} passed`));
@@ -304,10 +304,10 @@ test('an element that is gone, or a field that takes no text, fails at its actio
   const secret = 'never-print-this-1';
   try {
     const folder = makeProject(testOf([], [typed, click(3, 'Sign in')]));
-    const { code, printed } = await play(folder, { PASSWORD: secret, BASE_URL: site.base }, ['--reporter=list,./steps.cjs']);
+    const { code, printed } = await play(folder, { QADADDY_PASSWORD: secret, BASE_URL: site.base }, ['--reporter=list,./steps.cjs']);
 
     assert.equal(code, 1);
-    assert.match(printed, /› Type the value of PASSWORD in "Password"/);
+    assert.match(printed, /› Type the value of QADADDY_PASSWORD in "Password"/);
     assert.match(printed, /element is not enabled/);
     assert.equal(printed.includes(secret), false, printed);
     const written = filesUnder(folder).filter((file) => !file.includes('node_modules')).map((file) => readFileSync(file, 'utf8')).join('\n');

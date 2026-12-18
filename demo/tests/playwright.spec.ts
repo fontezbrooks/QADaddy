@@ -42,7 +42,7 @@ const CONFIG = `import { defineConfig } from '@playwright/test';
 export default defineConfig({ testDir: './tests', timeout: 5_000, use: { baseURL: 'http://127.0.0.1:1' } });
 `;
 // Nothing of the caller's shell may stand in for a value the test should find itself.
-const { COOKIE: ignoredCookie, EMAIL: ignoredEmail, PASSWORD: ignoredPassword, X_API_KEY: ignoredKey, X_CSRF_TOKEN: ignoredToken, ...cleanEnv } = process.env;
+const { QADADDY_COOKIE: ignoredCookie, QADADDY_EMAIL: ignoredEmail, QADADDY_PASSWORD: ignoredPassword, QADADDY_X_API_KEY: ignoredKey, QADADDY_X_CSRF_TOKEN: ignoredToken, ...cleanEnv } = process.env;
 
 let dir: string;
 let app: Site;
@@ -109,7 +109,7 @@ interface TwoRuns {
 }
 
 /** Runs the project twice and checks that each run left a new clock in a new room. */
-async function checkTwoRuns(project: Project, { site = app, values = async () => ({ PASSWORD: DEMO_USER.password }), recorded, moreIds = async () => [] }: TwoRuns): Promise<void> {
+async function checkTwoRuns(project: Project, { site = app, values = async () => ({ QADADDY_PASSWORD: DEMO_USER.password }), recorded, moreIds = async () => [] }: TwoRuns): Promise<void> {
   const cookie = await signIn(site);
   const created: string[] = [];
   for (let attempt = 1; attempt <= RUNS; attempt += 1) {
@@ -135,12 +135,12 @@ const recordedIds = (steps: Step[]): string[] => steps.filter((step) => isDemoWr
 
 // ---------- the recorded chains, against the built site ----------
 
-test('the whole chain, sign-in included, runs twice with only PASSWORD set, with fresh ids', async () => {
+test('the whole chain, sign-in included, runs twice with only QADADDY_PASSWORD set, with fresh ids', async () => {
   const steps = loadCsrfSteps();
   const project = makeProject(steps);
 
-  assert.equal(project.command, "PASSWORD='...' npx playwright test chain.spec.ts");
-  assert.doesNotMatch(project.text, /\bCOOKIE\b|X_CSRF_TOKEN|demo-password|session_token/);
+  assert.equal(project.command, "QADADDY_PASSWORD='...' npx playwright test chain.spec.ts");
+  assert.doesNotMatch(project.text, /\bQADADDY_COOKIE\b|QADADDY_X_CSRF_TOKEN|demo-password|session_token/);
   await checkTwoRuns(project, { recorded: recordedIds(steps) });
 });
 
@@ -150,10 +150,10 @@ test('the whole chain runs twice against a site that replaces the session cookie
   await checkTwoRuns(makeProject(steps), { site: rotating, recorded: recordedIds(steps) });
 });
 
-test('the chain recorded after the sign-in runs twice with only COOKIE set', async () => {
+test('the chain recorded after the sign-in runs twice with only QADADDY_COOKIE set', async () => {
   const steps = loadCsrfSessionSteps();
 
-  await checkTwoRuns(makeProject(steps), { values: async (cookie) => ({ COOKIE: cookie }), recorded: recordedIds(steps) });
+  await checkTwoRuns(makeProject(steps), { values: async (cookie) => ({ QADADDY_COOKIE: cookie }), recorded: recordedIds(steps) });
 });
 
 test('the chain that creates an API key and then uses it runs twice, and each run makes its own key', async () => {
@@ -167,7 +167,7 @@ test('the chain that creates an API key and then uses it runs twice, and each ru
   assert.equal(await keyCount(), keysBefore + RUNS);
 });
 
-test('the calls recorded with the key run twice with only X_API_KEY set', async () => {
+test('the calls recorded with the key run twice with only QADADDY_X_API_KEY set', async () => {
   const steps = loadKeyOnlySteps();
   const createKey = async (cookie: string): Promise<string> => {
     const response = await fetch(`${app.base}/api/auth/api-key/create`, {
@@ -176,7 +176,7 @@ test('the calls recorded with the key run twice with only X_API_KEY set', async 
     return textOf(get(await response.json(), 'key'), 'the key');
   };
 
-  await checkTwoRuns(makeProject(steps), { values: async (cookie) => ({ X_API_KEY: await createKey(cookie) }), recorded: recordedIds(steps) });
+  await checkTwoRuns(makeProject(steps), { values: async (cookie) => ({ QADADDY_X_API_KEY: await createKey(cookie) }), recorded: recordedIds(steps) });
 });
 
 test('the chain four ids deep runs twice and each run revokes the invite it made', async () => {
@@ -195,7 +195,7 @@ test('the JSON calls around a Server Action run twice, and the action is a skipp
 
   await checkTwoRuns(project, { recorded: recordedIds(steps) });
 
-  const { printed } = await play(project, { PASSWORD: DEMO_USER.password }, { BASE_URL: app.base }, '--reporter=json');
+  const { printed } = await play(project, { QADADDY_PASSWORD: DEMO_USER.password }, { BASE_URL: app.base }, '--reporter=json');
   const reported = listOf(get(parse(printed), 'suites', 0, 'specs', 0, 'tests', 0, 'results', 0, 'steps'), 'the steps of the report');
   const titles = reported.map((step) => textOf(get(step, 'title'), 'the title of a step'));
   assert.equal(titles.length, 18);
@@ -207,8 +207,8 @@ test("a wrong password fails at step 1 with the server's answer, a missing one i
   const cookie = await signIn(app);
   const beforeRun = await serverState(app, cookie);
 
-  const wrong = await play(project, { PASSWORD: 'wrong-password' }, { BASE_URL: app.base });
-  const missing = await play({ ...project, command: project.command.replace("PASSWORD='...' ", '') }, {}, { BASE_URL: app.base });
+  const wrong = await play(project, { QADADDY_PASSWORD: 'wrong-password' }, { BASE_URL: app.base });
+  const missing = await play({ ...project, command: project.command.replace("QADADDY_PASSWORD='...' ", '') }, {}, { BASE_URL: app.base });
 
   assert.equal(wrong.code, 1);
   assert.match(wrong.printed, /› 1\. POST \/api\/auth\/sign-in\/email/);
@@ -216,7 +216,7 @@ test("a wrong password fails at step 1 with the server's answer, a missing one i
   assert.match(wrong.printed, /Expected: 200\s+Received: 401/);
   assert.doesNotMatch(wrong.printed, /wrong-password/);
   assert.equal(missing.code, 1);
-  assert.match(missing.printed, /Set the PASSWORD environment variable/);
+  assert.match(missing.printed, /Set the QADADDY_PASSWORD environment variable/);
   assert.deepEqual(await serverState(app, cookie), beforeRun);
 });
 
@@ -245,7 +245,7 @@ test('four chains run three times on one database, also when the lists hold othe
       }
       for (const [name, project] of projects) {
         assert.match(project.text, /fieldChanges\(\[body\]/);
-        const { code, printed } = await play(project, { PASSWORD: DEMO_USER.password }, { BASE_URL: site.base });
+        const { code, printed } = await play(project, { QADADDY_PASSWORD: DEMO_USER.password }, { BASE_URL: site.base });
         assert.equal(code, 0, `${name}, run ${attempt}: ${printed}`);
       }
     }
@@ -282,7 +282,7 @@ for (const [name, [change, step, message]] of Object.entries(CHANGES)) {
     try {
       const project = makeProject(loadCsrfSteps());
 
-      const { code, printed } = await play(project, { PASSWORD: DEMO_USER.password }, { BASE_URL: proxy.base });
+      const { code, printed } = await play(project, { QADADDY_PASSWORD: DEMO_USER.password }, { BASE_URL: proxy.base });
 
       assert.equal(code, step ? 1 : 0, printed);
       if (!step) return;
@@ -306,7 +306,7 @@ for (const [name, [change, step, message]] of Object.entries(CHANGES)) {
 const reply = (response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): unknown => response.writeHead(status, { 'Content-Type': 'application/json', ...headers }).end(JSON.stringify(body));
 
 // Every kind of secret: a password in a body, a key in a query string, a token in a header, a session cookie the server sets.
-const SECRETS = { PASSWORD: 'live-password', API_KEY: 'live-api-key', AUTHORIZATION: 'Bearer live-token' };
+const SECRETS = { QADADDY_PASSWORD: 'live-password', QADADDY_API_KEY: 'live-api-key', QADADDY_AUTHORIZATION: 'Bearer live-token' };
 const API = 'https://api.example.com';
 const secretChain = [
   { ...makeStep({ url: `${API}/login`, method: 'POST', headers: [{ name: 'Content-Type', value: 'application/json' }], body: { password: 'recorded-password' }, response: { csrf: 'recorded-csrf-1' } }), setCookies: ['sid'] },
@@ -333,10 +333,10 @@ for (const [name, [answer, message]] of Object.entries(FAILURES)) {
 
       assert.equal(code, 1);
       assert.match(printed, message);
-      assert.match(printed, /› 2\. POST \/me\?api_key=\{API_KEY\}/, 'the failing step is named');
+      assert.match(printed, /› 2\. POST \/me\?api_key=\{QADADDY_API_KEY\}/, 'the failing step is named');
       assert.equal(server.received.length, 2);
       const { headers, url, body } = itemAt(server.received, 1);
-      assert.deepEqual([headers.cookie, headers.authorization, headers['x-csrf-token'], url, body], ['sid=live-session', SECRETS.AUTHORIZATION, 'live-csrf-12', '/me?api_key=live-api-key', '{"password":"live-password"}']);
+      assert.deepEqual([headers.cookie, headers.authorization, headers['x-csrf-token'], url, body], ['sid=live-session', SECRETS.QADADDY_AUTHORIZATION, 'live-csrf-12', '/me?api_key=live-api-key', '{"password":"live-password"}']);
       const written = filesUnder(join(project.folder, 'test-results')).map((file) => readFileSync(file, 'utf8')).join('\n');
       assert.doesNotMatch(printed + written + project.text, /live-(password|api-key|token|session|csrf)|recorded-(password|api-key|token|csrf)/);
     } finally {
@@ -348,7 +348,7 @@ for (const [name, [answer, message]] of Object.entries(FAILURES)) {
 test('a step that no longer returns a value fails itself, and the step that sends the value is not reached', async () => {
   const server = await listen((call, response) => reply(response, 201, call.url === '/api/rooms' ? { data: {} } : { data: { ...recordOf(get(parse(textOf(itemAt(loadWriteSteps(), 0).responseBody, 'the recorded answer')), 'data'), 'the asset'), id: 'asset-0001-new' } }));
   try {
-    const { code, printed } = await play(makeProject(loadWriteSteps()), { AUTHORIZATION: 'Bearer x' }, { BASE_URL: server.base });
+    const { code, printed } = await play(makeProject(loadWriteSteps()), { QADADDY_AUTHORIZATION: 'Bearer x' }, { BASE_URL: server.base });
 
     assert.equal(code, 1);
     assert.equal(server.received.length, 2);
@@ -365,9 +365,9 @@ test('an expired token is named with the command that passes a new one', async (
     const expired = `Bearer ${jwt({ exp: Date.UTC(2026, 0, 2, 3, 4, 5) / 1000 })}`;
     const steps = [makeStep({ url: `${API}/me`, headers: [{ name: 'Authorization', value: expired }] })];
 
-    const { printed } = await play(makeProject(steps), { AUTHORIZATION: expired }, { BASE_URL: server.base });
+    const { printed } = await play(makeProject(steps), { QADADDY_AUTHORIZATION: expired }, { BASE_URL: server.base });
 
-    assert.match(printed, /The token in AUTHORIZATION expired at 2026-01-02T03:04:05Z\..* AUTHORIZATION='Bearer <new token>' npx playwright test chain\.spec\.ts/);
+    assert.match(printed, /The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z\..* QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test chain\.spec\.ts/);
     assert.ok(!printed.includes(itemAt(expired.split('.'), 1)));
   } finally {
     await server.stop();
@@ -442,7 +442,7 @@ test('a chain that cannot be replayed sends nothing and says why', async () => {
 test('a site that is down is reported without the headers of the request', async () => {
   const steps = [makeStep({ url: `${API}/me`, headers: [{ name: 'Authorization', value: 'Bearer recorded' }] })];
 
-  const { code, printed } = await play(makeProject(steps), { AUTHORIZATION: 'Bearer live-token' }, { BASE_URL: `http://127.0.0.1:${await freePort()}` });
+  const { code, printed } = await play(makeProject(steps), { QADADDY_AUTHORIZATION: 'Bearer live-token' }, { BASE_URL: `http://127.0.0.1:${await freePort()}` });
 
   assert.equal(code, 1);
   assert.match(printed, /ECONNREFUSED/);

@@ -7,7 +7,7 @@ import type { Json, JsonBody, JsonPath, Link, LinkedHeader, PartsBody, Plan, Pla
 
 export { generateBash } from './bash.ts';
 export {
-  EMPTY, JS_IDENTIFIER, LOWEST_NODE, PASSWORD_FIELD, PLAIN_SEGMENT, SECRET_FIELD, SECRET_HEADER, blockerAdvice, blockers, buildPlan, cookieNote,
+  ADDRESS_VARIABLE, EMPTY, JS_IDENTIFIER, LOWEST_NODE, PASSWORD_FIELD, PLAIN_SEGMENT, PREFIX, SECRET_FIELD, SECRET_HEADER, blockerAdvice, blockers, buildPlan, cookieNote,
   fieldKey, fieldVariable, hardCoded, howToRun, inComment, intro, isHardCodedHeader, jsAccess, label, nothingToReplay, numbered, pathKey, planBody, renewal,
   requestFields, requiredNames, runCommand, runFile, runIntro, secretFields, stepRefs,
 } from './plan.ts';

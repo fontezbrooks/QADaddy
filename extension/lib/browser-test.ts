@@ -4,7 +4,7 @@ import { actionNote, actionText } from './actions.ts';
 import { ANSWERS_TO, ANSWER_DIALOGS, FILL_SECRET, KEEP_ANSWERS, SAME_NUMBER, WAIT_UNTIL, refusalHelper } from './browser-helpers.ts';
 import { isFrame, isOpen, itemAt, planTest, sentAt, timeOf } from './browser-plan.ts';
 import { operationOf } from './calls.ts';
-import { cookieNote, escapeTemplate, inComment, label, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.ts';
+import { ADDRESS_VARIABLE, cookieNote, escapeTemplate, inComment, label, requiredNames, runCommand, runFile, runIntro, stepRefs, tsMissing, tsUrl, tsVariables } from './codegen.ts';
 import { expected, isIdLike, safeDecode } from './correlate.ts';
 import { FIELD_CHANGES, responseShapes, sharedShape } from './fields.ts';
 import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from './har.ts';
@@ -18,7 +18,6 @@ export { isGraphql, isRead } from './browser-plan.ts';
 // The time limit of the test.
 const START_S = 30;
 const ACTION_S = 5;
-const ADDRESS_OF_SIGN_IN = /^EMAIL(_\d+)?$/;
 
 const NO_CLICKS = '// No browser test: no clicks were recorded. Tick "Record clicks" and record again.\n';
 const SIGNED_OUT = 'This browser test starts signed out. Record from the sign-in page.';
@@ -35,7 +34,7 @@ type IdCode = Parameters<typeof textWithIds>[1][number];
 
 // A file can have an action without its value. The code then says undefined.
 const quote = (text: string | undefined): string => String(JSON.stringify(text));
-const isSecret = ({ secret }: Pick<Action, 'secret'>): boolean => secret !== undefined && !ADDRESS_OF_SIGN_IN.test(secret);
+const isSecret = ({ secret }: Pick<Action, 'secret'>): boolean => secret !== undefined && !ADDRESS_VARIABLE.test(secret);
 
 // ---------- an action ----------
 

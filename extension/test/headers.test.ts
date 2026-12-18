@@ -61,7 +61,7 @@ test('ordinary header values never link, even when an earlier response holds the
   assert.deepEqual(correlate(steps), { links: [], unlinked: [], blocked: [] });
 });
 
-test('a Cookie header is never linked: the jar or COOKIE replays it', () => {
+test('a Cookie header is never linked: the jar or QADADDY_COOKIE replays it', () => {
   const steps = [
     makeStep({ method: 'POST', url: `${API}/sign-in`, body: { user: 'demo' }, response: { token: TOKEN } }),
     makeStep({ url: `${API}/things`, headers: [{ name: 'Cookie', value: TOKEN }, { name: 'Cookie', value: `session ${TOKEN}` }] }),
@@ -95,7 +95,7 @@ test('a linked header takes the value from the earlier response in both language
   assert.ok(bash.includes(`R1_DATA_CSRFTOKEN=$(jq -er '.data.csrfToken' <<<"$R1")`));
   assert.ok(bash.includes(`-H "X-CSRF-Token: \${R1_DATA_CSRFTOKEN}" \\`));
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /X_CSRF_TOKEN|missing\(|recorded value was redacted/);
+    assert.doesNotMatch(script, /QADADDY_X_CSRF_TOKEN|missing\(|recorded value was redacted/);
     assert.ok(!script.includes(TOKEN), 'the recorded token is not in the script');
   }
 });
@@ -106,7 +106,7 @@ test('a linked bearer token keeps its scheme in both languages', () => {
   assert.ok(ts.includes('const things2 = await call("GET", `${BASE_URL}/things`, { Authorization: `Bearer ${session1.accessToken}` });'));
   assert.ok(bash.includes(`-H "Authorization: Bearer \${R1_ACCESSTOKEN}"`));
   for (const script of [ts, bash]) {
-    assert.doesNotMatch(script, /AUTHORIZATION/);
+    assert.doesNotMatch(script, /QADADDY_AUTHORIZATION/);
     assert.ok(!script.includes(JWT));
   }
 });
@@ -115,10 +115,10 @@ test('with the link unticked, a secret header is an environment variable again, 
   const redacted = generateBoth(csrfChain(), undefined, []);
   const open = generateBoth(csrfChain(), { redact: false }, []);
 
-  assert.match(redacted.ts, /^const X_CSRF_TOKEN = process\.env\.X_CSRF_TOKEN \?\? missing\("X_CSRF_TOKEN"\);$/m);
-  assert.match(redacted.bash, /^X_CSRF_TOKEN=\$\{X_CSRF_TOKEN:\?Set X_CSRF_TOKEN \(its recorded value was redacted\)\}$/m);
-  assert.ok(redacted.bash.includes('-H "X-CSRF-Token: $X_CSRF_TOKEN"'));
-  assert.ok(open.ts.includes(`const X_CSRF_TOKEN = process.env.X_CSRF_TOKEN ?? "${TOKEN}";`));
+  assert.match(redacted.ts, /^const QADADDY_X_CSRF_TOKEN = process\.env\.QADADDY_X_CSRF_TOKEN \?\? missing\("QADADDY_X_CSRF_TOKEN"\);$/m);
+  assert.match(redacted.bash, /^QADADDY_X_CSRF_TOKEN=\$\{QADADDY_X_CSRF_TOKEN:\?Set QADADDY_X_CSRF_TOKEN \(its recorded value was redacted\)\}$/m);
+  assert.ok(redacted.bash.includes('-H "X-CSRF-Token: $QADADDY_X_CSRF_TOKEN"'));
+  assert.ok(open.ts.includes(`const QADADDY_X_CSRF_TOKEN = process.env.QADADDY_X_CSRF_TOKEN ?? "${TOKEN}";`));
 });
 
 test('a header linked in one step and not in another: the variable is kept for the step that needs it', () => {
@@ -127,8 +127,8 @@ test('a header linked in one step and not in another: the variable is kept for t
 
   const { ts } = generateBoth(steps);
 
-  assert.match(ts, /^const X_CSRF_TOKEN = process\.env\.X_CSRF_TOKEN \?\? missing/m);
-  assert.ok(ts.includes('"X-CSRF-Token": X_CSRF_TOKEN }'));
+  assert.match(ts, /^const QADADDY_X_CSRF_TOKEN = process\.env\.QADADDY_X_CSRF_TOKEN \?\? missing/m);
+  assert.ok(ts.includes('"X-CSRF-Token": QADADDY_X_CSRF_TOKEN }'));
   assert.ok(ts.includes('"X-CSRF-Token": csrf2.data.csrfToken }'));
 });
 
@@ -181,7 +181,7 @@ for (const name of ['X-CSRF', 'X-Token', 'X-Api-Key', 'X-Client-Secret', 'X-Auth
     const { ts, bash } = generateBoth(steps);
 
     assert.deepEqual([ts, bash].map((script) => script.includes('recorded-1')), [false, false]);
-    assert.equal(howToRun('bash', steps, [])?.command, `${name.toUpperCase().replaceAll('-', '_')}='...' bash chain.sh`);
+    assert.equal(howToRun('bash', steps, [])?.command, `QADADDY_${name.toUpperCase().replaceAll('-', '_')}='...' bash chain.sh`);
   });
 }
 

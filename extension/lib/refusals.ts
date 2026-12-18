@@ -381,7 +381,7 @@ function whyNoSecond(facts: Facts, plan: Plan, steps: Step[]): string {
   if (facts.signIn === null) return NO_SECOND_SIGN_IN;
   const reason = secondCannot(facts.signIn.index, facts, steps);
   if (reason !== '') return `the sign-in ${reason}.`;
-  const taken = plan.secrets.find(({ name }) => ['EMAIL_2', 'PASSWORD_2'].includes(name));
+  const taken = plan.secrets.find(({ name }) => ['QADADDY_EMAIL_2', 'QADADDY_PASSWORD_2'].includes(name));
   return taken ? `the recording itself signs in with two accounts and needs ${taken.name}.` : '';
 }
 

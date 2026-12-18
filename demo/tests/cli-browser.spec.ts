@@ -22,7 +22,7 @@ import { type Site, build, start } from './site.ts';
 const { PASSWORD, create, signIn, until } = clicksPage;
 const CLI = fileURLToPath(new URL('../../dist/cli/qadaddy.js', import.meta.url));
 const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
-const { PASSWORD: ignored, EMAIL: ignoredEmail, BASE_URL: ignoredBase, ROOM_ID: ignoredRoom, CI: ignoredCi, ...cleanEnv } = process.env;
+const { QADADDY_PASSWORD: ignored, QADADDY_EMAIL: ignoredEmail, BASE_URL: ignoredBase, QADADDY_ROOM_ID: ignoredRoom, CI: ignoredCi, ...cleanEnv } = process.env;
 
 const startSite = (name: string): Promise<Site> => start(join(dir, `${name}.db`), { AUTH_RATE_LIMIT: 'off' });
 
@@ -108,10 +108,10 @@ function startRun(folder: string, args: string[], env: NodeJS.ProcessEnv): { chi
 const runTool = (folder: string, args: string[], env: NodeJS.ProcessEnv): Promise<Ended> => startRun(folder, args, env).ended;
 const writtenIn = (folder: string): string => ['.qadaddy', 'playwright-report'].map((name) => join(folder, name)).filter(existsSync).flatMap(filesUnder).map((file) => readFileSync(file, 'latin1')).join('\n');
 
-test('two recordings run twice in a browser with only PASSWORD and BASE_URL set, and the password is in no output, report or file', { skip }, async () => {
+test('two recordings run twice in a browser with only QADADDY_PASSWORD and BASE_URL set, and the password is in no output, report or file', { skip }, async () => {
   const folder = makeProject({ rooms: await record(app, newRoom), clocks: await record(app, (page) => create(page, 'Door clock', 'Create asset')) });
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const { code, printed } = await runTool(folder, ['rooms.har.json', 'clocks.har.json', '--', '--reporter=list,html'], { PASSWORD, BASE_URL: app.base });
+    const { code, printed } = await runTool(folder, ['rooms.har.json', 'clocks.har.json', '--', '--reporter=list,html'], { QADADDY_PASSWORD: PASSWORD, BASE_URL: app.base });
 
     assert.equal(code, 0, printed);
     assert.match(printed, /2 passed/);
@@ -133,10 +133,10 @@ function reportOf(folder: string): string {
 test('a wrong password ends with code 1 at the click, with the answer of the server, and is neither printed nor written', { skip }, async () => {
   const folder = makeProject({ clocks: await record(app, (page) => create(page, 'Door clock', 'Create asset')) });
 
-  const { code, printed } = await runTool(folder, ['clocks.har.json', '--', '--reporter=list,html'], { PASSWORD: 'wrong-password', BASE_URL: app.base });
+  const { code, printed } = await runTool(folder, ['clocks.har.json', '--', '--reporter=list,html'], { QADADDY_PASSWORD: 'wrong-password', BASE_URL: app.base });
 
   assert.equal(code, 1, printed);
-  assert.match(printed, /clocks\.spec\.ts.*› Click "Sign in"|clocks\.spec\.ts.*› Type the value of PASSWORD/);
+  assert.match(printed, /clocks\.spec\.ts.*› Click "Sign in"|clocks\.spec\.ts.*› Type the value of QADADDY_PASSWORD/);
   assert.match(printed, /The server answered 401/);
   assert.ok(!(printed + writtenIn(folder) + reportOf(folder)).includes('wrong-password'));
 });
@@ -148,15 +148,15 @@ test('a room that was there before: on another database its id is set from the e
   try {
     const id = await makeRoom(other, 'Another room');
 
-    const same = await runTool(folder, ['old.har.json'], { PASSWORD, BASE_URL: app.base });
-    const set = await runTool(folder, ['old.har.json'], { PASSWORD, BASE_URL: other.base, ROOM_ID: id });
-    const missed = await runTool(folder, ['old.har.json'], { PASSWORD, BASE_URL: other.base });
+    const same = await runTool(folder, ['old.har.json'], { QADADDY_PASSWORD: PASSWORD, BASE_URL: app.base });
+    const set = await runTool(folder, ['old.har.json'], { QADADDY_PASSWORD: PASSWORD, BASE_URL: other.base, QADADDY_ROOM_ID: id });
+    const missed = await runTool(folder, ['old.har.json'], { QADADDY_PASSWORD: PASSWORD, BASE_URL: other.base });
 
     assert.equal(same.code, 0, same.printed);
     assert.equal(set.code, 0, set.printed);
     assert.equal(missed.code, 1, missed.printed);
     assert.match(missed.printed, /› Click "Add"/);
-    assert.match(missed.printed, /no row with the id of this record in ROOM_ID\. Is this another database\? Then set ROOM_ID/);
+    assert.match(missed.printed, /no row with the id of this record in QADADDY_ROOM_ID\. Is this another database\? Then set QADADDY_ROOM_ID/);
   } finally {
     await other.stop();
   }
@@ -174,7 +174,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     const folder = makeProject({ clocks: await record(app, (page) => create(page, 'Door clock', 'Create asset')) });
     const silent = await listen(() => {}); // never answers, so the run hangs at the first page
     try {
-      const { child, ended } = startRun(folder, ['clocks.har.json'], { PASSWORD, BASE_URL: silent.base });
+      const { child, ended } = startRun(folder, ['clocks.har.json'], { QADADDY_PASSWORD: PASSWORD, BASE_URL: silent.base });
       await until(() => silent.received.length > 0, 'the browser asks for the page');
       const started = startedBy(there(child.pid, 'the number of the process'));
       assert.ok(started.length >= 4, 'Playwright, its worker and the processes of the browser run');

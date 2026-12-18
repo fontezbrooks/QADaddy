@@ -79,7 +79,7 @@ test('the run command names the file, the browser it needs and the variables', (
   assert.deepEqual(run, {
     file: 'clicks.spec.ts',
     intro: 'Save as clicks.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer and its Chromium (npx playwright install chromium):',
-    command: "PASSWORD='...' npx playwright test clicks.spec.ts",
+    command: "QADADDY_PASSWORD='...' npx playwright test clicks.spec.ts",
   });
   assert.ok(text.includes(`// ${run.intro}  ${run.command}\n`));
   assert.match(text, /\/\/ A Playwright trace holds all this test types, sends and receives, the password too/);
@@ -486,10 +486,10 @@ test('no password, token or cookie is in the test, and with Redact secrets on in
     assert.equal(text.includes(secret), false, secret);
     assert.equal(file.includes(secret), false, secret);
   }
-  assert.match(text, /const PASSWORD = process\.env\.PASSWORD \?\? missing\("PASSWORD"\);/);
-  assert.match(text, /const EMAIL = process\.env\.EMAIL \?\? "ann@example\.com";/);
+  assert.match(text, /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);/);
+  assert.match(text, /const QADADDY_EMAIL = process\.env\.QADADDY_EMAIL \?\? "ann@example\.com";/);
   // With the secrets kept, what was typed into a password field is asked for all the same.
-  assert.match(browserTest(CHAIN, { redact: false }).text, /const PASSWORD = process\.env\.PASSWORD \?\? missing\("PASSWORD"\);/);
+  assert.match(browserTest(CHAIN, { redact: false }).text, /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);/);
 });
 
 test('a locator that is not one is dropped, from the page and from a file, and the action stays', () => {

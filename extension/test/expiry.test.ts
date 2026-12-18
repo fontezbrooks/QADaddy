@@ -23,12 +23,12 @@ test('the expiry of a recorded JWT is written beside its variable, with the secr
   const hidden = generateBoth(steps);
   const open = generateBoth(steps, { redact: false });
 
-  assert.ok(hidden.ts.includes(`missing("AUTHORIZATION"); // ${COMMENT}\n`));
+  assert.ok(hidden.ts.includes(`missing("QADADDY_AUTHORIZATION"); // ${COMMENT}\n`));
   assert.ok(hidden.bash.includes(`was redacted)} # ${COMMENT}\n`));
   for (const script of [hidden.ts, hidden.bash]) assert.ok(!script.includes(itemAt(token.split('.'), 1)));
   assert.ok(open.ts.includes(`?? ${JSON.stringify(token)}; // ${COMMENT}\n`));
   assert.ok(open.bash.includes(`:-'${token}'} # ${COMMENT}\n`));
-  assert.ok(open.ts.includes("AUTHORIZATION='Bearer <new token>' node chain.mts"), 'a script that holds the token says how to replace it');
+  assert.ok(open.ts.includes("QADADDY_AUTHORIZATION='Bearer <new token>' node chain.mts"), 'a script that holds the token says how to replace it');
 });
 
 test('a token without a readable expiry adds nothing to the script', () => {
@@ -46,8 +46,8 @@ test('a token in a header of its own is passed without a scheme, and each addres
   const { ts, bash } = generateBoth(steps);
 
   for (const script of [ts, bash.replaceAll("'\\''", "'")]) { // bash holds the command in single quotes
-    assert.ok(script.includes("X_ACCESS_TOKEN='<new token>' X_ACCESS_TOKEN_2='...'"));
-    assert.ok(script.includes("X_ACCESS_TOKEN='...' X_ACCESS_TOKEN_2='<new token>'"));
+    assert.ok(script.includes("QADADDY_X_ACCESS_TOKEN='<new token>' QADADDY_X_ACCESS_TOKEN_2='...'"));
+    assert.ok(script.includes("QADADDY_X_ACCESS_TOKEN='...' QADADDY_X_ACCESS_TOKEN_2='<new token>'"));
     assert.ok(script.includes('The recorded token expires at 2026-12-15T17:31:00Z.'));
   }
 });
@@ -63,9 +63,9 @@ test('the script says which Node runs it, what to save it as, and that ts-node d
   assert.deepEqual(typescript, {
     file: 'chain.mts',
     intro: 'Save as chain.mts and run with Node 22.18 or newer (on Node 23: 23.6 or newer):',
-    command: "AUTHORIZATION='...' node chain.mts",
+    command: "QADADDY_AUTHORIZATION='...' node chain.mts",
   });
-  assert.equal(there(bash, 'how to run bash').command, "AUTHORIZATION='...' bash chain.sh");
+  assert.equal(there(bash, 'how to run bash').command, "QADADDY_AUTHORIZATION='...' bash chain.sh");
   assert.ok(ts.includes(`// ${typescript.intro}  ${typescript.command}\n`));
   assert.match(ts, /^\/\/ .*npx ts-node.*TypeScript 7/m);
   assert.equal(there(howToRun('typescript', steps, links, { redact: false }), 'how to run it').command, 'node chain.mts');

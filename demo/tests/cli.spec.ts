@@ -28,7 +28,7 @@ const ID_OR_TOKEN = /[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/g;
 const POLL_MS = 100;
 const START_MS = 15_000;
 // Nothing of the caller's shell may stand in for a value the test should ask for, or change what Playwright prints.
-const { COOKIE: ignoredCookie, EMAIL: ignoredEmail, PASSWORD: ignoredPassword, BASE_URL: ignoredBase, CI: ignoredCi, ...cleanEnv } = process.env;
+const { QADADDY_COOKIE: ignoredCookie, QADADDY_EMAIL: ignoredEmail, QADADDY_PASSWORD: ignoredPassword, BASE_URL: ignoredBase, CI: ignoredCi, ...cleanEnv } = process.env;
 
 let dir: string;
 let app: Site;
@@ -71,10 +71,10 @@ const runTool = (folder: string, args: string[], env: NodeJS.ProcessEnv): Promis
 const ALL = CHAINS.map((chain) => `recordings/${chain}.har.json`);
 const writtenIn = (folder: string): string => filesUnder(join(folder, '.qadaddy')).map((file) => readFileSync(file, 'utf8')).join('\n');
 
-test('four cleaned recordings run twice with only PASSWORD and BASE_URL set, and leave no secret on disk', async () => {
+test('four cleaned recordings run twice with only QADADDY_PASSWORD and BASE_URL set, and leave no secret on disk', async () => {
   const folder = makeProject();
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const { code, printed } = await runTool(folder, ALL, { PASSWORD, BASE_URL: app.base });
+    const { code, printed } = await runTool(folder, ALL, { QADADDY_PASSWORD: PASSWORD, BASE_URL: app.base });
 
     assert.equal(code, 0, printed);
     assert.match(printed, /4 passed/);
@@ -89,7 +89,7 @@ test('a changed answer ends with code 1, names the recording, the step and the f
   const folder = makeProject();
   const proxy = await changedSite(app, (call, json) => (call.method === 'POST' && call.url === '/api/rooms' ? { data: { ...recordOf(get(json, 'data'), 'the new room'), assetIds: 'none' } } : json));
   try {
-    const { code, printed } = await runTool(folder, ['recordings/csrf.har.json'], { PASSWORD, BASE_URL: proxy.base });
+    const { code, printed } = await runTool(folder, ['recordings/csrf.har.json'], { QADADDY_PASSWORD: PASSWORD, BASE_URL: proxy.base });
 
     assert.equal(code, 1, printed);
     assert.match(printed, /csrf\.spec\.ts.*› 10\. POST \/api\/rooms/);
@@ -106,20 +106,20 @@ test('a changed answer ends with code 1, names the recording, the step and the f
 test('a wrong password ends with code 1 and is neither printed nor written; a missing one is asked for', async () => {
   const folder = makeProject();
 
-  const wrong = await runTool(folder, ['recordings/csrf.har.json'], { PASSWORD: 'wrong-password', BASE_URL: app.base });
+  const wrong = await runTool(folder, ['recordings/csrf.har.json'], { QADADDY_PASSWORD: 'wrong-password', BASE_URL: app.base });
   const missing = await runTool(folder, ['recordings/csrf.har.json'], { BASE_URL: app.base });
 
   assert.equal(wrong.code, 1);
   assert.match(wrong.printed, /The server answered 401/);
   assert.doesNotMatch(wrong.printed + writtenIn(folder), /wrong-password/);
   assert.equal(missing.code, 1);
-  assert.match(missing.printed, /Set the PASSWORD environment variable/);
+  assert.match(missing.printed, /Set the QADADDY_PASSWORD environment variable/);
 });
 
 test('what follows "--" goes to Playwright: a JUnit report names each recording', async () => {
   const folder = makeProject();
 
-  const { code, printed } = await runTool(folder, [...ALL.slice(0, 2), '--', '--reporter=junit'], { PASSWORD, BASE_URL: app.base });
+  const { code, printed } = await runTool(folder, [...ALL.slice(0, 2), '--', '--reporter=junit'], { QADADDY_PASSWORD: PASSWORD, BASE_URL: app.base });
 
   assert.equal(code, 0, printed);
   assert.match(printed, /^<testsuites [^>]*tests="2" failures="0"/m);
@@ -153,7 +153,7 @@ async function behindOwnCertificate(folder: string): Promise<Site & { cert: stri
 test('behind a certificate that Node does not trust every run fails and says why, and passes once Node is told to trust it', async () => {
   const folder = makeProject();
   const site = await behindOwnCertificate(folder);
-  const run = (args: string[], env: NodeJS.ProcessEnv = {}) => startRun(folder, [...args, 'recordings/csrf.har.json'], { PASSWORD, BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_OPTIONS: '', ...env }).ended;
+  const run = (args: string[], env: NodeJS.ProcessEnv = {}) => startRun(folder, [...args, 'recordings/csrf.har.json'], { QADADDY_PASSWORD: PASSWORD, BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_OPTIONS: '', ...env }).ended;
   try {
     for (const args of [[], ['--refusals']]) {
       const { code, printed } = await run(args);
@@ -192,7 +192,7 @@ test('a stop in the middle of a run ends Playwright and its worker too', { skip:
   const folder = makeProject();
   const silent = await listen(() => {}); // never answers, so the run hangs at step 1
   try {
-    const { child, ended } = startRun(folder, ['recordings/csrf.har.json'], { PASSWORD, BASE_URL: silent.base });
+    const { child, ended } = startRun(folder, ['recordings/csrf.har.json'], { QADADDY_PASSWORD: PASSWORD, BASE_URL: silent.base });
     for (const deadline = Date.now() + START_MS; silent.received.length === 0 && Date.now() < deadline;) await sleep(POLL_MS);
     assert.equal(silent.received.length, 1);
 

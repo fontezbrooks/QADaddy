@@ -192,7 +192,7 @@ test('cookies that another tool lists without a Set-Cookie header are saved as o
 
   assert.deepEqual(itemAt(chainOf(opened).steps, 0).setCookies, ['sid', 'plain']);
   assert.deepEqual(shown(opened), shown(recording));
-  assert.equal(cookieNote(chainOf(opened).steps), '', 'no COOKIE is asked for');
+  assert.equal(cookieNote(chainOf(opened).steps), '', 'no QADADDY_COOKIE is asked for');
   assert.doesNotMatch(save(recording).text, /abc123def456/);
   assert.match(save(recording, { redact: false }).text, /sid=abc123def456; Path=\/; Expires=Fri, 01 Jan 2027 00:00:00 GMT/);
 });
@@ -278,7 +278,7 @@ for (const [what, answer] of Object.entries(SILENT_ANSWERS)) {
     const opened = opensWith(answer, [signIn, withSession]);
 
     assert.deepEqual(chainOf(opened).steps.map(({ setCookies }) => setCookies), [[], [], ['sid'], []]);
-    assert.equal(cookieNote(chainOf(opened).steps), '', 'no COOKIE is asked for');
+    assert.equal(cookieNote(chainOf(opened).steps), '', 'no QADADDY_COOKIE is asked for');
     assert.deepEqual(shown(opened), shown(opensWith(EMPTY_LISTS, [signIn, withSession])));
   });
 
@@ -287,7 +287,7 @@ for (const [what, answer] of Object.entries(SILENT_ANSWERS)) {
 
     const opened = opensWith(answer, [action, withSession]);
 
-    assert.match(cookieNote(chainOf(opened).steps), /^Step 3, which set a cookie, is left out of the script, so the script will need COOKIE\./);
+    assert.match(cookieNote(chainOf(opened).steps), /^Step 3, which set a cookie, is left out of the script, so the script will need QADADDY_COOKIE\./);
     assert.deepEqual(shown(opened), shown(opensWith(EMPTY_LISTS, [action, withSession])));
   });
 }

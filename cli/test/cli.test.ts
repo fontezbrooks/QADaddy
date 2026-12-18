@@ -286,7 +286,7 @@ test('run --browser writes one browser test per file and starts the Playwright o
   await cli(['run', itemAt(files, 0)], { cwd: folder });
 
   for (const args of [['run', '--browser', ...files], ['run', ...files, '--browser']]) {
-    const { code, stdout, stderr } = await cli([...args, '--', '--retries', '2'], { cwd: folder, env: { PASSWORD: 'x' } });
+    const { code, stdout, stderr } = await cli([...args, '--', '--retries', '2'], { cwd: folder, env: { QADADDY_PASSWORD: 'x' } });
 
     assert.deepEqual([code, stderr], [0, '']);
     assert.deepEqual(get(parse(stdout), 'args'), ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--retries', '2']);
@@ -304,7 +304,7 @@ test('run --browser ends with the exit code of Playwright, and run without it ne
   const folder = makeProject();
   write(folder, 'a.har.json', clicked());
 
-  for (const code of [0, 1, 7]) assert.equal((await cli(['run', '--browser', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: String(code) } })).code, code);
+  for (const code of [0, 1, 7]) assert.equal((await cli(['run', '--browser', 'a.har.json'], { cwd: folder, env: { QADADDY_PASSWORD: 'x', FAKE_EXIT: String(code) } })).code, code);
   rmSync(join(folder, 'launched.txt'));
   assert.equal((await cli(['run', 'a.har.json'], { cwd: folder, env: { FAKE_LAUNCH: NO_BROWSER } })).code, 0);
   assert.equal(existsSync(join(folder, 'launched.txt')), false);
@@ -314,7 +314,7 @@ test('run --browser without the browser of Playwright: one line with the command
   const folder = makeProject();
   write(folder, 'a.har.json', clicked());
   for (const [args, env] of [[[], { FAKE_LAUNCH: NO_BROWSER }], [['--', '--headed'], { FAKE_HEADED: '/not/there' }]] satisfies [string[], Record<string, string>][]) {
-    const { code, stdout, stderr } = await cli(['run', '--browser', 'a.har.json', ...args], { cwd: folder, env: { PASSWORD: 'x', ...env } });
+    const { code, stdout, stderr } = await cli(['run', '--browser', 'a.har.json', ...args], { cwd: folder, env: { QADADDY_PASSWORD: 'x', ...env } });
 
     assert.deepEqual([code, stdout], [2, '']);
     assert.equal(stderr, 'qadaddy: The browser of Playwright is not installed. Run: npx playwright install chromium\n');
@@ -325,25 +325,25 @@ test('run --browser without the browser of Playwright: one line with the command
 test('a browser that does not start for another reason, or another browser, is left to Playwright, which says what is wrong', async () => {
   const folder = makeProject();
   write(folder, 'a.har.json', clicked());
-  assert.equal((await cli(['run', '--browser', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_LAUNCH: 'Host system is missing dependencies' } })).code, 0);
-  assert.equal((await cli(['run', '--browser', 'a.har.json', '--', '--browser=firefox'], { cwd: folder, env: { PASSWORD: 'x', FAKE_LAUNCH: NO_BROWSER } })).code, 0);
+  assert.equal((await cli(['run', '--browser', 'a.har.json'], { cwd: folder, env: { QADADDY_PASSWORD: 'x', FAKE_LAUNCH: 'Host system is missing dependencies' } })).code, 0);
+  assert.equal((await cli(['run', '--browser', 'a.har.json', '--', '--browser=firefox'], { cwd: folder, env: { QADADDY_PASSWORD: 'x', FAKE_LAUNCH: NO_BROWSER } })).code, 0);
 });
 
 test('run --browser names a value that is not set before it starts a browser, also an empty one: code 2, and nothing is written', async () => {
   const folder = makeProject();
   for (const name of ['a.har.json', 'b.har.json']) write(folder, name, clicked());
-  for (const PASSWORD of [undefined, '']) {
-    const { code, stdout, stderr } = await cli(['run', '--browser', 'a.har.json', 'b.har.json'], { cwd: folder, env: { PASSWORD } });
+  for (const QADADDY_PASSWORD of [undefined, '']) {
+    const { code, stdout, stderr } = await cli(['run', '--browser', 'a.har.json', 'b.har.json'], { cwd: folder, env: { QADADDY_PASSWORD, PASSWORD: 'of-the-computer' } });
 
     assert.deepEqual([code, stdout], [2, '']);
-    assert.equal(stderr, 'qadaddy: Not set in the environment: PASSWORD. A recorded secret is never in a test.\n');
+    assert.equal(stderr, 'qadaddy: Not set in the environment: QADADDY_PASSWORD. A recorded secret is never in a test.\n');
     assert.equal(existsSync(join(folder, 'launched.txt')) || existsSync(join(folder, '.qadaddy')), false);
   }
 });
 
 // ---------- run --refusals ----------
 
-const SECOND = { EMAIL_2: 'second@example.com', PASSWORD_2: 'y' };
+const SECOND = { QADADDY_EMAIL_2: 'second@example.com', QADADDY_PASSWORD_2: 'y' };
 
 test('generate --format refusals prints the refusal test of the panel, without the secrets that a file holds', async () => {
   const folder = makeProject();
@@ -362,7 +362,7 @@ test('run --refusals writes one refusal test per file, starts the Playwright of 
   const folder = makeProject();
   write(folder, 'a.har.json', saved());
   for (const exit of [0, 1]) {
-    const { code, stdout, stderr } = await cli(['run', '--refusals', 'a.har.json', '--', '--reporter=junit'], { cwd: folder, env: { PASSWORD: 'x', ...SECOND, FAKE_EXIT: String(exit) } });
+    const { code, stdout, stderr } = await cli(['run', '--refusals', 'a.har.json', '--', '--reporter=junit'], { cwd: folder, env: { QADADDY_PASSWORD: 'x', ...SECOND, FAKE_EXIT: String(exit) } });
 
     assert.deepEqual([code, stderr], [exit, `qadaddy: a.har.json: ${NUMBERS}\n`]);
     assert.deepEqual(get(parse(stdout), 'args'), ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--reporter=junit']);
@@ -374,8 +374,8 @@ test('run --refusals writes one refusal test per file, starts the Playwright of 
 test('run --refusals without a second account runs the other tests and says what is not tested and which variables are missing', async () => {
   const folder = makeProject();
   write(folder, 'a.har.json', saved());
-  for (const [env, names] of [[{}, 'EMAIL_2 and PASSWORD_2'], [{ ...SECOND, PASSWORD_2: '' }, 'PASSWORD_2']] satisfies [Record<string, string>, string][]) {
-    const { code, stderr } = await cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', ...env } });
+  for (const [env, names] of [[{}, 'QADADDY_EMAIL_2 and QADADDY_PASSWORD_2'], [{ ...SECOND, QADADDY_PASSWORD_2: '' }, 'QADADDY_PASSWORD_2']] satisfies [Record<string, string>, string][]) {
+    const { code, stderr } = await cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { QADADDY_PASSWORD: 'x', EMAIL_2: 'of-the-computer@example.com', PASSWORD_2: 'of-the-computer', ...env } });
 
     assert.equal(code, 0);
     assert.equal(stderr, `qadaddy: a.har.json: ${NUMBERS}\nqadaddy: a.har.json: NOT tested as another user: 3 calls. Set ${names} to a second test account.\n`);
@@ -393,9 +393,9 @@ test('run --refusals without a second account speaks of one call when there is o
   const folder = makeProject();
   write(folder, 'a.har.json', saved({ entries }));
 
-  const { stderr } = await cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x' } });
+  const { stderr } = await cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { QADADDY_PASSWORD: 'x' } });
 
-  assert.match(stderr, /: NOT tested as another user: 1 call\. Set EMAIL_2 and PASSWORD_2 to a second test account\.\n$/);
+  assert.match(stderr, /: NOT tested as another user: 1 call\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2 to a second test account\.\n$/);
 });
 
 test('run --refusals says when a recording has no sign-in for a second user, and which calls are not tested', async () => {
@@ -405,7 +405,7 @@ test('run --refusals says when a recording has no sign-in for a second user, and
   const lost = entries.filter(({ request }) => !/\/api\/rooms$/.test(request.url));
   write(folder, 'lost.har.json', saved({ entries: lost }));
 
-  const { code, stderr } = await cli(['run', '--refusals', 'late.har.json', 'lost.har.json'], { cwd: folder, env: { PASSWORD: 'x', COOKIE: 'x', ...SECOND } });
+  const { code, stderr } = await cli(['run', '--refusals', 'late.har.json', 'lost.har.json'], { cwd: folder, env: { QADADDY_PASSWORD: 'x', QADADDY_COOKIE: 'x', ...SECOND } });
 
   assert.equal(code, 0);
   const [missing, lateNumbers, late, numbers, another, end] = stderr.split('\n');
@@ -425,13 +425,13 @@ test('run --refusals starts nothing when a value is missing, when both accounts 
   const openCalls = calls.filter(({ kind }) => kind !== 'other user').map(({ kind, call }) => `${kind}: ${call}`);
   write(folder, 'others.har.json', saved({ refusals: { statuses: {}, openCalls } }));
   const wrong: [file: string, env: Record<string, string>, message: string][] = [
-    ['a.har.json', {}, 'Not set in the environment: PASSWORD. A recorded secret is never in a test.'],
-    ['a.har.json', { PASSWORD: 'x', ...SECOND, EMAIL_2: 'Demo@example.com ' }, 'a.har.json: EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.'],
-    ['a.har.json', { PASSWORD: 'x', ...SECOND, EMAIL: SECOND.EMAIL_2 }, 'a.har.json: EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.'],
-    ['others.har.json', { PASSWORD: 'x' }, 'others.har.json: NOT tested as another user: 3 calls. Set EMAIL_2 and PASSWORD_2 to a second test account. There is nothing else to test.'],
+    ['a.har.json', {}, 'Not set in the environment: QADADDY_PASSWORD. A recorded secret is never in a test.'],
+    ['a.har.json', { QADADDY_PASSWORD: 'x', ...SECOND, QADADDY_EMAIL_2: 'Demo@example.com ' }, 'a.har.json: QADADDY_EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.'],
+    ['a.har.json', { QADADDY_PASSWORD: 'x', ...SECOND, QADADDY_EMAIL: SECOND.QADADDY_EMAIL_2 }, 'a.har.json: QADADDY_EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.'],
+    ['others.har.json', { QADADDY_PASSWORD: 'x' }, 'others.har.json: NOT tested as another user: 3 calls. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2 to a second test account. There is nothing else to test.'],
   ];
   for (const [file, env, message] of wrong) {
-    const { code, stdout, stderr } = await cli(['run', '--refusals', file], { cwd: folder, env: { PASSWORD: '', ...env } });
+    const { code, stdout, stderr } = await cli(['run', '--refusals', file], { cwd: folder, env: { QADADDY_PASSWORD: '', ...env } });
 
     assert.deepEqual([code, stdout, stderr], [2, '', `qadaddy: ${message}\n`]);
     assert.equal(existsSync(join(folder, '.qadaddy')), false);
@@ -444,12 +444,12 @@ test('run --refusals takes the recorded address for the first user when it is in
     ? { ...entry, request: { ...entry.request, postData: { ...entry.request.postData, text: '{"username":"demo@example.com","password":"demo-password"}' } } }
     : entry));
   write(folder, 'a.har.json', saved({ entries }));
-  const run = (env: Record<string, string>) => cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', ...SECOND, ...env } });
+  const run = (env: Record<string, string>) => cli(['run', '--refusals', 'a.har.json'], { cwd: folder, env: { QADADDY_PASSWORD: 'x', ...SECOND, ...env } });
 
-  const [other, same] = [await run({ null: SECOND.EMAIL_2 }), await run({ EMAIL_2: 'demo@example.com' })];
+  const [other, same] = [await run({ null: SECOND.QADADDY_EMAIL_2 }), await run({ QADADDY_EMAIL_2: 'demo@example.com' })];
 
   assert.deepEqual([other.code, other.stderr], [0, `qadaddy: a.har.json: ${NUMBERS}\n`]);
-  assert.deepEqual([same.code, same.stderr], [2, 'qadaddy: a.har.json: EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.\n']);
+  assert.deepEqual([same.code, same.stderr], [2, 'qadaddy: a.har.json: QADADDY_EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.\n']);
 });
 
 // ---------- a certificate that Node does not trust ----------
@@ -467,7 +467,7 @@ test('a run that failed names an address whose certificate Node does not trust, 
   const folder = makeProject();
   const site = await ownCertificate(folder);
   write(folder, 'a.har.json', saved());
-  const run = (args: string[], env?: Record<string, string>) => cli(['run', ...args, 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_EXTRA_CA_CERTS: '', NODE_OPTIONS: undefined, ...SECOND, ...env } });
+  const run = (args: string[], env?: Record<string, string>) => cli(['run', ...args, 'a.har.json'], { cwd: folder, env: { QADADDY_PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL: site.base, NODE_USE_SYSTEM_CA: '', NODE_EXTRA_CA_CERTS: '', NODE_OPTIONS: undefined, ...SECOND, ...env } });
   try {
     for (const args of [[], ['--refusals']]) {
       const { code, stderr } = await run(args);
@@ -480,7 +480,7 @@ test('a run that failed names an address whose certificate Node does not trust, 
 
     const trusted = await run([], { NODE_EXTRA_CA_CERTS: site.cert });
     const passed = await run([], { FAKE_EXIT: '0' });
-    const inBrowser = await cli(['run', '--browser', write(folder, 'b.har.json', clicked())], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL: site.base } });
+    const inBrowser = await cli(['run', '--browser', write(folder, 'b.har.json', clicked())], { cwd: folder, env: { QADADDY_PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL: site.base } });
     for (const { stderr } of [trusted, passed, inBrowser]) assert.equal(stderr, '');
   } finally {
     await site.stop();
@@ -491,7 +491,7 @@ test('a run that failed for another reason says nothing about certificates: no a
   const folder = makeProject();
   write(folder, 'a.har.json', saved());
   for (const BASE_URL of ['https://127.0.0.1:1', 'https://no-such-host.invalid', 'http://127.0.0.1:1', 'not-an-address']) {
-    const { code, stderr } = await cli(['run', 'a.har.json'], { cwd: folder, env: { PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL } });
+    const { code, stderr } = await cli(['run', 'a.har.json'], { cwd: folder, env: { QADADDY_PASSWORD: 'x', FAKE_EXIT: '1', BASE_URL } });
 
     assert.deepEqual([code, stderr], [1, ''], BASE_URL);
   }
@@ -503,7 +503,7 @@ test('the help says what each command sends, and that refusal tests belong on a 
 
     assert.deepEqual([code, stderr], [0, '']);
     assert.match(stdout.split('\n')[0] + '\n', USAGE);
-    assert.match(stdout, /--refusals .*must refuse.*EMAIL_2 and PASSWORD_2.*test system only, with accounts made for testing/s);
+    assert.match(stdout, /--refusals .*must refuse.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2.*test system only, with accounts made for testing/s);
   }
 });
 
@@ -565,7 +565,7 @@ for (const [reason, args, message] of WRONG) {
     };
     for (const [name, text] of Object.entries(files)) write(folder, name, text);
 
-    const { code, stdout, stderr } = await cli(args, { cwd: folder, env: { PASSWORD: 'x' } });
+    const { code, stdout, stderr } = await cli(args, { cwd: folder, env: { QADADDY_PASSWORD: 'x' } });
 
     assert.deepEqual([code, stdout], [2, ''], stderr);
     assert.match(stderr, message);

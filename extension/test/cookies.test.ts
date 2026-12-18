@@ -1,4 +1,4 @@
-// Cookies between steps, the Origin header, EMAIL, and what is left out of a chain. Pure: no server.
+// Cookies between steps, the Origin header, QADADDY_EMAIL, and what is left out of a chain. Pure: no server.
 // The scripts are run for real in cookies.e2e.test.ts and demo/tests/replay.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -77,16 +77,16 @@ test('a JSON API that happens to take an _rsc parameter is kept', () => {
 
 // ---------- the cookie jar ----------
 
-test('a chain that starts with a sign-in uses a cookie jar and never asks for COOKIE', () => {
+test('a chain that starts with a sign-in uses a cookie jar and never asks for QADADDY_COOKIE', () => {
   const steps = loadDemoSteps();
 
   for (const redact of [true, false]) {
     const { ts, bash } = generateBoth(steps, { redact });
 
     for (const script of [ts, bash]) {
-      assert.doesNotMatch(script, /\bCOOKIE\b/);
+      assert.doesNotMatch(script, /\bQADADDY_COOKIE\b/);
       assert.doesNotMatch(script, /session_token/);
-      assert.doesNotMatch(script, /Cookie: \$|Cookie: COOKIE/);
+      assert.doesNotMatch(script, /Cookie: \$|Cookie: QADADDY_COOKIE/);
     }
     assert.ok(bash.includes(`JAR_DIR=$(mktemp -d)\ntrap 'rm -rf "$JAR_DIR"' EXIT\nJAR="$JAR_DIR/1"\n`));
     assert.equal(count(bash, '-b "$JAR" -c "$JAR"'), steps.filter(({ leftOut }) => !leftOut).length, 'every step that is sent reads and writes the jar');
@@ -99,10 +99,10 @@ test('a chain that starts with a sign-in uses a cookie jar and never asks for CO
 test('a chain with no cookie in it gets no jar: the old fixture is generated as before', () => {
   const { ts, bash } = generateBoth(loadSteps());
 
-  for (const script of [ts, bash]) assert.doesNotMatch(script, /JAR|jars|mktemp|trap|Origin|Cookie|EMAIL/);
+  for (const script of [ts, bash]) assert.doesNotMatch(script, /JAR|jars|mktemp|trap|Origin|Cookie|QADADDY_EMAIL/);
 });
 
-test('with no sign-in recorded, COOKIE is sent on every step to that origin, also one recorded without it', () => {
+test('with no sign-in recorded, QADADDY_COOKIE is sent on every step to that origin, also one recorded without it', () => {
   const steps = loadDemoSteps().filter((candidate) => !isSignIn(candidate));
   const recordedWithout = steps.filter(({ headers, leftOut }) => !leftOut && !headers.some(({ name }) => name === 'Cookie')).length;
 
@@ -110,13 +110,13 @@ test('with no sign-in recorded, COOKIE is sent on every step to that origin, als
 
   assert.equal(recordedWithout, 2, 'the first two list fetches were recorded with provisional headers');
   const sent = steps.filter(({ leftOut }) => !leftOut).length;
-  assert.equal(count(bash, '-H "Cookie: $COOKIE"'), sent);
-  assert.equal(count(ts, 'Cookie: COOKIE'), sent);
-  assert.ok(bash.includes('COOKIE=${COOKIE:?Set COOKIE (its recorded value was redacted)}'));
+  assert.equal(count(bash, '-H "Cookie: $QADADDY_COOKIE"'), sent);
+  assert.equal(count(ts, 'Cookie: QADADDY_COOKIE'), sent);
+  assert.ok(bash.includes('QADADDY_COOKIE=${QADADDY_COOKIE:?Set QADADDY_COOKIE (its recorded value was redacted)}'));
   for (const script of [ts, bash]) assert.doesNotMatch(script, /JAR|jars/);
 });
 
-test('a session that existed before recording needs COOKIE even when responses set that cookie again', () => {
+test('a session that existed before recording needs QADADDY_COOKIE even when responses set that cookie again', () => {
   const steps = [
     step('/me', { headers: [cookie('_ga=GA1.2; sid=old-session')], sets: ['sid'] }),
     step('/items', { headers: [cookie('sid=old-session')], sets: ['sid'] }),
@@ -124,9 +124,9 @@ test('a session that existed before recording needs COOKIE even when responses s
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.equal(count(bash, '-H "Cookie: $COOKIE"'), 2);
+  assert.equal(count(bash, '-H "Cookie: $QADADDY_COOKIE"'), 2);
   for (const script of [ts, bash]) assert.doesNotMatch(script, /JAR|jars|old-session/);
-  assert.match(cookieNote(steps), /COOKIE/);
+  assert.match(cookieNote(steps), /QADADDY_COOKIE/);
 });
 
 test('a cookie the page already had, which no response sets, does not stop the jar', () => {
@@ -138,17 +138,17 @@ test('a cookie the page already had, which no response sets, does not stop the j
   const { ts, bash } = generateBoth(steps);
 
   assert.equal(count(bash, '-b "$JAR" -c "$JAR"'), 2);
-  for (const script of [ts, bash]) assert.doesNotMatch(script, /COOKIE|_ga|GA1/);
+  for (const script of [ts, bash]) assert.doesNotMatch(script, /QADADDY_COOKIE|_ga|GA1/);
   assert.equal(cookieNote(steps), '');
 });
 
-test('a chain that only signs out keeps COOKIE: deleting a cookie is not a sign-in', () => {
+test('a chain that only signs out keeps QADADDY_COOKIE: deleting a cookie is not a sign-in', () => {
   const steps = [step('/items', { headers: [cookie('sid=abc')] }), step('/logout', { method: 'POST', headers: [cookie('sid=abc')], sets: [] })];
 
-  assert.match(generateBoth(steps).bash, /-H "Cookie: \$COOKIE"/);
+  assert.match(generateBoth(steps).bash, /-H "Cookie: \$QADADDY_COOKIE"/);
 });
 
-test('each origin has its own jar or its own COOKIE variable: a cookie never goes to another origin', () => {
+test('each origin has its own jar or its own QADADDY_COOKIE variable: a cookie never goes to another origin', () => {
   const steps = [
     step('/login', { method: 'POST', sets: ['sid'] }),
     step(`${FILES}/a`, { headers: [cookie('files=one')] }),
@@ -160,15 +160,15 @@ test('each origin has its own jar or its own COOKIE variable: a cookie never goe
   const { ts, bash } = generateBoth(steps, { redact: false });
 
   assert.ok(bash.includes('R1=$(call -X POST "${BASE_URL}/login" \\\n  -b "$JAR" -c "$JAR")'));
-  assert.ok(bash.includes('R2=$(call -X GET "${BASE_URL_2}/a" \\\n  -H "Cookie: $COOKIE_2")'));
+  assert.ok(bash.includes('R2=$(call -X GET "${BASE_URL_2}/a" \\\n  -H "Cookie: $QADADDY_COOKIE_2")'));
   assert.ok(bash.includes('R3=$(call -X GET "${BASE_URL}/items" \\\n  -b "$JAR" -c "$JAR")'));
-  assert.ok(bash.includes('R4=$(call -X GET "${BASE_URL_2}/b" \\\n  -H "Cookie: $COOKIE_2")'));
+  assert.ok(bash.includes('R4=$(call -X GET "${BASE_URL_2}/b" \\\n  -H "Cookie: $QADADDY_COOKIE_2")'));
   assert.ok(bash.includes('R5=$(call -X GET "${BASE_URL_3}/c")'));
-  assert.ok(bash.includes("COOKIE_2=${COOKIE_2:-'files=one'}"));
-  assert.ok(ts.includes('const COOKIE_2 = process.env.COOKIE_2 ?? "files=one";'));
+  assert.ok(bash.includes("QADADDY_COOKIE_2=${QADADDY_COOKIE_2:-'files=one'}"));
+  assert.ok(ts.includes('const QADADDY_COOKIE_2 = process.env.QADADDY_COOKIE_2 ?? "files=one";'));
   assert.ok(ts.includes('([BASE_URL].map('));
-  assert.ok(ts.includes('await call("GET", `${BASE_URL_2}/b`, { Cookie: COOKIE_2 });'));
-  for (const script of [ts, bash]) assert.doesNotMatch(script, /sid=abc|\bCOOKIE\b(?!_2)/);
+  assert.ok(ts.includes('await call("GET", `${BASE_URL_2}/b`, { Cookie: QADADDY_COOKIE_2 });'));
+  for (const script of [ts, bash]) assert.doesNotMatch(script, /sid=abc|\bQADADDY_COOKIE\b(?!_2)/);
 });
 
 test('two origins that both set cookies get two jars', () => {
@@ -181,23 +181,23 @@ test('two origins that both set cookies get two jars', () => {
   assert.ok(ts.includes('([BASE_URL, BASE_URL_2].map('));
 });
 
-test('COOKIE keeps its place and name for one origin, as before', () => {
+test('QADADDY_COOKIE keeps its place and name for one origin, as before', () => {
   const steps = [step('/a', { headers: [{ name: 'X-Api-Key', value: 'k' }, cookie('sid=abc')] }), step('/b', { headers: [cookie('sid=abc'), JSON_TYPE] })];
 
   const { bash } = generateBoth(steps);
 
-  assert.ok(bash.includes('X_API_KEY=${X_API_KEY:?Set X_API_KEY (its recorded value was redacted)}\nCOOKIE=${COOKIE:?Set COOKIE (its recorded value was redacted)}\n'));
-  assert.ok(bash.includes('R1=$(call -X GET "${BASE_URL}/a" \\\n  -H "X-Api-Key: $X_API_KEY" \\\n  -H "Cookie: $COOKIE")'));
-  assert.ok(bash.includes('R2=$(call -X GET "${BASE_URL}/b" \\\n  -H "Cookie: $COOKIE" \\\n  -H \'Content-Type: application/json\')'));
+  assert.ok(bash.includes('QADADDY_X_API_KEY=${QADADDY_X_API_KEY:?Set QADADDY_X_API_KEY (its recorded value was redacted)}\nQADADDY_COOKIE=${QADADDY_COOKIE:?Set QADADDY_COOKIE (its recorded value was redacted)}\n'));
+  assert.ok(bash.includes('R1=$(call -X GET "${BASE_URL}/a" \\\n  -H "X-Api-Key: $QADADDY_X_API_KEY" \\\n  -H "Cookie: $QADADDY_COOKIE")'));
+  assert.ok(bash.includes('R2=$(call -X GET "${BASE_URL}/b" \\\n  -H "Cookie: $QADADDY_COOKIE" \\\n  -H \'Content-Type: application/json\')'));
 });
 
 // ---------- the panel note ----------
 
-test('the panel note appears only when the script will need COOKIE', () => {
+test('the panel note appears only when the script will need QADADDY_COOKIE', () => {
   assert.equal(cookieNote(loadDemoSteps()), '');
   assert.equal(cookieNote(loadSteps()), '');
   assert.equal(cookieNote([]), '');
-  assert.match(cookieNote(loadDemoSteps().filter((candidate) => !isSignIn(candidate))), /No sign-in call was recorded.*COOKIE.*navigated before Chrome delivered/);
+  assert.match(cookieNote(loadDemoSteps().filter((candidate) => !isSignIn(candidate))), /No sign-in call was recorded.*QADADDY_COOKIE.*navigated before Chrome delivered/);
 });
 
 // ---------- Origin ----------
@@ -222,9 +222,9 @@ test('Origin is sent on a step recorded with one, as the base URL it was recorde
   assert.ok(bash.includes('R4=$(call -X POST "${BASE_URL_2}/d" \\\n  -H "Origin: ${BASE_URL_3}")'));
 });
 
-// ---------- EMAIL ----------
+// ---------- QADADDY_EMAIL ----------
 
-test('the address of a sign-in is an optional EMAIL variable with the recorded address as its default', () => {
+test('the address of a sign-in is an optional QADADDY_EMAIL variable with the recorded address as its default', () => {
   const steps = [
     step('/login', { method: 'POST', headers: [JSON_TYPE], body: { email: 'sam@example.com', password: 'hunter2' } }),
     { ...step('/form-login', { method: 'POST', headers: [FORM_TYPE] }), body: 'user%5Bemail%5D=sam%40example.com&user%5Bpassword%5D=hunter2' },
@@ -233,18 +233,18 @@ test('the address of a sign-in is an optional EMAIL variable with the recorded a
   for (const redact of [true, false]) {
     const { ts, bash } = generateBoth(steps, { redact });
 
-    assert.ok(bash.includes("EMAIL=${EMAIL:-'sam@example.com'}\nPASSWORD=${PASSWORD:"));
-    assert.ok(ts.includes('const EMAIL = process.env.EMAIL ?? "sam@example.com";'));
-    assert.ok(ts.includes('{ email: EMAIL, password: PASSWORD }'));
-    assert.ok(ts.includes('`user%5Bemail%5D=${encodeURIComponent(EMAIL)}&user%5Bpassword%5D=${encodeURIComponent(PASSWORD)}`'));
-    assert.ok(bash.includes(`BODY=$(jq -c --arg v1 "$EMAIL" --arg v2 "$PASSWORD" 'setpath(["email"]; $v1) | setpath(["password"]; $v2)' <<<'{"email":null,"password":null}')`));
-    assert.ok(bash.includes('--data-raw "user%5Bemail%5D=$(urlencode "${EMAIL}")&user%5Bpassword%5D=$(urlencode "${PASSWORD}")"'));
+    assert.ok(bash.includes("QADADDY_EMAIL=${QADADDY_EMAIL:-'sam@example.com'}\nQADADDY_PASSWORD=${QADADDY_PASSWORD:"));
+    assert.ok(ts.includes('const QADADDY_EMAIL = process.env.QADADDY_EMAIL ?? "sam@example.com";'));
+    assert.ok(ts.includes('{ email: QADADDY_EMAIL, password: QADADDY_PASSWORD }'));
+    assert.ok(ts.includes('`user%5Bemail%5D=${encodeURIComponent(QADADDY_EMAIL)}&user%5Bpassword%5D=${encodeURIComponent(QADADDY_PASSWORD)}`'));
+    assert.ok(bash.includes(`BODY=$(jq -c --arg v1 "$QADADDY_EMAIL" --arg v2 "$QADADDY_PASSWORD" 'setpath(["email"]; $v1) | setpath(["password"]; $v2)' <<<'{"email":null,"password":null}')`));
+    assert.ok(bash.includes('--data-raw "user%5Bemail%5D=$(urlencode "${QADADDY_EMAIL}")&user%5Bpassword%5D=$(urlencode "${QADADDY_PASSWORD}")"'));
     assert.equal(count(`${ts}${bash}`, 'sam@example.com'), 2, 'the address is only in the two defaults');
   }
-  assert.ok(generateBoth(steps).ts.includes("on Node 23: 23.6 or newer):  PASSWORD='...' node chain.mts"), 'only what must be set is in the usage line');
+  assert.ok(generateBoth(steps).ts.includes("on Node 23: 23.6 or newer):  QADADDY_PASSWORD='...' node chain.mts"), 'only what must be set is in the usage line');
 });
 
-test('an address is left alone in a step that sends no password, and a second address gets EMAIL_2', () => {
+test('an address is left alone in a step that sends no password, and a second address gets QADADDY_EMAIL_2', () => {
   const steps = [
     step('/invite', { method: 'POST', body: { email: 'guest@example.com', emailToken: 'x' } }),
     step('/login', { method: 'POST', body: { Email: 'a@example.com', passwd: 'one', profile: { emailAddress: 'a@example.com', mailbox: 'm' } } }),
@@ -255,12 +255,12 @@ test('an address is left alone in a step that sends no password, and a second ad
   const { ts } = generateBoth(steps);
 
   assert.deepEqual(fields, [
-    ['EMAIL_TOKEN', 'x', false],
-    ['EMAIL', 'a@example.com', true], ['PASSWD', 'one', false], ['EMAIL', 'a@example.com', true],
-    ['EMAIL', 'b@example.com', true], ['PASSWORD', 'two', false],
+    ['QADADDY_EMAIL_TOKEN', 'x', false],
+    ['QADADDY_EMAIL', 'a@example.com', true], ['QADADDY_PASSWD', 'one', false], ['QADADDY_EMAIL', 'a@example.com', true],
+    ['QADADDY_EMAIL', 'b@example.com', true], ['QADADDY_PASSWORD', 'two', false],
   ]);
-  assert.ok(ts.includes('{ email: "guest@example.com", emailToken: EMAIL_TOKEN }'));
-  assert.ok(ts.includes('const EMAIL_2 = process.env.EMAIL_2 ?? "b@example.com";'));
+  assert.ok(ts.includes('{ email: "guest@example.com", emailToken: QADADDY_EMAIL_TOKEN }'));
+  assert.ok(ts.includes('const QADADDY_EMAIL_2 = process.env.QADADDY_EMAIL_2 ?? "b@example.com";'));
 });
 
 // ---------- the sign-in response ----------
@@ -280,7 +280,7 @@ test('the response of a step that set a cookie is never printed', () => {
 
 // ---------- names ----------
 
-test('no recorded field can take the name of the jar, a base URL or EMAIL', () => {
+test('no recorded field can take the name of the jar, a base URL or QADADDY_EMAIL', () => {
   const steps = [
     step('/login', { method: 'POST', sets: ['sid'], body: { email: 'a@example.com', password: 'x', token: { jar: 'j1', jar_dir: 'j2', email: 'e' }, secret: { base_url: 'b' } } }),
   ];
@@ -289,5 +289,5 @@ test('no recorded field can take the name of the jar, a base URL or EMAIL', () =
   const assigned = [...bash.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map(([, name]) => there(name, 'the name of a variable'));
 
   assert.equal(new Set(assigned).size, assigned.length, `a variable is assigned twice: ${assigned}`);
-  assert.deepEqual(assigned.filter((name) => /^(JAR|JAR_DIR|BASE_URL|EMAIL)$/.test(name)), ['BASE_URL', 'EMAIL', 'JAR_DIR', 'JAR']);
+  assert.deepEqual(assigned.filter((name) => /^(JAR|JAR_DIR|BASE_URL|QADADDY_EMAIL)$/.test(name)), ['BASE_URL', 'QADADDY_EMAIL', 'JAR_DIR', 'JAR']);
 });

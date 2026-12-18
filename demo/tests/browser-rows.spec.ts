@@ -65,7 +65,7 @@ test('the chain with Add on the demo passes 20 times on one database, with ever 
       assert.deepEqual(actions.filter((action) => get(action, 'row')).map((action) => [get(action, 'element', 'name'), listOf(get(action, 'row', 'rows'), 'the rows').length]), [['Add', 1], ['Share this room', 1], ['Create invite', 1], ['Revoke', 1]]);
       assert.equal(browserTest(fromHar(await save())).text, text);
     });
-    const { code, printed } = await play(makeProject(text), { PASSWORD }, ['--repeat-each=20', '--workers=2']);
+    const { code, printed } = await play(makeProject(text), { QADADDY_PASSWORD: PASSWORD }, ['--repeat-each=20', '--workers=2']);
 
     assert.equal(code, 0, printed);
     assert.match(printed, /20 passed/);
@@ -309,24 +309,24 @@ test('a record that was there before: on another database its id is set from the
   try {
     const { text } = await recordOnSite(site, (page) => page.locator(`${onlyOne(uuid(2))} button`).click());
     const folder = makeProject(text);
-    const same = await play(folder, { RECORD_ID: '' }); // as GitHub Actions gives a variable that is not set
+    const same = await play(folder, { QADADDY_RECORD_ID: '' }); // as GitHub Actions gives a variable that is not set
     assert.equal(same.code, 0, same.printed);
     assert.deepEqual(writesOf(site), [`PUT /api/records/${uuid(2)}`]);
 
     site.records.splice(0, 4, ...[11, 12, 13].map((n) => ({ id: uuid(n), name: 'Same' })));
-    const set = await play(folder, { RECORD_ID: uuid(12) });
+    const set = await play(folder, { QADADDY_RECORD_ID: uuid(12) });
     assert.equal(set.code, 0, set.printed);
     assert.deepEqual(writesOf(site), [`PUT /api/records/${uuid(12)}`]);
 
     const other = await play(folder, {});
     assert.equal(other.code, 1);
     assert.match(other.printed, /› Click "Open"/);
-    assert.match(other.printed, /no row with the id of this record in RECORD_ID\. Is this another database\? Then set RECORD_ID to the id of a record there/);
+    assert.match(other.printed, /no row with the id of this record in QADADDY_RECORD_ID\. Is this another database\? Then set QADADDY_RECORD_ID to the id of a record there/);
 
     for (const id of ['x"], li, [y="', `${uuid(12)}"`, 'a b c d e', '12345', 'one/../two', '${uuid}']) {
-      const refused = await play(folder, { RECORD_ID: id });
+      const refused = await play(folder, { QADADDY_RECORD_ID: id });
       assert.equal(refused.code, 1, id);
-      assert.match(refused.printed, /Error: RECORD_ID cannot be used as an id\. It must have 6 characters or more/, id);
+      assert.match(refused.printed, /Error: QADADDY_RECORD_ID cannot be used as an id\. It must have 6 characters or more/, id);
     }
     assert.deepEqual(writesOf(site), [], 'nothing was pressed');
   } finally {

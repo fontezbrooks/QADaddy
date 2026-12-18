@@ -2,11 +2,13 @@
 
 ![The demo site on the left and the QADaddy panel on the right, while it records. Record clicks is ticked. The panel lists the opened pages, clicks and typed values with the 18 requests they made, starting with the sign-in, two of them left out of the script. Below are two detected links (the CSRF token header of each write), the choice between TypeScript, bash, Playwright test, Browser test and Refusal test, and the start of the generated TypeScript script](panel.png)
 
+The picture is from before the variables got their prefix: where it shows `PASSWORD` and `EMAIL`, a script now has `QADADDY_PASSWORD` and `QADADDY_EMAIL`.
+
 The panel above shows a recording made on the demo site: sign in, create a clock, create a room, open the home page. Another recording also adds the clock to the room. With the list refreshes removed, the bash script it gives is:
 
 ```bash
 echo '1. POST /api/auth/sign-in/email' >&2
-BODY=$(jq -c --arg v1 "$EMAIL" --arg v2 "$PASSWORD" 'setpath(["email"]; $v1) | setpath(["password"]; $v2)' <<<'{"email":null,"password":null}')
+BODY=$(jq -c --arg v1 "$QADADDY_EMAIL" --arg v2 "$QADADDY_PASSWORD" 'setpath(["email"]; $v1) | setpath(["password"]; $v2)' <<<'{"email":null,"password":null}')
 R1=$(call -X POST "${BASE_URL}/api/auth/sign-in/email" \
   -b "$JAR" -c "$JAR" \
   -H 'Content-Type: application/json' \
@@ -46,7 +48,7 @@ R5=$(call -X POST "${BASE_URL}/api/rooms/${R4_DATA_ID}/assets" \
   --data-raw "$BODY")
 ```
 
-The room id in the last URL and the asset id in its body come from the two responses before it, and the CSRF token each write sends in a header comes from the `GET /api/csrf` response. The password is left out and read from the `PASSWORD` environment variable, and the session cookie the sign-in sets is kept in `$JAR` and sent on the later steps.
+The room id in the last URL and the asset id in its body come from the two responses before it, and the CSRF token each write sends in a header comes from the `GET /api/csrf` response. The password is left out and read from the `QADADDY_PASSWORD` environment variable, and the session cookie the sign-in sets is kept in `$JAR` and sent on the later steps.
 
 ## The demo site
 
@@ -54,6 +56,6 @@ The room id in the last URL and the asset id in its body come from the two respo
 
 The [steps in the README](../.github/README.md#use) set it up and run it. Settings, the API tables and the tests are in [demo/README.md](../demo/README.md).
 
-If you start recording after signing in, the script cannot sign in. The panel shows a note, and the script asks for a live session cookie instead: copy the `Cookie` request header of an `/api/` request from the **Network** tab and pass it in `COOKIE`.
+If you start recording after signing in, the script cannot sign in. The panel shows a note, and the script asks for a live session cookie instead: copy the `Cookie` request header of an `/api/` request from the **Network** tab and pass it in `QADADDY_COOKIE`.
 
-![The panel after a recording that started after the sign-in: a red note under the detected links says no sign-in call was recorded and the script will need COOKIE](panel-cookie-note.png)
+![The panel after a recording that started after the sign-in: a red note under the detected links says no sign-in call was recorded and the script will need QADADDY_COOKIE](panel-cookie-note.png)

@@ -15,14 +15,14 @@ import { get, harEntry, itemAt, jwt, loadCsrfEntries, there } from '../../extens
 
 const CLI = fileURLToPath(new URL('../../dist/cli/qadaddy.js', import.meta.url));
 const NO_SHELL = process.platform === 'win32' ? 'no such shell' : false;
-const ENV = { PASSWORD: 'x', X_ACCESS_TOKEN: 'old', EMAIL_2: 'second@example.com', PASSWORD_2: 'y' };
+const ENV = { QADADDY_PASSWORD: 'x', QADADDY_X_ACCESS_TOKEN: 'old', QADADDY_EMAIL_2: 'second@example.com', QADADDY_PASSWORD_2: 'y' };
 const KINDS: [flags: string[], variables: string[]][] = [
-  [[], ['X_ACCESS_TOKEN', 'PASSWORD']],
-  [['--refusals'], ['X_ACCESS_TOKEN', 'PASSWORD', 'EMAIL_2', 'PASSWORD_2']],
-  [['--browser'], ['PASSWORD']], // the page of the browser test gets its own token, so this test has no command for a new one
+  [[], ['QADADDY_X_ACCESS_TOKEN', 'QADADDY_PASSWORD']],
+  [['--refusals'], ['QADADDY_X_ACCESS_TOKEN', 'QADADDY_PASSWORD', 'QADADDY_EMAIL_2', 'QADADDY_PASSWORD_2']],
+  [['--browser'], ['QADADDY_PASSWORD']], // the page of the browser test gets its own token, so this test has no command for a new one
 ];
 
-const FAKE_CLI = 'const { X_ACCESS_TOKEN, EMAIL_2, PASSWORD_2, BASE_URL } = process.env; console.log(JSON.stringify({ args: process.argv.slice(2), X_ACCESS_TOKEN, EMAIL_2, PASSWORD_2, BASE_URL }));';
+const FAKE_CLI = 'const { QADADDY_X_ACCESS_TOKEN, QADADDY_EMAIL_2, QADADDY_PASSWORD_2, BASE_URL } = process.env; console.log(JSON.stringify({ args: process.argv.slice(2), QADADDY_X_ACCESS_TOKEN, QADADDY_EMAIL_2, QADADDY_PASSWORD_2, BASE_URL }));';
 const FAKE_LIBRARY = 'module.exports = { chromium: { launch: async () => ({ close: async () => {} }) } };';
 
 /** A recording with a sign-in, records for a second user, clicks, and a token that says when it ends. */
@@ -93,7 +93,7 @@ for (const [flags, variables] of KINDS) {
     const { top, renewal } = commandsIn(await textOfRun(...flags));
 
     assert.equal(top, `${shown(variables)}${command}`);
-    assert.equal(renewal, variables.includes('X_ACCESS_TOKEN') ? `${shown(variables, 'X_ACCESS_TOKEN')}${command}` : undefined);
+    assert.equal(renewal, variables.includes('QADADDY_X_ACCESS_TOKEN') ? `${shown(variables, 'QADADDY_X_ACCESS_TOKEN')}${command}` : undefined);
   });
 
   test(`"${name}" writes what generate prints, but for the lines with a command`, async () => {
@@ -113,11 +113,11 @@ for (const [flags, variables] of KINDS) {
 // ---------- BASE_URL, when the run was given one ----------
 
 const MARKER = 'http://internal-system.test:4999';
-// The SHA-256 of what `run` wrote for this recording before its commands had BASE_URL (9b9fc86).
+// The SHA-256 of what `run` wrote for this recording before its commands had BASE_URL (9b9fc86), made again for the prefix QADADDY_.
 const WRITTEN: Record<string, string> = {
-  run: 'a3e9acea19f13963d8869a4ab1537ebf70aa6bb0b174fe439a9367eb6567b33c',
-  'run --refusals': 'b0d2eddf04aae8fc96e35dc0e43f68e72e2fbdaec8d209dfd809fd56ca9960cb',
-  'run --browser': 'f7698363fc748797820a678aaa6cbac7bafe147a0ecccbfd73c1083c9a90a102',
+  run: '689b5af863efcb9f02d28b600784a32967b0d21eaa681634829e8267594bfc23',
+  'run --refusals': 'fa380c1da998f825f228fad1b4d95278efe6f925a75c6d2081a099bcc259b69c',
+  'run --browser': 'db95b7f2cd3120378c727b0b8677be5cec561577f527d229b50a2904e253c43a',
 };
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 
@@ -131,11 +131,11 @@ for (const [flags, variables] of KINDS) {
     assert.equal(top, `${shown(variables)}${command}`);
   });
 
-  if (variables.includes('X_ACCESS_TOKEN')) {
+  if (variables.includes('QADADDY_X_ACCESS_TOKEN')) {
     test(`"${name}" with BASE_URL set shows it in the command for a new token`, async () => {
       const { renewal } = commandsIn(await textOfRunWith({ BASE_URL: MARKER }, ...flags));
 
-      assert.equal(renewal, `${shown(variables, 'X_ACCESS_TOKEN')}${command}`);
+      assert.equal(renewal, `${shown(variables, 'QADADDY_X_ACCESS_TOKEN')}${command}`);
     });
   }
 
@@ -161,7 +161,7 @@ test('an empty BASE_URL is shown too: the test does not take the recorded addres
 test('the address of a second system is shown as well, and no other variable with such a name', async () => {
   const { top } = commandsIn(await textOfRunWith({ BASE_URL_2: MARKER, BASE_URL: MARKER, BASE_URL_OLD: MARKER, MY_BASE_URL: MARKER }));
 
-  assert.ok(top.endsWith(" PASSWORD='...' BASE_URL='...' BASE_URL_2='...' npx qadaddy run rooms.har.json"), top);
+  assert.ok(top.endsWith(" QADADDY_PASSWORD='...' BASE_URL='...' BASE_URL_2='...' npx qadaddy run rooms.har.json"), top);
 });
 
 test('the copied command gives BASE_URL to the test', { skip: NO_SHELL }, async () => {
@@ -185,15 +185,15 @@ test('the copied command for a new token starts the same test with the same opti
   for (const flags of [[], ['--refusals']]) {
     const folder = makeProject(name, 'other.har.json');
     const first: unknown = JSON.parse(await cli(folder, 'run', ...flags, 'other.har.json', name, '--', ...options));
-    const line = there(/^ {4}X_ACCESS_TOKEN: (".*"),$/m.exec(written(folder, 'Sam-s-room-2'))?.[1], 'the line for a new token');
+    const line = there(/^ {4}QADADDY_X_ACCESS_TOKEN: (".*"),$/m.exec(written(folder, 'Sam-s-room-2'))?.[1], 'the line for a new token');
     const command = there(String(JSON.parse(line)).split('run:  ')[1], 'the command');
 
     const again: unknown = JSON.parse(await start('sh', ['-c', command.replace('npx qadaddy', `'${process.execPath}' '${CLI}'`)], folder));
 
     const args = ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), ...options];
-    assert.deepEqual(first, { args, X_ACCESS_TOKEN: 'old', EMAIL_2: ENV.EMAIL_2, PASSWORD_2: ENV.PASSWORD_2 });
-    const second = flags.length > 0 ? { EMAIL_2: '...', PASSWORD_2: '...' } : { EMAIL_2: ENV.EMAIL_2, PASSWORD_2: ENV.PASSWORD_2 };
-    assert.deepEqual(again, { args, X_ACCESS_TOKEN: '<new token>', ...second });
+    assert.deepEqual(first, { args, QADADDY_X_ACCESS_TOKEN: 'old', QADADDY_EMAIL_2: ENV.QADADDY_EMAIL_2, QADADDY_PASSWORD_2: ENV.QADADDY_PASSWORD_2 });
+    const second = flags.length > 0 ? { QADADDY_EMAIL_2: '...', QADADDY_PASSWORD_2: '...' } : { QADADDY_EMAIL_2: ENV.QADADDY_EMAIL_2, QADADDY_PASSWORD_2: ENV.QADADDY_PASSWORD_2 };
+    assert.deepEqual(again, { args, QADADDY_X_ACCESS_TOKEN: '<new token>', ...second });
     assert.match(written(folder, 'Sam-s-room-2'), /Made by "qadaddy run" from Sam's room \(2\)\.har\.json/);
   }
 });
@@ -237,10 +237,10 @@ test('a line end in the name of a recording or in an option does not end the com
 // The SHA-256 of what `generate` printed for this recording before `run` got commands of its own (f093e43). The refusal test is not here:
 // its command for a new token now has the second user in it, see refusals.test.ts.
 const PRINTED = {
-  playwright: '3a14938c70ff44ced941c9ce41122376b91963eb9fd6cd3a33554b2455f6cdf4',
-  browser: '14580332abd1fc952170eb6b9283310faa211d508ecb68518fe1e635fd5a8b24',
-  typescript: '4b40e59743705089a9b6fedb5be165da0a952ff97f0734cc1c37e183c0ce3f46',
-  bash: '04118893c809218541c80aee513aec10ec523585c68f1ccb58e1c5b07d1284f0',
+  playwright: '5f861e6fe803a691201b94e24383d88cf34d774778dd24f2b087f16c5f2f59b8',
+  browser: '4d22f1ea60e6c5fc285f57482b4fd81bbaf355bc45f488882466a095075ead68',
+  typescript: 'd6e761128fd04479e2a5756126d3858be525fe693fac2c31525e8b4472559c5c',
+  bash: '7b14d94bf5912ecca37897b84c2190c108cc327f7864fbd7cf00ddad2e91acfa',
 };
 
 for (const [format, hash] of Object.entries(PRINTED)) {
@@ -252,7 +252,7 @@ for (const [format, hash] of Object.entries(PRINTED)) {
 }
 
 // `generate` knows of no run. The refusal test is as 9b9fc86 printed it.
-for (const [format, hash] of Object.entries({ ...PRINTED, refusals: 'cfc66e0544d25572a4aaf6c8ecc42f6631473cd03cd35d5ee2f05575233e9a06' })) {
+for (const [format, hash] of Object.entries({ ...PRINTED, refusals: '42247fb2476ac1b2c94ba9fa4f1a4950a385eec29e3e70e20d93041a86a7b349' })) {
   test(`generate --format ${format} prints the same as before, also with BASE_URL set`, async () => {
     const args = [CLI, 'generate', 'rooms.har.json', '--format', format];
     const printed = await start(process.execPath, args, makeProject('rooms.har.json'), { ...ENV, BASE_URL: MARKER });

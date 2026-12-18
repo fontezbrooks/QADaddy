@@ -3,7 +3,7 @@
 // keep (none keeps all), the keys of the links that are unticked, the paths of the response fields the Playwright test
 // does not check, the choices for the refusal test (see refusals.ts), what was done on the page, and whether its secrets were
 // taken out when it was saved.
-import { readActions, savedAction, typedSecrets, withRows, withVariables } from './actions.ts';
+import { actionInFile, readActions, savedAction, typedSecrets, withRows, withVariables } from './actions.ts';
 import { generateBrowserTest } from './browser-test.ts';
 import { correlate, expected, isObject } from './correlate.ts';
 import { generateBash, generateTypeScript } from './codegen.ts';
@@ -168,7 +168,7 @@ export function toHar(recording: Recording, { version, redact = true }: { versio
       untickedLinks: recording.untickedLinks.filter((key) => keys.has(key)),
       skipFields: recording.skipFields,
       ...(hasChoices(recording.refusals ?? NO_CHOICES) ? { refusals: recording.refusals } : {}),
-      ...(actions.length === 0 ? {} : { actions }),
+      ...(actions.length === 0 ? {} : { actions: actions.map(actionInFile) }),
     },
   };
   const text = `${JSON.stringify({ log }, null, 2)}\n`;

@@ -28,7 +28,7 @@ const generate = (steps: Step[], options?: { redact?: boolean; skipFields?: stri
 test('the demo chain becomes one test with one named step per request, and needs only @playwright/test', async () => {
   const text = generate(loadWriteSteps());
 
-  const { tests, titles } = await play(text, { env: { AUTHORIZATION: 'Bearer x' }, reply: asRecorded(loadWriteSteps()) });
+  const { tests, titles } = await play(text, { env: { QADADDY_AUTHORIZATION: 'Bearer x' }, reply: asRecorded(loadWriteSteps()) });
 
   assert.deepEqual(text.match(/from '.*'/g), ["from '@playwright/test'"]);
   assert.equal(tests.length, 1);
@@ -42,7 +42,7 @@ test('a step is written as a person would write it', () => {
   assert.ok(text.includes([
     '  const assets1 = await test.step("1. POST /api/assets", async () => {',
     '    const response = await request.post(`${BASE_URL}/api/assets`, {',
-    '      headers: { Authorization: AUTHORIZATION, "Content-Type": "application/json" },',
+    '      headers: { Authorization: QADADDY_AUTHORIZATION, "Content-Type": "application/json" },',
     '      data: { type: "clock", name: "Lobby clock", timezone: "America/Chicago" },',
     '    }).catch(reasonOnly);',
     '    expect(response.status(), await refusal(response)).toBe(201);',
@@ -64,7 +64,7 @@ test('the run command names the file, what it needs and a place for each variabl
   assert.deepEqual(run, {
     file: 'chain.spec.ts',
     intro: 'Save as chain.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer:',
-    command: "PASSWORD='...' npx playwright test chain.spec.ts",
+    command: "QADADDY_PASSWORD='...' npx playwright test chain.spec.ts",
   });
   assert.equal(there(open, 'how to run it').command, 'npx playwright test chain.spec.ts');
   assert.ok(generatePlaywright(steps, links).includes(`// ${run.intro}  ${run.command}\n`), 'the file has the same line');
@@ -75,7 +75,7 @@ test('every fixture gives a file that runs against the recorded answers, with se
   for (const name of readdirSync(folder)) {
     const steps = toSteps(listOf(get(parse(readFileSync(new URL(name, folder), 'utf8')), 'log', 'entries'), name));
     for (const redact of [true, false]) {
-      const { sent, error } = await play(generate(steps, { redact }), { env: redact ? { PASSWORD: 'p', AUTHORIZATION: 'a' } : {}, reply: asRecorded(steps) });
+      const { sent, error } = await play(generate(steps, { redact }), { env: redact ? { QADADDY_PASSWORD: 'p', QADADDY_AUTHORIZATION: 'a' } : {}, reply: asRecorded(steps) });
 
       assert.equal(error, null, name);
       assert.equal(sent.length, steps.filter(({ leftOut }) => !leftOut).length);
@@ -179,7 +179,7 @@ test('a success that is no longer JSON fails the value check, and is not shown',
 test('a refused request shows the answer of the server, and not the request', async () => {
   const steps = [makeStep({ url: `${API}/me?api_key=recorded-key`, headers: [{ name: 'Authorization', value: 'Bearer recorded' }] })];
 
-  const { error } = await play(generate(steps), { env: { AUTHORIZATION: 'Bearer live-token', API_KEY: 'live-key' }, reply: () => answer(401, { error: 'Not signed in' }) });
+  const { error } = await play(generate(steps), { env: { QADADDY_AUTHORIZATION: 'Bearer live-token', QADADDY_API_KEY: 'live-key' }, reply: () => answer(401, { error: 'Not signed in' }) });
 
   assert.match(messageOf(error), /The server answered 401: \{"error":"Not signed in"\}/);
   assert.doesNotMatch(messageOf(error), /live-/);
@@ -189,7 +189,7 @@ test('a request that gets no answer fails with the reason only: Playwright adds 
   const steps = [makeStep({ url: `${API}/me`, headers: [{ name: 'Authorization', value: 'Bearer recorded' }] })];
   const reply = () => { throw new Error('apiRequestContext.get: connect ECONNREFUSED\nCall log:\n  - → GET https://api.example.com/me\n    - Authorization: Bearer live-token'); };
 
-  const { error } = await play(generate(steps), { env: { AUTHORIZATION: 'Bearer live-token' }, reply });
+  const { error } = await play(generate(steps), { env: { QADADDY_AUTHORIZATION: 'Bearer live-token' }, reply });
 
   assert.equal(messageOf(error), 'apiRequestContext.get: connect ECONNREFUSED');
   assert.doesNotMatch(text(get(error, 'stack'), 'its stack'), /live-token/);
@@ -256,26 +256,26 @@ test('a missing variable is asked for when the test runs, before it sends anythi
 
   assert.equal(tests.length, 1, 'the other tests of the project can still run');
   assert.equal(sent.length, 0);
-  assert.match(messageOf(error), /Set the PASSWORD environment variable/);
+  assert.match(messageOf(error), /Set the QADADDY_PASSWORD environment variable/);
 });
 
-test('a sign-in sends PASSWORD and the recorded address, or EMAIL, and leaves the cookies to Playwright', async () => {
+test('a sign-in sends QADADDY_PASSWORD and the recorded address, or QADADDY_EMAIL, and leaves the cookies to Playwright', async () => {
   const steps = loadCsrfSteps();
   const text = generate(steps);
 
-  const plain = await play(text, { env: { PASSWORD: 'typed' }, reply: asRecorded(steps) });
-  const other = await play(text, { env: { PASSWORD: 'typed', EMAIL: 'sam@example.com' }, reply: asRecorded(steps) });
+  const plain = await play(text, { env: { QADADDY_PASSWORD: 'typed' }, reply: asRecorded(steps) });
+  const other = await play(text, { env: { QADADDY_PASSWORD: 'typed', QADADDY_EMAIL: 'sam@example.com' }, reply: asRecorded(steps) });
 
   assert.deepEqual(itemAt(plain.sent, 0).data, { email: 'demo@example.com', password: 'typed' });
   assert.deepEqual(itemAt(other.sent, 0).data, { email: 'sam@example.com', password: 'typed' });
   assert.ok(plain.sent.every(({ headers }) => !Object.keys(headers).some((name) => /^cookie$/i.test(name))));
 });
 
-test('a session older than the recording is read from COOKIE and sent on every step to its address only', async () => {
+test('a session older than the recording is read from QADADDY_COOKIE and sent on every step to its address only', async () => {
   const cookie = { name: 'Cookie', value: 'sid=recorded' };
   const steps = [makeStep({ url: `${API}/a`, headers: [cookie] }), makeStep({ url: `${API}/b` }), makeStep({ url: `${APP}/c` })];
 
-  const { sent } = await play(generate(steps), { env: { COOKIE: 'sid=live' }, reply: () => answer(200, '') });
+  const { sent } = await play(generate(steps), { env: { QADADDY_COOKIE: 'sid=live' }, reply: () => answer(200, '') });
 
   assert.deepEqual(sent.map(({ headers }) => headers.Cookie), ['sid=live', 'sid=live', undefined]);
 });
@@ -293,13 +293,13 @@ test('a refused token that expired is named with its time and the way to pass a 
   const later = `Bearer ${jwt({ exp: Date.UTC(2100, 0, 1) / 1000 })}`;
   const expired = `Bearer ${jwt({ exp: Date.UTC(2026, 0, 2, 3, 4, 5) / 1000 })}`;
   const text = generate([makeStep({ url: `${API}/me`, headers: [{ name: 'Authorization', value: later }] })]);
-  const failure = async (token: string, status: number): Promise<string> => messageOf((await play(text, { env: { AUTHORIZATION: token }, reply: () => answer(status, 'no') })).error);
+  const failure = async (token: string, status: number): Promise<string> => messageOf((await play(text, { env: { QADADDY_AUTHORIZATION: token }, reply: () => answer(status, 'no') })).error);
 
-  assert.match(text, /missing\("AUTHORIZATION"\); \/\/ The recorded token expires at 2100-01-01T00:00:00Z\./);
+  assert.match(text, /missing\("QADADDY_AUTHORIZATION"\); \/\/ The recorded token expires at 2100-01-01T00:00:00Z\./);
   for (const status of [401, 403]) {
     const message = await failure(expired, status);
-    assert.match(message, /The token in AUTHORIZATION expired at 2026-01-02T03:04:05Z\. Copy the Authorization header/);
-    assert.match(message, /AUTHORIZATION='Bearer <new token>' npx playwright test chain\.spec\.ts/);
+    assert.match(message, /The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z\. Copy the Authorization header/);
+    assert.match(message, /QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test chain\.spec\.ts/);
     assert.ok(!message.includes(itemAt(expired.split('.'), 1)));
   }
   for (const [token, status] of [[expired, 500], [later, 401], ['Bearer opaque', 401]] satisfies [string, number][]) assert.doesNotMatch(await failure(token, status), /expired/);
@@ -308,9 +308,9 @@ test('a refused token that expired is named with its time and the way to pass a 
 test('each command in the Playwright test, the one for a new token too, names the file of the Playwright test', () => {
   const text = generate([makeStep({ url: `${API}/me`, headers: [{ name: 'Authorization', value: `Bearer ${jwt({ exp: Date.UTC(2100, 0, 1) / 1000 })}` }] })]);
 
-  assert.deepEqual(text.match(/AUTHORIZATION='.*?' npx playwright test [\w.]+/g), [
-    "AUTHORIZATION='...' npx playwright test chain.spec.ts",
-    "AUTHORIZATION='Bearer <new token>' npx playwright test chain.spec.ts",
+  assert.deepEqual(text.match(/QADADDY_AUTHORIZATION='.*?' npx playwright test [\w.]+/g), [
+    "QADADDY_AUTHORIZATION='...' npx playwright test chain.spec.ts",
+    "QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test chain.spec.ts",
   ]);
 });
 
@@ -320,7 +320,7 @@ test('a left-out step sends nothing and is a skipped step at its place', async (
   const steps = loadActionSteps();
   const text = generate(steps);
 
-  const { titles, skipped, sent } = await play(text, { env: { PASSWORD: 'p' }, reply: asRecorded(steps) });
+  const { titles, skipped, sent } = await play(text, { env: { QADADDY_PASSWORD: 'p' }, reply: asRecorded(steps) });
 
   assert.equal(sent.length, 15);
   assert.equal(titles.length, 15);
@@ -358,7 +358,7 @@ test('quotes, backticks, ${, backslashes and line breaks in any recorded value a
     makeStep({ url: `${API}/use/${ID}` }),
   ];
 
-  const { sent, error } = await play(generate(steps), { env: { PASSWORD: 'typed' }, reply: asRecorded(steps) });
+  const { sent, error } = await play(generate(steps), { env: { QADADDY_PASSWORD: 'typed' }, reply: asRecorded(steps) });
 
   assert.equal(error, null);
   assert.equal(globalThis.pwned, undefined);

@@ -1,5 +1,6 @@
 // What `qadaddy generate` printed before the port to TypeScript, recorded from the code of 4ad760e: for each recording and
-// each format a SHA-256 of [exit code, stdout, stderr]. It starts the built tool, the file that users get.
+// each format a SHA-256 of [exit code, stdout, stderr]. Made again for the prefix of the
+// variables: without QADADDY_ each new output has the hash of before. It starts the built tool, the file that users get.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

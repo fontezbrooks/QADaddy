@@ -1,6 +1,7 @@
 // The TypeScript, bash and Playwright scripts of the six recordings, as a SHA-256 each, and the browser test of one with
 // clicks. The hashes were made from the code before a recording could be saved, and again for the name QADaddy, which is
 // in the first lines of a script. Those of the Playwright and the browser test are from before there was a refusal test.
+// All were made again for the prefix of the variables. Without QADADDY_ each new text has the hash of before.
 // A change here means that a script people already use has changed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ const read = (file: string): unknown => parse(readFileSync(new URL(file, import.
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const GENERATORS = { typescript: generateTypeScript, bash: generateBash, playwright: generatePlaywright };
 const recorded = recordOf(read('./script-hashes.json'), 'the recorded hashes');
-const BROWSER_HASH = '2c94cdc9ead522cf442d9652020835a02a772bee7f17f87b68106223528a7877';
+const BROWSER_HASH = '41e1672b567a42a413316082a3867a41db427d890304aa3d53a234d9ca25ce03';
 
 /** { typescript: { redacted, kept }, bash: { redacted, kept }, playwright: { redacted, kept } } for one recording, every address kept. */
 function hashesOf(fixture: string) {

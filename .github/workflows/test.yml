@@ -32,3 +32,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm ci
       - run: npm test
+      # Once is enough, and Ultracite needs Node 22.22.2 or newer. Also after a test that failed, to see both at once.
+      - name: Lint and format
+        if: ${{ !cancelled() && matrix.node == '26' }}
+        run: npm run check

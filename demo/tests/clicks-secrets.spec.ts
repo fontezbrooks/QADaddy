@@ -20,7 +20,6 @@ import { SETTLE_MS, PAGES, savedActions } from './clicks-shared.ts';
 let dir: string;
 let app: Site;
 let site: Site;
-let elsewhere: Site;
 let extension: Site;
 let browser: Browser;
 
@@ -28,14 +27,14 @@ before(async () => {
   if (skip) return;
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-clicks-'));
   if (!process.env.SKIP_BUILD) build();
-  [app, site, elsewhere, extension, browser] = await Promise.all([
-    start(join(dir, 'clicks.db'), { AUTH_RATE_LIMIT: 'off' }), smallSite(PAGES), smallSite(PAGES), serveExtension(), chromium.launch({ executablePath }),
+  [app, site, extension, browser] = await Promise.all([
+    start(join(dir, 'clicks.db'), { AUTH_RATE_LIMIT: 'off' }), smallSite(PAGES), serveExtension(), chromium.launch({ executablePath }),
   ]);
 });
 
 after(async () => {
   await browser?.close();
-  await Promise.all([app?.stop(), site?.stop(), elsewhere?.stop(), extension?.stop()]);
+  await Promise.all([app?.stop(), site?.stop(), extension?.stop()]);
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 

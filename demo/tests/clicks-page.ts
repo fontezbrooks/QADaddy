@@ -105,7 +105,7 @@ async function watchAsked(devtools: CDPSession): Promise<(request: Request) => n
 async function entryOf(request: Request, askedAt: (request: Request) => number): Promise<Entry> {
   const response = there(await request.response(), 'an answer');
   const type = (await response.allHeaders())['content-type'] ?? '';
-  const text = await response.text().catch(() => undefined);
+  const text = await response.text().catch(() => null);
   const { responseEnd } = request.timing();
   const body = request.postData();
   return {
@@ -113,7 +113,7 @@ async function entryOf(request: Request, askedAt: (request: Request) => number):
     startedDateTime: new Date(askedAt(request)).toISOString(),
     time: Math.max(0, responseEnd),
     request: { method: request.method(), url: request.url(), headers: asList(await request.allHeaders()), ...(body === null ? {} : { postData: { mimeType: 'application/json', text: body } }) },
-    response: { status: response.status(), headers: asList(await response.allHeaders()), content: { mimeType: itemAt(type.split(';'), 0), text } },
+    response: { status: response.status(), headers: asList(await response.allHeaders()), content: { mimeType: itemAt(type.split(';'), 0), ...(text === null ? {} : { text }) } },
   };
 }
 

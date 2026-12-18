@@ -14,26 +14,14 @@ import type { Step } from '../../extension/lib/types.ts';
 import { get, itemAt, jwt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadShareSteps, loadWriteSteps, makeStep, parse, recordOf, text as textOf, there } from '../../extension/test/helpers.ts';
 import { filesUnder, listen } from './proxy.ts';
 import { ranOf } from './reading.ts';
-import { type Site, build, freePort, start } from './site.ts';
+import { freePort } from './site.ts';
 import { run, NODE_MODULES, CONFIG, play } from './playwright-shared.ts';
 import type { Project } from './playwright-shared.ts';
 
 let dir: string;
-let app: Site;
-let rotating: Site;
 
-before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'qadaddy-playwright-e2e-'));
-  if (!process.env.SKIP_BUILD) build();
-  app = await start(join(dir, 'replay.db'), { AUTH_RATE_LIMIT: 'off' });
-  rotating = await start(join(dir, 'rotating.db'), { AUTH_RATE_LIMIT: 'off', AUTH_ROTATE_SESSION: 'on' });
-});
-
-after(async () => {
-  await app?.stop();
-  await rotating?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+before(() => { dir = mkdtempSync(join(tmpdir(), 'qadaddy-playwright-e2e-')); });
+after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A new Playwright project that holds the test made from `steps`. */
 function makeProject(steps: Step[], options: { redact?: boolean } = {}): Project {

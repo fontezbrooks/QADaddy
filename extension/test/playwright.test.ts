@@ -7,8 +7,9 @@ import { correlate } from '../lib/correlate.ts';
 import { generateTypeScript, howToRun } from '../lib/codegen.ts';
 import { toSteps } from '../lib/har.ts';
 import { generatePlaywright } from '../lib/playwright.ts';
-import { jwt, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadWriteSteps, makeStep, responseId } from './helpers.js';
-import { answer, asRecorded, play } from './stand-in.js';
+import type { Step } from '../lib/types.ts';
+import { get, itemAt, jwt, listOf, loadActionSteps, loadApiKeySteps, loadCsrfSessionSteps, loadCsrfSteps, loadWriteSteps, makeStep, messageOf, parse, responseId, text, there } from './helpers.ts';
+import { answer, asRecorded, play } from './stand-in.ts';
 
 const API = 'https://api.example.com';
 const APP = 'https://app.example.com';
@@ -16,7 +17,11 @@ const ID = 'room-77aa01bc9d';
 const JSON_TYPE = { name: 'Content-Type', value: 'application/json' };
 const FORM_TYPE = { name: 'Content-Type', value: 'application/x-www-form-urlencoded' };
 
-const generate = (steps, options) => generatePlaywright(steps, correlate(steps).links, options);
+declare global {
+  var pwned: unknown;
+}
+
+const generate = (steps: Step[], options?: { redact?: boolean; skipFields?: string[] }): string => generatePlaywright(steps, correlate(steps).links, options);
 
 // ---------- the file ----------
 
@@ -61,14 +66,14 @@ test('the run command names the file, what it needs and a place for each variabl
     intro: 'Save as chain.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer:',
     command: "PASSWORD='...' npx playwright test chain.spec.ts",
   });
-  assert.equal(open.command, 'npx playwright test chain.spec.ts');
+  assert.equal(there(open, 'how to run it').command, 'npx playwright test chain.spec.ts');
   assert.ok(generatePlaywright(steps, links).includes(`// ${run.intro}  ${run.command}\n`), 'the file has the same line');
 });
 
 test('every fixture gives a file that runs against the recorded answers, with secrets redacted or not', async () => {
   const folder = new URL('./fixtures/', import.meta.url);
   for (const name of readdirSync(folder)) {
-    const steps = toSteps(JSON.parse(readFileSync(new URL(name, folder), 'utf8')).log.entries);
+    const steps = toSteps(listOf(get(parse(readFileSync(new URL(name, folder), 'utf8')), 'log', 'entries'), name));
     for (const redact of [true, false]) {
       const { sent, error } = await play(generate(steps, { redact }), { env: redact ? { PASSWORD: 'p', AUTHORIZATION: 'a' } : {}, reply: asRecorded(steps) });
 
@@ -92,14 +97,14 @@ test('each step checks the recorded status, an error too, and stops the chain at
   const steps = [makeStep({ url: `${API}/a` }), { ...makeStep({ url: `${API}/gone` }), status: 404 }, makeStep({ url: `${API}/c` })];
   const text = generate(steps);
 
-  const good = await play(text, { reply: (_call, index) => answer([200, 404, 200][index], '') });
+  const good = await play(text, { reply: (_call, index) => answer(itemAt([200, 404, 200], index), '') });
   const bad = await play(text, { reply: () => answer(200, 'a response that worked') });
 
   assert.equal(good.error, null);
   assert.equal(good.sent.length, 3);
   assert.equal(bad.sent.length, 2);
-  assert.match(bad.error.message, /Expected: 404\nReceived: 200/);
-  assert.doesNotMatch(bad.error.message, /worked/, 'a success is not shown: it can hold a token');
+  assert.match(messageOf(bad.error), /Expected: 404\nReceived: 200/);
+  assert.doesNotMatch(messageOf(bad.error), /worked/, 'a success is not shown: it can hold a token');
 });
 
 test('where a replay can rightly differ (a redirect, a 304, no answer) any success will do', async () => {
@@ -110,7 +115,7 @@ test('where a replay can rightly differ (a redirect, a 304, no answer) any succe
     const bad = await play(text, { reply: () => answer(500, 'It broke') });
 
     assert.equal(good.error, null);
-    assert.match(bad.error.message, /The server answered 500: It broke/);
+    assert.match(messageOf(bad.error), /The server answered 500: It broke/);
   }
 });
 
@@ -127,10 +132,10 @@ test('a value a later step needs is checked where it is returned, and named with
     const { sent, error } = await play(text, { reply: () => answer(200, body) });
 
     assert.equal(sent.length, 1);
-    assert.match(error.message, /^list\[0\]\["room-id"\], which steps 2 and 4 send\n/);
+    assert.match(messageOf(error), /^list\[0\]\["room-id"\], which steps 2 and 4 send\n/);
   }
-  assert.equal(text.match(/which steps? /g).length, 1, 'one value, one check');
-  assert.equal(text.match(/response\.json\(\)/g).length, 1, 'a response no step needs is not read');
+  assert.equal(there(text.match(/which steps? /g), 'the checks').length, 1, 'one value, one check');
+  assert.equal(there(text.match(/response\.json\(\)/g), 'the reads').length, 1, 'a response no step needs is not read');
 });
 
 test('a new id of 0 is a value and is sent', async () => {
@@ -139,7 +144,7 @@ test('a new id of 0 is a value and is sent', async () => {
   const { sent, error } = await play(generate(steps), { reply: () => answer(200, { id: 0 }) });
 
   assert.equal(error, null);
-  assert.equal(sent[1].url, `${API}/items/0`);
+  assert.equal(itemAt(sent, 1).url, `${API}/items/0`);
 });
 
 test('a success that is no longer JSON fails the value check, and is not shown', async () => {
@@ -148,8 +153,8 @@ test('a success that is no longer JSON fails the value check, and is not shown',
   const { sent, error } = await play(generate(steps), { reply: () => answer(200, 'live_token_1') });
 
   assert.equal(sent.length, 1);
-  assert.match(error.message, /^id, which step 2 sends\n/);
-  assert.doesNotMatch(error.message, /live_token/);
+  assert.match(messageOf(error), /^id, which step 2 sends\n/);
+  assert.doesNotMatch(messageOf(error), /live_token/);
 });
 
 test('a refused request shows the answer of the server, and not the request', async () => {
@@ -157,8 +162,8 @@ test('a refused request shows the answer of the server, and not the request', as
 
   const { error } = await play(generate(steps), { env: { AUTHORIZATION: 'Bearer live-token', API_KEY: 'live-key' }, reply: () => answer(401, { error: 'Not signed in' }) });
 
-  assert.match(error.message, /The server answered 401: \{"error":"Not signed in"\}/);
-  assert.doesNotMatch(error.message, /live-/);
+  assert.match(messageOf(error), /The server answered 401: \{"error":"Not signed in"\}/);
+  assert.doesNotMatch(messageOf(error), /live-/);
 });
 
 test('a request that gets no answer fails with the reason only: Playwright adds the headers it sent', async () => {
@@ -167,8 +172,8 @@ test('a request that gets no answer fails with the reason only: Playwright adds 
 
   const { error } = await play(generate(steps), { env: { AUTHORIZATION: 'Bearer live-token' }, reply });
 
-  assert.equal(error.message, 'apiRequestContext.get: connect ECONNREFUSED');
-  assert.doesNotMatch(error.stack, /live-token/);
+  assert.equal(messageOf(error), 'apiRequestContext.get: connect ECONNREFUSED');
+  assert.doesNotMatch(text(get(error, 'stack'), 'its stack'), /live-token/);
 });
 
 // ---------- linked values ----------
@@ -187,10 +192,10 @@ test('ids from this run are put into the path, the query, a JSON body, a form an
   const { sent, error } = await play(text, { reply: () => answer(200, { data: live }) });
 
   assert.equal(error, null);
-  assert.equal(sent[1].url, `${API}/rooms/room-new0001?after=${encodeURIComponent(live.gid)}`);
-  assert.deepEqual(sent[1].headers, { Authorization: 'Bearer new123new456' });
-  assert.deepEqual(sent[2].data, { a: ['room-new0001'], same: 7777777, asText: '7777777', asNumber: 8888888 });
-  assert.equal(sent[3].data, `x=1+2&product=${encodeURIComponent(live.gid)}`);
+  assert.equal(itemAt(sent, 1).url, `${API}/rooms/room-new0001?after=${encodeURIComponent(live.gid)}`);
+  assert.deepEqual(itemAt(sent, 1).headers, { Authorization: 'Bearer new123new456' });
+  assert.deepEqual(itemAt(sent, 2).data, { a: ['room-new0001'], same: 7777777, asText: '7777777', asNumber: 8888888 });
+  assert.equal(itemAt(sent, 3).data, `x=1+2&product=${encodeURIComponent(live.gid)}`);
   for (const value of Object.values(recorded)) assert.ok(!text.includes(String(value)), `${value} is not in the file`);
 });
 
@@ -200,7 +205,7 @@ test('a number from a response is sent as text in a header', async () => {
   const { sent, error } = await play(generate(steps), { reply: () => answer(200, { id: 777777 }) });
 
   assert.equal(error, null);
-  assert.deepEqual(sent[1].headers, { 'X-Item-Id': '777777' });
+  assert.deepEqual(itemAt(sent, 1).headers, { 'X-Item-Id': '777777' });
 });
 
 test('the ids of the demo recording are not in the file', () => {
@@ -218,7 +223,7 @@ test('secrets have the names the TypeScript script gives them, and none is in th
   for (const load of [loadWriteSteps, loadCsrfSteps, loadCsrfSessionSteps, loadApiKeySteps, loadActionSteps]) {
     const steps = load();
     const { links } = correlate(steps);
-    const variables = (text) => text.match(/const \w+ = process\.env\.\w+ \?\? .*/g);
+    const variables = (text: string) => text.match(/const \w+ = process\.env\.\w+ \?\? .*/g);
 
     const text = generatePlaywright(steps, links);
 
@@ -232,7 +237,7 @@ test('a missing variable is asked for when the test runs, before it sends anythi
 
   assert.equal(tests.length, 1, 'the other tests of the project can still run');
   assert.equal(sent.length, 0);
-  assert.match(error.message, /Set the PASSWORD environment variable/);
+  assert.match(messageOf(error), /Set the PASSWORD environment variable/);
 });
 
 test('a sign-in sends PASSWORD and the recorded address, or EMAIL, and leaves the cookies to Playwright', async () => {
@@ -242,8 +247,8 @@ test('a sign-in sends PASSWORD and the recorded address, or EMAIL, and leaves th
   const plain = await play(text, { env: { PASSWORD: 'typed' }, reply: asRecorded(steps) });
   const other = await play(text, { env: { PASSWORD: 'typed', EMAIL: 'sam@example.com' }, reply: asRecorded(steps) });
 
-  assert.deepEqual(plain.sent[0].data, { email: 'demo@example.com', password: 'typed' });
-  assert.deepEqual(other.sent[0].data, { email: 'sam@example.com', password: 'typed' });
+  assert.deepEqual(itemAt(plain.sent, 0).data, { email: 'demo@example.com', password: 'typed' });
+  assert.deepEqual(itemAt(other.sent, 0).data, { email: 'sam@example.com', password: 'typed' });
   assert.ok(plain.sent.every(({ headers }) => !Object.keys(headers).some((name) => /^cookie$/i.test(name))));
 });
 
@@ -262,23 +267,23 @@ test('each address has its base URL, and Origin follows the one of the page', as
   const { sent } = await play(generate(steps), { env: { BASE_URL: 'http://localhost:1', BASE_URL_2: 'http://localhost:2', BASE_URL_3: 'http://localhost:3' }, reply: () => answer(200, '') });
 
   assert.deepEqual(sent.map(({ url }) => url), ['http://localhost:1/a', 'http://localhost:2/b']);
-  assert.equal(sent[0].headers.Origin, 'http://localhost:3');
+  assert.equal(itemAt(sent, 0).headers.Origin, 'http://localhost:3');
 });
 
 test('a refused token that expired is named with its time and the way to pass a new one, and is not shown', async () => {
   const later = `Bearer ${jwt({ exp: Date.UTC(2100, 0, 1) / 1000 })}`;
   const expired = `Bearer ${jwt({ exp: Date.UTC(2026, 0, 2, 3, 4, 5) / 1000 })}`;
   const text = generate([makeStep({ url: `${API}/me`, headers: [{ name: 'Authorization', value: later }] })]);
-  const failure = async (token, status) => (await play(text, { env: { AUTHORIZATION: token }, reply: () => answer(status, 'no') })).error.message;
+  const failure = async (token: string, status: number): Promise<string> => messageOf((await play(text, { env: { AUTHORIZATION: token }, reply: () => answer(status, 'no') })).error);
 
   assert.match(text, /missing\("AUTHORIZATION"\); \/\/ The recorded token expires at 2100-01-01T00:00:00Z\./);
   for (const status of [401, 403]) {
     const message = await failure(expired, status);
     assert.match(message, /The token in AUTHORIZATION expired at 2026-01-02T03:04:05Z\. Copy the Authorization header/);
     assert.match(message, /AUTHORIZATION='Bearer <new token>' npx playwright test chain\.spec\.ts/);
-    assert.ok(!message.includes(expired.split('.')[1]));
+    assert.ok(!message.includes(itemAt(expired.split('.'), 1)));
   }
-  for (const [token, status] of [[expired, 500], [later, 401], ['Bearer opaque', 401]]) assert.doesNotMatch(await failure(token, status), /expired/);
+  for (const [token, status] of [[expired, 500], [later, 401], ['Bearer opaque', 401]] satisfies [string, number][]) assert.doesNotMatch(await failure(token, status), /expired/);
 });
 
 // ---------- left-out steps ----------
@@ -292,7 +297,7 @@ test('a left-out step sends nothing and is a skipped step at its place', async (
   assert.equal(sent.length, 15);
   assert.equal(titles.length, 15);
   assert.equal(skipped.length, 3);
-  assert.match(skipped[2], /^13\. Left out: POST \/ \(Next\.js Server Action/);
+  assert.match(itemAt(skipped, 2), /^13\. Left out: POST \/ \(Next\.js Server Action/);
   assert.ok(text.indexOf('"12. ') < text.indexOf('"13. Left out') && text.indexOf('"13. Left out') < text.indexOf('"14. '));
 });
 
@@ -306,7 +311,7 @@ test('a chain that cannot be replayed fails with the reason before its first req
   const { sent, error } = await play(generate(steps), { reply: () => answer(200, '') });
 
   assert.equal(sent.length, 0);
-  assert.match(error.message, /^This chain cannot be replayed as recorded\.\nStep 3 .* step 2 is left out/);
+  assert.match(messageOf(error), /^This chain cannot be replayed as recorded\.\nStep 3 .* step 2 is left out/);
 });
 
 // ---------- recorded values are data ----------
@@ -329,25 +334,25 @@ test('quotes, backticks, ${, backslashes and line breaks in any recorded value a
 
   assert.equal(error, null);
   assert.equal(globalThis.pwned, undefined);
-  assert.equal(new URL(sent[0].url).searchParams.get(HOSTILE), HOSTILE);
-  assert.equal(new URL(sent[0].url).pathname, url.pathname);
-  assert.equal(sent[0].headers['X-Note'], '\'"`${1}\\');
-  assert.deepEqual(sent[0].data, { [HOSTILE]: [HOSTILE], operationName: HOSTILE });
-  assert.equal(sent[1].data, HOSTILE);
-  assert.equal(sent[2].data, multipart.replace('recorded', 'typed'));
-  assert.equal(sent[3].url, `${API}/use/${ID}`);
+  assert.equal(new URL(itemAt(sent, 0).url).searchParams.get(HOSTILE), HOSTILE);
+  assert.equal(new URL(itemAt(sent, 0).url).pathname, url.pathname);
+  assert.equal(itemAt(sent, 0).headers['X-Note'], '\'"`${1}\\');
+  assert.deepEqual(itemAt(sent, 0).data, { [HOSTILE]: [HOSTILE], operationName: HOSTILE });
+  assert.equal(itemAt(sent, 1).data, HOSTILE);
+  assert.equal(itemAt(sent, 2).data, multipart.replace('recorded', 'typed'));
+  assert.equal(itemAt(sent, 3).url, `${API}/use/${ID}`);
 });
 
 test('a text body sent as application/json is passed as bytes, because Playwright would quote it', async () => {
-  const raw = (body, type) => ({ ...makeStep({ url: `${API}/raw`, method: 'POST', headers: [{ name: 'content-type', value: type }] }), body });
+  const raw = (body: string, type: string): Step => ({ ...makeStep({ url: `${API}/raw`, method: 'POST', headers: [{ name: 'content-type', value: type }] }), body });
   const steps = [raw('not {json}', 'Application/json; charset=utf-8'), raw('"text"', 'application/json'), raw('{"a":1}\n{"b":2}\n', 'application/x-ndjson')];
 
   const { sent } = await play(generate(steps), { reply: () => answer(200, '') });
 
-  assert.ok(Buffer.isBuffer(sent[0].data));
-  assert.equal(sent[0].data.toString(), 'not {json}');
-  assert.equal(sent[1].data, '"text"');
-  assert.equal(sent[2].data, '{"a":1}\n{"b":2}\n');
+  assert.ok(Buffer.isBuffer(itemAt(sent, 0).data));
+  assert.equal(String(itemAt(sent, 0).data), 'not {json}');
+  assert.equal(itemAt(sent, 1).data, '"text"');
+  assert.equal(itemAt(sent, 2).data, '{"a":1}\n{"b":2}\n');
 });
 
 test('every method is sent, also one Playwright has no function for, and a step without headers or body has no options', async () => {
@@ -370,11 +375,11 @@ test('a GraphQL step is named after its operation', async () => {
 
 // ---------- the time limit ----------
 
-const manySteps = (count) => Array.from({ length: count }, (_, at) => makeStep({ url: `https://api.example.com/things/${at}x`, response: { a: 1 } }));
+const manySteps = (count: number): Step[] => Array.from({ length: count }, (_, at) => makeStep({ url: `https://api.example.com/things/${at}x`, response: { a: 1 } }));
 
 test('a test of up to 30 calls has the time limit of Playwright, and a longer one a limit that grows with its calls', () => {
   assert.doesNotMatch(generatePlaywright(manySteps(30), []), /setTimeout/);
-  for (const [count, wanted] of [[31, '92_000'], [100, '230_000'], [400, '830_000']]) assert.ok(generatePlaywright(manySteps(count), []).includes(`  test.setTimeout(test.info().timeout && Math.max(test.info().timeout, ${wanted}));\n`), String(count));
+  for (const [count, wanted] of [[31, '92_000'], [100, '230_000'], [400, '830_000']] satisfies [number, string][]) assert.ok(generatePlaywright(manySteps(count), []).includes(`  test.setTimeout(test.info().timeout && Math.max(test.info().timeout, ${wanted}));\n`), String(count));
 });
 
 test('a step that is left out counts for no time', () => {
@@ -384,7 +389,7 @@ test('a step that is left out counts for no time', () => {
 
 test('the limit of a long test is never lower than the one of the project, and none stays none', async () => {
   const steps = manySteps(31);
-  for (const [timeout, wanted] of [[30_000, 92_000], [600_000, 600_000], [0, 0]]) {
+  for (const [timeout, wanted] of [[30_000, 92_000], [600_000, 600_000], [0, 0]] satisfies [number, number][]) {
     const { limits, error } = await play(generatePlaywright(steps, []), { reply: asRecorded(steps), timeout });
 
     assert.equal(error, null);

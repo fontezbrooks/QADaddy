@@ -31,7 +31,7 @@
   "scripts": {
     "build": "rm -rf dist.new && tsc -p tsconfig.build.json && cp extension/manifest.json extension/devtools.html extension/panel.html dist.new/extension/ && rm -rf dist && mv dist.new dist",
     "typecheck": "tsc && tsc -p tsconfig.browser.json",
-    "test": "npm run typecheck && npm run build && node --test --experimental-test-coverage --test-coverage-include=\"extension/**\" --test-coverage-include=\"dist/cli/**\" --test-coverage-exclude=\"extension/test/**\" --test-coverage-exclude=\"extension/lib/recorder.*\" --test-coverage-lines=99 --test-coverage-branches=97 --test-coverage-functions=99 \"extension/test/**/*.test.{js,ts}\" \"cli/test/**/*.test.{js,ts}\" \"test/**/*.test.ts\"",
+    "test": "npm run typecheck && npm run build && node --test --experimental-test-coverage --test-coverage-include=\"extension/**\" --test-coverage-include=\"dist/cli/**\" --test-coverage-exclude=\"extension/test/**\" --test-coverage-exclude=\"extension/lib/recorder.*\" --test-coverage-lines=99 --test-coverage-branches=97 --test-coverage-functions=99 \"extension/test/**/*.test.ts\" \"cli/test/**/*.test.ts\" \"test/**/*.test.ts\"",
     "prepack": "npm run build",
     "prepublishOnly": "npm test"
   },

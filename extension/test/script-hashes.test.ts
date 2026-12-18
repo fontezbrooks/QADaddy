@@ -11,16 +11,18 @@ import { correlate } from '../lib/correlate.ts';
 import { toSteps } from '../lib/har.ts';
 import { generatePlaywright } from '../lib/playwright.ts';
 import { browserTest, fromHar } from '../lib/recording.ts';
+import type { RecordedAction } from '../lib/types.ts';
+import { get, listOf, parse, recordOf, there } from './helpers.ts';
 
-const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+const read = (file: string): unknown => parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const GENERATORS = { typescript: generateTypeScript, bash: generateBash, playwright: generatePlaywright };
-const recorded = read('./script-hashes.json');
+const recorded = recordOf(read('./script-hashes.json'), 'the recorded hashes');
 const BROWSER_HASH = '2c94cdc9ead522cf442d9652020835a02a772bee7f17f87b68106223528a7877';
 
 /** { typescript: { redacted, kept }, bash: { redacted, kept }, playwright: { redacted, kept } } for one recording, every address kept. */
-function hashesOf(fixture) {
-  const steps = toSteps(read(`./fixtures/${fixture}`).log.entries);
+function hashesOf(fixture: string) {
+  const steps = toSteps(listOf(get(read(`./fixtures/${fixture}`), 'log', 'entries'), 'the entries'));
   const { links } = correlate(steps);
   return Object.fromEntries(Object.entries(GENERATORS).map(([language, generate]) =>
     [language, { redacted: sha256(generate(steps, links)), kept: sha256(generate(steps, links, { redact: false })) }]));
@@ -40,9 +42,9 @@ for (const [fixture, hashes] of Object.entries(recorded)) {
 function withClicks() {
   const recording = fromHar(JSON.stringify(read('./fixtures/demo-csrf-chain.har.json')));
   const signIn = recording.entries.find(({ request }) => request.url.includes('/sign-in'));
-  const at = (seconds) => new Date(Date.parse(signIn.startedDateTime) - seconds * 1000).toISOString();
+  const at = (seconds: number): string => new Date(Date.parse(String(there(signIn, 'the sign-in').startedDateTime)) - seconds * 1000).toISOString();
   const page = 'http://localhost:3000/sign-in';
-  const actions = [
+  const actions: RecordedAction[] = [
     { at: at(9), page, kind: 'open' },
     { at: at(2), page, kind: 'fill', element: { tag: 'input', name: 'Password' }, field: 'password', isPassword: true, value: 'demo-password', locator: { by: 'label', name: 'Password' } },
     { at: at(0.1), page, kind: 'click', element: { tag: 'button', name: 'Sign in' }, locator: { by: 'role', role: 'button', name: 'Sign in' } },

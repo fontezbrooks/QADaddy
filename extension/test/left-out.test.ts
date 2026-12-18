@@ -1,6 +1,6 @@
 // Steps a script cannot replay (Next.js Server Actions, page fetches, any text/x-component answer):
 // how they are found, that nothing of them reaches the script, and what happens when a later step
-// needs a value only one of them returned. Hand-built cases; the recorded one is demo-action.test.js.
+// needs a value only one of them returned. Hand-built cases; the recorded one is demo-action.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
@@ -11,7 +11,8 @@ import { promisify } from 'node:util';
 import { correlate } from '../lib/correlate.ts';
 import { blockers, cookieNote, generateBash, generateTypeScript } from '../lib/codegen.ts';
 import { leftOutReason, toSteps } from '../lib/har.ts';
-import { makeStep } from './helpers.js';
+import type { Entry, NamedValue, Step } from '../lib/types.ts';
+import { get, makeStep, text } from './helpers.ts';
 
 const run = promisify(execFile);
 const API = 'https://api.test';
@@ -26,19 +27,19 @@ const hasBash = (() => {
   }
 })();
 
-const entry = ({ url = `${API}/`, method = 'POST', headers = [], mimeType = 'application/json', text = '{}' } = {}) => ({
+const entry = ({ url = `${API}/`, method = 'POST', headers = [], mimeType = 'application/json', text = '{}' }: { url?: string; method?: string; headers?: NamedValue[]; mimeType?: string; text?: string } = {}): Entry => ({
   _resourceType: 'fetch',
   startedDateTime: '2026-12-14T18:00:00.000Z',
   request: { method, url, headers },
   response: { status: 200, content: { mimeType, text } },
 });
-const leftOut = (step, reason = ACTION) => ({ ...step, leftOut: reason });
-const generateBoth = (steps) => {
+const leftOut = (step: Step, reason = ACTION): Step => ({ ...step, leftOut: reason });
+const generateBoth = (steps: Step[]): [bash: string, ts: string] => {
   const { links } = correlate(steps);
   return [generateBash(steps, links), generateTypeScript(steps, links)];
 };
 // create a thing (JSON) -> a Server Action whose answer holds a new id -> a JSON call that sends that id
-const actionReturning = (id) => leftOut({ ...makeStep({ method: 'POST', url: `${API}/` }), responseBody: `0:{"a":"$@1"}\n1:{"id":"${id}"}\n` });
+const actionReturning = (id: string): Step => leftOut({ ...makeStep({ method: 'POST', url: `${API}/` }), responseBody: `0:{"a":"$@1"}\n1:{"id":"${id}"}\n` });
 const blockedChain = () => [
   makeStep({ method: 'POST', url: `${API}/projects`, body: { name: 'Demo' }, response: { id: 'project-77aa01bc' } }),
   actionReturning(THING_ID),
@@ -49,18 +50,18 @@ const blockedChain = () => [
 
 test('a request with a Next-Action header is a Server Action, whatever the case of the header name or the answer', () => {
   for (const name of ['Next-Action', 'next-action', 'NEXT-ACTION']) {
-    assert.match(leftOutReason(entry({ headers: [{ name, value: '60b8824684eafee0e3de6f1af24522fe52c038ae69' }] })), /^Next\.js Server Action: /);
+    assert.match(text(leftOutReason(entry({ headers: [{ name, value: '60b8824684eafee0e3de6f1af24522fe52c038ae69' }] })), 'the reason'), /^Next\.js Server Action: /);
   }
-  assert.match(leftOutReason(entry({ headers: [{ name: 'next-action', value: 'x' }], mimeType: 'text/x-component' })), /^Next\.js Server Action: /);
+  assert.match(text(leftOutReason(entry({ headers: [{ name: 'next-action', value: 'x' }], mimeType: 'text/x-component' })), 'the reason'), /^Next\.js Server Action: /);
 });
 
 test('a ?_rsc= fetch is a page fetch, and any other text/x-component answer is left out too', () => {
   const page = entry({ method: 'GET', url: `${API}/?_rsc=abc`, mimeType: 'text/x-component; charset=utf-8' });
   const failedPage = { ...entry({ method: 'GET', url: `${API}/?_rsc=abc`, headers: [{ name: 'RSC', value: '1' }] }), response: { status: 0, content: {} } };
 
-  assert.match(leftOutReason(page), /^Next\.js page fetch \(\?_rsc=\): /);
-  assert.match(leftOutReason(failedPage), /^Next\.js page fetch \(\?_rsc=\): /);
-  assert.match(leftOutReason(entry({ method: 'GET', url: `${API}/feed`, mimeType: 'text/x-component' })), /text\/x-component/);
+  assert.match(text(leftOutReason(page), 'the reason'), /^Next\.js page fetch \(\?_rsc=\): /);
+  assert.match(text(leftOutReason(failedPage), 'the reason'), /^Next\.js page fetch \(\?_rsc=\): /);
+  assert.match(text(leftOutReason(entry({ method: 'GET', url: `${API}/feed`, mimeType: 'text/x-component' })), 'the reason'), /text\/x-component/);
 });
 
 test('a JSON call is not left out, even to the page URL or with an _rsc parameter', () => {
@@ -173,15 +174,15 @@ test('a script with a blocked step stops before it sends anything, in both langu
   const dir = mkdtempSync(join(tmpdir(), 'qadaddy-left-out-'));
   try {
     const [bash, ts] = generateBoth(blockedChain());
-    const files = [['bash', join(dir, 'chain.sh'), bash], [process.execPath, join(dir, 'chain.mts'), ts]];
-    for (const [command, file, text] of files) {
-      writeFileSync(file, text);
+    const files: [command: string, file: string, script: string][] = [['bash', join(dir, 'chain.sh'), bash], [process.execPath, join(dir, 'chain.mts'), ts]];
+    for (const [command, file, script] of files) {
+      writeFileSync(file, script);
       // Port 9 answers nothing: a script that got as far as a request would fail with a connection error.
-      const failure = await run(command, [file], { env: { ...process.env, BASE_URL: 'http://127.0.0.1:9' } }).then(() => null, (error) => error);
+      const failure = await run(command, [file], { env: { ...process.env, BASE_URL: 'http://127.0.0.1:9' } }).then(() => null, (error: unknown) => error);
 
       assert.ok(failure, 'the script fails');
-      assert.match(failure.stderr, /Step 3 \(GET \/things\/\{recorded value\}\) sends a value in its URL path that only the response of step 2 returned/);
-      assert.doesNotMatch(failure.stderr + failure.stdout, /1\. POST|curl|ECONNREFUSED|fetch failed|Request failed/);
+      assert.match(text(get(failure, 'stderr'), 'its errors'), /Step 3 \(GET \/things\/\{recorded value\}\) sends a value in its URL path that only the response of step 2 returned/);
+      assert.doesNotMatch(text(get(failure, 'stderr'), 'its errors') + text(get(failure, 'stdout'), 'its output'), /1\. POST|curl|ECONNREFUSED|fetch failed|Request failed/);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -228,8 +229,8 @@ test('the line naming a left-out step cannot break out of its comment: a query n
 });
 
 test('a cookie that only a left-out step set is not in the jar: the script asks for COOKIE even when a sent step set another cookie', () => {
-  const sets = (step, names) => ({ ...step, setCookies: names });
-  const cookie = (value) => [{ name: 'Cookie', value }];
+  const sets = (step: Step, names: string[]): Step => ({ ...step, setCookies: names });
+  const cookie = (value: string): NamedValue[] => [{ name: 'Cookie', value }];
   const steps = [
     sets(makeStep({ url: `${API}/csrf`, response: { ok: true } }), ['csrf']),
     sets(leftOut(makeStep({ method: 'POST', url: `${API}/sign-in`, headers: cookie('csrf=1') })), ['sid']),

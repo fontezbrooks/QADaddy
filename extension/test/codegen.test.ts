@@ -76,7 +76,7 @@ test("a non-JSON body is sent as recorded", () => {
 
   assert.ok(
     ts.includes(
-      'await call("POST", `${BASE_URL}/login`, {}, "user=sam&remember=1");'
+      `await call("POST", \`\${BASE_URL}/login\`, {}, "user=sam&remember=1");`
     )
   );
   assert.ok(bash.includes(`--data-raw 'user=sam&remember=1'`));
@@ -109,7 +109,7 @@ test("a secret-named JSON body field becomes an environment variable in both lan
   );
   assert.ok(
     ts.includes(
-      'await call("POST", `${BASE_URL}/login`, { "Content-Type": "application/json" }, { email: QADADDY_EMAIL, password: QADADDY_PASSWORD });'
+      `await call("POST", \`\${BASE_URL}/login\`, { "Content-Type": "application/json" }, { email: QADADDY_EMAIL, password: QADADDY_PASSWORD });`
     )
   );
   assert.ok(ts.includes("QADADDY_PASSWORD='...' node chain.mts"));
@@ -143,7 +143,7 @@ test("a secret-named query parameter becomes a URL-encoded environment variable;
   );
   assert.ok(
     ts.includes(
-      'await call("GET", `${BASE_URL}/feed?api_key=${encodeURIComponent(QADADDY_API_KEY)}&page=2&_rsc=gGxD5YEG8D6u3SPq`, {});'
+      `await call("GET", \`\${BASE_URL}/feed?api_key=\${encodeURIComponent(QADADDY_API_KEY)}&page=2&_rsc=gGxD5YEG8D6u3SPq\`, {});`
     )
   );
   assert.ok(
@@ -158,7 +158,7 @@ test("a secret-named query parameter becomes a URL-encoded environment variable;
   );
   assert.ok(
     bash.includes(
-      'R1=$(call -X GET "${BASE_URL}/feed?api_key=$(urlencode "$QADADDY_API_KEY")&page=2&_rsc=gGxD5YEG8D6u3SPq")'
+      `R1=$(call -X GET "\${BASE_URL}/feed?api_key=$(urlencode "$QADADDY_API_KEY")&page=2&_rsc=gGxD5YEG8D6u3SPq")`
     )
   );
   assert.ok(
@@ -234,12 +234,12 @@ test("a linked value is never treated as a secret: correlation wins", () => {
   assert.equal(links.length, 2);
   assert.ok(
     linked[0].includes(
-      "`${BASE_URL}/orders?token=${encodeURIComponent(session1.csrfToken)}`, {}, { csrfToken: session1.csrfToken });"
+      `\`\${BASE_URL}/orders?token=\${encodeURIComponent(session1.csrfToken)}\`, {}, { csrfToken: session1.csrfToken });`
     )
   );
   assert.ok(
     linked[1].includes(
-      '"${BASE_URL}/orders?token=$(urlencode "${R1_CSRFTOKEN}")"'
+      `"\${BASE_URL}/orders?token=$(urlencode "\${R1_CSRFTOKEN}")"`
     )
   );
   assert.ok(
@@ -347,7 +347,7 @@ test("only non-empty strings are secrets, and a variable never takes a name bash
 
   assert.ok(
     ts.includes(
-      '`${BASE_URL}/chat?token=`, {}, { max_tokens: 1024, rememberPassword: true, secret: null, password: "", pwd: QADADDY_SECRET_PWD, "2fa_token": QADADDY_SECRET_2FA_TOKEN });'
+      `\`\${BASE_URL}/chat?token=\`, {}, { max_tokens: 1024, rememberPassword: true, secret: null, password: "", pwd: QADADDY_SECRET_PWD, "2fa_token": QADADDY_SECRET_2FA_TOKEN });`
     )
   );
   assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), [
@@ -362,7 +362,7 @@ test("scripts without body or query secrets are unchanged: no urlencode helper, 
   assert.ok(!bash.includes("urlencode"));
   assert.ok(
     ts.includes(
-      "throw new Error(`${method} ${url} failed with ${response.status}: ${text}`);"
+      `throw new Error(\`\${method} \${url} failed with \${response.status}: \${text}\`);`
     )
   );
 });

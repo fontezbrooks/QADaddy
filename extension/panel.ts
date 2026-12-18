@@ -55,8 +55,10 @@ import {
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
-const CLICKS_MS = 100; // how often the clicks are fetched from the page
-const LAST_CLICKS_TRIES = 100; // after Stop, while a page is still loading
+// how often the clicks are fetched from the page
+const CLICKS_MS = 100;
+// after Stop, while a page is still loading
+const LAST_CLICKS_TRIES = 100;
 
 interface Message {
   text: string;
@@ -125,9 +127,10 @@ function renderSoon(): void {
 // ---------- recording ----------
 
 function onRequestFinished(request: chrome.devtools.network.Request): void {
+  // origins are applied when rendering, so the filter can be changed afterwards
   if (!isApiEntry(request)) {
     return;
-  } // origins are applied when rendering, so the filter can be changed afterwards
+  }
   const { session } = state;
   request.getContent((text, encoding) => {
     if (session !== state.session) {
@@ -392,7 +395,8 @@ async function openRecording(): Promise<void> {
       },
     });
   }
-  ui.file.value = ""; // or choosing the same file again would not be noticed
+  // or choosing the same file again would not be noticed
+  ui.file.value = "";
 }
 
 // ---------- rendering ----------
@@ -672,7 +676,8 @@ function render(): void {
   renderRefusals(refusals);
   ui.note.textContent = script.note;
   ui.browserNote.textContent = isBrowser && run !== null ? REPEATED_ROWS : "";
-  ui.skipFieldsRow.hidden = !["playwright", "browser"].includes(language); // the outputs that check fields
+  // the outputs that check fields
+  ui.skipFieldsRow.hidden = !["playwright", "browser"].includes(language);
   ui.output.value = script.text;
   ui.run.replaceChildren(
     ...(run === null ? [] : [`${run.intro} `, el("code", {}, run.command)])

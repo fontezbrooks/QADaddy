@@ -22,7 +22,8 @@ declare global {
   }
 }
 
-const HOLD_MS = 90; // how long a person holds the button down
+// how long a person holds the button down
+const HOLD_MS = 90;
 const role = (kind: string, name: string): Locator => ({
   by: "role",
   role: kind,

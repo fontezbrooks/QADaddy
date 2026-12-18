@@ -51,8 +51,10 @@ export function locatorRules(
     accessibleName,
   } = rules;
   const MAX_NAME = 100;
-  const RECORD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i; // another run has another one
-  const PLAIN_ID = /^[a-z]+([_-][a-z]+)*$/i; // not "radix-12" or "a8f3": those change with each build or load
+  // another run has another one
+  const RECORD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/i;
+  // not "radix-12" or "a8f3": those change with each build or load
+  const PLAIN_ID = /^[a-z]+([_-][a-z]+)*$/i;
 
   // ---------- which element ----------
 
@@ -82,7 +84,8 @@ export function locatorRules(
       return el;
     }
     const { left, top, width, height } = el.getBoundingClientRect();
-    const hit = treeOf(el).elementFromPoint(left + width / 2, top + height / 2); // null outside the window
+    // null outside the window
+    const hit = treeOf(el).elementFromPoint(left + width / 2, top + height / 2);
     return width > 0 && height > 0 && (hit === null || hit === el) ? el : label;
   };
 
@@ -156,8 +159,10 @@ export function locatorRules(
   const ROW =
     'li, tr, article, [role="listitem"], [role="row"], [role="treeitem"]';
   const ROW_ROLE = /^(listitem|row|treeitem)$/;
-  const MAX_IDS = 8; // of one row
-  const MAX_ROWS = 3; // rows in rows
+  // of one row
+  const MAX_IDS = 8;
+  // rows in rows
+  const MAX_ROWS = 3;
   const kindOf = (row: Element): string =>
     ROW_ROLE.test(attribute(row, "role"))
       ? `[role="${attribute(row, "role")}"]`
@@ -259,7 +264,8 @@ export function locatorRules(
         : { found: all, shown: {} };
     };
 
-    const role = el.type === "password" ? "" : roleOf(el); // HTML gives a password field no role
+    // HTML gives a password field no role
+    const role = el.type === "password" ? "" : roleOf(el);
     const all: Candidate[] = [
       {
         by: "testid",
@@ -361,11 +367,12 @@ export function locatorRules(
     const idsOf = (row: Element): RowPart[] => {
       const kind = kindOf(row);
       const isRow = row.matches(ROW);
+      // not in a row in this row
       const own = isRow
         ? [...row.querySelectorAll("*")].filter(
             (node) => node.parentElement?.closest(ROW) === row
           )
-        : []; // not in a row in this row
+        : [];
       const texts = (isRow ? [row, ...own] : [])
         .filter((node: AnyElement) => !node.isContentEditable)
         .flatMap((node) => [...node.childNodes])
@@ -403,10 +410,11 @@ export function locatorRules(
         el.matches(FOCUSABLE) ||
         FOUND_BY_ROLE.includes(role) ||
         isOneOf(el, "summary", "label");
+      // the words in a cell are the record's
       const target =
         isUsed && role !== "cell" && role !== "gridcell"
           ? el
-          : (el.closest('td, [role="cell"], [role="gridcell"]') ?? el); // the words in a cell are the record's
+          : (el.closest('td, [role="cell"], [role="gridcell"]') ?? el);
       const isNamed =
         isUsed && target === el && role !== "cell" && role !== "gridcell";
       const levels: { node: Element; ids: RowPart[] }[] = [];
@@ -443,7 +451,8 @@ export function locatorRules(
         if (!last.includes(row)) {
           return [];
         }
-        const marked = [...rows.slice(0, -1), { ...inner, ...shown }]; // what is in a hidden row is hidden too
+        // what is in a hidden row is hidden too
+        const marked = [...rows.slice(0, -1), { ...inner, ...shown }];
         if (row === target) {
           return last.length === 1 ? [{ rows: marked }] : [];
         }

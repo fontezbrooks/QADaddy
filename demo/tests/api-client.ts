@@ -31,7 +31,8 @@ function parseJson(text: string): unknown {
   try {
     return parse(text);
   } catch {
-    return null; // Next.js answers 405 and unknown routes without a JSON body
+    // Next.js answers 405 and unknown routes without a JSON body
+    return null;
   }
 }
 

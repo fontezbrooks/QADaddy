@@ -52,10 +52,13 @@ type Answer = [status: number, body: unknown, headers?: Record<string, string>];
 
 let servers: Server[] = [];
 let dir: string;
-let app: string; // the page's address
-let api: string; // the API's address
+// the page's address
+let app: string;
+// the API's address
+let api: string;
 let received: Call[] = [];
-let posts = new Map<string, Post>(); // id -> { title, comments }
+// id -> { title, comments }
+let posts = new Map<string, Post>();
 let tokens = new Set<string>();
 
 const addPost = (id: string, title: unknown): string => {
@@ -166,7 +169,8 @@ function listen(name: string, answer: (call: Call) => Answer): Promise<Server> {
 /** Uses the app as its page does, and returns the calls as the HAR entries Chrome hands to the panel. */
 async function recordVisit() {
   let entries: Entry[] = [];
-  const cookies = new Map<string, string>(); // one jar per address, as for two real host names
+  // one jar per address, as for two real host names
+  const cookies = new Map<string, string>();
   const call = async (
     method: string,
     url: string,

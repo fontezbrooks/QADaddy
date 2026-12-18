@@ -69,7 +69,7 @@ test("a step is written as a person would write it", () => {
     text.includes(
       [
         '  const assets1 = await test.step("1. POST /api/assets", async () => {',
-        "    const response = await request.post(`${BASE_URL}/api/assets`, {",
+        `    const response = await request.post(\`\${BASE_URL}/api/assets\`, {`,
         '      headers: { Authorization: QADADDY_AUTHORIZATION, "Content-Type": "application/json" },',
         '      data: { type: "clock", name: "Lobby clock", timezone: "America/Chicago" },',
         "    }).catch(reasonOnly);",

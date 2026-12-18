@@ -20,7 +20,8 @@ import type {
 const READ_METHODS = new Set(["GET", "HEAD"]);
 // A call that starts later than this after an action, and after the calls the action made, is most likely made by a timer.
 const CAUSED_MS = 1000 + CLOCK_SLACK_MS;
-const PROMPT_MS = 200; // for a read after the end of another call
+// for a read after the end of another call
+const PROMPT_MS = 200;
 // What took longer than this in the recording may take twice that time, and 10 seconds more, in a run.
 const SLOW_S = 5;
 

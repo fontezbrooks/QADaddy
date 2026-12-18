@@ -65,7 +65,8 @@ async function createRoom(name = "Boardroom", client = api): Promise<Item> {
 
 const KEY_PATTERN = /^[0-9a-f]{64}$/;
 const UNKNOWN_KEY = "f".repeat(64);
-const KEY_CALLS_IN_A_ROW = 12; // more than the plugin's default limit of 10 requests a day for one key
+// more than the plugin's default limit of 10 requests a day for one key
+const KEY_CALLS_IN_A_ROW = 12;
 
 async function createKey(
   sessionCookie = cookie,

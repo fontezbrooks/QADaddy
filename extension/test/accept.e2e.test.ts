@@ -41,10 +41,12 @@ import {
 } from "./refusal-recordings.ts";
 import { answer, play } from "./stand-in.ts";
 
-const JSON_FIRST = "application/json, text/plain, */*"; // what axios sends
+// what axios sends
+const JSON_FIRST = "application/json, text/plain, */*";
 const PAGE = "<!doctype html><h1>Notes</h1>";
 const CHAIN = [SIGN_IN, MAKE, READ];
-const RAN = "ran-a-command"; // the file that a command in a marker value would make
+// the file that a command in a marker value would make
+const RAN = "ran-a-command";
 
 /** The entries, each with this Accept header. Without one when `value` is undefined. */
 const withAccept = (
@@ -127,7 +129,8 @@ const scriptOf = (
 
 /** Starts a script in `dir`, so that a command that got out of its quotes leaves its file there. */
 async function start(program: string, script: string): Promise<Ran> {
-  const file = join(dir, `${randomUUID()}.mts`); // bash does not look at the name
+  // bash does not look at the name
+  const file = join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
   const env = { PATH: process.env.PATH, BASE_URL: base, QADADDY_PASSWORD: "a" };
   const ended: unknown = await promisify(execFile)(program, [file], {
@@ -227,7 +230,7 @@ const SENT: Record<string, string> = {
   "a double quote": `application/json;a=";touch ${RAN};"`,
   "a backtick": `application/json;a=\`touch ${RAN}\``,
   "a command in $()": `application/json;a=$(touch ${RAN})`,
-  "a template expression": "application/json;a=${process.exit(7)}",
+  "a template expression": `application/json;a=\${process.exit(7)}`,
   "a backslash": `application/json;a=\\';touch ${RAN};\\";\\`,
   "the end of a comment": `application/json;a=*/touch ${RAN}//`,
 };

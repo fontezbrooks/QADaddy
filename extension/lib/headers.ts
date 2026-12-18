@@ -68,10 +68,13 @@ function whyNotAgain({ name, value }: NamedValue): string | undefined {
 
 const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 const TOKENS: RegExp[] = [
-  /(?<![\w-])eyJ[\w-]{6,}(\.[\w-]*){2,4}/, // a JWT
+  // a JWT
+  /(?<![\w-])eyJ[\w-]{6,}(\.[\w-]*){2,4}/,
   /\bbearer\s+\S|\bbasic\s+(?=\S*\d)\S{6}/i,
-  /:\/\/[^\s/:@]*:[^\s/@]+@/, // an address with a password
-  /qadaddy[-~:]redacted-\d|\(redacted \d+\)/, // what redact.ts writes for a secret
+  // an address with a password
+  /:\/\/[^\s/:@]*:[^\s/@]+@/,
+  // what redact.ts writes for a secret
+  /qadaddy[-~:]redacted-\d|\(redacted \d+\)/,
 ];
 // `name=value`, `"name":"value"`, and `\"name\":\"value\"` as JSON in a JSON text has it.
 const NAMED_VALUE = /([\w.$[\]-]+)\\*["']?\s*[=:]\s*\\*["']?[^\s"'&;,\\]/g;

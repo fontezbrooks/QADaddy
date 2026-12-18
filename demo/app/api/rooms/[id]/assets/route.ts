@@ -12,7 +12,8 @@ export const GET = route(({ userId, params }) => [
 ]);
 
 export const POST = route(async ({ userId, params, request }) => {
-  getRoom(userId, params.id); // an unknown room is a 404 even when the body is also wrong
+  // an unknown room is a 404 even when the body is also wrong
+  getRoom(userId, params.id);
   const body = await readJsonBody(request);
   return [201, addAssetToRoom(userId, params.id, requireAssetId(body.assetId))];
 });

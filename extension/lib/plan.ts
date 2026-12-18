@@ -383,7 +383,8 @@ function tokenExpiry(value: string): string | null {
       ? new Date(exp * 1000).toISOString().replace(/\.\d+/, "")
       : null;
   } catch {
-    return null; // no JSON after all, or a time no date can hold
+    // no JSON after all, or a time no date can hold
+    return null;
   }
 }
 

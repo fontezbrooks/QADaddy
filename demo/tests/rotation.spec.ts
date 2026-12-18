@@ -335,7 +335,8 @@ for (const [language, command, file, generate, needs] of languages) {
     { skip: needs },
     async () => {
       const text = generate(chain, links);
-      const reader = await signIn(); // reads do not replace a session, so this cookie lasts the test
+      // reads do not replace a session, so this cookie lasts the test
+      const reader = await signIn();
       const created: string[] = [];
 
       assert.doesNotMatch(

@@ -147,9 +147,10 @@ function multipartFields(text: string, boundary: string): FormField[] {
     const headEnd = text.indexOf("\r\n\r\n", partStart);
     const end =
       headEnd === -1 ? -1 : text.indexOf(`\r\n${delimiter}`, headEnd + 2);
+    // also when either search found nothing
     if (end < headEnd + 4) {
       return [];
-    } // also when either search found nothing
+    }
     const head = text.slice(partStart, headEnd);
     const name = /\bname="([^"]*)"/i.exec(head);
     return name === null || /\bfilename\*?=/i.test(head)
@@ -283,7 +284,8 @@ export function correlate(steps: Step[]): {
   unlinked: Target[];
   blocked: Blocked[];
 } {
-  const firstSeen = new Map<string, Source>(); // by the value as a string
+  // by the value as a string
+  const firstSeen = new Map<string, Source>();
   const links: Link[] = [];
   const unlinked: Target[] = [];
   const blocked: Blocked[] = [];

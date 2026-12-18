@@ -92,7 +92,8 @@ test(
         await page.keyboard.type("Robot");
         await page.keyboard.press("Enter");
         await page.getByText("Created the key Robot").waitFor();
-        await page.getByText("Use this key, not the session cookie").click(); // the label, not the box
+        // the label, not the box
+        await page.getByText("Use this key, not the session cookie").click();
         await page
           .getByText("This page now calls the API with the key")
           .waitFor();

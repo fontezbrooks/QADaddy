@@ -202,7 +202,7 @@ test("a chain that starts with a sign-in uses a cookie jar and never asks for QA
     );
     assert.ok(
       bash.includes(
-        'R1=$(call -X POST "${BASE_URL}/api/auth/sign-in/email" \\\n  -b "$JAR" -c "$JAR" \\\n  -H \'Content-Type: application/json\' \\\n  -H "Origin: ${BASE_URL}" \\\n  --data-raw "$BODY")'
+        `R1=$(call -X POST "\${BASE_URL}/api/auth/sign-in/email" \\\n  -b "$JAR" -c "$JAR" \\\n  -H 'Content-Type: application/json' \\\n  -H "Origin: \${BASE_URL}" \\\n  --data-raw "$BODY")`
       )
     );
     assert.ok(
@@ -244,7 +244,7 @@ test("with no sign-in recorded, QADADDY_COOKIE is sent on every step to that ori
   assert.equal(count(ts, "Cookie: QADADDY_COOKIE"), sent);
   assert.ok(
     bash.includes(
-      "QADADDY_COOKIE=${QADADDY_COOKIE:?Set QADADDY_COOKIE (its recorded value was redacted)}"
+      `QADADDY_COOKIE=\${QADADDY_COOKIE:?Set QADADDY_COOKIE (its recorded value was redacted)}`
     )
   );
   for (const script of [ts, bash]) {
@@ -311,26 +311,26 @@ test("each origin has its own jar or its own QADADDY_COOKIE variable: a cookie n
 
   assert.ok(
     bash.includes(
-      'R1=$(call -X POST "${BASE_URL}/login" \\\n  -b "$JAR" -c "$JAR")'
+      `R1=$(call -X POST "\${BASE_URL}/login" \\\n  -b "$JAR" -c "$JAR")`
     )
   );
   assert.ok(
     bash.includes(
-      'R2=$(call -X GET "${BASE_URL_2}/a" \\\n  -H "Cookie: $QADADDY_COOKIE_2")'
+      `R2=$(call -X GET "\${BASE_URL_2}/a" \\\n  -H "Cookie: $QADADDY_COOKIE_2")`
     )
   );
   assert.ok(
     bash.includes(
-      'R3=$(call -X GET "${BASE_URL}/items" \\\n  -b "$JAR" -c "$JAR")'
+      `R3=$(call -X GET "\${BASE_URL}/items" \\\n  -b "$JAR" -c "$JAR")`
     )
   );
   assert.ok(
     bash.includes(
-      'R4=$(call -X GET "${BASE_URL_2}/b" \\\n  -H "Cookie: $QADADDY_COOKIE_2")'
+      `R4=$(call -X GET "\${BASE_URL_2}/b" \\\n  -H "Cookie: $QADADDY_COOKIE_2")`
     )
   );
-  assert.ok(bash.includes('R5=$(call -X GET "${BASE_URL_3}/c")'));
-  assert.ok(bash.includes("QADADDY_COOKIE_2=${QADADDY_COOKIE_2:-'files=one'}"));
+  assert.ok(bash.includes(`R5=$(call -X GET "\${BASE_URL_3}/c")`));
+  assert.ok(bash.includes(`QADADDY_COOKIE_2=\${QADADDY_COOKIE_2:-'files=one'}`));
   assert.ok(
     ts.includes(
       'const QADADDY_COOKIE_2 = process.env.QADADDY_COOKIE_2 ?? "files=one";'
@@ -339,7 +339,7 @@ test("each origin has its own jar or its own QADADDY_COOKIE variable: a cookie n
   assert.ok(ts.includes("([BASE_URL].map("));
   assert.ok(
     ts.includes(
-      'await call("GET", `${BASE_URL_2}/b`, { Cookie: QADADDY_COOKIE_2 });'
+      `await call("GET", \`\${BASE_URL_2}/b\`, { Cookie: QADADDY_COOKIE_2 });`
     )
   );
   for (const script of [ts, bash]) {
@@ -357,7 +357,7 @@ test("two origins that both set cookies get two jars", () => {
 
   assert.ok(bash.includes('JAR="$JAR_DIR/1"\nJAR_2="$JAR_DIR/2"\n'));
   assert.ok(
-    bash.includes('"${BASE_URL_2}/login" \\\n  -b "$JAR_2" -c "$JAR_2")')
+    bash.includes(`"\${BASE_URL_2}/login" \\\n  -b "$JAR_2" -c "$JAR_2")`)
   );
   assert.ok(ts.includes("([BASE_URL, BASE_URL_2].map("));
 });
@@ -374,17 +374,17 @@ test("QADADDY_COOKIE keeps its place and name for one origin, as before", () => 
 
   assert.ok(
     bash.includes(
-      "QADADDY_X_API_KEY=${QADADDY_X_API_KEY:?Set QADADDY_X_API_KEY (its recorded value was redacted)}\nQADADDY_COOKIE=${QADADDY_COOKIE:?Set QADADDY_COOKIE (its recorded value was redacted)}\n"
+      `QADADDY_X_API_KEY=\${QADADDY_X_API_KEY:?Set QADADDY_X_API_KEY (its recorded value was redacted)}\nQADADDY_COOKIE=\${QADADDY_COOKIE:?Set QADADDY_COOKIE (its recorded value was redacted)}\n`
     )
   );
   assert.ok(
     bash.includes(
-      'R1=$(call -X GET "${BASE_URL}/a" \\\n  -H "X-Api-Key: $QADADDY_X_API_KEY" \\\n  -H "Cookie: $QADADDY_COOKIE")'
+      `R1=$(call -X GET "\${BASE_URL}/a" \\\n  -H "X-Api-Key: $QADADDY_X_API_KEY" \\\n  -H "Cookie: $QADADDY_COOKIE")`
     )
   );
   assert.ok(
     bash.includes(
-      'R2=$(call -X GET "${BASE_URL}/b" \\\n  -H "Cookie: $QADADDY_COOKIE" \\\n  -H \'Content-Type: application/json\')'
+      `R2=$(call -X GET "\${BASE_URL}/b" \\\n  -H "Cookie: $QADADDY_COOKIE" \\\n  -H 'Content-Type: application/json')`
     )
   );
 });
@@ -418,17 +418,17 @@ test("Origin is sent on a step recorded with one, as the base URL it was recorde
   const { ts, bash } = generateBoth(steps);
 
   assert.ok(
-    ts.includes('await call("POST", `${BASE_URL}/a`, { Origin: BASE_URL });')
+    ts.includes(`await call("POST", \`\${BASE_URL}/a\`, { Origin: BASE_URL });`)
   );
-  assert.ok(ts.includes('await call("GET", `${BASE_URL}/b`, {});'));
+  assert.ok(ts.includes(`await call("GET", \`\${BASE_URL}/b\`, {});`));
   assert.ok(
     ts.includes(
-      'await call("POST", `${BASE_URL_2}/c`, { Origin: BASE_URL, "Content-Type": "application/json" });'
+      `await call("POST", \`\${BASE_URL_2}/c\`, { Origin: BASE_URL, "Content-Type": "application/json" });`
     )
   );
   assert.ok(
     ts.includes(
-      'await call("POST", `${BASE_URL_2}/d`, { Origin: BASE_URL_3 });'
+      `await call("POST", \`\${BASE_URL_2}/d\`, { Origin: BASE_URL_3 });`
     )
   );
   assert.match(
@@ -438,12 +438,12 @@ test("Origin is sent on a step recorded with one, as the base URL it was recorde
   );
   assert.ok(
     bash.includes(
-      'R1=$(call -X POST "${BASE_URL}/a" \\\n  -H "Origin: ${BASE_URL}")'
+      `R1=$(call -X POST "\${BASE_URL}/a" \\\n  -H "Origin: \${BASE_URL}")`
     )
   );
   assert.ok(
     bash.includes(
-      'R4=$(call -X POST "${BASE_URL_2}/d" \\\n  -H "Origin: ${BASE_URL_3}")'
+      `R4=$(call -X POST "\${BASE_URL_2}/d" \\\n  -H "Origin: \${BASE_URL_3}")`
     )
   );
 });
@@ -468,7 +468,7 @@ test("the address of a sign-in is an optional QADADDY_EMAIL variable with the re
 
     assert.ok(
       bash.includes(
-        "QADADDY_EMAIL=${QADADDY_EMAIL:-'sam@example.com'}\nQADADDY_PASSWORD=${QADADDY_PASSWORD:"
+        `QADADDY_EMAIL=\${QADADDY_EMAIL:-'sam@example.com'}\nQADADDY_PASSWORD=\${QADADDY_PASSWORD:`
       )
     );
     assert.ok(
@@ -481,7 +481,7 @@ test("the address of a sign-in is an optional QADADDY_EMAIL variable with the re
     );
     assert.ok(
       ts.includes(
-        "`user%5Bemail%5D=${encodeURIComponent(QADADDY_EMAIL)}&user%5Bpassword%5D=${encodeURIComponent(QADADDY_PASSWORD)}`"
+        `\`user%5Bemail%5D=\${encodeURIComponent(QADADDY_EMAIL)}&user%5Bpassword%5D=\${encodeURIComponent(QADADDY_PASSWORD)}\``
       )
     );
     assert.ok(
@@ -491,7 +491,7 @@ test("the address of a sign-in is an optional QADADDY_EMAIL variable with the re
     );
     assert.ok(
       bash.includes(
-        '--data-raw "user%5Bemail%5D=$(urlencode "${QADADDY_EMAIL}")&user%5Bpassword%5D=$(urlencode "${QADADDY_PASSWORD}")"'
+        `--data-raw "user%5Bemail%5D=$(urlencode "\${QADADDY_EMAIL}")&user%5Bpassword%5D=$(urlencode "\${QADADDY_PASSWORD}")"`
       )
     );
     assert.equal(

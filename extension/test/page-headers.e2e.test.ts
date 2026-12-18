@@ -27,7 +27,8 @@ import {
 } from "./refusal-recordings.ts";
 import { answer, play } from "./stand-in.ts";
 
-const RAN = "ran-a-command"; // the file that a command in a marker value would make
+// the file that a command in a marker value would make
+const RAN = "ran-a-command";
 const CHAIN = [SIGN_IN, MAKE, READ];
 const KEY = { name: "apikey", value: "pk-recorded-1" };
 const LIVE = { QADADDY_PASSWORD: "a", QADADDY_APIKEY: "pk-live-2" };
@@ -125,7 +126,8 @@ const scriptOf = (
 };
 
 async function start(program: string, script: string, env: Env): Promise<Ran> {
-  const file = join(dir, `${randomUUID()}.mts`); // bash does not look at the name
+  // bash does not look at the name
+  const file = join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
   calls = [];
   const ended: unknown = await promisify(execFile)(program, [file], {
@@ -251,7 +253,7 @@ const ODD: Record<string, string> = {
   "a double quote": `a";touch ${RAN};"`,
   "a backtick": `a\`touch ${RAN}\``,
   "a command in $()": `a$(touch ${RAN})`,
-  "a template expression": "a${process.exit(7)}",
+  "a template expression": `a\${process.exit(7)}`,
   "a backslash": `a\\';touch ${RAN};\\";\\`,
 };
 const UNSENDABLE: Record<string, string> = {
@@ -359,9 +361,10 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
       }
     );
 
+    // its helper makes the test without the recorded secrets
     if (kind === "refusal") {
       continue;
-    } // its helper makes the test without the recorded secrets
+    }
     test(
       `${kind}: a secret header value with ${what} that is kept in the script is sent as it was recorded, and runs nothing`,
       { skip },

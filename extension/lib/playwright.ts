@@ -250,7 +250,7 @@ export const expiryHelper = (
   "    const [, claims = ''] = token.split('.');",
   "    const { exp } = JSON.parse(atob(claims.replace(/-/g, '+').replace(/_/g, '/')));",
   "    if (typeof exp !== 'number' || exp <= 0 || exp * 1000 > Date.now()) return '';",
-  "    return `\\nThe token in ${name} expired at ${new Date(exp * 1000).toISOString().replace(/\\.\\d+/, '')}. ${renewals[name]}`;",
+  `    return \`\\nThe token in \${name} expired at \${new Date(exp * 1000).toISOString().replace(/\\.\\d+/, '')}. \${renewals[name]}\`;`,
   "  } catch {",
   "    return ''; // not a token that says when it expires",
   "  }",
@@ -260,7 +260,7 @@ export const expiryHelper = (
 export const REFUSAL = [
   "// What the server answered to a request it refused. Empty for a success: that answer can hold a token.",
   "async function refusal(response: APIResponse): Promise<string> {",
-  "  return response.ok() ? '' : `The server answered ${response.status()}: ${await response.text()}`;",
+  `  return response.ok() ? '' : \`The server answered \${response.status()}: \${await response.text()}\`;`,
   "}",
 ];
 

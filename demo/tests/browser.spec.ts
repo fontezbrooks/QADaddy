@@ -86,7 +86,8 @@ const makeProject = (text: string): string => projectIn(dir, text);
 
 // ---------- the demo ----------
 
-let recorded: Promise<Chain> | undefined; // the chain, recorded once for all the tests
+// the chain, recorded once for all the tests
+let recorded: Promise<Chain> | undefined;
 
 /** Signs in, makes a clock, a room and a key on the demo, and takes the browser test from the panel. No repeated row is used. */
 const recordChain = (): Promise<Chain> =>

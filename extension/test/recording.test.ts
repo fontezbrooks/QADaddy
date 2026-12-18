@@ -622,7 +622,7 @@ for (const method of [
   "GET\n",
   "GET\u2028ID",
   "$(ID)",
-  "${ID}",
+  `\${ID}`,
   'G"T',
   "G\\T",
   "GÉT",

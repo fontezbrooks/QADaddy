@@ -141,11 +141,13 @@ async function recordOnSite(
       await panel.fill("#origins", `${site.base}, ${api}`);
     }
     await begin();
-    await page.reload(); // what the page loaded before the recording is in no recorded answer
+    // what the page loaded before the recording is in no recorded answer
+    await page.reload();
     await page.getByRole("button").first().waitFor();
     await page.waitForLoadState("networkidle");
     await use(page);
-    await sleep(500); // the last calls reach the panel
+    // the last calls reach the panel
+    await sleep(500);
     await toggle();
     await until(() => panel.locator("#save").isEnabled(), "the last click");
     await panel.check("input[name=language][value=browser]");
@@ -202,23 +204,23 @@ const onlyOne = (id: string): string => `[data-record="${id}"]`;
 // Where the id of a row can be, and what is clicked: [the row, the target in the row of `id`].
 const LISTS: Record<string, [row: string, target: (id: string) => string]> = {
   "in its text": [
-    '(r) => `<li data-x="1"><b>${r.name}</b><i>${r.id}</i><button onclick="press(\'${r.id}\')">Open</button></li>`',
+    `(r) => \`<li data-x="1"><b>\${r.name}</b><i>\${r.id}</i><button onclick="press('\${r.id}')">Open</button></li>\``,
     (id) => `li:has-text("${id}") button`,
   ],
   "in a link": [
-    '(r) => `<li><a href="#/records/${r.id}/edit">${r.name}</a><button onclick="press(\'${r.id}\')">Open</button></li>`',
+    `(r) => \`<li><a href="#/records/\${r.id}/edit">\${r.name}</a><button onclick="press('\${r.id}')">Open</button></li>\``,
     (id) => `li:has([href*="${id}"]) button`,
   ],
   "in an attribute of the row": [
-    '(r) => `<li data-record="${r.id}">${r.name}<button onclick="press(\'${r.id}\')">Open</button></li>`',
+    `(r) => \`<li data-record="\${r.id}">\${r.name}<button onclick="press('\${r.id}')">Open</button></li>\``,
     (id) => `${onlyOne(id)} button`,
   ],
   "in a test id of the button itself": [
-    '(r) => `<div>${r.name}<button data-testid="open-${r.id}" onclick="press(\'${r.id}\')">Open</button></div>`',
+    `(r) => \`<div>\${r.name}<button data-testid="open-\${r.id}" onclick="press('\${r.id}')">Open</button></div>\``,
     (id) => `[data-testid="open-${id}"]`,
   ],
   "in a row that is clicked itself": [
-    '(r) => `<li data-record="${r.id}" onclick="press(\'${r.id}\')"><span>${r.name}</span> <small>${Math.random()}</small></li>`',
+    `(r) => \`<li data-record="\${r.id}" onclick="press('\${r.id}')"><span>\${r.name}</span> <small>\${Math.random()}</small></li>\``,
     (id) => `${onlyOne(id)} small`,
   ],
 };
@@ -262,7 +264,7 @@ test(
   { skip },
   async () => {
     const site = await listSite(
-      '(r) => `<div role="row" data-record="${r.id}" style="height:30px">${r.name}<button onclick="press(\'${r.id}\')">Open</button></div>`',
+      `(r) => \`<div role="row" data-record="\${r.id}" style="height:30px">\${r.name}<button onclick="press('\${r.id}')">Open</button></div>\``,
       {
         count: 300,
         around:
@@ -363,7 +365,8 @@ test(
           .click();
       });
       assert.ok(made.includes(`PUT /api/records/${uuid(2)}`));
-      teams.b = [4, 3, 2]; // somebody made one meanwhile
+      // somebody made one meanwhile
+      teams.b = [4, 3, 2];
       site.received.length = 0;
       const { code, printed } = await play(makeProject(text), {});
 
@@ -382,7 +385,7 @@ test(
   async () => {
     // A button is found by its role, and Playwright looks for those only outside of hidden parts. A text is found everywhere.
     const site = await listSite(
-      '(r) => `<li data-record="${r.id}">${r.name}<i onclick="press(\'${r.id}\')">Open</i></li><li><i onclick="press(\'none\')">Plain</i></li>`',
+      `(r) => \`<li data-record="\${r.id}">\${r.name}<i onclick="press('\${r.id}')">Open</i></li><li><i onclick="press('none')">Plain</i></li>\``,
       {
         count: 3,
         around:
@@ -543,14 +546,15 @@ test(
   { skip },
   async () => {
     const site = await listSite(
-      '(r) => `<li data-record="${r.id}">${r.name}<button onclick="press(\'${r.id}\')">Open</button></li>`'
+      `(r) => \`<li data-record="\${r.id}">\${r.name}<button onclick="press('\${r.id}')">Open</button></li>\``
     );
     try {
       const { text } = await recordOnSite(site, (page) =>
         page.locator(`${onlyOne(uuid(2))} button`).click()
       );
       const folder = makeProject(text);
-      const same = await play(folder, { QADADDY_RECORD_ID: "" }); // as GitHub Actions gives a variable that is not set
+      // as GitHub Actions gives a variable that is not set
+      const same = await play(folder, { QADADDY_RECORD_ID: "" });
       assert.equal(same.code, 0, same.printed);
       assert.deepEqual(writesOf(site), [`PUT /api/records/${uuid(2)}`]);
 
@@ -577,7 +581,7 @@ test(
         "a b c d e",
         "12345",
         "one/../two",
-        "${uuid}",
+        `\${uuid}`,
       ]) {
         const refused = await play(folder, { QADADDY_RECORD_ID: id });
         assert.equal(refused.code, 1, id);
@@ -599,7 +603,7 @@ test(
   { skip },
   async () => {
     const site = await listSite(
-      "(r) => `<li>${r.name}<button onclick=\"press('x')\">Open</button></li>`",
+      `(r) => \`<li>\${r.name}<button onclick="press('x')">Open</button></li>\``,
       { around: '<p hidden><a>Open</a></p><ul id="list"></ul>' }
     );
     try {

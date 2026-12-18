@@ -79,7 +79,7 @@ test("a secret-named form field becomes a URL-encoded environment variable in bo
   );
   assert.ok(
     bash.includes(
-      '--data-raw "grant_type=password&username=sam%40example.com&password=$(urlencode "${QADADDY_PASSWORD}")&scope=read")'
+      `--data-raw "grant_type=password&username=sam%40example.com&password=$(urlencode "\${QADADDY_PASSWORD}")&scope=read")`
     )
   );
   assert.ok(bash.includes("urlencode() {"));
@@ -154,12 +154,12 @@ test("repeated and empty form fields: one variable per value, empty ones stay as
   ]);
   assert.ok(
     ts.includes(
-      "`password=${encodeURIComponent(QADADDY_PASSWORD)}&token=&password=${encodeURIComponent(QADADDY_PASSWORD_2)}&flag&password=${encodeURIComponent(QADADDY_PASSWORD)}&secret`"
+      `\`password=\${encodeURIComponent(QADADDY_PASSWORD)}&token=&password=\${encodeURIComponent(QADADDY_PASSWORD_2)}&flag&password=\${encodeURIComponent(QADADDY_PASSWORD)}&secret\``
     )
   );
   assert.ok(
     bash.includes(
-      '--data-raw "password=$(urlencode "${QADADDY_PASSWORD}")&token=&password=$(urlencode "${QADADDY_PASSWORD_2}")&flag&password=$(urlencode "${QADADDY_PASSWORD}")&secret"'
+      `--data-raw "password=$(urlencode "\${QADADDY_PASSWORD}")&token=&password=$(urlencode "\${QADADDY_PASSWORD_2}")&flag&password=$(urlencode "\${QADADDY_PASSWORD}")&secret"`
     )
   );
   for (const script of [ts, bash]) {
@@ -188,7 +188,7 @@ test("bracketed form names are named after the nearest secret-looking key", () =
   ]);
   assert.ok(
     ts.includes(
-      "`user%5Bemail%5D=${encodeURIComponent(QADADDY_EMAIL)}&user%5Bpassword%5D=${encodeURIComponent(QADADDY_PASSWORD)}&user[password_confirmation]=${encodeURIComponent(QADADDY_PASSWORD_CONFIRMATION)}&pwd=${encodeURIComponent(QADADDY_SECRET_PWD)}&tokens%5B%5D=${encodeURIComponent(QADADDY_TOKENS)}`"
+      `\`user%5Bemail%5D=\${encodeURIComponent(QADADDY_EMAIL)}&user%5Bpassword%5D=\${encodeURIComponent(QADADDY_PASSWORD)}&user[password_confirmation]=\${encodeURIComponent(QADADDY_PASSWORD_CONFIRMATION)}&pwd=\${encodeURIComponent(QADADDY_SECRET_PWD)}&tokens%5B%5D=\${encodeURIComponent(QADADDY_TOKENS)}\``
     )
   );
   for (const script of [ts, bash]) {
@@ -214,7 +214,7 @@ test("a form secret shares the variable of a JSON or query secret with the same 
   ]);
   assert.ok(
     generateBoth(steps).bash.includes(
-      '--data-raw "token=$(urlencode "${QADADDY_TOKEN}")&password=$(urlencode "${QADADDY_PASSWORD_2}")"'
+      `--data-raw "token=$(urlencode "\${QADADDY_TOKEN}")&password=$(urlencode "\${QADADDY_PASSWORD_2}")"`
     )
   );
 });
@@ -258,12 +258,12 @@ test("a linked form value is never treated as a secret: correlation wins", () =>
   // The value the replay gets back may hold "+" or "&", so it is percent-encoded like a secret.
   assert.ok(
     linked[0].includes(
-      "`grant_type=refresh_token&refresh_token=${encodeURIComponent(token1.refresh_token)}`"
+      `\`grant_type=refresh_token&refresh_token=\${encodeURIComponent(token1.refresh_token)}\``
     )
   );
   assert.ok(
     linked[1].includes(
-      '--data-raw "grant_type=refresh_token&refresh_token=$(urlencode "${R1_REFRESH_TOKEN}")"'
+      `--data-raw "grant_type=refresh_token&refresh_token=$(urlencode "\${R1_REFRESH_TOKEN}")"`
     )
   );
   assert.ok(
@@ -326,18 +326,18 @@ test("a body that only looks like a form is left alone when the content type say
 });
 
 test("awkward text around a form secret survives in both languages", () => {
-  const steps = [formStep("note=%22a%22+$x+`y`+${z}+\\&password=hunter2")];
+  const steps = [formStep(`note=%22a%22+$x+\`y\`+\${z}+\\&password=hunter2`)];
 
   const { ts, bash } = generateBoth(steps);
 
   assert.ok(
     ts.includes(
-      "`note=%22a%22+$x+\\`y\\`+\\${z}+\\\\&password=${encodeURIComponent(QADADDY_PASSWORD)}`"
+      `\`note=%22a%22+$x+\\\`y\\\`+\\\${z}+\\\\&password=\${encodeURIComponent(QADADDY_PASSWORD)}\``
     )
   );
   assert.ok(
     bash.includes(
-      '--data-raw "note=%22a%22+\\$x+\\`y\\`+\\${z}+\\\\&password=$(urlencode "${QADADDY_PASSWORD}")"'
+      `--data-raw "note=%22a%22+\\$x+\\\`y\\\`+\\\${z}+\\\\&password=$(urlencode "\${QADADDY_PASSWORD}")"`
     )
   );
 });
@@ -378,7 +378,7 @@ test("a form body recorded by Chrome with text and params is redacted once, from
   assert.deepEqual(variables([step]), [["QADADDY_PASSWORD", "p w+d"]]);
   assert.ok(
     generateBash([step], []).includes(
-      '--data-raw "grant_type=password&user%5Bpassword%5D=$(urlencode "${QADADDY_PASSWORD}")&empty="'
+      `--data-raw "grant_type=password&user%5Bpassword%5D=$(urlencode "\${QADADDY_PASSWORD}")&empty="`
     )
   );
 });
@@ -401,7 +401,7 @@ test("a form body held only in postData.params is rebuilt, and its secret redact
   assert.deepEqual(variables([step]), [["QADADDY_PASSWORD", "p w+d&x=y"]]);
   assert.ok(
     ts.includes(
-      "`user=sam+smith&password=${encodeURIComponent(QADADDY_PASSWORD)}&flag=`"
+      `\`user=sam+smith&password=\${encodeURIComponent(QADADDY_PASSWORD)}&flag=\``
     )
   );
   for (const script of [ts, bash]) {
@@ -433,7 +433,7 @@ test("a field without a name is sent as recorded next to the variables of a sign
 
   assert.ok(
     ts.includes(
-      "`=x&email=${encodeURIComponent(QADADDY_EMAIL)}&password=${encodeURIComponent(QADADDY_PASSWORD)}`"
+      `\`=x&email=\${encodeURIComponent(QADADDY_EMAIL)}&password=\${encodeURIComponent(QADADDY_PASSWORD)}\``
     ),
     ts
   );

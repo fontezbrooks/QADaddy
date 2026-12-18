@@ -177,7 +177,7 @@ test("a linked header takes the value from the earlier response in both language
 
   assert.ok(
     ts.includes(
-      'const things3 = await call("POST", `${BASE_URL}/things`, { "Content-Type": "application/json", "X-CSRF-Token": csrf1.data.csrfToken }, { name: "a" });'
+      `const things3 = await call("POST", \`\${BASE_URL}/things\`, { "Content-Type": "application/json", "X-CSRF-Token": csrf1.data.csrfToken }, { name: "a" });`
     )
   );
   assert.ok(
@@ -201,7 +201,7 @@ test("a linked bearer token keeps its scheme in both languages", () => {
 
   assert.ok(
     ts.includes(
-      'const things2 = await call("GET", `${BASE_URL}/things`, { Authorization: `Bearer ${session1.accessToken}` });'
+      `const things2 = await call("GET", \`\${BASE_URL}/things\`, { Authorization: \`Bearer \${session1.accessToken}\` });`
     )
   );
   assert.ok(bash.includes(`-H "Authorization: Bearer \${R1_ACCESSTOKEN}"`));
@@ -273,7 +273,7 @@ test("a linked header that is not a secret, or that would otherwise be dropped, 
   );
   assert.ok(
     bash.includes(
-      '-H "X-Upload-Id: ${R1_UPLOADID}" \\\n  -H "If-Match: ${R1_ETAG}"'
+      `-H "X-Upload-Id: \${R1_UPLOADID}" \\\n  -H "If-Match: \${R1_ETAG}"`
     )
   );
   for (const script of [ts, bash]) {

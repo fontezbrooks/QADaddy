@@ -11,11 +11,13 @@ import {
 } from "./correlate.ts";
 import type { NamedRecord, Step } from "./types.ts";
 
-export const ROW_S = 20; // how long a row may take, when its list was not slow: it can have to be scrolled through
+// how long a row may take, when its list was not slow: it can have to be scrolled through
+export const ROW_S = 20;
 // Words of an address or an answer that do not say what a record is.
 const SAYS_NOTHING =
   /^(api|rest|graphql|query|search|find|list|lists?ing|index|all|app|data|items?|results?|records?|rows?|nodes?|edges|entries|entities|content|contents|value|values|payload|response|body|page|v\d+)$/i;
-const OWN_ID = /^(.*?)[_-]?(id|uuid|guid)$/i; // "id", "roomId", "room_id"
+// "id", "roomId", "room_id"
+const OWN_ID = /^(.*?)[_-]?(id|uuid|guid)$/i;
 
 const isWord = (text: unknown): text is string =>
   typeof text === "string" &&
@@ -171,9 +173,10 @@ export function textWithIds(
   text: string,
   ids: { id: string; code: string }[]
 ): string {
+  // an id can begin with another one
   const known = ids
     .filter(({ id }) => text.includes(id))
-    .toSorted((a, b) => b.id.length - a.id.length); // an id can begin with another one
+    .toSorted((a, b) => b.id.length - a.id.length);
   if (known.length === 0) {
     return JSON.stringify(text);
   }
@@ -196,7 +199,7 @@ export const RECORD_ID = [
   "function recordId(name: string, recorded: string): string {",
   "  const id = process.env[name] || recorded;",
   "  const isSafe = /^[\\w.~:+=/-]{6,}$/.test(id) && (recorded.includes('/') || !id.includes('/'));",
-  "  if (id !== recorded && !isSafe) throw new Error(`${name} cannot be used as an id. It must have 6 characters or more, and only letters, digits and . _ ~ : + = -`);",
+  `  if (id !== recorded && !isSafe) throw new Error(\`\${name} cannot be used as an id. It must have 6 characters or more, and only letters, digits and . _ ~ : + = -\`);`,
   "  return id;",
   "}",
   "",
@@ -208,7 +211,7 @@ export const SHOW_ROW = [
   "// is scrolled through. Some lists load what comes into sight, so that gets its time. took: the seconds until the list was there",
   "// in the recording. variable: the one that holds the id, for a record that was there before.",
   "async function showRow(row: Locator, rows: Locator, took = 0, variable = ''): Promise<void> {",
-  "  const advice = variable === '' ? '' : ` in ${variable}. Is this another database? Then set ${variable} to the id of a record there`;",
+  `  const advice = variable === '' ? '' : \` in \${variable}. Is this another database? Then set \${variable} to the id of a record there\`;`,
   "  const startedAt = Date.now();",
   "  const page = rows.page();",
   "  const loading = new Set<Request>(); // since the last scroll",

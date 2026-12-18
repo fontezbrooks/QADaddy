@@ -95,7 +95,7 @@ test("a read is checked when a later address needs an id from its answer, also n
     "GET /api/rooms",
   ]);
   assert.deepEqual(waits(text)['Click "Delete"'], [
-    "DELETE /api/rooms/${rooms2.data[0].id}",
+    `DELETE /api/rooms/\${rooms2.data[0].id}`,
   ]);
 });
 
@@ -312,13 +312,13 @@ test("a call that can have been sent before the click says which one since the p
   assert.ok(text.includes("newPage(calls);\n      await page.goto("), text);
   assert.ok(
     text.includes(
-      "answersTo(calls, [{ call: `GET ${BASE_URL}/api/lists`, nth: 2 }], "
+      `answersTo(calls, [{ call: \`GET \${BASE_URL}/api/lists\`, nth: 2 }], `
     ),
     text
   );
   assert.ok(
     text.includes(
-      "answersTo(calls, [{ call: `GET ${BASE_URL}/api/lists`, nth: 3 }, `GET ${BASE_URL}/api/menu`], "
+      `answersTo(calls, [{ call: \`GET \${BASE_URL}/api/lists\`, nth: 3 }, \`GET \${BASE_URL}/api/menu\`], `
     ),
     text
   );
@@ -334,13 +334,13 @@ test("on a new page the count begins again, and the action that led there still 
 
   assert.ok(
     text.includes(
-      'answersTo(calls, [{ call: `GET ${BASE_URL}/api/lists`, nth: 2 }], async () => {\n      await page.getByRole("button", { name: "Rooms", exact: true }).click();\n    });\n    newPage(calls, calls.begun);'
+      `answersTo(calls, [{ call: \`GET \${BASE_URL}/api/lists\`, nth: 2 }], async () => {\n      await page.getByRole("button", { name: "Rooms", exact: true }).click();\n    });\n    newPage(calls, calls.begun);`
     ),
     text
   );
   assert.ok(
     text.includes(
-      'answersTo(calls, [{ call: `GET ${BASE_URL}/api/lists`, nth: 2 }], async () => {\n      await page.getByRole("button", { name: "Again"'
+      `answersTo(calls, [{ call: \`GET \${BASE_URL}/api/lists\`, nth: 2 }], async () => {\n      await page.getByRole("button", { name: "Again"`
     ),
     "the first one after that click, and this one"
   );
@@ -373,13 +373,13 @@ test("an answer that gives an id says so, and a read after a write must be sent 
 
   assert.ok(
     text.includes(
-      "[`POST ${BASE_URL}/api/rooms`, { call: `GET ${BASE_URL}/api/rooms`, nth: 2, isNeeded: true, after: 0 }]"
+      `[\`POST \${BASE_URL}/api/rooms\`, { call: \`GET \${BASE_URL}/api/rooms\`, nth: 2, isNeeded: true, after: 0 }]`
     ),
     text
   );
   assert.ok(
     text.includes(
-      '`DELETE ${BASE_URL}/api/rooms/${encodeURIComponent(newId(rooms3, rooms1, ["data",0,"id"], 0))}`'
+      `\`DELETE \${BASE_URL}/api/rooms/\${encodeURIComponent(newId(rooms3, rooms1, ["data",0,"id"], 0))}\``
     ),
     `the one that the list before did not have: ${text.match(/.*DELETE.*/)}`
   );
@@ -407,13 +407,13 @@ test("a read that followed on one of two writes says on which, and one in a late
 
   assert.ok(
     own.includes(
-      "`POST ${BASE_URL}/api/audit`, { call: `GET ${BASE_URL}/api/rooms`, isNeeded: true, after: 0 }]"
+      `\`POST \${BASE_URL}/api/audit\`, { call: \`GET \${BASE_URL}/api/rooms\`, isNeeded: true, after: 0 }]`
     ),
     own
   );
   assert.ok(
     later.includes(
-      "[{ call: `GET ${BASE_URL}/api/last`, isNeeded: true, isFresh: true }]"
+      `[{ call: \`GET \${BASE_URL}/api/last\`, isNeeded: true, isFresh: true }]`
     ),
     later
   );
@@ -457,7 +457,7 @@ test("an opened address takes an id of this run too, and keeps its query and its
 
   assert.ok(
     text.includes(
-      "await page.goto(`${BASE_URL}/rooms/${rooms1.data.id}?tab=two#top`);"
+      `await page.goto(\`\${BASE_URL}/rooms/\${rooms1.data.id}?tab=two#top\`);`
     ),
     text
   );
@@ -497,7 +497,7 @@ test("two equal writes are both awaited when a later address needs an id of the 
     "POST /api/rooms",
   ]);
   assert.deepEqual(waits(text)['Click "Delete"'], [
-    "DELETE /api/rooms/${rooms2.data.id}",
+    `DELETE /api/rooms/\${rooms2.data.id}`,
   ]);
 });
 
@@ -522,7 +522,7 @@ test("an id that another call of the same action returned is checked after both 
   );
   assert.ok(
     text.includes(
-      'expect(new URL(response.url()).pathname, "the address of the call, with the id of this run").toBe(new URL(`${BASE_URL}/api/rooms/${rooms1.data.id}/assets`).pathname);'
+      `expect(new URL(response.url()).pathname, "the address of the call, with the id of this run").toBe(new URL(\`\${BASE_URL}/api/rooms/\${rooms1.data.id}/assets\`).pathname);`
     ),
     text
   );

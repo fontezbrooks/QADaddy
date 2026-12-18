@@ -23,7 +23,8 @@ const generateBoth = (steps: Step[], options?: { redact?: boolean }) => {
 };
 
 test("the expiry of a recorded JWT is written beside its variable, with the secrets redacted or not", () => {
-  const token = `Bearer ${jwt({ exp: EXP, name: "Zoë ÿ?>" })}`; // its payload has "-" or "_" in base64url
+  // its payload has "-" or "_" in base64url
+  const token = `Bearer ${jwt({ exp: EXP, name: "Zoë ÿ?>" })}`;
   const steps = [get(`${API}/me`, "Authorization", token)];
 
   const hidden = generateBoth(steps);

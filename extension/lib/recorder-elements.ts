@@ -38,7 +38,8 @@ type ElementOf<Tag extends string> = Tag extends keyof HTMLElementTagNameMap
  * that holds it is used.
  */
 export function elementRules() {
-  const TYPED = "\0"; // stands for what is in a field. No name on a page has it
+  // stands for what is in a field. No name on a page has it
+  const TYPED = "\0";
   const words = (text: string): string[] => text.split(" ");
 
   const VALID_ROLES = words(
@@ -352,7 +353,8 @@ export function elementRules() {
       | HTMLTextAreaElement,
     seen: Set<Element>
   ): string | null => {
-    seen.add(el); // what is in the field itself is no part of its name
+    // what is in the field itself is no part of its name
+    seen.add(el);
     const labels = [...(el.labels ?? [])];
     return labels.length === 0
       ? null

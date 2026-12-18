@@ -162,7 +162,8 @@ function fileWith(
     { path: `/json/${ITEM}`, type: "application/json", body: mark },
     ...(URL.canParse(oddHost) ? [{ host: oddHost, path: `/${mark}` }] : []),
     leftOut,
-    { path: `/late/${mark}`, body: "{}" }, // long after the last action, so the browser test names it in a comment
+    // long after the last action, so the browser test names it in a comment
+    { path: `/late/${mark}`, body: "{}" },
   ];
   const calls = {
     whole,
@@ -426,7 +427,7 @@ test("the check of the TypeScript outputs finds a call that got out of a comment
     "// a\nleaked()",
     "// a\u2028leaked()",
     'const a = "";leaked();"";',
-    "const a = `${leaked()}`;",
+    `const a = \`\${leaked()}\`;`,
   ];
 
   assert.deepEqual(
@@ -434,7 +435,7 @@ test("the check of the TypeScript outputs finds a call that got out of a comment
     [1, 1, 1, 1]
   );
   assert.deepEqual(
-    faultsIn('// leaked()\nconst a = `leaked() \\${leaked()}` + "leaked()";'),
+    faultsIn(`// leaked()\nconst a = \`leaked() \\\${leaked()}\` + "leaked()";`),
     []
   );
 });

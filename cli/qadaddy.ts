@@ -45,7 +45,8 @@ const HELP = `${USAGE}
   generate          prints the test or script and runs nothing
 
 A run ends with 0 when all tests pass, 1 when one fails, and 2 when the command itself is wrong.`;
-const WRONG_CALL = 2; // Playwright ends with 1 when a test fails
+// Playwright ends with 1 when a test fails
+const WRONG_CALL = 2;
 const FOLDER = ".qadaddy";
 const CONFIG = "playwright.config.mjs";
 // The first words of each file `run` writes. Only a file that starts with them is removed or written over.
@@ -260,9 +261,10 @@ interface Playwright {
 /** Whether Playwright has no browser to start. Only a start tells for sure. What else is wrong with it, Playwright says itself. */
 async function lacksBrowser(isHeaded: boolean): Promise<boolean> {
   const { chromium }: Playwright = projectRequire("@playwright/test");
+  // another program than the one without a window
   if (isHeaded) {
     return !existsSync(chromium.executablePath());
-  } // another program than the one without a window
+  }
   try {
     await (await chromium.launch()).close();
     return false;
@@ -272,9 +274,10 @@ async function lacksBrowser(isHeaded: boolean): Promise<boolean> {
 }
 
 async function checkBrowser(options: string[]): Promise<void> {
+  // another one than Chromium
   if (options.some((option) => /^--browser(=|$)/.test(option))) {
     return;
-  } // another one than Chromium
+  }
   if (
     await lacksBrowser(
       options.some((option) => /^--(headed|ui|debug)\b/.test(option))
@@ -287,9 +290,10 @@ async function checkBrowser(options: string[]): Promise<void> {
 }
 
 function checkVariables(tests: Test[]): void {
+  // GitHub Actions gives '' for a secret that is not set
   const missing = [...new Set(tests.flatMap(({ needed }) => needed))].filter(
     (name) => !process.env[name]
-  ); // GitHub Actions gives '' for a secret that is not set
+  );
   if (missing.length > 0) {
     throw new Error(
       `Not set in the environment: ${missing.join(", ")}. A recorded secret is never in a test.`

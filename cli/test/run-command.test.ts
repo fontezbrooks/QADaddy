@@ -49,7 +49,8 @@ const KINDS: [flags: string[], variables: string[]][] = [
       "QADADDY_PASSWORD_2",
     ],
   ],
-  [["--browser"], ["QADADDY_PASSWORD"]], // the page of the browser test gets its own token, so this test has no command for a new one
+  // the page of the browser test gets its own token, so this test has no command for a new one
+  [["--browser"], ["QADADDY_PASSWORD"]],
 ];
 
 const FAKE_CLI =

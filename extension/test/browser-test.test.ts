@@ -52,7 +52,7 @@ test("an action is a step with its locator, and the call it made is awaited and 
       [
         '  await test.step("Open http://localhost:3000/", async () => {',
         "    newPage(calls);",
-        "    await page.goto(`${BASE_URL}/`);",
+        `    await page.goto(\`\${BASE_URL}/\`);`,
         "  });",
         "",
         '  await test.step("Type \\"Boardroom\\" in \\"Name\\"", async () => {',
@@ -60,7 +60,7 @@ test("an action is a step with its locator, and the call it made is awaited and 
         "  });",
         "",
         '  const rooms1 = await test.step("Click \\"Create room\\"", async () => {',
-        "    const [response] = await answersTo(calls, [{ call: `POST ${BASE_URL}/api/rooms`, isNeeded: true }], async () => {",
+        `    const [response] = await answersTo(calls, [{ call: \`POST \${BASE_URL}/api/rooms\`, isNeeded: true }], async () => {`,
         '      await page.getByRole("button", { name: "Create room", exact: true }).click();',
         "    });",
         "    expect(response.status(), await refusal(response)).toBe(201);",
@@ -75,7 +75,7 @@ test("an action is a step with its locator, and the call it made is awaited and 
   );
   assert.ok(
     text.includes(
-      "answersTo(calls, [`DELETE ${BASE_URL}/api/rooms/${rooms1.data.id}`]"
+      `answersTo(calls, [\`DELETE \${BASE_URL}/api/rooms/\${rooms1.data.id}\`]`
     ),
     text
   );
@@ -499,7 +499,7 @@ test("the page is BASE_URL, and an API at another address BASE_URL_2", () => {
     text,
     /const BASE_URL = process\.env\.BASE_URL \?\? "http:\/\/localhost:3000";\n {2}const BASE_URL_2 = process\.env\.BASE_URL_2 \?\? "https:\/\/api\.test";/
   );
-  assert.ok(text.includes("[`POST ${BASE_URL_2}/rooms`]"));
+  assert.ok(text.includes(`[\`POST \${BASE_URL_2}/rooms\`]`));
 });
 
 test("a page at another address that a click may lead to is waited for before it is opened", () => {
@@ -521,12 +521,12 @@ test("a page at another address that a click may lead to is waited for before it
   );
   assert.ok(
     text.includes(
-      "await page.waitForURL((url) => url.origin === new URL(BASE_URL_2).origin, { timeout: 5_000 }).catch(() => page.goto(`${BASE_URL_2}/checkout`));"
+      `await page.waitForURL((url) => url.origin === new URL(BASE_URL_2).origin, { timeout: 5_000 }).catch(() => page.goto(\`\${BASE_URL_2}/checkout\`));`
     ),
     text
   );
   assert.ok(
-    text.includes("    await page.goto(`${BASE_URL}/done`);"),
+    text.includes(`    await page.goto(\`\${BASE_URL}/done\`);`),
     "after an opened page there is no click to wait for"
   );
 });

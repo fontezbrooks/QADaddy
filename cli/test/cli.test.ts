@@ -77,11 +77,11 @@ const write = (folder: string, name: string, text: string): string => {
   return name;
 };
 const isFormat = (name: string): name is keyof typeof GENERATORS => Object.hasOwn(GENERATORS, name);
-const scriptOf = (text: string, format: string): string => {
+const scriptOf = (text: string, format: string, again?: string): string => {
   if (!isFormat(format)) throw new TypeError(`Expected a format, got ${format}.`);
   const recording = fromHar(text);
   const { steps, activeLinks } = chainOf(recording);
-  return GENERATORS[format](steps, activeLinks, { redact: true, skipFields: recording.skipFields });
+  return GENERATORS[format](steps, activeLinks, { redact: true, skipFields: recording.skipFields, again });
 };
 /** The CSRF recording as the panel saves it, with choices. */
 const saved = (more: Partial<Recording> = {}, options: { redact?: boolean } = {}): string => toHar({ ...fromHar(readFileSync(CSRF, 'utf8')), ...more }, { version: '0.1.0', ...options }).text;
@@ -108,7 +108,7 @@ const withoutLocators = (): string => {
     return rest;
   }) } } });
 };
-const browserTextOf = (text: string): string => browserTest(fromHar(text)).text;
+const browserTextOf = (text: string, again?: string): string => browserTest(fromHar(text), { again }).text;
 
 // ---------- generate ----------
 
@@ -182,7 +182,7 @@ test('run writes one test per file and starts the Playwright of the project with
   assert.deepEqual(readdirSync(join(folder, '.qadaddy')).sort(), ['.gitignore', 'my-room-2.spec.ts', 'plain.spec.ts', 'playwright.config.mjs', 'rooms.spec.ts']);
   const [first, ...rest] = readFileSync(join(folder, '.qadaddy/rooms.spec.ts'), 'utf8').split('\n');
   assert.equal(first, '// Made by "qadaddy run" from recordings/rooms.har.json, and made again on each run.');
-  assert.equal(rest.join('\n'), scriptOf(saved(), 'playwright'));
+  assert.equal(rest.join('\n'), scriptOf(saved(), 'playwright', 'npx qadaddy run recordings/rooms.har.json -- --reporter=junit --retries 2'));
   assert.match(readFileSync(join(folder, '.qadaddy/.gitignore'), 'utf8'), /^\*$/m);
   const config = get(await import(join(folder, '.qadaddy/playwright.config.mjs')), 'default');
   assert.deepEqual(config, { testDir: '.', testMatch: ['rooms.spec.ts', 'my-room-2.spec.ts', 'plain.spec.ts'], workers: 1, outputDir: './results', use: { trace: 'off' } });
@@ -293,7 +293,7 @@ test('run --browser writes one browser test per file and starts the Playwright o
     assert.deepEqual(readdirSync(join(folder, '.qadaddy')).sort(), ['.gitignore', 'more.spec.ts', 'playwright.config.mjs', 'rooms.spec.ts']);
     const [first, ...rest] = readFileSync(join(folder, '.qadaddy/rooms.spec.ts'), 'utf8').split('\n');
     assert.equal(first, '// Made by "qadaddy run" from recordings/rooms.har.json, and made again on each run.');
-    assert.equal(rest.join('\n'), browserTextOf(clicked()));
+    assert.equal(rest.join('\n'), browserTextOf(clicked(), 'npx qadaddy run --browser recordings/rooms.har.json -- --retries 2'));
     assert.doesNotMatch(readFileSync(join(folder, '.qadaddy/more.spec.ts'), 'utf8'), /demo-password|session_token=/);
     const { default: config } = await import(`${join(folder, '.qadaddy/playwright.config.mjs')}?${randomUUID()}`);
     assert.deepEqual([config.workers, config.use], [1, { trace: 'off' }]);
@@ -367,7 +367,7 @@ test('run --refusals writes one refusal test per file, starts the Playwright of 
     assert.deepEqual([code, stderr], [exit, `qadaddy: a.har.json: ${NUMBERS}\n`]);
     assert.deepEqual(get(parse(stdout), 'args'), ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), '--reporter=junit']);
     const [, ...rest] = readFileSync(join(folder, '.qadaddy/a.spec.ts'), 'utf8').split('\n');
-    assert.equal(rest.join('\n'), refusalTest(fromHar(saved())).text);
+    assert.equal(rest.join('\n'), refusalTest(fromHar(saved()), { again: 'npx qadaddy run --refusals a.har.json -- --reporter=junit' }).text);
   }
 });
 

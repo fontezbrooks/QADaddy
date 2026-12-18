@@ -5,6 +5,7 @@
 import { childOf, isGraphql, isRead, itemAt } from './browser-plan.ts';
 import { PASSWORD_FIELD, SECRET_FIELD, fieldKey, requestFields } from './codegen.ts';
 import { SCHEME, expected, formFields, isIdLike, isObject, leaves, parseJson, safeDecode } from './correlate.ts';
+import { isSecretWhateverValue } from './headers.ts';
 import type { Choices, Json, JsonPath, Leaf, Link, Place, Plan, PlannedHeader, RequestField, Step } from './types.ts';
 
 // `mark` is what a failure prints and "Calls not to check" takes.
@@ -218,10 +219,11 @@ function readSteps(steps: Step[], links: Link[], plan: Plan): Facts {
   const isApps = (value: unknown, link?: Link): boolean => (link ? link.fromStep < start : early.has(String(value)));
 
   // The headers of a step, in the words of `plan`, by what they say.
-  const headerKind = (index: number, { name, value, newValue }: PlannedHeader): HeaderKind => {
+  const headerKind = (index: number, { name, value, secret, newValue }: PlannedHeader): HeaderKind => {
     if (COOKIE.test(name)) return 'cookie';
     if (CSRF.test(name) || ASP_NET_TOKEN.test(name)) return 'token';
-    if (newValue !== undefined || !IDENTITY.test(name)) return 'plain';
+    // What is read from a variable looks like a key or a token, by its name or by its value.
+    if (newValue !== undefined || (secret === undefined && !IDENTITY.test(name) && !isSecretWhateverValue(name))) return 'plain';
     const { headers } = stepAt(index);
     const at = headers.findIndex((header) => header.name.toLowerCase() === name.toLowerCase());
     return isApps(value ?? itemAt(headers, at).value, linkAt(index, 'header', at)) ? 'app' : 'identity';

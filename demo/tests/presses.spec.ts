@@ -1,28 +1,41 @@
 // What counts as a click. Many component libraries act on the press of the button, so that no usable `click` follows: it
 // comes on <html>, or not at all. The small pages here have the order of events of such lists and tabs. All input is real.
-// Run alone:   node --test tests/presses.spec.mjs
+// Run alone:   node --test tests/presses.spec.ts
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { chromium } from 'playwright-core';
+import { type Browser, type BrowserContextOptions, type Page, chromium } from 'playwright-core';
 import { addEvents } from '../../extension/lib/actions.ts';
-import { recordOn } from './clicks-page.mjs';
-import { executablePath, skip } from './panel-page.mjs';
+import type { Locator } from '../../extension/lib/types.ts';
+import { get, itemAt, there } from '../../extension/test/helpers.ts';
+import { recordOn } from './clicks-page.ts';
+import { executablePath, skip } from './panel-page.ts';
+
+declare global {
+  interface Window {
+    /** When the button was pressed, as a small page here notes it. */
+    pressed: number;
+  }
+}
 
 const HOLD_MS = 90; // how long a person holds the button down
-const role = (kind, name) => ({ by: 'role', role: kind, name });
+const role = (kind: string, name: string): Locator => ({ by: 'role', role: kind, name });
+type Point = [x: number, y: number];
+type Use = (page: Page) => Promise<unknown>;
+/** An action as [kind, locator]. */
+type Done = [kind: string, locator: Locator | undefined];
 
-let browser;
+let browser: Browser;
 before(async () => { if (!skip) browser = await chromium.launch({ executablePath }); });
 after(() => browser?.close());
 
-const centre = async (page, target) => {
-  const { x, y, width, height } = await page.locator(target).boundingBox();
+const centre = async (page: Page, target: string): Promise<Point> => {
+  const { x, y, width, height } = there(await page.locator(target).boundingBox(), `the place of ${target}`);
   return [x + width / 2, y + height / 2];
 };
 
 /** Presses and releases as a person does. */
-async function press(page, target, { button = 'left' } = {}) {
+async function press(page: Page, target: string, { button = 'left' }: { button?: 'left' | 'right' | 'middle' } = {}): Promise<void> {
   await page.mouse.move(...await centre(page, target));
   await page.mouse.down({ button });
   await sleep(HOLD_MS);
@@ -31,7 +44,7 @@ async function press(page, target, { button = 'left' } = {}) {
 }
 
 /** Presses on one place and releases on another. */
-async function drag(page, from, to) {
+async function drag(page: Page, from: Point, to: Point): Promise<void> {
   await page.mouse.move(...from);
   await page.mouse.down();
   await page.mouse.move(...to, { steps: 5 });
@@ -40,12 +53,12 @@ async function drag(page, from, to) {
 }
 
 /** The actions `use` gives on a page with `html`, without the opening, as [kind, locator]. `options` are those of the browser context. */
-async function actionsOf(html, use, options = {}) {
+async function actionsOf(html: string, use: Use, options: BrowserContextOptions = {}): Promise<Done[]> {
   const context = await browser.newContext(options);
   try {
-    let result;
-    await recordOn(context, html, use, (events) => { result = events.filter(({ kind }) => kind !== 'open').map(({ kind, locator }) => [kind, locator]); });
-    return result;
+    let result: Done[] | undefined;
+    await recordOn(context, html, use, (events) => { result = events.filter(({ kind }) => kind !== 'open').map(({ kind, locator }): Done => [kind, locator]); });
+    return there<Done[] | undefined>(result, 'the actions');
   } finally {
     await context.close();
   }
@@ -98,7 +111,7 @@ test('a list that opens on the press and an option that is gone before the butto
 test('a tab that draws its words anew on the press is one action, and can be repeated', { skip }, async () => {
   await recordOn(browser, TABS, (page) => press(page, '[role=tab] >> nth=1'), async (events, find, page) => {
     assert.deepEqual(events.map(({ kind, locator }) => [kind, locator]), [['click', role('tab', 'Two')]]);
-    await find(events[0].locator).click({ timeout: 2_000 });
+    await find(itemAt(events, 0).locator).click({ timeout: 2_000 });
     assert.equal(await page.locator('#chosen').innerText(), 'Two Two');
   });
 });
@@ -106,8 +119,8 @@ test('a tab that draws its words anew on the press is one action, and can be rep
 test('a label whose page handles the click itself, so that nothing happens to its checkbox, is one action', { skip }, async () => {
   const html = '<label onclick="event.preventDefault(); this.title += 1"><input type="checkbox" style="opacity:0;width:0;height:0"><span>Agree</span></label>';
   await recordOn(browser, html, (page) => press(page, 'span'), async (events, find, page) => {
-    assert.deepEqual(events.map(({ kind, element, locator }) => [kind, element.name, locator]), [['click', 'Agree', { by: 'text', name: 'Agree' }]]);
-    await find(events[0].locator).click({ timeout: 2_000 });
+    assert.deepEqual(events.map(({ kind, element, locator }) => [kind, element?.name, locator]), [['click', 'Agree', { by: 'text', name: 'Agree' }]]);
+    await find(itemAt(events, 0).locator).click({ timeout: 2_000 });
     assert.equal(await page.locator('label').getAttribute('title'), '11');
   });
   const radio = '<label><input type="radio" checked> Small</label>';
@@ -128,7 +141,7 @@ test('what was typed into a field is kept when the page replaces it, once and be
       if (isLeft) await page.locator('button').click();
     }, (events) => {
       const actions = addEvents([], events);
-      assert.deepEqual(actions.map(({ kind, value, element }) => [kind, value ?? element.name]), [['fill', 'Os'], ['click', 'Oslo'], ...(isLeft ? [['click', 'Go']] : [])]);
+      assert.deepEqual(actions.map(({ kind, value, element }) => [kind, value ?? get(element, 'name')]), [['fill', 'Os'], ['click', 'Oslo'], ...(isLeft ? [['click', 'Go']] : [])]);
     });
   }
 });
@@ -161,14 +174,15 @@ test('the time of an action is that of the press: a call that the press made sta
   const html = '<button onmousedown="window.pressed = Date.now()">Save</button>';
   await recordOn(browser, html, (page) => press(page, 'button'), async (events, _find, page) => {
     const pressed = await page.evaluate(() => window.pressed);
-    assert.ok(Date.parse(events[0].at) <= pressed, `${events[0].at} is after the press`);
-    assert.ok(Date.parse(events[0].at) >= pressed - HOLD_MS);
+    const { at } = itemAt(events, 0);
+    assert.ok(Date.parse(at) <= pressed, `${at} is after the press`);
+    assert.ok(Date.parse(at) >= pressed - HOLD_MS);
   });
 });
 
 // What is one action today stays one: [the page, what is done, the actions].
-const save = ['click', role('button', 'Save')];
-const ONCE = {
+const save: Done = ['click', role('button', 'Save')];
+const ONCE: Record<string, [html: string, use: Use, expected: Done[], options?: BrowserContextOptions]> = {
   'an ordinary click': ['<button>Save</button>', (page) => press(page, 'button'), [save]],
   'a click without any pause': ['<button>Save</button>', (page) => page.locator('button').click(), [save]],
   'each click of a double click, as before': ['<button>Save</button>', (page) => page.locator('button').dblclick(), [save, save]],
@@ -194,7 +208,7 @@ for (const [name, [html, use, expected, options]] of Object.entries(ONCE)) {
 
 // Nothing was chosen: [the page, what is done].
 const LONG = `<p style="width:400px">${'Some words to select. '.repeat(12)}</p>`;
-const NOTHING = {
+const NOTHING: Record<string, [html: string, use: Use]> = {
   'a press that moves away and is released beside the button': ['<button>Save</button><p>Text</p>', (page) => drag(page, [30, 20], [300, 200])],
   'a press on one button that is released on another': ['<div><button>Save</button> <button style="margin-left:100px">Stop</button></div>', async (page) => drag(page, await centre(page, 'button >> nth=0'), await centre(page, 'button >> nth=1'))],
   'a press on a list that is moved away from it': [LIST, (page) => drag(page, [30, 20], [300, 300])],
@@ -221,7 +235,7 @@ test('no action: scrolling by touch', { skip }, async () => {
   const html = '<meta name="viewport" content="width=device-width"><div style="height:3000px"><button style="width:300px;height:300px">Save</button></div>';
   const actions = await actionsOf(html, async (page) => {
     const devtools = await page.context().newCDPSession(page);
-    const touch = (type, y) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints: y === null ? [] : [{ x: 100, y }] });
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number | null) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints: y === null ? [] : [{ x: 100, y }] });
     await touch('touchStart', 250);
     for (const y of [230, 200, 150, 100, 60]) await touch('touchMove', y);
     await touch('touchEnd', null);

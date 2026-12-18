@@ -1,17 +1,18 @@
 // Recording clicks, in a real Chromium: a page of the demo site (or a small page made here) in one tab, the panel in
-// another. See clicks-page.mjs.
-// Run alone:   node --test tests/clicks.spec.mjs
+// another. See clicks-page.ts.
+// Run alone:   node --test tests/clicks.spec.ts
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { chromium } from 'playwright-core';
+import { type Browser, type Page, chromium } from 'playwright-core';
 import { recorderCall } from '../../extension/lib/recorder.ts';
-import * as clicksPage from './clicks-page.mjs';
-import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.mjs';
-import { build, start } from './site.mjs';
+import { entriesIn, get, itemAt, listOf, parse, there } from '../../extension/test/helpers.ts';
+import * as clicksPage from './clicks-page.ts';
+import { FIXTURES_DIR, executablePath, serveExtension, skip } from './panel-page.ts';
+import { type Site, build, start } from './site.ts';
 
 const { PASSWORD, create, signIn, smallSite, until } = clicksPage;
 
@@ -20,7 +21,7 @@ const ANOTHER_ADDRESS = 'This page has another address than the one before. If a
 
 // ---------- small pages ----------
 
-const PAGES = {
+const PAGES: Record<string, (url: URL) => string> = {
   '/links': (url) => `<h1>Page ${url.searchParams.get('n')}</h1><a href="/links?n=${Number(url.searchParams.get('n')) + 1}">Next of ${url.searchParams.get('n')}</a>
     <button onclick="history.pushState(null, '', '/moved')">Move</button><button>Stay</button>`,
   '/frame': () => '<button>Outside</button><iframe title="Payment" srcdoc="<button>Inside</button>"></iframe>',
@@ -43,12 +44,12 @@ const PAGES = {
     <label><input type="radio" name="size" value="s"> Small</label><textarea aria-label="Notes"></textarea><p contenteditable title="Letter">Dear Ann</p>`,
 };
 
-let dir;
-let app;
-let site;
-let elsewhere;
-let extension;
-let browser;
+let dir: string;
+let app: Site;
+let site: Site;
+let elsewhere: Site;
+let extension: Site;
+let browser: Browser;
 
 before(async () => {
   if (skip) return;
@@ -65,7 +66,10 @@ after(async () => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-const withPage = (address, use) => clicksPage.withPage({ browser, extension }, address, use);
+const withPage = (address: string, use: (beside: clicksPage.Beside) => Promise<void>): Promise<void> => clicksPage.withPage({ browser, extension }, address, use);
+
+/** The actions in a saved file. */
+const savedActions = (file: string): unknown[] => listOf(get(parse(file), 'log', '_QADaddy', 'actions'), 'the saved actions');
 
 // ---------- B1: what is noted ----------
 
@@ -88,7 +92,11 @@ test('clicks, typed text, choices and ticks on the demo are noted, each once, wi
     await page.getByText('with the session cookie again').waitFor();
     await page.getByLabel('Type').focus();
     await page.keyboard.press('v');
-    await page.evaluate(() => [...document.querySelectorAll('button')].find(({ textContent }) => textContent === 'Create room').click());
+    await page.evaluate(() => {
+      const button = [...document.querySelectorAll('button')].find(({ textContent }) => textContent === 'Create room');
+      if (button === undefined) throw new TypeError('The page has no such button');
+      button.click();
+    });
     await page.getByLabel('Type').selectOption('clock');
     await seen('Choose "Video" in "Type"');
     await sleep(SETTLE_MS);
@@ -100,14 +108,15 @@ test('clicks, typed text, choices and ticks on the demo are noted, each once, wi
       'Type "Lobby clock" in "Name"', 'Click "Create asset"', 'Type "Boardroom" in "Name"', 'Click "Create room"', 'Click "Add"',
       'Click "Settings: API keys"', 'Type "Robot" in "Name"', 'Click "Create key"', `Tick ${tick}`, `Untick ${tick}`, 'Choose "Video" in "Type"',
     ]);
-    const calls = Object.fromEntries(await list());
-    assert.ok(calls['Click "Sign in"'].includes('POST /api/auth/sign-in/email'));
-    assert.deepEqual(calls['Click "Create asset"'].slice(0, 2), ['GET /api/csrf', 'POST /api/assets']);
-    assert.equal(calls['Click "Create room"'][0], 'POST /api/rooms');
-    assert.match(calls['Click "Add"'][0], /^POST \/api\/rooms\/[\w-]+\/assets$/);
-    assert.deepEqual(calls['Click "Settings: API keys"'], ['GET /api/auth/api-key/list']);
-    assert.equal(calls['Click "Create key"'][0], 'POST /api/auth/api-key/create');
-    assert.deepEqual(calls['Type "Boardroom" in "Name"'], [], 'typing made no call');
+    const all = Object.fromEntries(await list());
+    const callsOf = (action: string): string[] => there(all[action], `${action} in the list`);
+    assert.ok(callsOf('Click "Sign in"').includes('POST /api/auth/sign-in/email'));
+    assert.deepEqual(callsOf('Click "Create asset"').slice(0, 2), ['GET /api/csrf', 'POST /api/assets']);
+    assert.equal(callsOf('Click "Create room"')[0], 'POST /api/rooms');
+    assert.match(itemAt(callsOf('Click "Add"'), 0), /^POST \/api\/rooms\/[\w-]+\/assets$/);
+    assert.deepEqual(callsOf('Click "Settings: API keys"'), ['GET /api/auth/api-key/list']);
+    assert.equal(callsOf('Click "Create key"')[0], 'POST /api/auth/api-key/create');
+    assert.deepEqual(callsOf('Type "Boardroom" in "Name"'), [], 'typing made no call');
   });
 });
 
@@ -139,7 +148,7 @@ test('calls made while you type belong to the typing, not to the click before it
     await sleep(SETTLE_MS);
     await page.click('button');
     await seen('Type "ab" in "Search"');
-    await until(async () => (await list()).at(-1)[1].length === 1, 'the last call');
+    await until(async () => (await list()).at(-1)?.[1].length === 1, 'the last call');
 
     assert.deepEqual((await list()).slice(1), [['Click "Buy"', ['POST /api/buy']], ['Type "ab" in "Search"', ['GET /api/search?q=a', 'GET /api/search?q=ab']], ['Click "Buy"', ['POST /api/buy']]]);
   });
@@ -172,7 +181,7 @@ test('recording goes on after the page changed its address itself, and that is n
     await toggle();
 
     assert.deepEqual((await actions()).slice(1), ['Click "Move"', 'Click "Stay"']);
-    assert.deepEqual(JSON.parse(await save()).log._QADaddy.actions.map(({ page: address }) => address.replace(site.base, '')), ['/links?n=1', '/links?n=1', '/moved']);
+    assert.deepEqual(savedActions(await save()).map((action) => String(get(action, 'page')).replace(site.base, '')), ['/links?n=1', '/links?n=1', '/moved']);
   });
 });
 
@@ -243,11 +252,14 @@ test('a click that left for another address is missing until you come back, and 
 
 test('when the page does not let the recorder run, the panel says so, and stops saying so when it does', { skip }, async () => {
   await withPage(`${site.base}/links?n=1`, async ({ page, panel, seen }) => {
-    await page.evaluate(() => { window.__weakMap = window.WeakMap; window.WeakMap = null; });
+    await page.evaluate(() => {
+      Reflect.set(window, '__weakMap', window.WeakMap);
+      Reflect.set(window, 'WeakMap', null);
+    });
     await panel.click('#toggle');
     await panel.locator('#clicks-note', { hasText: 'Clicks on this page are not recorded: TypeError: WeakMap is not a constructor' }).waitFor();
 
-    await page.evaluate(() => { window.WeakMap = window.__weakMap; });
+    await page.evaluate(() => { Reflect.set(window, 'WeakMap', Reflect.get(window, '__weakMap')); });
     await seen(`Open ${page.url()}`);
 
     assert.equal(await panel.locator('#clicks-note').innerText(), '');
@@ -288,8 +300,8 @@ for (const isRedacted of [true, false]) {
       assert.equal(inStorage, '[{},{}]');
 
       const file = await save();
-      const { actions } = JSON.parse(file).log._QADaddy;
-      assert.ok(actions.some(({ secret }) => secret === 'PASSWORD'));
+      const actions = savedActions(file);
+      assert.ok(actions.some((action) => get(action, 'secret') === 'PASSWORD'));
       assert.doesNotMatch(JSON.stringify(actions), new RegExp(PASSWORD));
       // With the secrets kept, the recorded request of the sign-in holds it, in the file and in the script, as before.
       assert.equal(file.includes(PASSWORD), !isRedacted);
@@ -354,8 +366,8 @@ test('with Record clicks off, the page is not touched: the only eval is the one 
 });
 
 test('the three outputs are the same byte for byte with the box on and off', { skip }, async () => {
-  const { entries } = JSON.parse(readFileSync(join(FIXTURES_DIR, 'demo-csrf-chain.har.json'), 'utf8')).log;
-  const results = [];
+  const entries = entriesIn(readFileSync(join(FIXTURES_DIR, 'demo-csrf-chain.har.json'), 'utf8'), 'the CSRF recording');
+  const results: string[][] = [];
   for (const isOn of [true, false]) {
     await withPage(`${site.base}/links?n=1`, async ({ page, panel, toggle, actions, outputs, seen }) => {
       await panel.fill('#origins', 'http://localhost:3000');
@@ -363,7 +375,7 @@ test('the three outputs are the same byte for byte with the box on and off', { s
       await toggle();
       if (isOn) await seen(`Open ${page.url()}`);
       await page.getByRole('button', { name: 'Stay' }).click();
-      await panel.evaluate((items) => { for (const item of items) window.__deliver({ ...item, getContent: (done) => done(item.response.content.text, item.response.content.encoding) }); }, entries);
+      await panel.evaluate((items) => { for (const item of items) window.__deliver({ ...item, getContent: (done) => done(item.response?.content?.text, item.response?.content?.encoding) }); }, entries);
       if (isOn) await seen('Click "Stay"');
       await toggle();
       const redacted = await outputs();
@@ -373,7 +385,7 @@ test('the three outputs are the same byte for byte with the box on and off', { s
     });
   }
 
-  const [on, off] = results;
+  const [on, off] = [itemAt(results, 0), itemAt(results, 1)];
   assert.equal(on.length, 6);
   assert.ok(on.every((text) => text.length > 1000));
   assert.deepEqual(on, off);
@@ -381,7 +393,8 @@ test('the three outputs are the same byte for byte with the box on and off', { s
 
 // ---------- B14: nothing is left behind ----------
 
-const leftBehind = (page) => page.evaluate(() => ({ recorder: window[Symbol.for('QADaddy recorder')] !== undefined, storage: { ...sessionStorage } }));
+const leftBehind = (page: Page): Promise<{ recorder: boolean; storage: Record<string, unknown> }> =>
+  page.evaluate(() => ({ recorder: Reflect.get(window, Symbol.for('QADaddy recorder')) !== undefined, storage: { ...sessionStorage } }));
 
 test('after Stop the recorder is gone, a click adds nothing and nothing is written when the page is left', { skip }, async () => {
   await withPage(`${site.base}/links?n=1`, async ({ page, written, begin, toggle, actions, seen }) => {
@@ -416,7 +429,7 @@ test('Stop while a page is loading still gets the last click and empties the sto
 
     await seen('Click "Next of 1"');
     await until(() => panel.locator('#save').isEnabled(), 'Save');
-    assert.equal(JSON.parse(await save()).log._QADaddy.actions.at(-1).kind, 'click');
+    assert.equal(get(savedActions(await save()).at(-1), 'kind'), 'click');
     assert.deepEqual(await leftBehind(page), { recorder: false, storage: {} });
   });
 });
@@ -441,7 +454,7 @@ test('a recorder that nobody reads any more takes itself away: DevTools was clos
   const page = await browser.newPage();
   try {
     await page.goto(`${site.base}/links?n=1`);
-    const started = await page.evaluate(recorderCall({ startedAt: Date.now() }));
+    const started = clicksPage.eventsIn(await page.evaluate(recorderCall({ startedAt: Date.now() })));
     assert.deepEqual(started.map(({ kind }) => kind), ['open']);
 
     await page.evaluate(() => {
@@ -488,7 +501,7 @@ test('each action and each request has its ×, the requests keep their numbers, 
 
     const tree = await panel.locator('#steps').ariaSnapshot();
     assert.match(tree, /- listitem:\n\s+- text: Click "Buy"\n\s+- 'button "Remove: Click \\"Buy\\""': ×\n\s+- list:\n\s+- listitem:\n\s+- code: POST \/api\/buy/);
-    assert.deepEqual(await panel.locator('#steps ol').evaluateAll((lists) => lists.map(({ start }) => start)), [1, 2, 3, 4]);
+    assert.deepEqual(await panel.locator('#steps ol').evaluateAll((lists: HTMLOListElement[]) => lists.map(({ start }) => start)), [1, 2, 3, 4]);
 
     await panel.getByRole('button', { name: 'Remove: Type "a" in "Search"' }).click();
     assert.deepEqual((await list()).slice(1), [['Click "Buy"', ['POST /api/buy', 'GET /api/search?q=a']], ['Click "Buy"', ['POST /api/buy']]], 'its call now follows the action before');
@@ -505,7 +518,7 @@ test('Save says how many actions are in the file, and Open brings the same list 
   await withPage(`${site.base}/search`, async ({ page, panel, begin, toggle, list, save }) => {
     await begin();
     await page.click('button');
-    await until(async () => (await list()).at(-1)[1].length === 1, 'the call');
+    await until(async () => (await list()).at(-1)?.[1].length === 1, 'the call');
     await toggle();
     const before = await list();
     const text = await save();

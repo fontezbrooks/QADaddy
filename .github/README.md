@@ -416,7 +416,7 @@ If you start recording after signing in, the script cannot sign in. The panel sh
 
 ## Repo layout
 
-- `extension/`: the Chrome extension. `lib/` holds the pure logic (filtering, link detection, script writing); `panel.js` is the only code that calls `chrome.*`. Its tests are in `extension/test/`.
+- `extension/`: the Chrome extension. `lib/` holds the pure logic (filtering, link detection, script writing); `panel.ts` is the only code that calls `chrome.*`. Its tests are in `extension/test/`.
 - `cli/`: the command line tool, which uses `extension/lib/` too. `package.json` in the root is there to build, test and pack it.
 - `dist/`: what `npm run build` makes from these two: `dist/extension/` for Chrome and `dist/cli/` for the command line. It is not in git, so do not change files there.
 - `test/`: the tests of the repo itself: its rules, the build and the git hook.
@@ -439,7 +439,7 @@ It fails when a test fails, and also when the tests cover less than 99% of the l
 npm run build && node --test cli/test/cli.test.ts
 ```
 
-New code is TypeScript. The project is being ported, and `test/repo.test.ts` has the list of the JavaScript files that are left: any other one fails the tests.
+All code is TypeScript. A JavaScript file fails the tests (`test/repo.test.ts`).
 
 Some tests pack the tool with `npm pack`, install it in a temporary folder without the network, and check what is in the package. The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them. One set starts the TypeScript script with the lowest Node version it names: it looks for Node 22.18.0 where nvm installs it (`nvm install 22.18.0`), or at `LOWEST_NODE_BIN`, and is skipped when it is not there.
 
@@ -498,7 +498,7 @@ npm version 0.2.0 --no-git-tag-version
 
 Projects get it with `npm install -D qadaddy@latest`. If a version is broken, publish a fixed one and mark the old one: `npm deprecate qadaddy@0.2.0 "Use 0.2.1"`.
 
-When a file is added to the package, its test fails until the file is in the list in `cli/test/cli.test.js`. Read the file first: it becomes public.
+When a file is added to the package, its test fails until the file is in the list in `cli/test/cli.test.ts`. Read the file first: it becomes public.
 
 ## Licence
 

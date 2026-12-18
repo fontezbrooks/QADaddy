@@ -275,6 +275,19 @@ test('the saved file keeps the id of a Server Action, which is no secret though 
   assert.ok(save(recordingOf([SIGN_IN, harEntry({ method: 'POST', url: `${API}/act`, headers: { 'Next-Action': id }, second: 2 })])).text.includes(id));
 });
 
+test('an Idempotency-Key in quotes is hidden in the saved file and keeps its quotes, so the file gives the same script', () => {
+  for (const [value, isQuoted] of [['"key-of-the-recording-1"', true], ['key-of-the-recording-1', false]] as const) {
+    const recording = callWith({ 'Idempotency-Key': value });
+    const saved = save(recording);
+    const { steps, activeLinks } = chainOf(fromHar(saved.text));
+
+    assert.deepEqual(buildPlan(steps, activeLinks, true).newValues.map((one) => one.isQuoted), [isQuoted]);
+    assert.ok(saved.isSameScript);
+    assert.deepEqual(scriptsOf(fromHar(saved.text)), scriptsOf(recording));
+    assert.ok(!saved.text.includes('key-of-the-recording'));
+  }
+});
+
 test('a key that was hidden in the saved file has the same stand-in in each call', () => {
   const entries = [1, 2].map((second) => harEntry({ url: `${API}/${second}`, headers: { apikey: 'recorded-7q' }, second }));
   const values = [0, 1].map((index) => get(parse(save(recordingOf(entries)).text), 'log', 'entries', index, 'request', 'headers', 0, 'value'));

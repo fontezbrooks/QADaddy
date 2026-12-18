@@ -208,6 +208,9 @@ function cleanHeader(header: NamedValue, visit: Visit): NamedValue {
   if (/^set-cookie$/i.test(name)) return { name, value: cleanSetCookie(value, visit) };
   if (!isSecretHeader(header)) return { name, value: cleanText(value, visit, REQUEST) };
   const [, scheme = '', token = value] = SCHEME.exec(value) ?? [];
+  // A script makes such a key itself, in quotes when it was recorded in quotes.
+  const [, quoted] = (ruleOf(header) === 'new' && /^"(.+)"$/.exec(value)) || [];
+  if (quoted !== undefined) return { name, value: `"${visit.secret(quoted, { isTyped: true })}"` };
   return { name, value: `${scheme}${visit.secret(token, { isTyped: true })}` };
 }
 

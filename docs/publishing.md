@@ -19,7 +19,7 @@ Each number can be published once. `npm view qadaddy version` shows the newest o
    npm whoami
    ```
 
-3. Try it. This runs the tests, lists the files and sends nothing. The list must have 47 files:
+3. Try it. This runs the tests, lists the files and sends nothing. The list must have 63 files:
 
    ```sh
    npm publish --dry-run
@@ -47,4 +47,4 @@ npm version 0.3.0 --no-git-tag-version
 
 Projects get it with `npm install -D qadaddy@latest`. If a version is broken, publish a fixed one and mark the old one: `npm deprecate qadaddy@0.2.0 "Use 0.2.1"`.
 
-When a file is added to the package, its test fails until the file is in the list in `cli/test/cli.test.ts`. Read the file first: it becomes public.
+When a file is added to the package, its test fails until the file is in the list in `cli/test/package.test.ts`. Read the file first: it becomes public.

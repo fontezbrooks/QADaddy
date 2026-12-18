@@ -1,120 +1,333 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<title>QADaddy</title>
-<style>
-  :root { color-scheme: light dark; font: 13px/1.45 system-ui, sans-serif; }
-  body { margin: 0; padding: 12px 16px 24px; max-width: 1100px; }
-  h2 { font-size: 13px; margin: 18px 0 6px; }
-  .controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; }
-  label { display: grid; gap: 3px; }
-  label.inline { display: flex; gap: 6px; align-items: center; }
-  input[type="text"], input[type="number"] { font: inherit; padding: 4px 6px; }
-  #origins { width: 320px; }
-  #seconds { width: 90px; }
-  #skip-fields { width: 420px; }
-  #skip-fields-row { margin-top: 8px; }
-  #skip-fields-row[hidden] { display: none; }
-  #open-calls { width: 560px; max-width: 100%; box-sizing: border-box; }
-  #refusals-row, #refusals-row > label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  #refusals-row { margin-top: 8px; }
-  #refusals-row > label { gap: 3px; }
-  #refusals-row[hidden] { display: none; }
-  #refusals-row p { margin: 0; }
-  fieldset { min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 4px 12px 8px; border: 1px solid #8888; }
-  fieldset input { width: 120px; }
-  button { font: inherit; padding: 5px 12px; cursor: pointer; }
-  #status { margin: 10px 0 0; min-height: 1.45em; }
-  .error { color: #c5221f; }
-  ol, ul { margin: 0; padding-left: 22px; }
-  li { margin: 2px 0; }
-  code, textarea { font: 12px/1.45 ui-monospace, Menlo, monospace; }
-  .muted { opacity: 0.7; }
-  .remove, .keep { padding: 0 6px; margin-left: 6px; }
-  .left-out s { opacity: 0.7; }
-  /* An action has no number: the numbers are those of the steps in the script. */
-  .action { list-style: none; margin-top: 8px; }
-  .action ol { margin-top: 2px; }
-  .what { overflow-wrap: anywhere; }
-  textarea { box-sizing: border-box; width: 100%; height: 340px; margin-top: 6px; white-space: pre; }
-  #run { margin: 8px 0 0; }
-  #saved { margin: 4px 0 0; }
-  #clicks-note, #browser-note { margin: 4px 0 0; }
-  #run:empty, #saved:empty, #redact-note:empty, #clicks-note:empty, #browser-note:empty, #statuses-error:empty { display: none; }
-  #run code { user-select: all; }
-  .output-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-  @media (prefers-color-scheme: dark) { .error { color: #f28b82; } }
-</style>
-</head>
-<body>
-  <div class="controls">
-    <label>Origins to keep (comma separated, empty = all)
-      <input type="text" id="origins" placeholder="http://localhost:3000" spellcheck="false">
-    </label>
-    <label>Stop after (seconds, optional)
-      <input type="number" id="seconds" min="1" step="1" placeholder="no timer">
-    </label>
-    <label class="inline" title="Also note what you click, type and choose on the page. A password is never read."><input type="checkbox" id="clicks" checked> Record clicks</label>
-    <button id="toggle" type="button">Start recording</button>
-    <button id="clear" type="button">Clear</button>
-    <button id="save" type="button" title="Save the requests in the list to a file" disabled>Save</button>
-    <button id="open" type="button" title="Open a saved recording">Open</button>
-    <input id="file" type="file" accept=".har,.json" hidden>
-  </div>
-  <p id="status" role="status" aria-live="polite">Not recording. Press Start, then use the page.</p>
-  <p id="clicks-note" class="error" role="status" aria-live="polite"></p>
-  <p id="saved" role="status" aria-live="polite"></p>
-
-  <ul id="hidden"></ul>
-
-  <h2>Recorded clicks and requests</h2>
-  <ol id="steps"></ol>
-
-  <h2>Detected links</h2>
-  <p class="muted">A ticked link replaces the recorded value with the value returned by the earlier step. Untick a link that is wrong.</p>
-  <ul id="links"></ul>
-  <ul id="unlinked"></ul>
-  <p id="note" class="error" role="status" aria-live="polite"></p>
-
-  <h2>Script</h2>
-  <div class="output-bar">
-    <label class="inline"><input type="radio" name="language" value="typescript" checked> TypeScript</label>
-    <label class="inline"><input type="radio" name="language" value="bash"> bash (curl + jq)</label>
-    <label class="inline"><input type="radio" name="language" value="playwright"> Playwright test</label>
-    <label class="inline" title="A Playwright test that repeats your clicks in a real browser"><input type="radio" name="language" value="browser"> Browser test</label>
-    <label class="inline" title="A Playwright test that also sends calls the API has to refuse: without sign-in, without the CSRF token, as another user"><input type="radio" name="language" value="refusals"> Refusal test</label>
-    <label class="inline"><input type="checkbox" id="redact" checked aria-describedby="redact-note"> Redact secrets</label>
-    <span id="redact-note" class="muted"></span>
-    <button id="copy" type="button">Copy</button>
-    <span id="copied" role="status" aria-live="polite"></span>
-  </div>
-  <label id="skip-fields-row" hidden>Fields not to check (comma separated, as a failure prints them)
-    <input type="text" id="skip-fields" placeholder="data.image, data[].url" spellcheck="false">
-  </label>
-  <div id="refusals-row" hidden>
-    <fieldset>
-      <legend>Statuses that count as a refusal (empty = the ones shown)</legend>
-      <label>Without sign-in
-        <input type="text" id="statuses-noSignIn" spellcheck="false">
+  <head>
+    <meta charset="utf-8" />
+    <title>QADaddy</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font:
+          13px/1.45 system-ui,
+          sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 12px 16px 24px;
+        max-width: 1100px;
+      }
+      h2 {
+        font-size: 13px;
+        margin: 18px 0 6px;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 16px;
+        align-items: end;
+      }
+      label {
+        display: grid;
+        gap: 3px;
+      }
+      label.inline {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      input[type="text"],
+      input[type="number"] {
+        font: inherit;
+        padding: 4px 6px;
+      }
+      #origins {
+        width: 320px;
+      }
+      #seconds {
+        width: 90px;
+      }
+      #skip-fields {
+        width: 420px;
+      }
+      #skip-fields-row {
+        margin-top: 8px;
+      }
+      #skip-fields-row[hidden] {
+        display: none;
+      }
+      #open-calls {
+        width: 560px;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      #refusals-row,
+      #refusals-row > label {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+      #refusals-row {
+        margin-top: 8px;
+      }
+      #refusals-row > label {
+        gap: 3px;
+      }
+      #refusals-row[hidden] {
+        display: none;
+      }
+      #refusals-row p {
+        margin: 0;
+      }
+      fieldset {
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        margin: 0;
+        padding: 4px 12px 8px;
+        border: 1px solid #8888;
+      }
+      fieldset input {
+        width: 120px;
+      }
+      button {
+        font: inherit;
+        padding: 5px 12px;
+        cursor: pointer;
+      }
+      #status {
+        margin: 10px 0 0;
+        min-height: 1.45em;
+      }
+      .error {
+        color: #c5221f;
+      }
+      ol,
+      ul {
+        margin: 0;
+        padding-left: 22px;
+      }
+      li {
+        margin: 2px 0;
+      }
+      code,
+      textarea {
+        font:
+          12px/1.45 ui-monospace,
+          Menlo,
+          monospace;
+      }
+      .muted {
+        opacity: 0.7;
+      }
+      .remove,
+      .keep {
+        padding: 0 6px;
+        margin-left: 6px;
+      }
+      .left-out s {
+        opacity: 0.7;
+      }
+      /* An action has no number: the numbers are those of the steps in the script. */
+      .action {
+        list-style: none;
+        margin-top: 8px;
+      }
+      .action ol {
+        margin-top: 2px;
+      }
+      .what {
+        overflow-wrap: anywhere;
+      }
+      textarea {
+        box-sizing: border-box;
+        width: 100%;
+        height: 340px;
+        margin-top: 6px;
+        white-space: pre;
+      }
+      #run {
+        margin: 8px 0 0;
+      }
+      #saved {
+        margin: 4px 0 0;
+      }
+      #clicks-note,
+      #browser-note {
+        margin: 4px 0 0;
+      }
+      #run:empty,
+      #saved:empty,
+      #redact-note:empty,
+      #clicks-note:empty,
+      #browser-note:empty,
+      #statuses-error:empty {
+        display: none;
+      }
+      #run code {
+        user-select: all;
+      }
+      .output-bar {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      @media (prefers-color-scheme: dark) {
+        .error {
+          color: #f28b82;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="controls">
+      <label
+        >Origins to keep (comma separated, empty = all)
+        <input
+          type="text"
+          id="origins"
+          placeholder="http://localhost:3000"
+          spellcheck="false"
+        />
       </label>
-      <label>Without the CSRF token
-        <input type="text" id="statuses-noToken" spellcheck="false">
+      <label
+        >Stop after (seconds, optional)
+        <input
+          type="number"
+          id="seconds"
+          min="1"
+          step="1"
+          placeholder="no timer"
+        />
       </label>
-      <label>Another user's record
-        <input type="text" id="statuses-otherUser" spellcheck="false">
-      </label>
-    </fieldset>
-    <label>Calls not to check, because they are meant to be open (comma separated, as a failure prints them)
-      <input type="text" id="open-calls" placeholder="no sign-in: GET /api/health, other user: GET /api/posts/*" spellcheck="false">
-    </label>
-    <p id="statuses-error" class="error" role="status" aria-live="polite"></p>
-    <ul id="refusal-notes" aria-label="What the refusal test sends"></ul>
-  </div>
-  <p id="run"></p>
-  <p id="browser-note" class="muted"></p>
-  <textarea id="output" readonly spellcheck="false" aria-label="Generated script"></textarea>
+      <label
+        class="inline"
+        title="Also note what you click, type and choose on the page. A password is never read."
+        ><input type="checkbox" id="clicks" checked /> Record clicks</label
+      >
+      <button id="toggle" type="button">Start recording</button>
+      <button id="clear" type="button">Clear</button>
+      <button
+        id="save"
+        type="button"
+        title="Save the requests in the list to a file"
+        disabled
+      >
+        Save
+      </button>
+      <button id="open" type="button" title="Open a saved recording">
+        Open
+      </button>
+      <input id="file" type="file" accept=".har,.json" hidden />
+    </div>
+    <p id="status" role="status" aria-live="polite">
+      Not recording. Press Start, then use the page.
+    </p>
+    <p id="clicks-note" class="error" role="status" aria-live="polite"></p>
+    <p id="saved" role="status" aria-live="polite"></p>
 
-  <script type="module" src="panel.js"></script>
-</body>
+    <ul id="hidden"></ul>
+
+    <h2>Recorded clicks and requests</h2>
+    <ol id="steps"></ol>
+
+    <h2>Detected links</h2>
+    <p class="muted">
+      A ticked link replaces the recorded value with the value returned by the
+      earlier step. Untick a link that is wrong.
+    </p>
+    <ul id="links"></ul>
+    <ul id="unlinked"></ul>
+    <p id="note" class="error" role="status" aria-live="polite"></p>
+
+    <h2>Script</h2>
+    <div class="output-bar">
+      <label class="inline"
+        ><input type="radio" name="language" value="typescript" checked />
+        TypeScript</label
+      >
+      <label class="inline"
+        ><input type="radio" name="language" value="bash" /> bash (curl +
+        jq)</label
+      >
+      <label class="inline"
+        ><input type="radio" name="language" value="playwright" /> Playwright
+        test</label
+      >
+      <label
+        class="inline"
+        title="A Playwright test that repeats your clicks in a real browser"
+        ><input type="radio" name="language" value="browser" /> Browser
+        test</label
+      >
+      <label
+        class="inline"
+        title="A Playwright test that also sends calls the API has to refuse: without sign-in, without the CSRF token, as another user"
+        ><input type="radio" name="language" value="refusals" /> Refusal
+        test</label
+      >
+      <label class="inline"
+        ><input
+          type="checkbox"
+          id="redact"
+          checked
+          aria-describedby="redact-note"
+        />
+        Redact secrets</label
+      >
+      <span id="redact-note" class="muted"></span>
+      <button id="copy" type="button">Copy</button>
+      <span id="copied" role="status" aria-live="polite"></span>
+    </div>
+    <label id="skip-fields-row" hidden
+      >Fields not to check (comma separated, as a failure prints them)
+      <input
+        type="text"
+        id="skip-fields"
+        placeholder="data.image, data[].url"
+        spellcheck="false"
+      />
+    </label>
+    <div id="refusals-row" hidden>
+      <fieldset>
+        <legend>
+          Statuses that count as a refusal (empty = the ones shown)
+        </legend>
+        <label
+          >Without sign-in
+          <input type="text" id="statuses-noSignIn" spellcheck="false" />
+        </label>
+        <label
+          >Without the CSRF token
+          <input type="text" id="statuses-noToken" spellcheck="false" />
+        </label>
+        <label
+          >Another user's record
+          <input type="text" id="statuses-otherUser" spellcheck="false" />
+        </label>
+      </fieldset>
+      <label
+        >Calls not to check, because they are meant to be open (comma separated,
+        as a failure prints them)
+        <input
+          type="text"
+          id="open-calls"
+          placeholder="no sign-in: GET /api/health, other user: GET /api/posts/*"
+          spellcheck="false"
+        />
+      </label>
+      <p id="statuses-error" class="error" role="status" aria-live="polite"></p>
+      <ul id="refusal-notes" aria-label="What the refusal test sends"></ul>
+    </div>
+    <p id="run"></p>
+    <p id="browser-note" class="muted"></p>
+    <textarea
+      id="output"
+      readonly
+      spellcheck="false"
+      aria-label="Generated script"
+    ></textarea>
+
+    <script type="module" src="panel.js"></script>
+  </body>
 </html>

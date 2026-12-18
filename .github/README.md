@@ -19,6 +19,7 @@
   <a href="#limits">Limits</a>&nbsp;•
   <a href="#how-it-is-built">How it is built</a>&nbsp;•
   <a href="#tests">Tests</a>&nbsp;•
+  <a href="#linting-and-formatting">Linting</a>&nbsp;•
   <a href="#docs">Docs</a>&nbsp;•
   <a href="#licence">Licence</a>
 </p>
@@ -83,6 +84,7 @@ Record, copy, run, on the demo site in `demo/`. The bash script needs `curl` and
    ```
 
    Set `BETTER_AUTH_SECRET` in `.env.local` to a random value (`openssl rand -base64 32` prints one).
+
 2. Start it with `npm run dev` and open http://localhost:3000. You get the sign-in page. Do not sign in yet.
 3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **QADaddy** tab. It may be behind the `»` menu.
 4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
@@ -111,7 +113,7 @@ Each recording is one test. Scripts you already have keep working as they are, w
 ## Features
 
 | Feature | What it does |
-|---|---|
+| --- | --- |
 | **[Scripts](../docs/outputs.md#as-a-script-typescript-or-bash)** | Replay the chain with plain `node`, or with `bash`, `curl` and `jq`. |
 | **[Playwright test](../docs/outputs.md#as-a-playwright-test)** | Sends the same chain without a browser, and checks the status and the fields of each answer. |
 | **[Browser test](../docs/outputs.md#as-a-browser-test)** | Opens a real browser, repeats your clicks and typing, and checks the calls behind them. |
@@ -151,8 +153,8 @@ TypeScript, built with `tsc` alone. The panel and the command line tool have no 
 - `extension/`: the Chrome extension. `lib/` holds the pure logic (filtering, link detection, script writing); `panel.ts` is the only code that calls `chrome.*`. Its tests are in `extension/test/`.
 - `cli/`: the command line tool, which uses `extension/lib/` too. `package.json` in the root is there to build, test and pack it.
 - `dist/`: what `npm run build` makes from these two: `dist/extension/` for Chrome and `dist/cli/` for the command line. It is not in git, so do not change files there.
-- `test/`: the tests of the repo itself: its rules, the build and the git hook.
-- `.githooks/`: the hook that [builds after a pull](#updating).
+- `test/`: the tests of the repo itself: its rules, the build and the git hooks.
+- `.githooks/`: the hook that [builds after a pull](#updating), and the one that [checks a commit](#linting-and-formatting).
 - `README.md` in the root: the page of the tool on npm. npm always takes the one in the root. This README is in `.github/`, where GitHub looks first.
 - `demo/`: the Next.js demo site. It has its own dependencies and its own tests in `demo/tests/`.
 - `docs/`: the long parts of this README, its banner and the screenshots.
@@ -182,6 +184,28 @@ The tests for `demo/` need an install of their own, next to the one in the root,
 ```sh
 npm ci && cd demo && npm install && npm test
 ```
+
+## Linting and formatting
+
+[Ultracite](https://www.ultracite.ai) sets the rules, with Oxlint and Oxfmt. Needs Node 22.22.2, 24.15 or newer, and `npm ci` once.
+
+```sh
+npm run fix
+npm run check
+```
+
+`fix` formats the files and repairs what it can. `check` only says what is wrong. Both take file names: `npm run check -- cli/qadaddy.ts`.
+
+Two hooks do this for you:
+
+- **When Claude Code edits a file,** `.claude/settings.json` fixes that file at once, and tells Claude what is left to do by hand.
+- **When you commit,** `.githooks/pre-commit` fixes the staged files and commits the fixed ones. When something is left that it cannot fix, it prints that and there is no commit. The hook is on when `core.hooksPath` is set, see [Updating](#updating).
+
+In an emergency, `git commit --no-verify` commits without the hook.
+
+Look at what a fix did before you commit it. Some fixes change what the code does: `innerText` becomes `textContent`, for example, which holds hidden text too.
+
+Recordings, recorded hashes and other files that must stay byte for byte are left alone. `oxfmt.config.ts` lists them, each with its reason. The rules are in `oxlint.config.ts`, and those for the demo site in `demo/oxlint.config.ts`.
 
 ## Docs
 

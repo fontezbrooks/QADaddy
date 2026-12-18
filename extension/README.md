@@ -45,7 +45,7 @@ Run it again: you get a second clock and a second room with new ids.
 ## The panel
 
 | Control | What it does |
-|---|---|
+| --- | --- |
 | Origins to keep | Comma separated origins, for example `https://api.example.com, https://example.com`. Only fetch/XHR calls to these are kept. Empty keeps every origin. `https://` may be left out. It starts with the address of the page. You can change it after recording. |
 | Hidden requests, **Keep** | Recorded calls to an address that is not in **Origins to keep**, counted per address. They are not in the script. **Keep** adds the address, and its calls appear at once. |
 | Stop after | Optional timer in seconds. Empty means record until you click Stop. |
@@ -70,7 +70,7 @@ Run it again: you get a second clock and a second room with new ids.
 While **Record clicks** is on, the list shows your actions, and under each the calls that came after it and before the next one. The requests keep their numbers, so they agree with the script. [The browser test](#the-browser-test) is written from the actions. The other outputs do not use them.
 
 | In the list | When |
-|---|---|
+| --- | --- |
 | `Open http://localhost:3000/sign-in` | The page where recording started, and each later page that no click of yours loaded: an address you typed, a reload, the Back button |
 | `Click "Create room"` | A click, or Enter in a form: the browser then clicks the button of the form. Also a press on a list, an option or a tab that acts before the button is up. The name is the one a person sees or a screen reader says |
 | `Type "Lobby clock" in "Name"` | A text, once, with its final value, when you leave the field |
@@ -118,7 +118,7 @@ This is for the three outputs that send the calls themselves. Where the Playwrig
 A recording holds the headers that the page added to a call next to those that the browser added, and does not say which is which. A script sends all but the ones that a browser adds by itself, each under its recorded name and in its recorded place.
 
 | Header | What a script does |
-|---|---|
+| --- | --- |
 | One whose value an earlier answer gave, such as a CSRF token | Sends the value that the answer gives in this run, after its scheme word if it had one (`Bearer`) |
 | `Authorization`, `Cookie`, and an `X-...` header with `token`, `key`, `secret`, `auth` or `csrf` in its name | Reads it from a variable. Cookies that a recorded answer set need none |
 | Any other `X-...` header, `Content-Type`, and `Accept` unless it is `*/*` | Sends it as it was recorded |
@@ -202,7 +202,7 @@ Each step whose recorded response was JSON checks that the recorded fields are s
 ```
 
 | Recorded | What is checked |
-|---|---|
+| --- | --- |
 | A text, a number, true or false | The field is there with the same type. `5` and `"5"` differ. `null` fails too |
 | `null` | The field is there. Its type can be anything, because `null` does not say what else it can be |
 | An object | Each recorded field. New fields are fine |
@@ -234,7 +234,7 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 [`qadaddy run`](../docs/command-line.md) writes into `.qadaddy/`, in the folder you start it in:
 
 | File | What it is |
-|---|---|
+| --- | --- |
 | `<name>.spec.ts` | One test per recording, named after the file: `my room.har.json` becomes `my-room.spec.ts`. The first line says which recording it comes from |
 | `playwright.config.mjs` | One worker, tracing off, and only the tests of this run |
 | `results/` | What Playwright writes about a failure. Playwright empties it at the start of each run |
@@ -258,7 +258,7 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 **One thing is wrong at a time.** At each step the refused calls go out first, then the real call, then the same call by the second user with its own records. When the real call fails, its refusals prove nothing and the run fails at that step.
 
 | Kind | What is sent | Which steps |
-|---|---|---|
+| --- | --- | --- |
 | Without sign-in | No cookie, no `Authorization`, no key or token in a header or in the address. The CSRF token stays, so that the site cannot refuse because of that. So does a key that the sign-in call sent too, such as the `apikey` of a project: it belongs to the app. A key that the sign-in call did not send, or any key when no sign-in was recorded, is taken away | Those after the sign-in that were sent with a session, a token or a key. The same call is tested once |
 | Without the CSRF token | The first user's cookies and headers, without the header whose name has `csrf` or `xsrf` in it | Writes that were recorded with such a header. Not those with the `RequestVerificationToken` of ASP.NET: it answers 400 when that is missing, as to any wrong call, and the test says so |
 | As another user | The second user's own call, with its own session, token or key, and one id of the first user in it: in the address, the query, a JSON body or a form. An invite goes together with its room, and also alone into the second user's own room | Those with the id of a record that an earlier `POST` of the chain made |
@@ -266,7 +266,7 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 **What counts as refused.** The panel has a box for each kind:
 
 | Answer | Result |
-|---|---|
+| --- | --- |
 | 401 or 403 without sign-in, 403 or 419 without the token, 403 or 404 as another user, or the statuses you set | Refused |
 | A redirect to an address with `login`, `sign-in`, `auth`, `sso` or the like in it, without sign-in | Refused. The test does not follow it |
 | 2xx | **Let through:** `was NOT refused` |
@@ -398,32 +398,32 @@ The end-to-end check against the demo site is in `demo/`: it builds the site, ge
 npm ci && cd demo && npm install && npm test
 ```
 
-The same command runs the panel's own tests (`demo/tests/panel.spec.ts`) and those of the recorded clicks (`demo/tests/clicks.spec.ts`), presses without a click (`demo/tests/presses.spec.ts`), the way elements are found (`demo/tests/locators.spec.ts`) and the browser test (`demo/tests/browser.spec.ts` and `demo/tests/browser-rows.spec.ts`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
+The same command runs the panel's own tests (`demo/tests/panel*.spec.ts`) and those of the recorded clicks (`demo/tests/clicks*.spec.ts`), presses without a click (`demo/tests/presses.spec.ts`), the way elements are found (`demo/tests/locators.spec.ts`) and the browser test (`demo/tests/browser*.spec.ts` and `demo/tests/timing.spec.ts`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
 
 ## Files
 
 Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` file for each `.ts` file, with the other three as they are.
 
 - `manifest.json`, `devtools.html`, `devtools.ts`: register the DevTools panel
-- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`
+- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`. `panel-parts.ts` holds the elements of the page and the small parts of it
 - `lib/recording.ts`: from a recording to its steps, links and scripts, and to and from a HAR file
-- `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again. The only code that runs there
+- `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again (`lib/recorder-locators.ts`) and for what an element is and how it is named (`lib/recorder-elements.ts`). The only code that runs there
 - `lib/actions.ts`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
-- `lib/redact.ts`: takes the secrets out of a recording that is saved
+- `lib/redact.ts`: takes the secrets out of a recording that is saved, with `lib/redact-text.ts` (secrets inside a text, and their stand-ins)
 - `lib/headers.ts`: which recorded request headers a script sends, which are a secret and which are left out
 - `lib/har.ts`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.ts`: finds the links, and the values that only a left-out step returned
-- `lib/plan.ts`: works out what a script needs, how it is run, and each step in words
+- `lib/plan.ts`: works out what a script needs, and each step in words, with `lib/plan-fields.ts` (the fields of a request and the names of their variables) and `lib/run-command.ts` (how a script is run)
 - `lib/codegen.ts`, `lib/bash.ts`: write the TypeScript script and the bash script
 - `lib/calls.ts`: which recorded calls are equal, and how the browser test tells calls with one name apart
 - `lib/records.ts`: the variables of the browser test for records that were there before
 - `lib/timers.ts`: which recorded calls came from a timer of the page
 - `lib/playwright.ts`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
-- `lib/browser-test.ts`: writes the browser test from the actions and their calls, with `lib/browser-plan.ts` (which calls each action waits for, and where the ids come from) and `lib/browser-helpers.ts` (the helpers the test brings with it)
-- `lib/refusals.ts`: which calls of a chain must be refused when something is missing, what counts as refused, and the choices saved for it
-- `lib/refusal-test.ts`: writes the refusal test
+- `lib/browser-test.ts`: writes the browser test from the actions and their calls, with `lib/browser-calls.ts` (which calls each action waits for), `lib/browser-plan.ts` (the plan of the test, and where the ids come from) and `lib/browser-helpers.ts` (the helpers the test brings with it)
+- `lib/refusals.ts`: which calls of a chain must be refused when something is missing, what counts as refused, and the choices saved for it, with `lib/refusal-steps.ts` (what each recorded call is and holds)
+- `lib/refusal-test.ts`: writes the refusal test, with `lib/refusal-helpers.ts` (the helpers the test brings with it)
 - `lib/fields.ts`: the names and types of the fields in each response, and the check both Playwright tests make with them
 - `lib/types.ts`: the types that more than one module uses
 - `test/`: the tests, the hashes of what the code before the port to TypeScript wrote (`baseline.json`), a file that it saved (`saved/`) and the six recorded fixtures: `demo-csrf-chain` (the demo site: sign-in, then a CSRF token sent in a header on each write), `demo-api-key-chain` (the demo site: sign-in, create an API key, then writes that send the key in `X-Api-Key` and no cookie), `demo-share-chain` (the demo site: share a room, four ids deep, where the invite's id comes from a call that needed the room's id), `demo-action-chain` (the demo site: a Server Action between the JSON calls), `demo-signin-chain` (the demo site before it asked for that token; unit tests only) and `clock-room-chain` (a bearer token in a header, no sign-in)
 
-The `lib/` modules are pure (no `chrome.*`), so their tests run in Node. The exceptions are the functions in `recorder.ts`, which need a page.
+The `lib/` modules are pure (no `chrome.*`), so their tests run in Node. The exceptions are the functions in the three `recorder` modules, which need a page.

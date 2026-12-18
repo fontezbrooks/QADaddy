@@ -1,7 +1,7 @@
 // Secrets in application/x-www-form-urlencoded and multipart/form-data bodies.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { correlate } from '../lib/correlate.ts';
+import { correlate, formFields } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript, secretFields } from '../lib/codegen.ts';
 import { entryToStep } from '../lib/har.ts';
 import type { NamedValue, Step } from '../lib/types.ts';
@@ -196,6 +196,12 @@ test('params are not used for a body that is not a form, or when there are none'
   assert.equal(entryToStep(entry({ mimeType: FORM, text: '', params: [] })).body, '');
 });
 
+test('a field without a name is sent as recorded next to the variables of a sign-in', () => {
+  const { ts } = generateBoth([formStep('=x&email=sam%40example.com&password=hunter2')]);
+
+  assert.ok(ts.includes('`=x&email=${encodeURIComponent(EMAIL)}&password=${encodeURIComponent(PASSWORD)}`'), ts);
+});
+
 // ---------- multipart/form-data ----------
 
 const multipartStep = (fields: [disposition: string, value: string][]): Step => formStep(multipart(fields), { type: `multipart/form-data; boundary=${BOUNDARY}` });
@@ -214,6 +220,17 @@ test('a secret-named multipart field becomes an environment variable, sent as ty
     assert.doesNotMatch(script, /urlencode|encodeURIComponent/);
   }
 });
+
+for (const [where, length] of [['in the head of a field', 60], ['in the value of a field', -20]] satisfies [string, number][]) {
+  test(`a multipart body that was cut off ${where} has no field that can be read, so nothing in it is taken for a secret`, () => {
+    const whole = multipart([['name="password"', 'hunter2 and more']]);
+    const step = multipartStep([]);
+
+    const cut = { ...step, body: whole.slice(0, length) };
+
+    assert.deepEqual(formFields(cut), { encoded: false, fields: [] });
+  });
+}
 
 test('a multipart body without secrets is generated exactly as before', () => {
   const fields: [disposition: string, value: string][] = [['name="user"', 'sam'], ['name="note"', `it's "x"`]];

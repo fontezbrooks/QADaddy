@@ -136,6 +136,18 @@ test('a value that only the answer of a left-out step held is reported as blocke
   assert.deepEqual(blockers(steps, links).map(({ toStep, fromStep }) => [toStep, fromStep]), [[2, 1]]);
 });
 
+for (const [place, step] of Object.entries({ 'query string': makeStep({ url: `${API}/search?thing=${THING_ID}` }), body: makeStep({ method: 'POST', url: `${API}/search`, body: { thing: THING_ID } }) })) {
+  test(`a blocked value in the ${place} is named by its place, and the message does not show it`, () => {
+    const steps = [actionReturning(THING_ID), step];
+
+    const messages = blockers(steps, correlate(steps).links).map(({ message }) => message);
+
+    assert.equal(messages.length, 1);
+    assert.match(messages.join(), new RegExp(`^Step 2 \\((GET /search\\?thing=…|POST /search)\\) sends a value in its ${place} that only the response of step 1 returned`));
+    assert.doesNotMatch(messages.join(), new RegExp(THING_ID));
+  });
+}
+
 test('a value that was already sent before the left-out step answered is older than the chain: hard-coded, not blocked', () => {
   const steps = [makeStep({ url: `${API}/things/${THING_ID}` }), actionReturning(THING_ID), makeStep({ method: 'DELETE', url: `${API}/things/${THING_ID}` })];
   const sentByTheAction = [leftOut({ ...makeStep({ method: 'POST', url: `${API}/`, headers: [{ name: 'Content-Type', value: 'text/plain' }] }), body: `["${THING_ID}"]`, responseBody: `1:{"id":"${THING_ID}"}` }), makeStep({ url: `${API}/things/${THING_ID}` })];

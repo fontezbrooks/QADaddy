@@ -126,6 +126,31 @@ test('an entry with nothing but a method and a URL is saved with every field too
   assert.equal(get(entry, 'time'), 0);
 });
 
+test('an entry of another tool that does not say what kind of call it was is saved without that, and opens as the same step', () => {
+  const { _resourceType, ...entry } = harEntry({ url: `${API}/a`, response: { id: 'thing-4f9a2c7e11' } });
+  const recording = recordingOf([entry]);
+
+  const [saved] = listOf(get(parse(save(recording).text), 'log', 'entries'), 'the entries');
+
+  assert.equal(get(saved, '_resourceType'), undefined);
+  assert.deepEqual(chainOf(reopen(recording)).steps, chainOf(recording).steps);
+});
+
+test('a body of which nobody said the type is saved with an empty type', () => {
+  const entry = harEntry({ method: 'POST', url: `${API}/a` });
+  const recording = recordingOf([{ ...entry, request: { ...entry.request, postData: { text: 'x=1' } } }]);
+
+  const [saved] = listOf(get(parse(save(recording).text), 'log', 'entries'), 'the entries');
+
+  assert.deepEqual(get(saved, 'request', 'postData'), { mimeType: '', text: 'x=1' });
+});
+
+test('an answer in base64 that cannot be read is saved empty', () => {
+  const opened = reopen(recordingOf([harEntry({ url: API, text: 'eyJpZCI6MX0*', encoding: 'base64' })]));
+
+  assert.equal(get(opened.entries, 0, 'response', 'content', 'text'), '');
+});
+
 test('only the fields the engine reads are written, so nothing else Chrome recorded can slip in', () => {
   const recorded = harEntry({ url: API, responseHeaders: { 'X-Internal': 'abc123def456', 'Set-Cookie': 'a=b', 'Content-Type': 'application/json' } });
   const withMore = { ...recorded, isMerged: true as const, _initiator: { url: 'x' }, request: { ...recorded.request, comment: 'note' } };

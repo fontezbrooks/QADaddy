@@ -176,7 +176,7 @@ for (const [name, [answer, message]] of Object.entries(FAILURES)) {
         .join("\n");
       assert.doesNotMatch(
         printed + written + project.text,
-        /live-(password|api-key|token|session|csrf)|recorded-(password|api-key|token|csrf)/u
+        /live-(?:password|api-key|token|session|csrf)|recorded-(?:password|api-key|token|csrf)/u
       );
     } finally {
       await server.stop();

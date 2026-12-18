@@ -360,7 +360,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
         assert.equal(existsSync(join(dir, RAN)), false);
         assert.match(
           textOf(entries),
-          /^ *(#|\/\/) The header a.* is not sent: /mu
+          /^ *(?:#|\/\/) The header a.* is not sent: /mu
         );
       }
     );
@@ -426,7 +426,7 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
           );
           assert.match(
             textOf(entries),
-            /^ *(#|\/\/) The header .*is not sent: /mu
+            /^ *(?:#|\/\/) The header .*is not sent: /mu
           );
         }
       );

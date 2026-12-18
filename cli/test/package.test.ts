@@ -71,7 +71,7 @@ const PACKED = [
   ].flatMap((path) => [`dist/${path}.js`, `dist/${path}.d.ts`]),
 ].sort();
 const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/iu;
-const HOME_FOLDER = /\/(Users|home)\/\w|[A-Z]:\\Users\\/u;
+const HOME_FOLDER = /\/(?:Users|home)\/\w|[A-Z]:\\Users\\/u;
 const REPOSITORY_LINK = /github\.com\//iu;
 
 // These tests also run inside `npm publish`, which hands its own options down: with --dry-run, `npm pack` would write no file.

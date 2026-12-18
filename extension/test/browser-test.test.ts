@@ -161,7 +161,9 @@ for (const [what, action, code] of WRITTEN) {
 
     assert.equal(
       there(
-        /\n {4}await (page\..*);\n/u.exec(itemAt(text.split("test.step("), 2)),
+        /\n {4}await (?<code>page\..*);\n/u.exec(
+          itemAt(text.split("test.step("), 2)
+        ),
         "the action"
       )[1],
       code

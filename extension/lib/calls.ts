@@ -18,9 +18,9 @@ import type { JsonScalar, Link, Step } from "./types.ts";
 const OPERATION_NAME = /^\w+$/u;
 // What another run has another one of: a date, a time, the seconds since 1970, a long random number.
 const IS_TIME =
-  /\d{4}-\d\d-\d\d|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{1,2}:\d\d|^1\d{9}(\d{3})?$|^0\.\d{8,}$/u;
-const HAS_UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/iu;
-const IS_PLACE_IN_LIST = /cursor|(^|\.)(after|before)$/iu;
+  /\d{4}-\d\d-\d\d|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{1,2}:\d\d|^1\d{9}(?:\d{3})?$|^0\.\d{8,}$/u;
+const HAS_UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/iu;
+const IS_PLACE_IN_LIST = /cursor|(?:^|\.)(?:after|before)$/iu;
 // redact.ts puts it where a secret was
 const STAND_IN = /qadaddy-redacted-\d/u;
 const CHANGES = "~";
@@ -169,7 +169,7 @@ export const comparedCalls = (
     ])
   );
   const timerKeys = keys.map((key) =>
-    key.replaceAll(/"-?\d+(\.\d+)?"/gu, `"${CHANGES}"`)
+    key.replaceAll(/"-?\d+(?:\.\d+)?"/gu, `"${CHANGES}"`)
   );
 
   // The paths that differ between two calls and stay as they are in both, the plainest values first.

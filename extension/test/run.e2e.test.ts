@@ -263,7 +263,7 @@ for (const [name, options, skip] of LANGUAGES) {
       );
       assert.match(
         stderr,
-        /QADADDY_AUTHORIZATION='Bearer <new token>' (node chain\.mts|bash chain\.sh)/u
+        /QADADDY_AUTHORIZATION='Bearer <new token>' (?:node chain\.mts|bash chain\.sh)/u
       );
       for (const part of EXPIRED.replace("Bearer ", "").split(".")) {
         assert.ok(!printed.includes(part), "no part of the token is printed");

@@ -5,17 +5,17 @@ import { safeDecode } from "./correlate.ts";
 import type { NamedValue } from "./types.ts";
 
 export const SECRET_HEADER =
-  /^(authorization|cookie|x-.*(token|key|secret|auth|csrf).*)$/iu;
+  /^(?:authorization|cookie|x-.*(?:token|key|secret|auth|csrf).*)$/iu;
 // ponytail: a query parameter, JSON body field or form field is a secret by its name alone. "tokenType" is
 // caught too, and a secret under a plain name ("key", "pin") is not. Score the value if this bites.
 export const SECRET_FIELD =
-  /pass(word|wd|phrase|code)|pwd|secret|token|credential|(api|access|private)[-_]?key/iu;
+  /pass(?:word|wd|phrase|code)|pwd|secret|token|credential|(?:api|access|private)[-_]?key/iu;
 // Sent as recorded unless the name is one of SECRET_HEADER, whatever the value. Other headers have the rules below.
-const KEPT_HEADER = /^(accept|content-type|x-.+)$/iu;
+const KEPT_HEADER = /^(?:accept|content-type|x-.+)$/iu;
 // More names count for a header without "X-". Such a one can be nearly anything, and its name is all that a reader sees of it.
 // ":authority" is the host in HTTP/2.
 const SECRET_OTHER_HEADER =
-  /^(?!:).*(auth|key|session|signature|credential|csrf|xsrf|jwt)|^(otp|pin|sid|sig)$/iu;
+  /^(?!:).*(?:auth|key|session|signature|credential|csrf|xsrf|jwt)|^(?:otp|pin|sid|sig)$/iu;
 /** True for a name that says that the header holds a secret. A script can still send a header with "X-" as it was recorded. */
 export const isSecretHeaderName = (name: string): boolean =>
   SECRET_HEADER.test(name) ||
@@ -24,13 +24,13 @@ export const isSecretHeaderName = (name: string): boolean =>
 
 // What a page cannot set: https://fetch.spec.whatwg.org/#forbidden-request-header. Cookie and Origin are there too: plan.ts sends them in its own way.
 const FORBIDDEN_HEADER =
-  /^(accept-(charset|encoding)|access-control-request-(headers|method)|connection|content-length|cookie2?|date|dnt|expect|host|keep-alive|origin|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|(proxy|sec)-.*)$/iu;
+  /^(?:accept-(?:charset|encoding)|access-control-request-(?:headers|method)|connection|content-length|cookie2?|date|dnt|expect|host|keep-alive|origin|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|(?:proxy|sec)-.*)$/iu;
 // What a browser adds to a fetch too, though a page could set it: the language and the name of the browser, the priority of HTTP/2, hints about
 // the device and the network, compression dictionaries, and what it reports for adverts. Names with ":" are those of HTTP/2.
 const BROWSER_HEADER =
-  /^(:.*|accept-language|user-agent|priority|pragma|upgrade-insecure-requests|save-data|device-memory|dpr|viewport-width|downlink|ect|rtt|available-dictionary|dictionary-id|attribution-reporting-.+|alt-used)$/iu;
+  /^(?::.*|accept-language|user-agent|priority|pragma|upgrade-insecure-requests|save-data|device-memory|dpr|viewport-width|downlink|ect|rtt|available-dictionary|dictionary-id|attribution-reporting-.+|alt-used)$/iu;
 // What a browser writes into Cache-Control for fetch() with a cache mode. Any other value is the page's.
-const BROWSER_CACHE = /^(no-cache|max-age=0)$/iu;
+const BROWSER_CACHE = /^(?:no-cache|max-age=0)$/iu;
 const isBrowsers = ({ name, value }: NamedValue): boolean =>
   FORBIDDEN_HEADER.test(name) ||
   BROWSER_HEADER.test(name) ||
@@ -51,8 +51,8 @@ const REASONS: [name: RegExp, why: string][] = [
     /^dpop$/iu,
     "it is a proof that the page signed for this one call at that moment, and the site refuses it a second time",
   ],
-  [/^if-(match|unmodified-since|range)$/iu, OLD_VERSION],
-  [/^if-(none-match|modified-since)$/iu, UNCHANGED],
+  [/^if-(?:match|unmodified-since|range)$/iu, OLD_VERSION],
+  [/^if-(?:none-match|modified-since)$/iu, UNCHANGED],
 ];
 /** Why a header cannot be sent again as it was recorded, or undefined. "*" in a condition names no version. */
 const whyNotAgain = ({ name, value }: NamedValue): string | undefined => {
@@ -66,10 +66,10 @@ const whyNotAgain = ({ name, value }: NamedValue): string | undefined => {
 
 // ---------- a secret by its value ----------
 
-const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu;
+const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu;
 const TOKENS: RegExp[] = [
   // a JWT
-  /(?<![\w-])eyJ[\w-]{6,}(\.[\w-]*){2,4}/u,
+  /(?<![\w-])eyJ[\w-]{6,}(?:\.[\w-]*){2,4}/u,
   /\bbearer\s+\S|\bbasic\s+(?=\S*\d)\S{6}/iu,
   // an address with a password
   /:\/\/[^\s/:@]*:[^\s/@]+@/u,
@@ -77,10 +77,11 @@ const TOKENS: RegExp[] = [
   /qadaddy[-~:]redacted-\d|\(redacted \d+\)/u,
 ];
 // `name=value`, `"name":"value"`, and `\"name\":\"value\"` as JSON in a JSON text has it.
-const NAMED_VALUE = /([\w.$[\]-]+)\\*["']?\s*[=:]\s*\\*["']?[^\s"'&;,\\]/gu;
+const NAMED_VALUE =
+  /(?<name>[\w.$[\]-]+)\\*["']?\s*[=:]\s*\\*["']?[^\s"'&;,\\]/gu;
 // These hold random numbers that are no secret: what tells one request from another for a tracing tool, and the id of a Server Action of Next.js.
 const KNOWN_RANDOM_HEADER =
-  /^(traceparent|tracestate|sentry-trace|baggage|b3|uber-trace-id|request-id|newrelic|next-action)$/iu;
+  /^(?:traceparent|tracestate|sentry-trace|baggage|b3|uber-trace-id|request-id|newrelic|next-action)$/iu;
 // A text of letters, digits and the signs of base64 without a space: as long as that a key or a token is written in one piece.
 const PIECE = /[\w+/=.~-]+/gu;
 const MIN_RANDOM = 12;

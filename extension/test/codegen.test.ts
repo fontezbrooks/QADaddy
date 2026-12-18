@@ -409,7 +409,7 @@ test("a secret field never takes the name of a variable the bash script uses for
 test("a method of letters stays as it is in the bash script, and one with a sign that means something to bash is quoted", () => {
   const methodOf = (method: string) =>
     there(
-      /^R1=\$\(call -X (.*) "\$\{BASE_URL\}/mu.exec(
+      /^R1=\$\(call -X (?<method>.*) "\$\{BASE_URL\}/mu.exec(
         generateBoth([makeStep({ method, url: `${API}/a` })]).bash
       ),
       "the call"
@@ -453,7 +453,7 @@ for (const [what, end] of Object.entries({
     for (const text of [nothing.ts, nothing.bash]) {
       assert.match(
         text,
-        /^(\/\/|#) .*\n(\/\/|#) 1\. Left out: GET LEAKED\(\) \/b \(a reason\)\n$/u
+        /^(?:\/\/|#) .*\n(?:\/\/|#) 1\. Left out: GET LEAKED\(\) \/b \(a reason\)\n$/u
       );
     }
   });

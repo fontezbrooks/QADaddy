@@ -43,7 +43,7 @@ process.env["FORCE_COLOR"] = "1";
 // Without FORCE_COLOR too: tsc would put colour codes inside the message that a test looks for.
 const cleanEnv = Object.fromEntries(
   Object.entries(process.env).filter(
-    ([name]) => !/^(npm_|git_|force_color$)/iu.test(name)
+    ([name]) => !/^(?:npm_|git_|force_color$)/iu.test(name)
   )
 );
 

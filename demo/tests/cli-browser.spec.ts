@@ -224,7 +224,7 @@ test(
 /** The data of the HTML report as text: it is a ZIP file in the page. */
 const reportOf = (folder: string): string => {
   const zip = there(
-    /data:application\/zip;base64,([^"<]+)/u.exec(
+    /data:application\/zip;base64,(?<zip>[^"<]+)/u.exec(
       readFileSync(join(folder, "playwright-report/index.html"), "utf-8")
     )?.[1],
     "the data of the report"

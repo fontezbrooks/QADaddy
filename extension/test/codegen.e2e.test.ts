@@ -245,7 +245,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
       assert.equal(received.length, 0);
       assert.match(
         stderr,
-        /Set (the )?QADADDY_AUTHORIZATION .*\(its recorded value was redacted\)/u
+        /Set (?:the )?QADADDY_AUTHORIZATION .*\(its recorded value was redacted\)/u
       );
     }
   );

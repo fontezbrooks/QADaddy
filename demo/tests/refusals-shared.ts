@@ -109,7 +109,7 @@ const unzipped = (zip: Buffer): string[] => {
 };
 export const inReport = (html: string): string[] =>
   [
-    ...html.matchAll(/data:application\/zip;base64,([A-Za-z0-9+/=]+)/gu),
+    ...html.matchAll(/data:application\/zip;base64,(?<zip>[A-Za-z0-9+/=]+)/gu),
   ].flatMap(([, data = ""]) => unzipped(Buffer.from(data, "base64")));
 
 /** Everything that a run wrote in `folder`: the tests, the results, and the HTML report, when there is one, with what is packed in it. */

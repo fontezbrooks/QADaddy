@@ -573,9 +573,9 @@ test("a file that names a variable of the computer, as an older QADaddy saved it
 /** The names that a script reads from the environment. */
 const readIn = (script: string): string[] =>
   [
-    ...script.matchAll(/process\.env\.(\w+)/gu),
-    ...script.matchAll(/\$\{(\w+):[-?]/gu),
-    ...script.matchAll(/(?:missing|recordId)\("(\w+)"/gu),
+    ...script.matchAll(/process\.env\.(?<name>\w+)/gu),
+    ...script.matchAll(/\$\{(?<name>\w+):[-?]/gu),
+    ...script.matchAll(/(?:missing|recordId)\("(?<name>\w+)"/gu),
   ].map(([, name = ""]) => name);
 
 test("no script of a recording in this repository reads a name without the prefix, but for the addresses", () => {
@@ -605,7 +605,7 @@ test("no script of a recording in this repository reads a name without the prefi
   assert.equal(scripts.length, 70);
   assert.deepEqual(
     [...names].filter(
-      (name) => !/^(QADADDY_[A-Z0-9_]+|BASE_URL(_\d+)?)$/u.test(name)
+      (name) => !/^(?:QADADDY_[A-Z0-9_]+|BASE_URL(?:_\d+)?)$/u.test(name)
     ),
     []
   );

@@ -179,10 +179,10 @@ const commandsIn = (
   text: string
 ): { top: string; renewal: string | undefined } => ({
   top: there(
-    /^\/\/ .* or newer.*?:  (.*)$/mu.exec(text)?.[1],
+    /^\/\/ .* or newer.*?:  (?<command>.*)$/mu.exec(text)?.[1],
     "the command at the top"
   ),
-  renewal: /Network tab and run:  (.*)",$/mu.exec(text)?.[1],
+  renewal: /Network tab and run:  (?<command>.*)",$/mu.exec(text)?.[1],
 });
 const shown = (names: string[], token = ""): string =>
   names
@@ -382,7 +382,7 @@ test(
         )
       );
       const line = there(
-        /^ {4}QADADDY_X_ACCESS_TOKEN: (".*"),$/mu.exec(
+        /^ {4}QADADDY_X_ACCESS_TOKEN: (?<value>".*"),$/mu.exec(
           written(folder, "Sam-s-room-2")
         )?.[1],
         "the line for a new token"

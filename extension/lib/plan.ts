@@ -116,7 +116,7 @@ const stepName = (step: Step, index: number, stepLinks: Link[]): string => {
       (segment, at) => segment !== "" && !linked.has(at) && !isIdLike(segment)
     ) ?? "";
   const camel = word
-    .replaceAll(/[^A-Za-z0-9]+(.)?/gu, (_, next?: string) =>
+    .replaceAll(/[^A-Za-z0-9]+(?<next>.)?/gu, (_, next?: string) =>
       next ? next.toUpperCase() : ""
     )
     .replace(/^[^A-Za-z]+/u, "");
@@ -367,7 +367,7 @@ export const blockerAdvice = (found: Pick<Blocked, "toStep">[]): string => {
 };
 
 // A JWT, after its scheme word if it has one ("Bearer ").
-const JWT = /^([A-Za-z]+ +)?[\w-]+\.([\w-]+)\.[\w-]*$/u;
+const JWT = /^(?<scheme>[A-Za-z]+ +)?[\w-]+\.(?<claims>[\w-]+)\.[\w-]*$/u;
 
 // When the JWT in a header value expires, as 2026-12-15T17:30:00Z. null when it is not a JWT or does not say.
 const tokenExpiry = (value: string): string | null => {

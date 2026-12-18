@@ -103,7 +103,7 @@ const isQuery = (operation: Json): boolean => {
   }
   const found = [
     ...outerWords(operation.query).matchAll(
-      /\b(query|mutation|subscription)\b\s*(\w*)/gu
+      /\b(?<kind>query|mutation|subscription)\b\s*(?<name>\w*)/gu
     ),
   ].map(([, type, name]) => ({ type, name }));
   const named = found.find(

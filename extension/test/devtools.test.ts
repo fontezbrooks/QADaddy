@@ -30,9 +30,9 @@ test("the built DevTools page adds the QADaddy panel, with a page that exists", 
     },
   };
 
-  const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/gu)].map(
-    ([, src = ""]) => src
-  );
+  const scripts = [
+    ...html.matchAll(/<script src="(?<src>[^"]+)"><\/script>/gu),
+  ].map(([, src = ""]) => src);
   for (const src of scripts) {
     runInNewContext(readFileSync(new URL(src, BUILT), "utf-8"), { chrome });
   }

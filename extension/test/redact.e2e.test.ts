@@ -1,7 +1,7 @@
 // End-to-end: run generated scripts whose secrets sit in a query string, a JSON body, a form body
 // or a multipart body against a server that records what it was sent. Checks that awkward values arrive intact in both
 // languages and that a failing request does not print a query-string secret.
-import { test, before, after } from 'node:test';
+import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -55,6 +55,8 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'qadaddy-redact-e2e-'));
 });
 
+beforeEach(() => { received = []; });
+
 after(() => {
   rmSync(dir, { recursive: true, force: true });
   server.close();
@@ -73,8 +75,6 @@ function writeScript(name: string, text: string): string {
 }
 
 async function checkDelivery(command: string, script: string): Promise<void> {
-  received = [];
-
   await run(command, [script], { env: env() });
 
   assert.deepEqual(received, [{
@@ -119,7 +119,6 @@ const formStep = bodyStep('application/x-www-form-urlencoded; charset=UTF-8', 'u
 const multipartStep = bodyStep(`multipart/form-data; boundary=${BOUNDARY}`, multipartBody('recorded-pw'));
 
 const runWithPassword = (command: string, script: string) => {
-  received = [];
   return run(command, [script], { env: { ...process.env, BASE_URL: base, PASSWORD: FORM_SECRET } });
 };
 
@@ -150,8 +149,6 @@ for (const [language, command, file, generate] of [
   });
 
   test(`${language} replays a form recorded with redaction off exactly as the browser sent it`, { skip: needs }, async () => {
-    received = [];
-
     await run(command, [writeScript(`form-unredacted-${file}`, generate([formStep], [], { redact: false }))], { env: { ...process.env, BASE_URL: base } });
 
     assert.deepEqual(received.map(({ body }) => [...new URLSearchParams(body)]), [[['user', 'sam smith'], ['user[password]', 'recorded-pw'], ['remember', '1']]]);
@@ -171,8 +168,6 @@ for (const [language, command, file, generate] of [
   ['TypeScript', process.execPath, 'linked.mts', generateTypeScript],
 ] satisfies Generator[]) {
   test(`${language} percent-encodes a linked value put into a form`, { skip: language === 'bash' ? skip : false }, async () => {
-    received = [];
-
     await run(command, [writeScript(file, generate(tokenSteps, tokenLinks))], { env: { ...process.env, BASE_URL: base } });
 
     assert.deepEqual(received.map(({ body }) => [...new URLSearchParams(body)]), [
@@ -190,8 +185,6 @@ for (const [language, command, file, generate] of [
   ['TypeScript', process.execPath, 'linked-query.mts', generateTypeScript],
 ] satisfies Generator[]) {
   test(`${language} percent-encodes a linked value put into a query string`, { skip: language === 'bash' ? skip : false }, async () => {
-    received = [];
-
     await run(command, [writeScript(file, generate(queryLinkSteps, queryLinks))], { env: { ...process.env, BASE_URL: base } });
 
     assert.deepEqual(itemAt(received, 1).query, { page: '2', after: AWKWARD_TOKEN });

@@ -1,7 +1,7 @@
 // A small copy of the demo's API in memory, with two users, for the refusal tests. `faults` breaks it on purpose. Its
 // request contexts are stand-ins for Playwright's: each has a cookie jar of its own.
 import { get, text, there } from './helpers.ts';
-import { load } from './stand-in.ts';
+import { withLoaded } from './stand-in.ts';
 
 /** The options a refusal test gives a call, as Playwright's request context takes them. */
 interface CallOptions { method?: string; headers?: Record<string, string>; data?: unknown; maxRedirects?: number }
@@ -159,9 +159,10 @@ function contexts(site: Site, sent: SentCall[]) {
  * stopped) as one list `problems`, and the titles of its tests.
  */
 export async function runRefusals(script: string, site: Site, { env = {} }: { env?: Record<string, string> } = {}) {
-  const noted = await load(script, env);
   const sent: SentCall[] = [];
-  let error: unknown = null;
-  for (const { body } of noted.tests) error ??= await body({ playwright: { request: { newContext: contexts(site, sent) } } }).then(() => null, (failure: unknown) => failure);
-  return { sent, error, problems: [...noted.soft, ...(error ? [text(get(error, 'message'), 'the message of the error')] : [])], steps: noted.titles, tests: noted.tests.map(({ title }) => title), skippedTests: noted.skippedTests };
+  return withLoaded(script, env, async (noted) => {
+    let error: unknown = null;
+    for (const { body } of noted.tests) error ??= await body({ playwright: { request: { newContext: contexts(site, sent) } } }).then(() => null, (failure: unknown) => failure);
+    return { sent, error, problems: [...noted.soft, ...(error ? [text(get(error, 'message'), 'the message of the error')] : [])], steps: noted.titles, tests: noted.tests.map(({ title }) => title), skippedTests: noted.skippedTests };
+  });
 }

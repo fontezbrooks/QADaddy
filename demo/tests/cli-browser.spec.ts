@@ -91,7 +91,8 @@ async function record(
       await begin();
       await signIn(page);
       await use(page);
-      await sleep(500); // the last calls reach the panel
+      // the last calls reach the panel
+      await sleep(500);
       await toggle();
       await until(() => panel.locator("#save").isEnabled(), "the last click");
       text = await save();
@@ -332,7 +333,8 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
           create(page, "Door clock", "Create asset")
         ),
       });
-      const silent = await listen(() => {}); // never answers, so the run hangs at the first page
+      // never answers, so the run hangs at the first page
+      const silent = await listen(() => {});
       try {
         const { child, ended } = startRun(folder, ["clocks.har.json"], {
           QADADDY_PASSWORD: PASSWORD,

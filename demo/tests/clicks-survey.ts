@@ -87,7 +87,8 @@ export async function surveyLocators(page: Page): Promise<
     const result = await checkFound(page, item.locator, element).catch(
       (): Result => "wrong"
     );
-    const isThere = await element.evaluate((el) => el.isConnected); // the page can have drawn it anew meanwhile
+    // the page can have drawn it anew meanwhile
+    const isThere = await element.evaluate((el) => el.isConnected);
     if (result === "right" || isThere) {
       checked.push({ ...item, result });
     }
@@ -230,12 +231,13 @@ export async function surveyRows(
           : count === 0
             ? "none"
             : "several";
+      // drawn anew meanwhile
       if (
         result !== "right" &&
         !(await element.evaluate((el) => el.isConnected))
       ) {
         continue;
-      } // drawn anew meanwhile
+      }
     }
     checked.push({
       kind,

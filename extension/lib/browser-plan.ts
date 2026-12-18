@@ -150,9 +150,10 @@ function madeRecords(
   }
   const [sent, answer] = [parseJson(step.body), parseJson(step.responseBody)];
   const count = valuesAt(answer, path).length;
+  // a visit can be answered with all visits
   if (isGraphql(step)) {
     return count === 1 || isMadeBy(step, answer, path, typed);
-  } // a visit can be answered with all visits
+  }
   const isAgain = steps.some(
     (other, at) => at !== index && callOf(other) === callOf(step)
   );
@@ -268,9 +269,10 @@ function lastingLinks(
     ) {
       return [{ ...link, isUnsure: true }];
     }
+    // its place has to do
     if (before === -1) {
       return [link];
-    } // its place has to do
+    }
     return [
       {
         ...link,
@@ -420,12 +422,13 @@ export function planTest({
       ({ name }) => !ownSecrets.some((secret) => secret.name === name)
     ),
   ];
+  // the browser keeps its cookies itself
   const bases = origins.map((origin, index) => ({
     name: numbered("BASE_URL", index),
     origin,
     jar: null,
     cookie: null,
-  })); // the browser keeps its cookies itself
+  }));
   const placeOf = (action: Action): number =>
     steps.length + pages.indexOf(action);
   const placeOfId = (part: RowPart): number =>
@@ -470,9 +473,10 @@ export function planTest({
   return {
     ...plan,
     ...chosen,
+    // whose whole answers newId() compares
     given: new Set(
       used.filter(({ before }) => before !== undefined).flatMap(sourcesOf)
-    ), // whose whole answers newId() compares
+    ),
     placeOf,
     placeOfId,
     bases,

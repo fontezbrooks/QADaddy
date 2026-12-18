@@ -2,7 +2,8 @@
 
 import { get, listOf, parse } from "../../extension/test/helpers.ts";
 
-export const SETTLE_MS = 400; // a few reads of the recorder, which runs every 100 ms
+// a few reads of the recorder, which runs every 100 ms
+export const SETTLE_MS = 400;
 
 // ---------- small pages ----------
 
@@ -20,7 +21,7 @@ export const PAGES: Record<string, (url: URL) => string> = {
   "/leave": (url) =>
     `<a href="${url.searchParams.get("to")}">Pay elsewhere</a>`,
   "/search": () =>
-    '<label>Search <input name="q" oninput="fetch(`/api/search?q=${this.value}`)"></label><button onclick="fetch(`/api/buy`, { method: `POST` })">Buy</button>',
+    `<label>Search <input name="q" oninput="fetch(\`/api/search?q=\${this.value}\`)"></label><button onclick="fetch(\`/api/buy\`, { method: \`POST\` })">Buy</button>`,
   "/passwords":
     () => `<label>Plain <input name="a1" type="password"></label><button onclick="document.querySelector('[name=a1]').type = 'text'">Show</button>
     <label>Second <input name="a2" autocomplete="current-password"></label><label>Third <input name="userPassword"></label><label>Other <input name="other"></label>`,

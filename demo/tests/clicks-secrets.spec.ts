@@ -156,7 +156,8 @@ test(
       `${site.base}/passwords`,
       async ({ page, evals, begin, actions, seen }) => {
         await begin();
-        await page.click("button"); // shows the first one
+        // shows the first one
+        await page.click("button");
         for (const name of ["a1", "a2", "userPassword"]) {
           await page.click(`[name=${name}]`);
           await page.keyboard.type(`open-${name}-sesame`);
@@ -309,7 +310,8 @@ test(
         await begin();
         await page.getByRole("button", { name: "Stay" }).click();
         await toggle();
-        await seen('Click "Stay"'); // also the click just before Stop
+        // also the click just before Stop
+        await seen('Click "Stay"');
         await until(
           async () => !(await leftBehind(page)).recorder,
           "the recorder to go"

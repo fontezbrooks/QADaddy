@@ -256,8 +256,8 @@ test("links a bearer token in the base64 alphabet to the response that returned 
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.ok(ts.includes("{ authorization: `Bearer ${login1.accessToken}` }"));
-  assert.ok(bash.includes('-H "authorization: Bearer ${R1_ACCESSTOKEN}"'));
+  assert.ok(ts.includes(`{ authorization: \`Bearer \${login1.accessToken}\` }`));
+  assert.ok(bash.includes(`-H "authorization: Bearer \${R1_ACCESSTOKEN}"`));
   for (const script of [ts, bash]) {
     assert.ok(
       !script.includes("QADADDY_AUTHORIZATION") && !script.includes(token)
@@ -343,9 +343,9 @@ test("an id with a character that is special in a path is percent-encoded there"
   ]);
 
   assert.ok(
-    ts.includes("`${BASE_URL}/products/${encodeURIComponent(products1.id)}`")
+    ts.includes(`\`\${BASE_URL}/products/\${encodeURIComponent(products1.id)}\``)
   );
-  assert.ok(bash.includes('"${BASE_URL}/products/$(urlencode "${R1_ID}")"'));
+  assert.ok(bash.includes(`"\${BASE_URL}/products/$(urlencode "\${R1_ID}")"`));
   assert.match(bash, /^urlencode\(\)/m);
 });
 
@@ -427,7 +427,7 @@ test("both addresses are variables: the API as the base URL, the page as the Ori
   );
   assert.ok(
     bash.includes(
-      'R1=$(call -X POST "${BASE_URL}/posts" \\\n  -H "Origin: ${BASE_URL_2}")'
+      `R1=$(call -X POST "\${BASE_URL}/posts" \\\n  -H "Origin: \${BASE_URL_2}")`
     )
   );
   assert.match(
@@ -463,33 +463,33 @@ test("a token goes only to the address it was recorded for", () => {
 
   assert.ok(
     bash.includes(
-      '"${BASE_URL}/me" \\\n  -H "authorization: $QADADDY_AUTHORIZATION"'
+      `"\${BASE_URL}/me" \\\n  -H "authorization: $QADADDY_AUTHORIZATION"`
     )
   );
   assert.ok(
     bash.includes(
-      '"${BASE_URL_2}/events" \\\n  -H "authorization: $QADADDY_AUTHORIZATION_2"'
+      `"\${BASE_URL_2}/events" \\\n  -H "authorization: $QADADDY_AUTHORIZATION_2"`
     )
   );
   assert.ok(
     bash.includes(
-      '"${BASE_URL}/posts" \\\n  -H "authorization: $QADADDY_AUTHORIZATION"'
+      `"\${BASE_URL}/posts" \\\n  -H "authorization: $QADADDY_AUTHORIZATION"`
     )
   );
   assert.ok(
     bash.includes(
-      '"${BASE_URL_3}/config" \\\n  -H "authorization: $QADADDY_AUTHORIZATION"'
+      `"\${BASE_URL_3}/config" \\\n  -H "authorization: $QADADDY_AUTHORIZATION"`
     ),
     "one value sent to two addresses is one variable"
   );
   assert.ok(
     ts.includes(
-      "`${BASE_URL_2}/events`, { authorization: QADADDY_AUTHORIZATION_2 }"
+      `\`\${BASE_URL_2}/events\`, { authorization: QADADDY_AUTHORIZATION_2 }`
     )
   );
   assert.ok(
     open.bash.includes(
-      "QADADDY_AUTHORIZATION_2=${QADADDY_AUTHORIZATION_2:-'Bearer stats-token-2'}"
+      `QADADDY_AUTHORIZATION_2=\${QADADDY_AUTHORIZATION_2:-'Bearer stats-token-2'}`
     )
   );
   for (const script of [bash, ts]) {
@@ -509,15 +509,15 @@ test("the variable for a second address never takes the name of another header",
     const { bash } = generateBoth(steps, { redact: false });
 
     assert.ok(
-      bash.includes("QADADDY_X_API_KEY=${QADADDY_X_API_KEY:-'member-1'}")
+      bash.includes(`QADADDY_X_API_KEY=\${QADADDY_X_API_KEY:-'member-1'}`)
     );
     assert.ok(
       bash.includes('/b" \\\n  -H "x-api-key: $QADADDY_X_API_KEY_3"') &&
-        bash.includes("QADADDY_X_API_KEY_3=${QADADDY_X_API_KEY_3:-'stats-2'}")
+        bash.includes(`QADADDY_X_API_KEY_3=\${QADADDY_X_API_KEY_3:-'stats-2'}`)
     );
     assert.ok(
       bash.includes('/c" \\\n  -H "x-api-key-2: $QADADDY_X_API_KEY_2"') &&
-        bash.includes("QADADDY_X_API_KEY_2=${QADADDY_X_API_KEY_2:-'other-3'}")
+        bash.includes(`QADADDY_X_API_KEY_2=\${QADADDY_X_API_KEY_2:-'other-3'}`)
     );
   }
 });

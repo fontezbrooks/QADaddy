@@ -53,7 +53,8 @@ function expiryOf(token: string): number | null {
     );
     return typeof exp === "number" ? exp : null;
   } catch {
-    return null; // not a JWT
+    // not a JWT
+    return null;
   }
 }
 

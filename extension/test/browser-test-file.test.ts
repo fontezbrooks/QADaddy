@@ -272,7 +272,7 @@ test("the choices of a list that takes several are saved one by one, without the
 });
 
 test("hostile names stay inside their quotes", () => {
-  const hostile = "'\"`${process.exit(7)}\\ \n */ // é";
+  const hostile = `'"\`\${process.exit(7)}\\ \n */ // é`;
   const { text } = browserTest(
     recordingOf(
       [],

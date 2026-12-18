@@ -79,11 +79,13 @@ async function recordOnSite(
       await panel.fill("#origins", `${site.base}, ${api}`);
     }
     await begin();
-    await page.reload(); // what the page loaded before the recording is in no recorded answer
+    // what the page loaded before the recording is in no recorded answer
+    await page.reload();
     await page.getByRole("button").first().waitFor();
     await page.waitForLoadState("networkidle");
     await use(page);
-    await sleep(500); // the last calls reach the panel
+    // the last calls reach the panel
+    await sleep(500);
     await toggle();
     await until(() => panel.locator("#save").isEnabled(), "the last click");
     await panel.check("input[name=language][value=browser]");
@@ -246,7 +248,8 @@ test(
     try {
       const { text } = await recordPair(site);
       const folder = makeProject(text);
-      site.send = [gql("lists"), gql("count")]; // neither of the two
+      // neither of the two
+      site.send = [gql("lists"), gql("count")];
       site.answers = { list: { body: { data: { cards: null } } } };
       const { code, printed } = await play(folder, {}, [
         "--reporter=json",
@@ -273,7 +276,8 @@ test(
   "the only call of its name is taken, also when it asks for what another one asked for before, and so are two that ask for the same",
   { skip },
   async () => {
-    let isByDate = false; // the site remembers how the list was sorted
+    // the site remembers how the list was sorted
+    let isByDate = false;
     const toggling = await listen((call, response) => {
       if (call.url.startsWith("/api/")) {
         json(response, { names: [] });

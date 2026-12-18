@@ -10,7 +10,8 @@ import { harEntry } from "./helpers.ts";
 
 const API = "https://api.test";
 const START = Date.UTC(2026, 11, 14, 18);
-const ANSWER = btoa('{"id":1}'); // eyJpZCI6MX0=
+// eyJpZCI6MX0=
+const ANSWER = btoa('{"id":1}');
 
 const answerIn = (text: string) =>
   entryToStep(harEntry({ url: API, text, encoding: "base64" })).responseBody;

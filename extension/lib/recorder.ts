@@ -99,8 +99,10 @@ function recorder(
   makeLocatorOf: () => LocatorRules
 ): unknown[] {
   const SLOT: unique symbol = Symbol.for("QADaddy recorder");
-  const STORED = "qadaddy-recorder"; // the place in sessionStorage for events the page before could not hand over
-  const LEASE_MS = 90_000; // not read for this long: DevTools was closed. Chrome slows the timer of a hidden panel to one a minute
+  // the place in sessionStorage for events the page before could not hand over
+  const STORED = "qadaddy-recorder";
+  // not read for this long: DevTools was closed. Chrome slows the timer of a hidden panel to one a minute
+  const LEASE_MS = 90_000;
   const MAX_NAME = 80;
   const USED = [
     "button",
@@ -126,14 +128,17 @@ function recorder(
       "combobox",
     ].map((role) => `[role="${role}"]`),
   ].join(", ");
+  // `change` says what was chosen
   const BY_CHANGE =
-    'select, option, input[type="checkbox"], input[type="radio"]'; // `change` says what was chosen
+    'select, option, input[type="checkbox"], input[type="radio"]';
   const CONTROLS = "input, select, textarea, button";
   const BUTTON_INPUT =
     'input[type="submit"], input[type="button"], input[type="reset"], input[type="image"]';
   const PASSWORD_NAME = new RegExp(passwordNames, "i");
-  const SLOP_PX = 10; // a hand that moves less than this while it presses did not mean to move
-  const TAP_MS = 1000; // a tap gives its click within this time
+  // a hand that moves less than this while it presses did not mean to move
+  const SLOP_PX = 10;
+  // a tap gives its click within this time
+  const TAP_MS = 1000;
 
   // ---------- what the page gives, for the compiler ----------
 
@@ -205,7 +210,8 @@ function recorder(
         ? stored.events
         : [];
     } catch {
-      return []; // a page without storage, such as a sandboxed one
+      // a page without storage, such as a sandboxed one
+      return [];
     }
   };
 
@@ -221,11 +227,14 @@ function recorder(
   const listening = new AbortController();
   const pageId = Math.random();
   const refs = new WeakMap<Element, string>();
-  const typing = new WeakMap<EventTarget, Typing>(); // field -> { at, found } at the first key, and { value } at the last one
+  // field -> { at, found } at the first key, and { value } at the last one
+  const typing = new WeakMap<EventTarget, Typing>();
   let typingIn: AnyElement | null = null;
-  const passwords = new WeakSet<Element>(); // fields that were of the type password: a "show" button changes that
+  // fields that were of the type password: a "show" button changes that
+  const passwords = new WeakSet<Element>();
   const watchedRoots = new WeakSet<Node>();
-  let press: Press | null = null; // the last press of the mouse button: { el, at, x, y, isMouse, isHost, seen, hasMoved, labelClick, isDone }
+  // the last press of the mouse button: { el, at, x, y, isMouse, isHost, seen, hasMoved, labelClick, isDone }
+  let press: Press | null = null;
   let events = takeStored();
   let readAt = Date.now();
   let frame: Element | null = null;
@@ -302,7 +311,8 @@ function recorder(
     if (el.matches("input, select, textarea, iframe") || el.isContentEditable) {
       return "";
     }
-    const { innerText, textContent } = el; // innerText leaves hidden parts out, textContent does not
+    // innerText leaves hidden parts out, textContent does not
+    const { innerText, textContent } = el;
     return innerText ?? textContent;
   };
   const altOf = (image: AnyElement | null): unknown => image?.alt;
@@ -345,7 +355,8 @@ function recorder(
     try {
       return rules.locatorOf(el, options);
     } catch {
-      return undefined; // a page that changed what the rules need. The action is kept, and the browser test says what is missing
+      // a page that changed what the rules need. The action is kept, and the browser test says what is missing
+      return undefined;
     }
   };
   const findAgain = (el: Element): FoundAgain => {
@@ -667,7 +678,8 @@ function recorder(
   const onPageHide = (): void => {
     noteFrame();
     const unread = [...takeStored(), ...events];
-    events = []; // a page that comes back with the Back button still has this recorder
+    // a page that comes back with the Back button still has this recorder
+    events = [];
     if (unread.length === 0) {
       return;
     }

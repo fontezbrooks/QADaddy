@@ -268,7 +268,7 @@ test("names that are not field names make a lookup, and none of them is in the f
     "a.b",
     "é",
     "",
-    '"`${1}',
+    `"\`\${1}`,
     "room:7",
   ]) {
     const text = generate([

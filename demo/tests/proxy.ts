@@ -146,10 +146,13 @@ export async function brokenSite(
   fault: Fault
 ): Promise<Proxy> {
   const { hostname, port, host } = new URL(site.base);
-  const tokens = new Map<string | undefined, string>(); // the cookie of a session -> its CSRF token
-  const owners = new Map<string | undefined, { who: Who; room: Item }>(); // the id of a room -> { cookie, room }, or its key in place of the cookie
+  // the cookie of a session -> its CSRF token
+  const tokens = new Map<string | undefined, string>();
+  // the id of a room -> { cookie, room }, or its key in place of the cookie
+  const owners = new Map<string | undefined, { who: Who; room: Item }>();
   const given: string[] = [];
-  let session: string | null = null; // the cookie of the last session that was given out
+  // the cookie of the last session that was given out
+  let session: string | null = null;
 
   const ask = (call: Call, changed: OutgoingHttpHeaders = {}) =>
     new Promise<Answer>((resolve) => {

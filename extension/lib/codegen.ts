@@ -167,7 +167,7 @@ export function tsHeaders(
 
 /** The code that makes a new value. */
 export const tsNewValue = ({ isQuoted }: NewValue): string =>
-  isQuoted ? '`"${crypto.randomUUID()}"`' : "crypto.randomUUID()";
+  isQuoted ? `\`"\${crypto.randomUUID()}"\`` : "crypto.randomUUID()";
 /** A `const` for each value that is new in each run. It belongs into the function that sends the calls, which can run more than once. */
 export const tsNewValues = ({ newValues }: Plan): string[] =>
   newValues.length === 0
@@ -224,7 +224,7 @@ export const tsMissing = (plan: Plan, redact: boolean): string[] =>
   requiredNames(plan, redact).length > 0
     ? [
         "function missing(name: string): never {",
-        "  throw new Error(`Set the ${name} environment variable (its recorded value was redacted).`);",
+        `  throw new Error(\`Set the \${name} environment variable (its recorded value was redacted).\`);`,
         "}",
         "",
       ]
@@ -240,11 +240,11 @@ const tsJar = (jars: PlannedBase[]): string[] => [
   "",
   "// The Cookie header for a request: the cookies of its origin that have not expired and whose path covers the URL.",
   "function cookiesFor(url: URL): string {",
-  "  const covers = (path: string) => url.pathname === path || url.pathname.startsWith(path.endsWith('/') ? path : `${path}/`);",
+  `  const covers = (path: string) => url.pathname === path || url.pathname.startsWith(path.endsWith('/') ? path : \`\${path}/\`);`,
   "  return [...(jars.get(url.origin)?.values() ?? [])]",
   "    .filter(({ path, expires }) => expires > Date.now() && covers(path))",
   "    .sort((a, b) => b.path.length - a.path.length) // the longest path first, as a browser sends them",
-  "    .map(({ name, value }) => `${name}=${value}`)",
+  `    .map(({ name, value }) => \`\${name}=\${value}\`)`,
   "    .join('; ');",
   "}",
   "",
@@ -256,14 +256,14 @@ const tsJar = (jars: PlannedBase[]): string[] => [
   "    const [pair, ...attributes] = line.split(';').map((part) => part.trim());",
   "    const equals = pair.indexOf('=');",
   "    if (equals < 1) continue;",
-  "    const attribute = (wanted: string) => attributes.find((item) => item.toLowerCase().startsWith(`${wanted}=`))?.slice(wanted.length + 1);",
+  `    const attribute = (wanted: string) => attributes.find((item) => item.toLowerCase().startsWith(\`\${wanted}=\`))?.slice(wanted.length + 1);`,
   "    const maxAge = Number(attribute('max-age'));",
   "    const expires = Number.isNaN(maxAge) ? Date.parse(attribute('expires') ?? '') : Date.now() + maxAge * 1000;",
   "    const given = attribute('path');",
   "    const path = given?.startsWith('/') ? given : url.pathname.slice(0, url.pathname.lastIndexOf('/')) || '/';",
   "    const name = pair.slice(0, equals);",
-  "    if (expires <= Date.now()) jar.delete(`${name} ${path}`);",
-  "    else jar.set(`${name} ${path}`, { name, value: pair.slice(equals + 1), path, expires: Number.isNaN(expires) ? Infinity : expires });",
+  `    if (expires <= Date.now()) jar.delete(\`\${name} \${path}\`);`,
+  `    else jar.set(\`\${name} \${path}\`, { name, value: pair.slice(equals + 1), path, expires: Number.isNaN(expires) ? Infinity : expires });`,
   "  }",
   "}",
   "",
@@ -283,7 +283,7 @@ const tsExpiry = (plan: Plan, redact: boolean): string[] => [
   "    try {",
   "      const { exp } = JSON.parse(atob(value.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));",
   "      if (typeof exp !== 'number' || exp <= 0 || exp * 1000 > Date.now()) return '';",
-  "      return `\\nThe token in ${name} expired at ${new Date(exp * 1000).toISOString().replace(/\\.\\d+/, '')}. ${renewal}`;",
+  `      return \`\\nThe token in \${name} expired at \${new Date(exp * 1000).toISOString().replace(/\\.\\d+/, '')}. \${renewal}\`;`,
   "    } catch {",
   "      return ''; // not a token that says when it expires",
   "    }",
@@ -343,7 +343,7 @@ export function generateTypeScript(
           "  const response = await fetch(url, { method, headers, body: payload });",
         ]),
     "  const text = await response.text();",
-    `  if (!response.ok) throw new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : "url"}} failed with \${response.status}: \${text}${expires ? "${[401, 403].includes(response.status) ? expiredToken(headers) : ''}" : ""}\`);`,
+    `  if (!response.ok) throw new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : "url"}} failed with \${response.status}: \${text}${expires ? `\${[401, 403].includes(response.status) ? expiredToken(headers) : ''}` : ""}\`);`,
     "  try {",
     "    return JSON.parse(text);",
     "  } catch {",

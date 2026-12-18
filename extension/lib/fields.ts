@@ -106,7 +106,8 @@ export function responseShapes(
   if (skipped.has(WHOLE)) {
     return steps.map(() => null);
   }
-  const answers = new Map<string, Json[]>(); // call -> the JSON values it was answered with
+  // call -> the JSON values it was answered with
+  const answers = new Map<string, Json[]>();
   const keys = steps.map((step) => {
     const value =
       step.leftOut || isRedirect(step)
@@ -161,11 +162,11 @@ export const FIELD_CHANGES = [
   "  const same: any[] = found.filter(isSame);",
   `  if (same.length === 0) return [\`\${path || ${JSON.stringify(WHOLE)}} is \${[...new Set(found.map(kindOf))].join(' or ')}, recorded as \${kind}\`];`,
   "  if (typeof recorded === 'string') return [];",
-  "  if (kind === 'list') return recorded.length === 0 ? [] : fieldChanges(same.flat(), recorded[0], `${path}[]`);",
+  `  if (kind === 'list') return recorded.length === 0 ? [] : fieldChanges(same.flat(), recorded[0], \`\${path}[]\`);`,
   "  return Object.entries(recorded).flatMap(([name, shape]) => {",
-  "    const place = path === '' ? name : `${path}.${name}`;",
+  `    const place = path === '' ? name : \`\${path}.\${name}\`;`,
   "    const having = same.filter((value) => Object.hasOwn(value, name));",
-  "    return having.length === 0 ? [`${place} is missing`] : fieldChanges(having.map((value) => value[name]), shape, place);",
+  `    return having.length === 0 ? [\`\${place} is missing\`] : fieldChanges(having.map((value) => value[name]), shape, place);`,
   "  });",
   "}",
   "",

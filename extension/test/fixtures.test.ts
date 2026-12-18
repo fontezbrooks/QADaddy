@@ -57,7 +57,8 @@ for (const [name, load] of Object.entries({
 test("fixture demo-signin: the sign-in sends the password of the demo user, and its answer holds a token", () => {
   const signIn = itemAt(loadDemoSteps(), 0);
 
-  assert.equal(get(parse(String(signIn.body)), "password"), "demo-password"); // printed in demo/README.md, so no secret
+  // printed in demo/README.md, so no secret
+  assert.equal(get(parse(String(signIn.body)), "password"), "demo-password");
   assert.equal(typeof get(answerOf(signIn), "token"), "string");
 });
 

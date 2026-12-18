@@ -601,7 +601,7 @@ export function generateRefusalTest(
       ...(hasOthers
         ? [
             "",
-            "if (run.untested.length > 0) report('not checked', `NOT tested as another user: ${run.untested.join('; ')}.\\n${run.problem}`);",
+            `if (run.untested.length > 0) report('not checked', \`NOT tested as another user: \${run.untested.join('; ')}.\\n\${run.problem}\`);`,
           ]
         : []),
     ]),

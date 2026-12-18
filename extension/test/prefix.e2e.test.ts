@@ -63,7 +63,8 @@ import {
 } from "./refusal-recordings.ts";
 import { answer, play, withLoaded } from "./stand-in.ts";
 
-const RAN = "ran-a-command"; // the file that a command in a name would make
+// the file that a command in a name would make
+const RAN = "ran-a-command";
 const CONNECT = harEntry({
   method: "POST",
   url: `${API}/connect`,
@@ -161,7 +162,8 @@ const scriptOf = (
 };
 
 async function start(program: string, script: string, env: Env): Promise<Ran> {
-  const file = join(dir, `${randomUUID()}.mts`); // bash does not look at the name
+  // bash does not look at the name
+  const file = join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
   const ended: unknown = await promisify(execFile)(program, [file], {
     cwd: dir,
@@ -327,9 +329,10 @@ for (const [kind, { run, given, skip }] of Object.entries(KINDS)) {
     }
   );
 
+  // its values are typed into a page: demo/tests/cli-browser.spec.ts does that
   if (kind === "browser") {
     continue;
-  } // its values are typed into a page: demo/tests/cli-browser.spec.ts does that
+  }
   test(
     `${kind}: the site gets the values of the new names, and the recorded address when none is set`,
     { skip },

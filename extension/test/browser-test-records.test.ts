@@ -40,7 +40,7 @@ test("a row of a record that was made in the recording is found by the id of thi
   assert.ok(
     doneIn(text, 'Click "Add"').includes(
       [
-        '    const row = page.locator("li").filter({ hasText: `${rooms1.data.id}` });',
+        `    const row = page.locator("li").filter({ hasText: \`\${rooms1.data.id}\` });`,
         '    await showRow(row, page.locator("li"));',
         '    await row.getByRole("button", { name: "Add", exact: true }).click();',
       ].join("\n")
@@ -71,12 +71,12 @@ test("a record that was there before is found again by its own id, in its row an
   );
 
   assert.ok(
-    text.includes('page.locator(`tr[data-id*="${QADADDY_ROOM_ID}"]`)'),
+    text.includes(`page.locator(\`tr[data-id*="\${QADADDY_ROOM_ID}"]\`)`),
     text
   );
   assert.ok(
     text.includes(
-      "`DELETE ${BASE_URL}/api/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}`"
+      `\`DELETE \${BASE_URL}/api/rooms/\${encodeURIComponent(QADADDY_ROOM_ID)}\``
     ),
     text
   );
@@ -177,13 +177,13 @@ test("a row in a row, an id in a link, and a row that is clicked itself", () => 
 
   assert.ok(
     nested.includes(
-      'page.locator("li").filter({ hasText: `${rooms1.data.id}` }).locator("[role=\\"listitem\\"]").filter({ has: page.locator(`[href*="${assets2.data.id}"]`) });'
+      `page.locator("li").filter({ hasText: \`\${rooms1.data.id}\` }).locator("[role=\\"listitem\\"]").filter({ has: page.locator(\`[href*="\${assets2.data.id}"]\`) });`
     ),
     nested
   );
   assert.ok(
     whole.includes(
-      'const row = page.locator(`a[href*="${rooms1.data.id}"]`);'
+      `const row = page.locator(\`a[href*="\${rooms1.data.id}"]\`);`
     ) && whole.includes("await row.click();"),
     whole
   );
@@ -223,7 +223,7 @@ test("of a row the file keeps the ids that an earlier answer returned, and nothi
     { rows: [] },
     { rows: [{ kind: 'li"] ,x', in: "text", id: ID }] },
     { rows: [{ kind: "li", in: "onclick", id: ID }] },
-    { rows: [{ kind: "li", in: "text", id: "`${x}`" }] },
+    { rows: [{ kind: "li", in: "text", id: `\`\${x}\`` }] },
   ];
   for (const row of bad) {
     const log = recordOf(get(parse(text), "log"), "the log");
@@ -403,7 +403,7 @@ test("a record of a list that nobody had read before a write to its address is f
     ]
   );
 
-  assert.ok(text.includes("filter({ hasText: `${rooms2.data[0].id}` })"), text);
+  assert.ok(text.includes(`filter({ hasText: \`\${rooms2.data[0].id}\` })`), text);
 });
 
 test("a read that an address needs is sent after the write that ended last, and not after the one that began last", () => {
@@ -424,7 +424,7 @@ test("a read that an address needs is sent after the write that ended last, and 
 
   assert.ok(
     text.includes(
-      "[`POST ${BASE_URL}/api/rooms`, `POST ${BASE_URL}/api/audit`, { call: `GET ${BASE_URL}/api/rooms`, isNeeded: true, after: 0 }]"
+      `[\`POST \${BASE_URL}/api/rooms\`, \`POST \${BASE_URL}/api/audit\`, { call: \`GET \${BASE_URL}/api/rooms\`, isNeeded: true, after: 0 }]`
     ),
     text
   );

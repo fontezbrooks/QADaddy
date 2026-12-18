@@ -56,7 +56,8 @@ import {
 import { build, start } from "./site.ts";
 import type { Site } from "./site.ts";
 
-const SIGN_INS_IN_A_ROW = 5; // more than Better Auth's default of 3 per 10 seconds
+// more than Better Auth's default of 3 per 10 seconds
+const SIGN_INS_IN_A_ROW = 5;
 
 // The recording as if it had started after the sign-in.
 const steps = loadCsrfSessionSteps();

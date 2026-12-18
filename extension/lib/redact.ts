@@ -94,7 +94,8 @@ const decodeQuery = (raw: string): string =>
 /** What the group `group` of `pattern`, which matches any text, finds in `text`. */
 const groupOf = (pattern: RegExp, text: string, group: number): string =>
   expected(pattern.exec(text)?.[group], "a match");
-const PARAMETER = /^([^=]*=?)(.*)$/s; // the name with its "=", and the value
+// the name with its "=", and the value
+const PARAMETER = /^([^=]*=?)(.*)$/s;
 
 // `isField(at)` says whether the engine takes the parameter at that index for a secret.
 function cleanUrl(
@@ -116,9 +117,10 @@ function cleanUrl(
     .slice(1)
     .split("&")
     .map((parameter) => {
+      // URLSearchParams does not count these
       if (parameter === "") {
         return parameter;
-      } // URLSearchParams does not count these
+      }
       at += 1;
       const name = groupOf(PARAMETER, parameter, 1);
       return `${visit.known(name)}${recode(groupOf(PARAMETER, parameter, 2), decodeQuery, encodePercent, fieldCleaner(name, isField(at), visit))}`;

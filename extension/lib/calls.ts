@@ -21,7 +21,8 @@ const IS_TIME =
   /\d{4}-\d\d-\d\d|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{1,2}:\d\d|^1\d{9}(\d{3})?$|^0\.\d{8,}$/;
 const HAS_UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
 const IS_PLACE_IN_LIST = /cursor|(^|\.)(after|before)$/i;
-const STAND_IN = /qadaddy-redacted-\d/; // redact.ts puts it where a secret was
+// redact.ts puts it where a secret was
+const STAND_IN = /qadaddy-redacted-\d/;
 const CHANGES = "~";
 const MAX_TEXT = 60;
 
@@ -268,10 +269,10 @@ export const ASKS_FOR = [
   "function asksFor(request: Request, wanted: Record<string, string>): boolean {",
   "  const found = new Map<string, string>();",
   "  const add = (path: string, value: unknown) => {",
-  "    if (value !== null && typeof value === 'object') for (const [key, item] of Object.entries(value)) add(path === '' ? key : `${path}.${key}`, item);",
-  "    else if (value !== null && value !== undefined) found.set(path, found.has(path) ? `${found.get(path)},${value}` : String(value));",
+  `    if (value !== null && typeof value === 'object') for (const [key, item] of Object.entries(value)) add(path === '' ? key : \`\${path}.\${key}\`, item);`,
+  `    else if (value !== null && value !== undefined) found.set(path, found.has(path) ? \`\${found.get(path)},\${value}\` : String(value));`,
   "  };",
-  "  for (const [name, value] of new URL(request.url()).searchParams) add(`?${name}`, value);",
+  `  for (const [name, value] of new URL(request.url()).searchParams) add(\`?\${name}\`, value);`,
   "  const body = request.postData() ?? '';",
   "  try {",
   "    add('', JSON.parse(body));",

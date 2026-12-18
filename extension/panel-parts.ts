@@ -18,7 +18,8 @@ import type {
 } from "./lib/types.ts";
 
 const MAX_VALUE_CHARS = 18;
-const DOWNLOAD_MS = 10_000; // how long the address of a download stays valid
+// how long the address of a download stays valid
+const DOWNLOAD_MS = 10_000;
 
 /** The element of panel.html with this id, of this kind. Without it the panel cannot work, so it says at once which one is missing. */
 function element<T extends HTMLElement>(id: string, kind: new () => T): T {

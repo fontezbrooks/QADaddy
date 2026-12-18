@@ -234,9 +234,10 @@ export const addEvents = (
 function variableOf(field: string): string {
   const keys = field.split(/[[\]]+/).filter(Boolean);
   const nearest = keys.findLastIndex((key) => SECRET_FIELD.test(key));
+  // -1 takes the last one
   return keys.length === 0
     ? `${PREFIX}PASSWORD`
-    : fieldVariable(keys.slice(nearest)); // -1 takes the last one
+    : fieldVariable(keys.slice(nearest));
 }
 
 /**

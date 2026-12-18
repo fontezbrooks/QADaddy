@@ -76,7 +76,8 @@ const NOISE_RESOURCE_TYPES = ["document", "script", "stylesheet"];
 // The seeded user's password. Local test credentials, printed in the README; not a secret.
 const DEMO_PASSWORD = "demo-password";
 const DEVTOOLS_TIMEOUT_MS = 15_000;
-const SETTLE_MS = 2000; // lets the last list refreshes finish and reach the extension
+// lets the last list refreshes finish and reach the extension
+const SETTLE_MS = 2000;
 const POLL_MS = 200;
 
 interface DevToolsClient {

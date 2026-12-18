@@ -30,7 +30,8 @@ import {
 
 const API = "https://api.test";
 const FILES = "https://files.test";
-const RECORDED_TOKEN = "Bearer demo-token"; // in the recording of the demo page
+// in the recording of the demo page
+const RECORDED_TOKEN = "Bearer demo-token";
 const JSON_TYPE = { name: "Content-Type", value: "application/json" };
 
 const missingTools = ["bash", "curl", "jq"].filter((tool) => {
@@ -109,7 +110,8 @@ async function start(
   { env = { BASE_URL: base }, redact = true, replies = [] }: Start = {}
 ) {
   const script = generate(steps, correlate(steps).links, { redact });
-  const file = join(dir, `${randomUUID()}.mts`); // bash does not look at the name
+  // bash does not look at the name
+  const file = join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script, { mode: 0o755 });
   answers = replies;
   const [program, ...args] = [...command, file];
@@ -147,12 +149,13 @@ const LANGUAGES: [
   skip: string | false,
 ][] = [
   ["TypeScript", generateTypeScript, [process.execPath], false],
+  // started by its first line
   [
     "bash",
     generateBash,
     [],
     missingTools.length > 0 ? `needs ${missingTools.join(", ")}` : false,
-  ], // started by its first line
+  ],
 ];
 for (const [language, generate, command, skip] of LANGUAGES) {
   test(
@@ -363,7 +366,7 @@ for (const [language, generate, command, skip] of LANGUAGES) {
     `${language}: a body with quotes, backticks and \${ in it arrives as it was recorded`,
     { skip },
     async () => {
-      const body = { note: 'it\'s `new` "${x}" $(id)' };
+      const body = { note: `it's \`new\` "\${x}" $(id)` };
 
       await start(generate, command, [
         makeStep({ method: "POST", url: `${API}/orders`, body }),

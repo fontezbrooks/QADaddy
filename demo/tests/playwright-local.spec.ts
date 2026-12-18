@@ -256,7 +256,7 @@ test("an expired token is named with the command that passes a new one", async (
 });
 
 test("bodies and hostile names arrive as recorded, with the recorded type", async () => {
-  const hostile = "'\"`${process.exit(7)}\\ \r\n */ // é";
+  const hostile = `'"\`\${process.exit(7)}\\ \r\n */ // é`;
   const url = new URL(`${API}/it's/\`\${1}\``);
   url.searchParams.set(hostile, hostile);
   const typed = (type: string, body: string, path: string): Step => ({

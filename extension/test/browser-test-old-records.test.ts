@@ -296,7 +296,7 @@ test("a secret that was typed and stands in an opened address too has one variab
 
   assert.equal(text.match(/const QADADDY_PASSWORD\w* = /g)?.length, 1);
   assert.ok(
-    text.includes("/welcome?password=${encodeURIComponent(QADADDY_PASSWORD)}`"),
+    text.includes(`/welcome?password=\${encodeURIComponent(QADADDY_PASSWORD)}\``),
     text
   );
 });
@@ -344,11 +344,11 @@ test("a record that was there before is one variable, with the recorded id as it
   });
   assert.doesNotMatch(codeOf(text), new RegExp(`${ID}|${OTHER_ID}`));
   for (const part of [
-    "filter({ hasText: `${QADADDY_ROOM_ID}` })",
-    'locator(`tr[data-id*="${QADADDY_ROOM_ID}"]`)',
-    "`GET ${BASE_URL}/api/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}`",
-    "`DELETE ${BASE_URL}/api/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}/assets/${encodeURIComponent(QADADDY_ASSET_ID)}`",
-    "page.goto(`${BASE_URL}/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}?from=${encodeURIComponent(QADADDY_ROOM_ID)}#/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}/edit`)",
+    `filter({ hasText: \`\${QADADDY_ROOM_ID}\` })`,
+    `locator(\`tr[data-id*="\${QADADDY_ROOM_ID}"]\`)`,
+    `\`GET \${BASE_URL}/api/rooms/\${encodeURIComponent(QADADDY_ROOM_ID)}\``,
+    `\`DELETE \${BASE_URL}/api/rooms/\${encodeURIComponent(QADADDY_ROOM_ID)}/assets/\${encodeURIComponent(QADADDY_ASSET_ID)}\``,
+    `page.goto(\`\${BASE_URL}/rooms/\${encodeURIComponent(QADADDY_ROOM_ID)}?from=\${encodeURIComponent(QADADDY_ROOM_ID)}#/rooms/\${encodeURIComponent(QADADDY_ROOM_ID)}/edit\`)`,
   ]) {
     assert.ok(text.includes(part), `${part}\n${text}`);
   }
@@ -466,14 +466,14 @@ test("an id is written into an address the way it was recorded there, and as it 
   assert.deepEqual(recordsIn(text), { QADADDY_ROOM_ID: id });
   assert.ok(
     text.includes(
-      "`GET ${BASE_URL}/api/rooms/${encodeURI(QADADDY_ROOM_ID)}`"
+      `\`GET \${BASE_URL}/api/rooms/\${encodeURI(QADADDY_ROOM_ID)}\``
     ) &&
       text.includes(
-        "`GET ${BASE_URL}/api/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}`"
+        `\`GET \${BASE_URL}/api/rooms/\${encodeURIComponent(QADADDY_ROOM_ID)}\``
       ),
     text
   );
-  assert.ok(text.includes("hasText: `${QADADDY_ROOM_ID}`"), text);
+  assert.ok(text.includes(`hasText: \`\${QADADDY_ROOM_ID}\``), text);
 });
 
 test("a locator that holds the id of its record takes the same id as the row", () => {
@@ -501,11 +501,11 @@ test("a locator that holds the id of its record takes the same id as the row", (
   );
 
   assert.ok(
-    old.includes('row.locator(`a[href="/rooms/${QADADDY_ROOM_ID}"]`)'),
+    old.includes(`row.locator(\`a[href="/rooms/\${QADADDY_ROOM_ID}"]\`)`),
     old
   );
   assert.ok(
-    made.includes('row.locator(`a[href="/rooms/${rooms1.data.id}"]`)'),
+    made.includes(`row.locator(\`a[href="/rooms/\${rooms1.data.id}"]\`)`),
     made
   );
 });
@@ -527,7 +527,7 @@ test("when the id of one record begins with the id of another, a locator takes t
     QADADDY_ROOM_ID_2: "1234567",
   });
   assert.ok(
-    text.includes('page.locator(`a[href="/rooms/${QADADDY_ROOM_ID_2}"]`)'),
+    text.includes(`page.locator(\`a[href="/rooms/\${QADADDY_ROOM_ID_2}"]\`)`),
     text
   );
 });

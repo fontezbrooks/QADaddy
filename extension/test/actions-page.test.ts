@@ -31,7 +31,7 @@ import { harEntry, itemAt, there } from "./helpers.ts";
 // ---------- what a page can send: an event is only as good as the page it comes from ----------
 
 // Ends a string, a template literal and a comment, also with the line breaks that are none to everybody.
-const ODD_TEXT = "leaked\"'`${leaked()}\\\n\r  leaked(); */ leaked();";
+const ODD_TEXT = `leaked"'\`\${leaked()}\\\n\r  leaked(); */ leaked();`;
 const NO_TEXT: unknown[] = [
   5,
   true,
@@ -154,7 +154,7 @@ test("an event of a page that has no address is refused, and Save and the browse
 });
 
 test("a method is text in the browser test: in what a step waits for, and in the comment on a call that is not checked", () => {
-  const method = "GET`${leaked()}`\nLEAKED()";
+  const method = `GET\`\${leaked()}\`\nLEAKED()`;
   const entries = [
     harEntry({ method, url: `${SITE}/api/rooms`, second: 2 }),
     harEntry({ method, url: `${SITE}/api/late`, second: 20 }),
@@ -168,7 +168,7 @@ test("a method is text in the browser test: in what a step waits for, and in the
 
   assert.ok(
     text.includes(
-      "answersTo(calls, [`GET\\`\\${LEAKED()}\\`\nLEAKED() ${BASE_URL}/api/rooms`]"
+      `answersTo(calls, [\`GET\\\`\\\${LEAKED()}\\\`\nLEAKED() \${BASE_URL}/api/rooms\`]`
     ),
     text
   );
@@ -352,6 +352,7 @@ for (const [what, events] of Object.entries(WITH_TEXT)) {
     ]);
 
     assert.doesNotMatch(codeOf(text), /leaked/);
-    assert.doesNotMatch(run?.command ?? "", /leaked/); // there is no test when no locator is left
+    // there is no test when no locator is left
+    assert.doesNotMatch(run?.command ?? "", /leaked/);
   });
 }

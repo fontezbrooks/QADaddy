@@ -152,7 +152,8 @@ function savedEntry(entry: Entry): SavedEntry {
       httpVersion: request.httpVersion ?? "",
       headers: plainHeaders(request.headers),
       queryString: [],
-      cookies: [], // the Cookie and Set-Cookie headers hold them
+      // the Cookie and Set-Cookie headers hold them
+      cookies: [],
       headersSize: -1,
       bodySize: -1,
       ...(step.body === null

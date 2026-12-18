@@ -389,7 +389,8 @@ test(
   { skip: process.platform === "win32" ? "needs ps" : false },
   async () => {
     const folder = makeProject();
-    const silent = await listen(() => {}); // never answers, so the run hangs at step 1
+    // never answers, so the run hangs at step 1
+    const silent = await listen(() => {});
     try {
       const { child, ended } = startRun(folder, ["recordings/csrf.har.json"], {
         QADADDY_PASSWORD: PASSWORD,

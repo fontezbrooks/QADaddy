@@ -191,13 +191,14 @@ export async function play(
         headers: options?.headers ?? {},
         data: options?.data,
       };
+      // as Playwright does
       for (const [name, value] of Object.entries(call.headers)) {
         if (typeof value !== "string") {
           throw new TypeError(
             `headers.${name}: expected string, got ${typeof value}`
           );
         }
-      } // as Playwright does
+      }
       sent.push(call);
       return reply(call, sent.length - 1);
     };

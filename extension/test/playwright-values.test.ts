@@ -57,7 +57,7 @@ test("a chain that cannot be replayed fails with the reason before its first req
 
 // ---------- recorded values are data ----------
 
-const HOSTILE = "'\"`${globalThis.pwned = 1}\\ \r\n */ // </script>";
+const HOSTILE = `'"\`\${globalThis.pwned = 1}\\ \r\n */ // </script>`;
 
 test("quotes, backticks, ${, backslashes and line breaks in any recorded value arrive unchanged", async () => {
   const boundary = "XX";
@@ -68,7 +68,7 @@ test("quotes, backticks, ${, backslashes and line breaks in any recorded value a
     makeStep({
       url: url.href,
       method: "POST",
-      headers: [JSON_TYPE, { name: "X-Note", value: "'\"`${1}\\" }],
+      headers: [JSON_TYPE, { name: "X-Note", value: `'"\`\${1}\\` }],
       body: { [HOSTILE]: [HOSTILE], operationName: HOSTILE },
       response: { [HOSTILE]: ID },
     }),
@@ -105,7 +105,7 @@ test("quotes, backticks, ${, backslashes and line breaks in any recorded value a
   assert.equal(globalThis.pwned, undefined);
   assert.equal(new URL(itemAt(sent, 0).url).searchParams.get(HOSTILE), HOSTILE);
   assert.equal(new URL(itemAt(sent, 0).url).pathname, url.pathname);
-  assert.equal(itemAt(sent, 0).headers["X-Note"], "'\"`${1}\\");
+  assert.equal(itemAt(sent, 0).headers["X-Note"], `'"\`\${1}\\`);
   assert.deepEqual(itemAt(sent, 0).data, {
     [HOSTILE]: [HOSTILE],
     operationName: HOSTILE,
@@ -153,7 +153,7 @@ test("every method is sent, also one Playwright has no function for, and a step 
     methods
   );
   assert.ok(
-    text.includes("await request.get(`${BASE_URL}/a`).catch(reasonOnly);")
+    text.includes(`await request.get(\`\${BASE_URL}/a\`).catch(reasonOnly);`)
   );
 });
 

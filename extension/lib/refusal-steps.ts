@@ -159,9 +159,10 @@ function isPlainField(field: RequestField): boolean {
   if (!keys.every(isPlainName)) {
     return false;
   }
+  // "?x7Kp": the name itself can be a code
   if (value === "") {
     return /^[a-z_-]+$/i.test(name);
-  } // "?x7Kp": the name itself can be a code
+  }
   if (name === "operationName") {
     return /^\w+$/.test(String(value));
   }
@@ -554,7 +555,8 @@ export function readSteps(steps: Step[], links: Link[], plan: Plan): Facts {
     !isHarmless(stepAt(index));
   /** For each step what its cookies say: 'none', 'everybody' (only such as everybody gets), or 'unknown'. */
   const cookiesSay = (() => {
-    const given = new Map<string, Set<string>>(); // address -> the names of the cookies that everybody gets
+    // address -> the names of the cookies that everybody gets
+    const given = new Map<string, Set<string>>();
     return steps.map((step, index) => {
       const known = given.get(originOf(step)) ?? new Set<string>();
       const sent = cookieNames(step);

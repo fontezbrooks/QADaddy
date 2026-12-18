@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript, isHardCodedHeader } from '../lib/codegen.ts';
+import type { Step } from '../lib/types.ts';
 import { loadSteps, makeStep } from './helpers.ts';
 
 const API = 'https://api.test';
@@ -11,10 +12,10 @@ const TOKEN = '3c3fed2d0c3e95aea990f8d2c37331dc';
 const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiJ9.c2lnbmF0dXJl';
 const JSON_TYPE = { name: 'Content-Type', value: 'application/json' };
 
-const generateBoth = (steps, options, links = correlate(steps).links) =>
+const generateBoth = (steps: Step[], options?: { redact?: boolean }, links = correlate(steps).links) =>
   ({ ts: generateTypeScript(steps, links, options), bash: generateBash(steps, links, options) });
 
-const csrfChain = () => [
+const csrfChain = (): [Step, Step, Step] => [
   makeStep({ url: `${API}/csrf`, response: { data: { csrfToken: TOKEN } } }),
   makeStep({ url: `${API}/csrf`, response: { data: { csrfToken: TOKEN } } }),
   makeStep({ method: 'POST', url: `${API}/things`, headers: [JSON_TYPE, { name: 'X-CSRF-Token', value: TOKEN }], body: { name: 'a' }, response: { id: 1 } }),

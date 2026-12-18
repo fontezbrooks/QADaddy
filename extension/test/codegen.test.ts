@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { generateBash, generateTypeScript } from '../lib/codegen.ts';
-import { loadSteps, loadWriteSteps, makeStep, responseId } from './helpers.ts';
+import type { Step } from '../lib/types.ts';
+import { itemAt, loadSteps, loadWriteSteps, makeStep, responseId, there } from './helpers.ts';
 
 const API = 'https://api.test';
 const AUTH = { name: 'Authorization', value: 'Bearer demo-token' };
 const JSON_TYPE = { name: 'Content-Type', value: 'application/json' };
 
-const generateBoth = (steps, options) => {
+const generateBoth = (steps: Step[], options?: { redact?: boolean }) => {
   const { links } = correlate(steps);
   return { ts: generateTypeScript(steps, links, options), bash: generateBash(steps, links, options) };
 };
@@ -72,7 +73,7 @@ test('an unticked link is left out, so that value stays hard-coded', () => {
 
   const ts = generateTypeScript(steps, bodyOnly);
 
-  assert.ok(ts.includes(`\${BASE_URL}/api/rooms/${responseId(steps[1])}/assets`));
+  assert.ok(ts.includes(`\${BASE_URL}/api/rooms/${responseId(itemAt(steps, 1))}/assets`));
   assert.ok(ts.includes('{ assetId: assets1.data.id }'));
 });
 
@@ -178,7 +179,7 @@ test('a linked value is never treated as a secret: correlation wins', () => {
   ];
   const { links } = correlate(steps);
 
-  const linked = [generateTypeScript(steps, links), generateBash(steps, links)];
+  const linked: [ts: string, bash: string] = [generateTypeScript(steps, links), generateBash(steps, links)];
   const unticked = [generateTypeScript(steps, []), generateBash(steps, [])];
 
   assert.equal(links.length, 2);
@@ -205,7 +206,7 @@ test('two different secret fields get two variables; one value under one name ge
   const { ts, bash } = generateBoth(steps);
 
   assert.ok(ts.includes('{ currentPassword: CURRENT_PASSWORD, newPassword: NEW_PASSWORD }'));
-  assert.equal(ts.match(/\{ password: PASSWORD \}/g).length, 2, 'the same value under the same name shares a variable');
+  assert.equal(there(ts.match(/\{ password: PASSWORD \}/g), 'the bodies').length, 2, 'the same value under the same name shares a variable');
   assert.ok(ts.includes('{ password: PASSWORD_2 }'), 'a different value under the same name gets its own variable');
   assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['CURRENT_PASSWORD', 'NEW_PASSWORD', 'PASSWORD', 'PASSWORD_2']);
   for (const script of [ts, bash]) assert.doesNotMatch(script, /old-pw|new-pw|admin-pw/);
@@ -252,7 +253,7 @@ test('a secret field never takes the name of a variable the bash script uses for
 // ---------- no recorded value is code: recorded-values.e2e.test.ts tries every field, these say how it looks ----------
 
 test('a method of letters stays as it is in the bash script, and one with a sign that means something to bash is quoted', () => {
-  const methodOf = (method) => /^R1=\$\(call -X (.*) "\$\{BASE_URL\}/m.exec(generateBoth([makeStep({ method, url: `${API}/a` })]).bash)[1];
+  const methodOf = (method: string) => there(/^R1=\$\(call -X (.*) "\$\{BASE_URL\}/m.exec(generateBoth([makeStep({ method, url: `${API}/a` })]).bash), 'the call')[1];
 
   assert.deepEqual(['GET', 'M-SEARCH', 'GET|ID', 'GET`ID`', "IT'S", 'GET MARKER'].map(methodOf), ['GET', 'M-SEARCH', "'GET|ID'", "'GET`ID`'", "'IT'\\''S'", "'GET MARKER'"]);
 });
@@ -268,7 +269,7 @@ for (const [what, end] of Object.entries({ 'a line end': '\n', 'a carriage retur
 
     const comments = ts.split('\n').filter((line) => /^  \/\/ \d/.test(line));
     assert.equal(comments.length, 3, 'a comment for each step');
-    assert.match(comments[1], /^  \/\/ 2\. GET LEAKED\(\) \/a\//);
+    assert.match(itemAt(comments, 1), /^  \/\/ 2\. GET LEAKED\(\) \/a\//);
     assert.equal(comments[2], '  // 3. Left out: GET LEAKED() /b (a reason)');
     assert.doesNotMatch(comments.join(''), /[\r\u2028\u2029]/);
     for (const text of [nothing.ts, nothing.bash]) assert.match(text, /^(\/\/|#) .*\n(\/\/|#) 1\. Left out: GET LEAKED\(\) \/b \(a reason\)\n$/);

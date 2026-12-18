@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { correlate } from '../lib/correlate.ts';
 import { parseFields } from '../lib/fields.ts';
 import { generatePlaywright } from '../lib/playwright.ts';
-import { makeStep } from './helpers.ts';
+import type { Step } from '../lib/types.ts';
+import { get, makeStep, messageOf, there } from './helpers.ts';
 import { answer, play } from './stand-in.ts';
 
 const API = 'https://api.example.com';
@@ -13,20 +14,20 @@ const CHANGED = 'fields that changed since the recording';
 const ROOM = 'e2fe888e-b0ad-48c1-b6a4-d3d28369bea6';
 const CLOCK = '3ba58178-1f39-4887-9d7c-5839833a77d4';
 
-const generate = (steps, options) => generatePlaywright(steps, correlate(steps).links, options);
+const generate = (steps: Step[], options?: { skipFields?: string[] }): string => generatePlaywright(steps, correlate(steps).links, options);
 
 /** The differences the test reports when `recorded` was recorded and the server now answers `now`. Empty when it passes. */
-async function changes(recorded, now, options) {
+async function changes(recorded: unknown, now: unknown, options?: { skipFields?: string[] }): Promise<string[]> {
   const { error } = await play(generate([makeStep({ url: `${API}/x`, response: recorded })], options), { reply: () => answer(200, now) });
   if (error === null) return [];
-  const [title, ...lines] = error.message.split('\n');
+  const [title, ...lines] = messageOf(error).split('\n');
   assert.equal(title, CHANGED);
   return lines;
 }
 
 // ---------- the rules, one by one: [rule, recorded, now, what the test says] ----------
 
-const RULES = [
+const RULES: [rule: string, recorded: unknown, now: unknown, expected: string[]][] = [
   ['a text with another value', { a: 'x' }, { a: 'y' }, []],
   ['a text that became a number', { a: '5' }, { a: 5 }, ['a is number, recorded as string']],
   ['a number that became a text', { a: 5 }, { a: '5' }, ['a is string, recorded as number']],
@@ -109,7 +110,7 @@ test('a recorded error is checked like any other answer', async () => {
   const text = generate([{ ...makeStep({ url: `${API}/gone`, response: { error: 'Not found' } }), status: 404 }]);
 
   assert.equal((await play(text, { reply: () => answer(404, { error: 'No such room' }) })).error, null);
-  assert.match((await play(text, { reply: () => answer(404, { message: 'x' }) })).error.message, /error is missing$/);
+  assert.match(messageOf((await play(text, { reply: () => answer(404, { message: 'x' }) })).error), /error is missing$/);
 });
 
 test('a GraphQL error with status 200 fails at its own step', async () => {
@@ -118,7 +119,7 @@ test('a GraphQL error with status 200 fails at its own step', async () => {
   const { sent, error } = await play(generate(steps), { reply: () => answer(200, { errors: [{ message: 'No' }], data: null }) });
 
   assert.equal(sent.length, 1);
-  assert.equal(error.message, `${CHANGED}\ndata is null, recorded as object`);
+  assert.equal(messageOf(error), `${CHANGED}\ndata is null, recorded as object`);
 });
 
 test('a failure holds names and types, and no value', async () => {
@@ -127,15 +128,15 @@ test('a failure holds names and types, and no value', async () => {
 
   const { error } = await play(generate(steps), { reply: () => answer(200, { token: { value: secret }, list: [{ id: secret }], by: secret, [secret]: 1 }) });
 
-  assert.deepEqual(error.message.split('\n').slice(1), ['token is object, recorded as string', 'list[].id is string, recorded as number', 'by is string, recorded as object']);
+  assert.deepEqual(messageOf(error).split('\n').slice(1), ['token is object, recorded as string', 'list[].id is string, recorded as number', 'by is string, recorded as object']);
 });
 
 // ---------- answers that must not fail ----------
 
 test('the same call with two different answers in the recording: only what both have is checked', async () => {
-  const poll = (response) => makeStep({ url: `${API}/jobs/7`, response });
+  const poll = (response: unknown): Step => makeStep({ url: `${API}/jobs/7`, response });
   const steps = [poll({ status: 'pending', result: null }), poll({ status: 'done', result: { url: 'x' }, took: 5 })];
-  const run = (...answers) => play(generate(steps), { reply: (_call, index) => answer(200, answers[index]) }).then(({ error }) => error?.message ?? null);
+  const run = (...answers: unknown[]) => play(generate(steps), { reply: (_call, index) => answer(200, answers[index]) }).then(({ error }) => (error === null || error === undefined ? null : get(error, 'message') ?? null));
 
   assert.equal(await run({ status: 'pending', result: null }, { status: 'pending', result: null }), null, 'the replay asks sooner than the person did');
   assert.equal(await run({ status: 'done', result: { url: 'x' }, took: 5 }, { status: 'done', result: { url: 'x' }, took: 5 }), null);
@@ -143,13 +144,13 @@ test('the same call with two different answers in the recording: only what both 
 });
 
 test('a call counts as the same only with the same method, address, body and status', async () => {
-  const ask = (more, response) => ({ ...makeStep({ url: `${API}/x`, method: 'POST', body: { q: 1 }, response }), ...more });
+  const ask = (more: Partial<Step>, response: unknown): Step => ({ ...makeStep({ url: `${API}/x`, method: 'POST', body: { q: 1 }, response }), ...more });
   for (const more of [{ method: 'PUT' }, { url: `${API}/y` }, { body: '{"q":2}' }, { status: 201 }]) {
     const steps = [ask({}, { a: 1, b: 2 }), ask(more, { a: 1 })];
 
     const { error } = await play(generate(steps), { reply: () => answer(200, { a: 1 }) });
 
-    assert.match(error.message, /\nb is missing$/, JSON.stringify(more));
+    assert.match(messageOf(error), /\nb is missing$/, JSON.stringify(more));
   }
 });
 
@@ -183,7 +184,7 @@ test('a field name that every object has by itself is looked for in the answer',
 
 test('a field that is left out is not checked, with all below it, in every step', async () => {
   const recorded = { data: { image: 'x', owner: { name: 'y', id: 1 }, list: [{ url: 'z', id: 1 }] } };
-  const leave = (...skipFields) => changes(recorded, { data: { owner: {}, list: [{}] } }, { skipFields });
+  const leave = (...skipFields: string[]) => changes(recorded, { data: { owner: {}, list: [{}] } }, { skipFields });
 
   assert.deepEqual(await leave(), ['data.image is missing', 'data.owner.name is missing', 'data.owner.id is missing', 'data.list[].url is missing', 'data.list[].id is missing']);
   assert.deepEqual(await leave('data.image', 'data.owner', 'data.list[].url'), ['data.list[].id is missing']);
@@ -204,7 +205,7 @@ test('with "the response" left out there is no field check, and the file is as i
   const text = generate(steps, { skipFields: ['the response'] });
 
   assert.doesNotMatch(text, /fieldChanges|toEqual/);
-  assert.equal(text.match(/response\.json\(\)/g).length, 1, 'read for the linked id only');
+  assert.equal(there(text.match(/response\.json\(\)/g), 'the reads').length, 1, 'read for the linked id only');
 });
 
 test('the text of the box is split at commas', () => {

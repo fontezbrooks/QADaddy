@@ -30,6 +30,9 @@ export function text(value: unknown, what: string): string {
   return value;
 }
 
+/** The message of what a test threw, which the test knows is an error with one. */
+export const messageOf = (error: unknown): string => text(get(error, 'message'), 'the message of the error');
+
 /** A value that the test knows is a list. */
 export function listOf(value: unknown, what: string): unknown[] {
   if (!Array.isArray(value)) throw new TypeError(`Expected ${what} to be a list.`);

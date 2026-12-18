@@ -1,0 +1,185 @@
+// What a test that `qadaddy run` wrote says of how to run it again: in its first lines, and when a token has expired. No file that a person
+// would have to save is named there. Playwright is a stand-in that prints how it was started.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RUN } from '../../extension/lib/plan.ts';
+import { fromHar, toHar } from '../../extension/lib/recording.ts';
+import type { RecordedAction } from '../../extension/lib/types.ts';
+import { harEntry, itemAt, jwt, loadCsrfEntries, there } from '../../extension/test/helpers.ts';
+
+const CLI = fileURLToPath(new URL('../../dist/cli/qadaddy.js', import.meta.url));
+const NO_SHELL = process.platform === 'win32' ? 'no such shell' : false;
+const ENV = { PASSWORD: 'x', X_ACCESS_TOKEN: 'old', EMAIL_2: 'second@example.com', PASSWORD_2: 'y' };
+const KINDS: [flags: string[], variables: string[]][] = [
+  [[], ['X_ACCESS_TOKEN', 'PASSWORD']],
+  [['--refusals'], ['X_ACCESS_TOKEN', 'PASSWORD', 'EMAIL_2', 'PASSWORD_2']],
+  [['--browser'], ['PASSWORD']], // the page of the browser test gets its own token, so this test has no command for a new one
+];
+
+const FAKE_CLI = 'const { X_ACCESS_TOKEN, EMAIL_2, PASSWORD_2 } = process.env; console.log(JSON.stringify({ args: process.argv.slice(2), X_ACCESS_TOKEN, EMAIL_2, PASSWORD_2 }));';
+const FAKE_LIBRARY = 'module.exports = { chromium: { launch: async () => ({ close: async () => {} }) } };';
+
+/** A recording with a sign-in, records for a second user, clicks, and a token that says when it ends. */
+function expiring(): string {
+  const entries = loadCsrfEntries();
+  const signIn = Date.parse(String(there(entries.find(({ request }) => request.url.includes('/sign-in')), 'the sign-in').startedDateTime));
+  const at = (seconds: number): string => new Date(signIn - seconds * 1000).toISOString();
+  const page = 'http://localhost:3000/sign-in';
+  const actions: RecordedAction[] = [
+    { at: at(9), page, kind: 'open' },
+    { at: at(2), page, kind: 'fill', element: { tag: 'input', name: 'Password' }, field: 'password', isPassword: true, value: 'demo-password', locator: { by: 'label', name: 'Password' } },
+    { at: at(0.1), page, kind: 'click', element: { tag: 'button', name: 'Sign in' }, locator: { by: 'role', role: 'button', name: 'Sign in' } },
+  ];
+  const report = { ...harEntry({ url: 'http://localhost:3000/api/reports', headers: { 'X-Access-Token': jwt({ exp: Date.UTC(2026, 0, 2) / 1000 }) }, response: { ok: true } }), startedDateTime: at(-60) };
+  return toHar({ ...fromHar('{"log":{"entries":[]}}'), entries: [...entries, report], actions }, { version: '0.1.0' }).text;
+}
+
+let dir: string;
+before(() => { dir = mkdtempSync(join(tmpdir(), 'qadaddy-command-')); });
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+/** A new folder with the stand-in for Playwright and the recording under each of these names. */
+function makeProject(...names: string[]): string {
+  const folder = join(dir, randomUUID());
+  const fake = join(folder, 'node_modules/@playwright/test');
+  mkdirSync(fake, { recursive: true });
+  writeFileSync(join(fake, 'package.json'), '{"name":"@playwright/test","exports":{".":"./index.js","./cli":"./cli.js"}}');
+  writeFileSync(join(fake, 'index.js'), FAKE_LIBRARY);
+  writeFileSync(join(fake, 'cli.js'), FAKE_CLI);
+  for (const name of names) writeFileSync(join(folder, name), expiring());
+  return folder;
+}
+
+const start = (program: string, args: string[], cwd: string, env: Record<string, string> = ENV) => new Promise<string>((resolve, reject) => {
+  execFile(program, args, { cwd, env: { ...process.env, ...env }, maxBuffer: 1e8 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+});
+const cli = (folder: string, ...args: string[]): Promise<string> => start(process.execPath, [CLI, ...args], folder);
+const written = (folder: string, name = 'rooms'): string => readFileSync(join(folder, `.qadaddy/${name}.spec.ts`), 'utf8');
+
+/** The text of the test that `run` writes for the recording "rooms.har.json". */
+async function textOfRun(...args: string[]): Promise<string> {
+  const folder = makeProject('rooms.har.json');
+  await cli(folder, 'run', 'rooms.har.json', ...args);
+  return written(folder);
+}
+/** The command at the top of a test, and the one for a new token or undefined. */
+const commandsIn = (text: string): { top: string; renewal: string | undefined } => ({
+  top: there(/^\/\/ .* or newer.*?:  (.*)$/m.exec(text)?.[1], 'the command at the top'),
+  renewal: /Network tab and run:  (.*)",$/m.exec(text)?.[1],
+});
+const shown = (names: string[], token = ''): string => names.map((name) => `${name}='${name === token ? '<new token>' : '...'}' `).join('');
+
+for (const [flags, variables] of KINDS) {
+  const name = ['run', ...flags].join(' ');
+  const command = ['npx qadaddy run', ...flags, 'rooms.har.json'].join(' ');
+
+  test(`the test that "${name}" writes names no file that is not there, in its first lines and for a new token`, async () => {
+    const text = await textOfRun(...flags);
+
+    for (const { file } of Object.values(RUN)) assert.ok(!text.includes(file), file);
+    assert.doesNotMatch(text, /Save as|npx playwright test/);
+  });
+
+  test(`the commands in the test that "${name}" writes start the same run again`, async () => {
+    const { top, renewal } = commandsIn(await textOfRun(...flags));
+
+    assert.equal(top, `${shown(variables)}${command}`);
+    assert.equal(renewal, variables.includes('X_ACCESS_TOKEN') ? `${shown(variables, 'X_ACCESS_TOKEN')}${command}` : undefined);
+  });
+
+  test(`"${name}" writes what generate prints, but for the lines with a command`, async () => {
+    const folder = makeProject('rooms.har.json');
+    const format = itemAt([...flags, '--playwright'], 0).slice(2);
+    const printed = (await cli(folder, 'generate', 'rooms.har.json', '--format', format)).split('\n');
+    await cli(folder, 'run', ...flags, 'rooms.har.json');
+
+    const [, ...lines] = written(folder).split('\n');
+    const changed = printed.filter((line, index) => line !== lines[index]);
+    assert.equal(lines.length, printed.length);
+    assert.ok(changed.every((line) => line.includes(`npx playwright test ${RUN[format === 'browser' || format === 'refusals' ? format : 'playwright'].file}`)), changed.join('\n'));
+    assert.equal(changed.length, flags.includes('--browser') ? 1 : 2);
+  });
+}
+
+test('the first lines still say what the run needs', async () => {
+  assert.match(await textOfRun(), /^\/\/ Run it again with @playwright\/test 1\.50 or newer:  /m);
+  assert.match(await textOfRun('--browser'), /^\/\/ Run it again with @playwright\/test 1\.50 or newer and its Chromium \(npx playwright install chromium\):  /m);
+});
+
+test('the copied command for a new token starts the same test with the same options and the new token', { skip: NO_SHELL }, async () => {
+  const name = "Sam's room (2).har.json";
+  const options = ['--grep', "a 'b' $HOME", '--retries=2', '--headed'];
+  for (const flags of [[], ['--refusals']]) {
+    const folder = makeProject(name, 'other.har.json');
+    const first: unknown = JSON.parse(await cli(folder, 'run', ...flags, 'other.har.json', name, '--', ...options));
+    const line = there(/^ {4}X_ACCESS_TOKEN: (".*"),$/m.exec(written(folder, 'Sam-s-room-2'))?.[1], 'the line for a new token');
+    const command = there(String(JSON.parse(line)).split('run:  ')[1], 'the command');
+
+    const again: unknown = JSON.parse(await start('sh', ['-c', command.replace('npx qadaddy', `'${process.execPath}' '${CLI}'`)], folder));
+
+    const args = ['test', '--config', join('.qadaddy', 'playwright.config.mjs'), ...options];
+    assert.deepEqual(first, { args, X_ACCESS_TOKEN: 'old', EMAIL_2: ENV.EMAIL_2, PASSWORD_2: ENV.PASSWORD_2 });
+    const second = flags.length > 0 ? { EMAIL_2: '...', PASSWORD_2: '...' } : { EMAIL_2: ENV.EMAIL_2, PASSWORD_2: ENV.PASSWORD_2 };
+    assert.deepEqual(again, { args, X_ACCESS_TOKEN: '<new token>', ...second });
+    assert.match(written(folder, 'Sam-s-room-2'), /Made by "qadaddy run" from Sam's room \(2\)\.har\.json/);
+  }
+});
+
+test('a command leaves out --shard: it shares out the recordings of a run, and the command has one', async () => {
+  for (const shard of [['--shard=2/3'], ['--shard', '2/3']]) {
+    const { top, renewal } = commandsIn(await textOfRun('--', ...shard, '--retries', '2'));
+
+    for (const command of [top, there(renewal, 'the command for a new token')]) assert.ok(command.endsWith(' npx qadaddy run rooms.har.json -- --retries 2'), command);
+  }
+});
+
+test('the value of an option that holds a secret is not in the test: its name is, with a placeholder', async () => {
+  const cases: [options: string[], shown: string][] = [
+    [['--api-token=hidden-1', '-x'], "--api-token='...' -x"],
+    [['--api-token', 'hidden-1', '-x'], "--api-token '...' -x"],
+    [['PASSWORD=hidden-1', '-x'], "PASSWORD='...' -x"],
+    [['Authorization: Bearer hidden-1', '-x'], "Authorization='...' -x"],
+  ];
+  for (const [options, wanted] of cases) {
+    const text = await textOfRun('--', ...options);
+
+    assert.ok(!text.includes('hidden-1'), wanted);
+    assert.ok(commandsIn(text).top.endsWith(` npx qadaddy run rooms.har.json -- ${wanted}`), commandsIn(text).top);
+  }
+});
+
+test('a line end in the name of a recording or in an option does not end the comment at the top', { skip: NO_SHELL }, async () => {
+  for (const end of ['\n', '\r', '\u2028', '\u2029']) {
+    for (const flags of [[], ['--refusals'], ['--browser']]) {
+      const folder = makeProject(`a${end}b.har.json`);
+      await cli(folder, 'run', ...flags, `a${end}b.har.json`, '--', '--grep', `c${end}d`);
+
+      const lines = written(folder, 'a-b').split(/[\n\r\u2028\u2029]/);
+      const top = lines.slice(0, lines.findIndex((line) => line.startsWith('import ')));
+      assert.ok(top.every((line) => line.startsWith('// ')), top.join('\n'));
+    }
+  }
+});
+
+// The SHA-256 of what `generate` printed for this recording before `run` got commands of its own (f093e43). The refusal test is not here:
+// its command for a new token now has the second user in it, see refusals.test.ts.
+const PRINTED = {
+  playwright: '3a14938c70ff44ced941c9ce41122376b91963eb9fd6cd3a33554b2455f6cdf4',
+  browser: '14580332abd1fc952170eb6b9283310faa211d508ecb68518fe1e635fd5a8b24',
+  typescript: '4b40e59743705089a9b6fedb5be165da0a952ff97f0734cc1c37e183c0ce3f46',
+  bash: '04118893c809218541c80aee513aec10ec523585c68f1ccb58e1c5b07d1284f0',
+};
+
+for (const [format, hash] of Object.entries(PRINTED)) {
+  test(`generate --format ${format} prints the same as before for a recording with a token that expires`, async () => {
+    const printed = await cli(makeProject('rooms.har.json'), 'generate', 'rooms.har.json', '--format', format);
+
+    assert.equal(createHash('sha256').update(printed).digest('hex'), hash);
+  });
+}

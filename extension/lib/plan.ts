@@ -2,7 +2,7 @@
 // variables it needs, and a step in words. The generators turn the plan into a language: codegen.ts, bash.ts and playwright.ts.
 import { correlate, expected, formFields, isIdLike, leaves, parseJson } from './correlate.ts';
 import type {
-  Blocked, ExpiringToken, HowToRun, JsonPath, Link, NamedValue, Output, Place, Plan, PlanPart, PlannedBase, PlannedBody, PlannedHeader, PlannedSecret,
+  Blocked, CommandOptions, ExpiringToken, HowToRun, JsonPath, Link, NamedValue, Output, Place, Plan, PlanPart, PlannedBase, PlannedBody, PlannedHeader, PlannedSecret,
   PlannedStep, Ref, RequestField, SecretField, SentStep, Step, Target,
 } from './types.ts';
 
@@ -451,16 +451,17 @@ export function intro(plan: Plan): string[] {
 // The variables that must be set to run a script.
 export const requiredNames = (plan: Plan, redact: boolean): string[] => (redact ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name) : []);
 
-// The command that runs a script. `token` (an entry of plan.expiring) is shown as the one to replace, `more` are variables that only some outputs read.
-export function runCommand(language: Output, plan: Plan, redact: boolean, token: ExpiringToken | null = null, more: string[] = []): string {
+// The command that runs a script. `token` (an entry of plan.expiring) is shown as the one to replace. A test that `qadaddy run` wrote is
+// under no name of RUN: it is made and started `again`.
+export function runCommand(language: Output, plan: Plan, redact: boolean, token: ExpiringToken | null = null, { more = [], again }: CommandOptions = {}): string {
   const names = new Set([...requiredNames(plan, redact), ...more, ...(token ? [token.name] : [])]);
   const { program, file } = RUN[language];
-  return `${[...names].map((name) => `${name}='${name === token?.name ? token.example : '...'}' `).join('')}${program} ${file}`;
+  return `${[...names].map((name) => `${name}='${name === token?.name ? token.example : '...'}' `).join('')}${again ?? `${program} ${file}`}`;
 }
 
 export const runFile = (language: Output): string => RUN[language].file;
 
-export const runIntro = (language: Output): string => `Save as ${RUN[language].file}${RUN[language].where ?? ''} and run with ${RUN[language].needs}:`;
+export const runIntro = (language: Output, again?: string): string => `${again === undefined ? `Save as ${RUN[language].file}${RUN[language].where ?? ''} and run` : 'Run it again'} with ${RUN[language].needs}:`;
 
 /** How to run the script that the generator of `language` ('typescript', 'bash' or 'playwright') writes, or null when there is nothing to run. */
 export function howToRun(language: Output, steps: Step[], links: Link[], { redact = true }: { redact?: boolean } = {}): HowToRun | null {
@@ -474,7 +475,7 @@ export function expiryComment(name: string, plan: Plan, comment: string): string
   return token ? ` ${comment} The recorded token expires at ${token.expires}.` : '';
 }
 
-export const renewal = (language: Output, plan: Plan, redact: boolean, token: ExpiringToken): string => `Copy the ${token.header} header of a new request from the browser's Network tab and run:  ${runCommand(language, plan, redact, token)}`;
+export const renewal = (language: Output, plan: Plan, redact: boolean, token: ExpiringToken, options?: CommandOptions): string => `Copy the ${token.header} header of a new request from the browser's Network tab and run:  ${runCommand(language, plan, redact, token, options)}`;
 
 // Whatever JavaScript or bash takes for the end of a line would end the comment, and the rest of the text would be code.
 export const inComment = (text: string): string => text.replace(/[\n\r\u2028\u2029]+/g, ' ');

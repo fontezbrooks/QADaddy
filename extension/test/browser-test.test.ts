@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { addEvents } from '../lib/actions.ts';
 import { browserTest, chainOf, fromHar, toHar } from '../lib/recording.ts';
-import { harEntry } from './helpers.ts';
+import type { Entry, Recording } from '../lib/types.ts';
+import { get, harEntry, itemAt, listOf as listIn, parse, recordOf, text, there } from './helpers.ts';
 
 const SITE = 'http://localhost:3000';
 const API = 'https://api.test';
@@ -15,24 +16,25 @@ const OTHER_ID = '0b1c2d3e-aaaa-4bbb-8ccc-1234567890ab';
 const SIGNED_OUT = 'This browser test starts signed out. Record from the sign-in page.';
 
 /** The time `seconds` after the start of the recording. */
-const at = (seconds) => new Date(Date.UTC(2026, 11, 14, 18, 0, 0, Math.round(seconds * 1000))).toISOString();
-const role = (name, kind = 'button') => ({ by: 'role', role: kind, name });
-const event = (kind, seconds, more = {}) => ({ kind, at: at(seconds), page: `${SITE}/`, ...more });
-const open = (seconds, page = `${SITE}/`, more = {}) => event('open', seconds, { page, ...more });
-const click = (seconds, name, more = {}) => event('click', seconds, { element: { tag: 'button', name }, ref: `click:${name}`, locator: role(name), ...more });
-const fill = (seconds, name, value, more = {}) => event('fill', seconds, { element: { tag: 'input', name }, ref: `field:${name}`, field: name.toLowerCase(), value, locator: role(name, 'textbox'), ...more });
-const password = (seconds) => event('fill', seconds, { element: { tag: 'input', name: 'Password' }, ref: 'field:Password', field: 'password', isPassword: true, locator: { by: 'label', name: 'Password' } });
+const at = (seconds: number): string => new Date(Date.UTC(2026, 11, 14, 18, 0, 0, Math.round(seconds * 1000))).toISOString();
+const role = (name: string, kind = 'button') => ({ by: 'role', role: kind, name });
+type More = Record<string, unknown>;
+const event = <K extends string, M extends More>(kind: K, seconds: number, more: M) => ({ kind, at: at(seconds), page: `${SITE}/`, ...more });
+const open = (seconds: number, page = `${SITE}/`, more: More = {}) => event('open', seconds, { page, ...more });
+const click = (seconds: number, name: string, more: More = {}) => event('click', seconds, { element: { tag: 'button', name }, ref: `click:${name}`, locator: role(name), ...more });
+const fill = (seconds: number, name: string, value: unknown, more: More = {}) => event('fill', seconds, { element: { tag: 'input', name }, ref: `field:${name}`, field: name.toLowerCase(), value, locator: role(name, 'textbox'), ...more });
+const password = (seconds: number) => event('fill', seconds, { element: { tag: 'input', name: 'Password' }, ref: 'field:Password', field: 'password', isPassword: true, locator: { by: 'label', name: 'Password' } });
 /** A call to the site `seconds` after the start. */
-const call = (seconds, method, path, more = {}) => ({ ...harEntry({ method, url: `${SITE}${path}`, ...more }), startedDateTime: at(seconds) });
+const call = (seconds: number, method: string, path: string, more: Omit<Parameters<typeof harEntry>[0], 'method' | 'url'> = {}): Entry => ({ ...harEntry({ method, url: `${SITE}${path}`, ...more }), startedDateTime: at(seconds) });
 
-const recordingOf = (entries, events, more = {}) => ({ entries, origins: [], untickedLinks: [], skipFields: [], isCleaned: false, actions: addEvents([], events), ...more });
-const textOf = (entries, events, options) => browserTest(recordingOf(entries, events), options).text;
+const recordingOf = (entries: Entry[], events: unknown[], more: Partial<Recording> = {}): Recording => ({ entries, origins: [], untickedLinks: [], skipFields: [], isCleaned: false, refusals: { statuses: {}, openCalls: [] }, actions: addEvents([], events), ...more });
+const textOf = (entries: Entry[], events: unknown[], options?: { redact?: boolean }): string => browserTest(recordingOf(entries, events), options).text;
 /** The calls each step of a test waits for, as { title of the step: [call] }. */
-const waits = (text) => Object.fromEntries(text.split('test.step(').slice(1).map((part) => [
-  JSON.parse(part.slice(0, part.indexOf(', async'))),
-  [...part.matchAll(/`([A-Z]+ \$\{BASE_URL[^`]*)`/g)].map(([, wanted]) => wanted.replace(/\$\{BASE_URL(_\d)?\}/, '')),
+const waits = (text: string) => Object.fromEntries(text.split('test.step(').slice(1).map((part) => [
+  String(parse(part.slice(0, part.indexOf(', async')))),
+  [...part.matchAll(/`([A-Z]+ \$\{BASE_URL[^`]*)`/g)].map(([, wanted]) => there(wanted, 'the call').replace(/\$\{BASE_URL(_\d)?\}/, '')),
 ]));
-const refresh = (seconds) => call(seconds, 'GET', '/api/rooms', { response: { data: [{ id: ID, name: 'Boardroom' }] } });
+const refresh = (seconds: number): Entry => call(seconds, 'GET', '/api/rooms', { response: { data: [{ id: ID, name: 'Boardroom' }] } });
 const room = { data: { id: ID, name: 'Boardroom' } };
 
 // ---------- the file ----------
@@ -67,8 +69,8 @@ test('an action is a step with its locator, and the call it made is awaited and 
 });
 
 test('each kind of locator and of action is written as Playwright has it', () => {
-  const one = (action) => /\n {4}await (page\..*);\n/.exec(textOf([], [open(1), action]).split('test.step(')[2])[1];
-  const by = (locator) => one(click(2, 'x', { locator }));
+  const one = (action: unknown) => there(/\n {4}await (page\..*);\n/.exec(itemAt(textOf([], [open(1), action]).split('test.step('), 2)), 'the action')[1];
+  const by = (locator: unknown) => one(click(2, 'x', { locator }));
 
   assert.equal(by({ by: 'testid', name: 'save-room' }), 'page.getByTestId("save-room").click()');
   assert.equal(by({ by: 'role', role: 'link', name: 'Say "hi"' }), 'page.getByRole("link", { name: "Say \\"hi\\"", exact: true }).click()');
@@ -79,7 +81,7 @@ test('each kind of locator and of action is written as Playwright has it', () =>
   const news = { element: { tag: 'input', name: 'News' }, locator: role('News', 'checkbox') };
   assert.equal(one(event('check', 2, news)), 'page.getByRole("checkbox", { name: "News", exact: true }).check()');
   assert.equal(one(event('uncheck', 2, news)), 'page.getByRole("checkbox", { name: "News", exact: true }).uncheck()');
-  const choose = (more) => one(event('select', 2, { element: { tag: 'select', name: 'Days' }, locator: { by: 'testid', name: 'days' }, ...more }));
+  const choose = (more: More) => one(event('select', 2, { element: { tag: 'select', name: 'Days' }, locator: { by: 'testid', name: 'days' }, ...more }));
   assert.equal(choose({ value: 'Mon, early' }), 'page.getByTestId("days").selectOption({ label: "Mon, early" })');
   assert.equal(choose({ value: 'Mon, early, Tue', values: ['Mon, early', 'Tue'] }), 'page.getByTestId("days").selectOption([{ label: "Mon, early" }, { label: "Tue" }])');
   assert.equal(choose({ value: '', values: [] }), 'page.getByTestId("days").selectOption([])');
@@ -105,7 +107,7 @@ test('the run command names the file, the browser it needs and the variables', (
 });
 
 test('typing that goes on in one field is found by the name the field had at first', () => {
-  const search = (seconds, value, name) => fill(seconds, 'Search', value, { locator: role(name, 'textbox') });
+  const search = (seconds: number, value: unknown, name: string) => fill(seconds, 'Search', value, { locator: role(name, 'textbox') });
   const events = [open(1), click(2, 'x', { ref: 'field:Search', locator: role('Search', 'textbox') }), search(3, 'a', 'Search'), click(4, 'x', { ref: 'field:Search', locator: role('Search, 2 found', 'textbox') }), search(5, 'ab', 'Search, 2 found')];
   const text = textOf([], events);
 
@@ -128,7 +130,7 @@ test('without a write, the reads that started within a second are checked', () =
 });
 
 test('a read that the page sends as soon as it has another answer is checked, however late, and one that comes a moment after is not', () => {
-  const slow = (seconds, path, time) => ({ ...call(seconds, 'GET', path), time });
+  const slow = (seconds: number, path: string, time: number): Entry => ({ ...call(seconds, 'GET', path), time });
   const text = textOf([slow(5, '/api/me', 1_500), slow(6.55, '/api/teams', 300), slow(6.9, '/api/team', 300), slow(7.6, '/api/more', 100)], [open(1), click(4.9, 'Menu')]);
 
   assert.deepEqual(waits(text)['Click "Menu"'], ['GET /api/me', 'GET /api/teams', 'GET /api/team']);
@@ -172,7 +174,7 @@ test('a write while typing, or shortly after the field was left, belongs to the 
 });
 
 test('a call that the page repeats by itself is not awaited, also when it fell together with a click', () => {
-  const poll = (seconds) => call(seconds, 'POST', '/api/poll');
+  const poll = (seconds: number): Entry => call(seconds, 'POST', '/api/poll');
   const text = textOf([poll(6), poll(11), poll(16), call(16.1, 'POST', '/api/rooms')], [open(1), click(15.9, 'Create')]);
 
   assert.deepEqual(waits(text)['Click "Create"'], ['POST /api/rooms']);
@@ -180,7 +182,7 @@ test('a call that the page repeats by itself is not awaited, also when it fell t
 });
 
 test('a call that one page repeats by itself is still awaited after a click on another page', () => {
-  const save = (seconds) => call(seconds, 'POST', '/api/save');
+  const save = (seconds: number): Entry => call(seconds, 'POST', '/api/save');
   const away = { page: `${SITE}/review` };
   const text = textOf([save(6), save(11), save(30)], [open(1), click(14, 'Review'), click(29.9, 'Save', away)]);
 
@@ -188,9 +190,9 @@ test('a call that one page repeats by itself is still awaited after a click on a
 });
 
 // The sign-in counts to the page before it, so what the next page repeats then is known of that page only.
-const signedIn = (more, events) => textOf([call(3, 'POST', '/api/sign-in'), ...more], [open(1), click(2.9, 'Sign in'), ...events.map((one) => ({ ...one, page: `${SITE}/home` }))]);
-const unread = (seconds, time = 5) => ({ ...call(seconds, 'GET', '/api/unread'), time });
-const TIMERS = {
+const signedIn = (more: Entry[], events: Record<string, unknown>[]): string => textOf([call(3, 'POST', '/api/sign-in'), ...more], [open(1), click(2.9, 'Sign in'), ...events.map((one) => ({ ...one, page: `${SITE}/home` }))]);
+const unread = (seconds: number, time = 5): Entry => ({ ...call(seconds, 'GET', '/api/unread'), time });
+const TIMERS: Record<string, [before: Entry[], seconds: number, after: Entry[]]> = {
   'from the page before on': [[unread(13.3), unread(23.3)], 33.27, [unread(33.3)]],
   'anew on the next page, and the click came one period after it was loaded': [[unread(5), unread(15), unread(18)], 27.97, [unread(28)]],
   'after each answer, and the answers take longer or shorter': [[unread(4, 100), unread(14.1, 900), unread(25, 1_800)], 36.77, [unread(36.8)]],
@@ -205,14 +207,14 @@ for (const [name, [before, seconds, after]] of Object.entries(TIMERS)) {
 }
 
 test('a timer is known too when a click came between each two of its calls, so that every page saw one of them', () => {
-  const to = (seconds, name) => ({ ...click(seconds, name), page: `${SITE}/${name}` });
+  const to = (seconds: number, name: string) => ({ ...click(seconds, name), page: `${SITE}/${name}` });
   const text = textOf([unread(5), unread(15), unread(25), unread(35)], [open(1), to(4.97, 'a'), to(8, 'b'), to(18, 'c'), to(34.97, 'd')]);
 
   assert.deepEqual([waits(text)['Click "a"'], waits(text)['Click "d"']], [[], []]);
 });
 
 test('a call that only clicks make is awaited, also when they came at equal distances, and so is one that came once more by itself on the next page', () => {
-  const list = (seconds) => call(seconds, 'GET', '/api/lists');
+  const list = (seconds: number): Entry => call(seconds, 'GET', '/api/lists');
   const clicked = signedIn([list(10), list(20), list(30)], [click(9.97, 'A'), click(19.97, 'B'), click(29.97, 'C')]);
   const again = textOf([list(10), list(22)], [open(1), click(9.97, 'A'), { ...click(19.97, 'B'), page: `${SITE}/next` }]);
 
@@ -221,21 +223,21 @@ test('a call that only clicks make is awaited, also when they came at equal dist
 });
 
 test('the parts of a list that came while it was scrolled do not make a timer of the part that a click on another page reads', () => {
-  const part = (seconds, from) => call(seconds, 'GET', `/api/records?from=${from}`);
+  const part = (seconds: number, from: unknown): Entry => call(seconds, 'GET', `/api/records?from=${from}`);
   const text = signedIn([part(5.2, 0), part(6.5, 20), part(7.9, 40), part(7.902, 60), part(9.6, 80), part(9.602, 100)], [click(9.57, 'Next')]);
 
   assert.deepEqual(waits(text)['Click "Next"'], ['GET /api/records', 'GET /api/records']);
 });
 
 test('a click on another page that makes the call of a slow timer two seconds off its time is still awaited', () => {
-  const save = (seconds) => call(seconds, 'POST', '/api/save');
+  const save = (seconds: number): Entry => call(seconds, 'POST', '/api/save');
   const text = textOf([save(65), save(125), save(187)], [open(1), click(130, 'Review'), click(186.97, 'Save', { page: `${SITE}/review` })]);
 
   assert.deepEqual(waits(text)['Click "Save"'], ['POST /api/save']);
 });
 
 test('a call that can have been sent before the click says which one since the page opened it is', () => {
-  const list = (seconds) => call(seconds, 'GET', '/api/lists');
+  const list = (seconds: number): Entry => call(seconds, 'GET', '/api/lists');
   const text = textOf([list(1.5), list(5), list(9), call(9.1, 'GET', '/api/menu')], [open(1), click(4.9, 'Again'), click(8.9, 'Menu')]);
 
   assert.ok(text.includes('newPage(calls);\n      await page.goto('), text);
@@ -244,7 +246,7 @@ test('a call that can have been sent before the click says which one since the p
 });
 
 test('on a new page the count begins again, and the action that led there still belongs to the page before', () => {
-  const list = (seconds) => call(seconds, 'GET', '/api/lists');
+  const list = (seconds: number): Entry => call(seconds, 'GET', '/api/lists');
   const away = { page: `${SITE}/rooms` };
   const text = textOf([list(1.5), list(5), list(9)], [open(1), click(4.9, 'Rooms'), click(8.9, 'Again', away)]);
 
@@ -313,7 +315,7 @@ test('an id that another call of the same action returned is checked after both 
 });
 
 test('a GraphQL call is recognised by its operation too', () => {
-  const send = (seconds, operationName) => call(seconds, 'POST', '/graphql', { body: { operationName, query: 'x' } });
+  const send = (seconds: number, operationName: string): Entry => call(seconds, 'POST', '/graphql', { body: { operationName, query: 'x' } });
   const text = textOf([send(5, 'Me'), send(5.1, 'AddRoom')], [open(1), click(4.9, 'Create')]);
 
   assert.deepEqual(waits(text)['Click "Create"'], ['POST /graphql Me', 'POST /graphql AddRoom']);
@@ -337,9 +339,9 @@ test('a redirect or a 304 may be another one now, and any other status is the re
 });
 
 test('a call made when a field was left makes the test leave the field, also when nothing was done after it', () => {
-  const name = (more) => fill(2, 'Name', 'Ann', more);
+  const name = (more?: More) => fill(2, 'Name', 'Ann', more);
   const save = call(4.9, 'POST', '/api/check-name');
-  const leaves = (text) => /\.fill\("Ann"\);\n {6}await page\.getByRole\("textbox", \{ name: "Name", exact: true \}\)\.blur\(\);/.test(text);
+  const leaves = (script: string): boolean => /\.fill\("Ann"\);\n {6}await page\.getByRole\("textbox", \{ name: "Name", exact: true \}\)\.blur\(\);/.test(script);
 
   assert.equal(leaves(textOf([save], [open(1), name({ leftAt: at(4.9) }), click(5, 'Next')])), true);
   assert.equal(leaves(textOf([save], [open(1), name({ leftAt: at(4.9) })])), true, 'the last action');
@@ -348,7 +350,7 @@ test('a call made when a field was left makes the test leave the field, also whe
   assert.doesNotMatch(textOf([call(2.5, 'GET', '/api/suggest')], [open(1), name({ leftAt: at(5) }), click(5.1, 'Ann Lee')]), /blur/, 'that would close the list of suggestions');
   const recording = recordingOf([save], [open(1), name({ leftAt: at(4.9) })]);
   assert.equal(leaves(browserTest(fromHar(toHar(recording, { version: VERSION }).text)).text), true, 'from a file');
-  assert.equal(fromHar(toHar(recordingOf([save], [name({ leftAt: 'soon' })]), { version: VERSION }).text).actions[0].leftAt, undefined);
+  assert.equal(get(fromHar(toHar(recordingOf([save], [name({ leftAt: 'soon' })]), { version: VERSION }).text).actions, 0, 'leftAt'), undefined);
 });
 
 test('Fields not to check holds for the browser test too', () => {
@@ -360,9 +362,9 @@ test('Fields not to check holds for the browser test too', () => {
 
 // ---------- B6: rows ----------
 
-const inRow = (...rows) => ({ ways: rows.map((path) => ({ rows: [path].flat(), locator: role('Add') })) });
-const byText = (id) => ({ kind: 'li', in: 'text', id });
-const doneIn = (text, title) => text.split('test.step(').find((part) => part.startsWith(JSON.stringify(title)));
+const inRow = (...rows: unknown[]) => ({ ways: rows.map((path) => ({ rows: [path].flat(), locator: role('Add') })) });
+const byText = (id: string) => ({ kind: 'li', in: 'text', id });
+const doneIn = (script: string, title: string) => there(script.split('test.step(').find((part) => part.startsWith(JSON.stringify(title))), `the step ${title}`);
 
 test('a row of a record that was made in the recording is found by the id of this run', () => {
   const text = textOf([call(5, 'POST', '/api/rooms', { status: 201, response: room })], [open(1), click(4.9, 'Create'), click(9, 'Add', inRow(byText('unknown-id-1234'), byText(ID)))]);
@@ -376,7 +378,7 @@ test('a row of a record that was made in the recording is found by the id of thi
 });
 
 test('a record that was there before is found again by its own id, in its row and in the address of a call', () => {
-  const list = (seconds) => call(seconds, 'GET', '/api/rooms', { response: { data: [{ id: OTHER_ID }, { id: ID }] } });
+  const list = (seconds: number): Entry => call(seconds, 'GET', '/api/rooms', { response: { data: [{ id: OTHER_ID }, { id: ID }] } });
   const text = textOf([list(1.5), call(9.1, 'DELETE', `/api/rooms/${ID}`)], [open(1), click(9, 'Delete', { ways: [{ rows: [{ kind: 'tr', in: 'data-id', isOwn: true, id: ID }], locator: role('Delete') }] })]);
 
   assert.ok(text.includes('page.locator(`tr[data-id*="${ROOM_ID}"]`)'), text);
@@ -385,8 +387,8 @@ test('a record that was there before is found again by its own id, in its row an
 });
 
 test('a list that a write answers with 200 holds new records when it made them, and old ones when it only searched', () => {
-  const answer = (...ids) => ({ response: { data: ids.map((id) => ({ id })) } });
-  const isOfThisRun = (...calls) => {
+  const answer = (...ids: string[]) => ({ response: { data: ids.map((id) => ({ id })) } });
+  const isOfThisRun = (...calls: Entry[]): boolean => {
     const text = textOf([...calls, call(9.1, 'DELETE', `/api/rooms/${ID}`)], [open(1), click(4.9, 'Go'), click(9, 'Delete', inRow(byText(ID)))]);
     assert.equal(text.includes(ID), !/data\[\d\]\.id/.test(text));
     return !text.includes(ID);
@@ -413,13 +415,14 @@ test('of a row the file keeps the ids that an earlier answer returned, and nothi
   const events = [open(1), click(4.9, 'Create'), click(9, 'Add', inRow([byText('unknown-id-1234'), byText(ID)], byText(ID), byText(OTHER_ID)))];
   const { text } = toHar(recordingOf([call(5, 'POST', '/api/rooms', { response: room }), call(12, 'GET', '/api/late', { response: { id: OTHER_ID } })], events), { version: VERSION });
 
-  assert.deepEqual(fromHar(text).actions[2].row, { rows: [byText(ID)], locator: role('Add') });
+  assert.deepEqual(get(fromHar(text).actions, 2, 'row'), { rows: [byText(ID)], locator: role('Add') });
   assert.doesNotMatch(text, /unknown-id|ways/);
   const bad = [{ rows: [] }, { rows: [{ kind: 'li"] ,x', in: 'text', id: ID }] }, { rows: [{ kind: 'li', in: 'onclick', id: ID }] }, { rows: [{ kind: 'li', in: 'text', id: '`${x}`' }] }];
   for (const row of bad) {
-    const { log } = JSON.parse(text);
-    const changed = { log: { ...log, _QADaddy: { ...log._QADaddy, actions: log._QADaddy.actions.map((action) => ({ ...action, row })) } } };
-    assert.equal(fromHar(JSON.stringify(changed)).actions[2].row, undefined, JSON.stringify(row));
+    const log = recordOf(get(parse(text), 'log'), 'the log');
+    const field = recordOf(log._QADaddy, 'the field of QADaddy');
+    const changed = { log: { ...log, _QADaddy: { ...field, actions: listIn(field.actions, 'the actions').map((action) => ({ ...recordOf(action, 'an action'), row })) } } };
+    assert.equal(get(fromHar(JSON.stringify(changed)).actions, 2, 'row'), undefined, JSON.stringify(row));
   }
 });
 
@@ -432,7 +435,7 @@ test('without an id, look-alikes are counted, and the report says when their num
 // ---------- questions of the browser ----------
 
 test('a question is answered as the person did, and the call after it belongs to the click however long that took', () => {
-  const dialogs = (...list) => ({ dialogs: list.map(([type, isAccepted]) => ({ type, isAccepted, at: at(8) })) });
+  const dialogs = (...list: [type: string, isAccepted: boolean][]) => ({ dialogs: list.map(([type, isAccepted]) => ({ type, isAccepted, at: at(8) })) });
   const text = textOf([call(8.1, 'DELETE', '/api/rooms/1'), call(19, 'POST', '/api/x')], [open(1), click(4.9, 'Delete', dialogs(['alert', true], ['confirm', true])), click(18.9, 'Ask', dialogs(['confirm', false], ['prompt', true]))]);
 
   assert.deepEqual(waits(text)['Click "Delete", then close the message, then press OK'], ['DELETE /api/rooms/1']);
@@ -445,10 +448,10 @@ test('a question is answered as the person did, and the call after it belongs to
 // ---------- GraphQL reads, and what is not checked ----------
 
 test('a GraphQL query is a read, and everything else that is sent to it is a write', () => {
-  const send = (seconds, body) => call(seconds, 'POST', '/graphql', { body });
+  const send = (seconds: number, body: unknown): Entry => call(seconds, 'POST', '/graphql', { body });
   const READS = [{ query: 'query A($query: String) { a(mutation: "x") { id } }' }, { query: '{ me { id } }' }, { query: '# mutation\nfragment F on T { mutation } query B { ...F }' }, [{ query: 'query A { a }' }, { query: '{ b }' }], { operationName: 'A', query: 'query A { a } mutation B { b }' }];
   const WRITES = [{ query: 'mutation A { a }' }, { operationName: 'A', extensions: { persistedQuery: { sha256Hash: 'x' } } }, [{ query: '{ a }' }, { query: 'mutation B { b }' }], { operationName: 'B', query: 'query A { a } mutation B { b }' }, { query: 'subscription S { s }' }];
-  const isAwaited = (body) => waits(textOf([send(1.5, body), call(5, 'POST', '/api/save'), send(5.1, body)], [open(1), click(4.9, 'Go')]))['Click "Go"'].length === 2;
+  const isAwaited = (body: unknown): boolean => there(waits(textOf([send(1.5, body), call(5, 'POST', '/api/save'), send(5.1, body)], [open(1), click(4.9, 'Go')]))['Click "Go"'], 'the step').length === 2;
 
   assert.deepEqual(READS.map(isAwaited), READS.map(() => false), 'a refresh next to a write is noise');
   assert.deepEqual(WRITES.map(isAwaited), WRITES.map(() => true));
@@ -466,7 +469,7 @@ test('one line says how many calls are not checked and why, and a click of whose
 
 test('a read that was not made before is checked next to a write, and the refresh of a list is not', () => {
   const visit = call(5, 'POST', '/api/visited', { body: { page: 'x' } });
-  const list = (seconds, query = '') => call(seconds, 'GET', `/api/rooms${query}`);
+  const list = (seconds: number, query = ''): Entry => call(seconds, 'GET', `/api/rooms${query}`);
   const text = textOf([list(1.5), visit, list(5.1), list(5.2, '?archived=1'), call(5.3, 'GET', '/api/me'), call(7, 'GET', '/api/slow')], [open(1), click(4.9, 'Open')]);
 
   assert.deepEqual(waits(text)['Click "Open"'], ['POST /api/visited', 'GET /api/rooms', 'GET /api/me']);
@@ -474,10 +477,10 @@ test('a read that was not made before is checked next to a write, and the refres
 });
 
 test('a record is new in a list only for the same list and after a write that can have made it', () => {
-  const gql = (seconds, query, variables, ids) => call(seconds, 'POST', '/graphql', { body: { operationName: 'L', query, variables }, response: { data: { list: ids.map((id) => ({ id, type: 'room', name: id === ID ? 'Boardroom' : 'Kitchen' })) } } });
-  const list = (seconds, team, ids) => gql(seconds, 'query L { list { id } }', { team }, ids);
-  const write = (variables) => gql(5, 'mutation V { v }', variables, []);
-  const open2 = (...entries) => textOf([...entries, call(9.1, 'GET', `/api/rooms/${ID}`)], [open(1), click(4.9, 'Go'), click(9, 'Open', inRow(byText(ID)))]);
+  const gql = (seconds: number, query: string, variables: unknown, ids: string[]): Entry => call(seconds, 'POST', '/graphql', { body: { operationName: 'L', query, variables }, response: { data: { list: ids.map((id) => ({ id, type: 'room', name: id === ID ? 'Boardroom' : 'Kitchen' })) } } });
+  const list = (seconds: number, team: unknown, ids: string[]): Entry => gql(seconds, 'query L { list { id } }', { team }, ids);
+  const write = (variables: unknown): Entry => gql(5, 'mutation V { v }', variables, []);
+  const open2 = (...entries: Entry[]): string => textOf([...entries, call(9.1, 'GET', `/api/rooms/${ID}`)], [open(1), click(4.9, 'Go'), click(9, 'Open', inRow(byText(ID)))]);
 
   const visit = write({ page: '/rooms', type: 'room' });
   for (const text of [open2(list(1.5, 'a', [OTHER_ID]), visit, list(5.5, 'b', [ID, OTHER_ID])), open2(list(1.5, 'a', [OTHER_ID]), visit, list(5.5, 'a', [ID, OTHER_ID]))]) {
@@ -497,8 +500,8 @@ test('a row of a slow list is awaited longer', () => {
 // ---------- calls with one name ----------
 
 /** What tells each call after `click` from the others of its name, as [{ like, unlike }], with the ids of records as they stand in the code. */
-const toldApart = (text) => [...text.matchAll(/like: (\{.*?\}), unlike: (\[.*?\]) \}/g)].map(([, like, unlike]) => [like, unlike]);
-const ask = (seconds, variables, data = {}, more = {}) => call(seconds, 'POST', '/graphql', { body: { operationName: 'Cards', query: 'query Cards { cards }', variables, ...more }, response: { data } });
+const toldApart = (script: string) => [...script.matchAll(/like: (\{.*?\}), unlike: (\[.*?\]) \}/g)].map(([, like, unlike]) => [like, unlike]);
+const ask = (seconds: number, variables: unknown, data: unknown = {}, more: More = {}): Entry => call(seconds, 'POST', '/graphql', { body: { operationName: 'Cards', query: 'query Cards { cards }', variables, ...more }, response: { data } });
 
 test('two calls with one name are told apart by the fewest variables that stay the same, and never by a date, a random value or a cursor', () => {
   const text = textOf([
@@ -513,11 +516,12 @@ test('two calls with one name are told apart by the fewest variables that stay t
 
 test('a variable that one of the two does not send tells them apart too, and a long text stands in the test as a number', () => {
   const long = `query Cards { cards ${'x'.repeat(80)} }`;
-  const [[first], [second]] = toldApart(textOf([ask(5, { filter: 'open' }, { cards: [] }), ask(5.1, {}, { cards: 7 })], [open(1), click(4.9, 'Show')]));
+  const told = toldApart(textOf([ask(5, { filter: 'open' }, { cards: [] }), ask(5.1, {}, { cards: 7 })], [open(1), click(4.9, 'Show')]));
+  const [[first], [second]] = [itemAt(told, 0), itemAt(told, 1)];
   const texts = toldApart(textOf([ask(5, {}, { cards: [] }), ask(5.1, {}, { cards: 7 }, { query: long })], [open(1), click(4.9, 'Show')]));
 
   assert.deepEqual([first, second], ['{"variables.filter":"open"}', '{"variables.filter":""}']);
-  assert.match(texts[1][0], /^\{"query":"#\d+"\}$/);
+  assert.match(itemAt(itemAt(texts, 1), 0), /^\{"query":"#\d+"\}$/);
 });
 
 test('one call is told from those of its name that the page sent before, and nth counts only the ones that look the same', () => {
@@ -528,7 +532,7 @@ test('one call is told from those of its name that the page sent before, and nth
 });
 
 test('an id of this run tells nothing apart, and the id of a record that was there before does so by its variable', () => {
-  const room = (seconds, id, data) => ask(seconds, { id }, data);
+  const room = (seconds: number, id: string, data: unknown): Entry => ask(seconds, { id }, data);
   const made = textOf([call(2, 'POST', '/api/rooms', { status: 201, response: { data: { id: ID } } }), room(5, ID, { cards: [] }), room(5.1, 'x', { cards: 7 })], [open(1), click(1.9, 'Make'), click(4.9, 'Show')]);
   const old = textOf([listOf(1.5, '/api/rooms', { id: ID }, { id: OTHER_ID }), room(5, ID, { cards: [] }), room(5.1, OTHER_ID, { cards: 7 })], [open(1), click(4.9, 'Show', inRow(byText(ID)))]);
 
@@ -540,8 +544,8 @@ test('when nothing tells two calls apart, both are awaited, only what both answe
   const text = textOf([call(2, 'POST', '/api/rooms', { status: 201, response: { data: [{ id: ID }, { id: OTHER_ID }] } }), ask(5, { id: ID }, { name: 'x', cards: [] }), ask(5.1, { id: OTHER_ID }, { name: 'y', cards: 7 })], [open(1), click(1.9, 'Make'), click(4.9, 'Show')]);
 
   assert.deepEqual(waits(text)['Click "Show"'], ['POST /graphql Cards', 'POST /graphql Cards']);
-  assert.equal(text.match(/\/\/ Not checked: fields that only some of the answers have\./g).length, 2);
-  assert.equal(doneIn(text, '2. POST /graphql Cards').match(/fieldChanges\(\[body\], (.*), ""\)/)[1], '{"data":{"name":"string","cards":"any"}}');
+  assert.equal(there(text.match(/\/\/ Not checked: fields that only some of the answers have\./g), 'the notes').length, 2);
+  assert.equal(there(doneIn(text, '2. POST /graphql Cards').match(/fieldChanges\(\[body\], (.*), ""\)/), 'the field check')[1], '{"data":{"name":"string","cards":"any"}}');
 });
 
 test('no secret tells calls apart, also one under a plain name that was typed into a password field', () => {
@@ -554,9 +558,9 @@ test('no secret tells calls apart, also one under a plain name that was typed in
 });
 
 test('a refresh and a timer are recognised when only a date, a random value or a count differs', () => {
-  const list = (seconds) => ask(seconds, { at: `2026-12-16T18:00:0${Math.floor(seconds)}Z`, kind: 'list' });
+  const list = (seconds: number): Entry => ask(seconds, { at: `2026-12-16T18:00:0${Math.floor(seconds)}Z`, kind: 'list' });
   const refreshed = textOf([list(1.5), call(5, 'POST', '/api/save'), list(5.1)], [open(1), click(4.9, 'Save')]);
-  const ping = (seconds, n) => call(seconds, 'POST', '/api/ping', { body: { n } });
+  const ping = (seconds: number, n: number): Entry => call(seconds, 'POST', '/api/ping', { body: { n } });
   const timed = textOf([ping(6, 1), ping(11, 2), ping(16, 3), call(16.1, 'POST', '/api/save')], [open(1), click(15.9, 'Save')]);
 
   assert.deepEqual(waits(refreshed)['Click "Save"'], ['POST /api/save']);
@@ -567,13 +571,13 @@ test('a refresh and a timer are recognised when only a date, a random value or a
 // ---------- records that were there before ----------
 
 /** The variables for records at the top of a test, as { name: recorded id }. */
-const recordsIn = (text) => Object.fromEntries([...text.matchAll(/^ {2}const (\w+) = recordId\("(\w+)", "(.*)"\);$/gm)].map(([, name, read, id]) => {
+const recordsIn = (script: string) => Object.fromEntries([...script.matchAll(/^ {2}const (\w+) = recordId\("(\w+)", "(.*)"\);$/gm)].map(([, name, read, id]) => {
   assert.equal(name, read);
-  return [name, id];
+  return [there(name, 'the name of a record'), id];
 }));
 /** The code of a test without its comments, the titles of its steps and the variables at the top. */
-const codeOf = (text) => text.split('\n').filter((line) => !/^\s*\/\/|= recordId\(/.test(line)).map((line) => line.replace(/test\.step\("(?:[^"\\]|\\.)*"/, 'test.step(')).join('\n');
-const listOf = (seconds, path, ...records) => call(seconds, 'GET', path, { response: { data: records } });
+const codeOf = (script: string): string => script.split('\n').filter((line) => !/^\s*\/\/|= recordId\(/.test(line)).map((line) => line.replace(/test\.step\("(?:[^"\\]|\\.)*"/, 'test.step(')).join('\n');
+const listOf = (seconds: number, path: string, ...records: unknown[]): Entry => call(seconds, 'GET', path, { response: { data: records } });
 
 test('a record that was there before is one variable, with the recorded id as its default, in all rows and addresses', () => {
   const entries = [listOf(1.5, '/api/rooms', { id: ID }), call(5.1, 'GET', `/api/rooms/${ID}`), call(9.1, 'DELETE', `/api/rooms/${ID}/assets/${OTHER_ID}`)];
@@ -590,8 +594,8 @@ test('a record that was there before is one variable, with the recorded id as it
 });
 
 test('the variable of a record is named after the address or the list it stands in', () => {
-  const graphql = (path, value) => call(1.5, 'POST', '/graphql', { body: { operationName: 'L', query: 'query L { x }' }, response: { data: { [path]: value } } });
-  const nameIn = (entry, ...more) => Object.keys(recordsIn(textOf([entry, ...more], [open(1), click(5, 'Open', inRow(byText(ID)))]))).join();
+  const graphql = (path: string, value: unknown): Entry => call(1.5, 'POST', '/graphql', { body: { operationName: 'L', query: 'query L { x }' }, response: { data: { [path]: value } } });
+  const nameIn = (entry: Entry, ...more: Entry[]): string => Object.keys(recordsIn(textOf([entry, ...more], [open(1), click(5, 'Open', inRow(byText(ID)))]))).join();
 
   assert.equal(nameIn(listOf(1.5, '/api/categories', { id: ID })), 'CATEGORY_ID');
   assert.equal(nameIn(listOf(1.5, '/api/v2/addresses', { id: ID })), 'ADDRESS_ID');
@@ -625,7 +629,7 @@ test('an id is written into an address the way it was recorded there, and as it 
 });
 
 test('a locator that holds the id of its record takes the same id as the row', () => {
-  const link = (id) => ({ ways: [{ rows: [byText(id)], locator: { by: 'css', name: `a[href="/rooms/${id}"]` } }] });
+  const link = (id: string) => ({ ways: [{ rows: [byText(id)], locator: { by: 'css', name: `a[href="/rooms/${id}"]` } }] });
   const id = 'clx0a1b2c3d4e5';
   const old = textOf([listOf(1.5, '/api/rooms', { id })], [open(1), click(5, 'Open', link(id))]);
   const made = textOf([call(5, 'POST', '/api/rooms', { status: 201, response: { data: { id } } })], [open(1), click(4.9, 'Create'), click(9, 'Open', link(id))]);
@@ -761,18 +765,18 @@ test('a locator that is not one is dropped, from the page and from a file, and t
   for (const locator of bad) {
     const { actions } = fromHar(toHar(recordingOf([], [open(1), click(2, 'Add', { locator })]), { version: VERSION }).text);
 
-    assert.deepEqual([actions.length, actions[1].locator], [2, undefined], JSON.stringify(locator));
+    assert.deepEqual([actions.length, get(actions, 1, 'locator')], [2, undefined], JSON.stringify(locator));
   }
   const [action] = fromHar(toHar(recordingOf([], [click(2, 'Add', { locator: { ...role('Add'), typed: 'secret' } })]), { version: VERSION }).text).actions;
-  assert.deepEqual(action.locator, role('Add'));
+  assert.deepEqual(there(action, 'the action').locator, role('Add'));
 });
 
 test('the choices of a list that takes several are saved one by one, without the secrets in them', () => {
-  const select = (values) => event('select', 13, { element: { tag: 'select', name: 'Days' }, value: 'x', locator: role('Days', 'listbox'), values });
-  const saved = (values) => fromHar(toHar({ ...CHAIN, actions: addEvents(CHAIN.actions, [select(values)]) }, { version: VERSION }).text).actions.find(({ kind }) => kind === 'select');
+  const select = (values: unknown) => event('select', 13, { element: { tag: 'select', name: 'Days' }, value: 'x', locator: role('Days', 'listbox'), values });
+  const saved = (values: unknown) => fromHar(toHar({ ...CHAIN, actions: addEvents(CHAIN.actions, [select(values)]) }, { version: VERSION }).text).actions.find(({ kind }) => kind === 'select');
 
-  assert.deepEqual(saved(['Mon, early', 'Tue']).values, ['Mon, early', 'Tue']);
-  assert.doesNotMatch(saved([`Key ${SECRET_TEXT}`]).values[0], /99aa88/);
+  assert.deepEqual(get(saved(['Mon, early', 'Tue']), 'values'), ['Mon, early', 'Tue']);
+  assert.doesNotMatch(text(get(saved([`Key ${SECRET_TEXT}`]), 'values', 0), 'the value'), /99aa88/);
   for (const values of ['Mon', [5], {}]) assert.equal(Object.hasOwn(saved(values) ?? {}, 'values'), false, JSON.stringify(values));
 });
 

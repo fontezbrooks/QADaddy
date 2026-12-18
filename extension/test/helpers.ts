@@ -64,13 +64,13 @@ export function omitted<T extends object>(value: T, ...names: (keyof T)[]): T {
 }
 
 /** A value that the test knows is there. */
-export function there<T>(value: T | null | undefined, what: string): T {
+export function there<T>(value: T, what: string): NonNullable<T> {
   if (value === null || value === undefined) throw new TypeError(`Expected ${what}.`);
   return value;
 }
 
 /** The item at `index` of `list`, which the test knows is there. As `list[index]`: -1 is no index. */
-export const itemAt = <T>(list: readonly T[], index: number): T => there(list[index], `an item at ${index}`);
+export const itemAt = <T>(list: readonly T[], index: number): NonNullable<T> => there(list[index], `an item at ${index}`);
 
 /** True for an entry of a HAR file with the fields that `Entry` names, each of its type where it is there. */
 export function isEntry(value: unknown): value is Entry {

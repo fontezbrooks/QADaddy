@@ -18,7 +18,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
 import { howToRun } from "../../extension/lib/codegen.ts";
@@ -60,12 +60,14 @@ let app: Site;
 let rotating: Site;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-playwright-e2e-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-playwright-e2e-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
-  app = await start(join(dir, "replay.db"), { AUTH_RATE_LIMIT: "off" });
-  rotating = await start(join(dir, "rotating.db"), {
+  app = await start(nodePath.join(dir, "replay.db"), {
+    AUTH_RATE_LIMIT: "off",
+  });
+  rotating = await start(nodePath.join(dir, "rotating.db"), {
     AUTH_RATE_LIMIT: "off",
     AUTH_ROTATE_SESSION: "on",
   });
@@ -82,18 +84,18 @@ const makeProject = (
   steps: Step[],
   options: { redact?: boolean } = {}
 ): Project => {
-  const folder = join(dir, randomUUID());
+  const folder = nodePath.join(dir, randomUUID());
   const { links } = correlate(steps);
   const { file, command } = there(
     howToRun("playwright", steps, links, options),
     "a way to run the test"
   );
   const text = generatePlaywright(steps, links, options);
-  mkdirSync(join(folder, "tests"), { recursive: true });
-  symlinkSync(NODE_MODULES, join(folder, "node_modules"));
-  writeFileSync(join(folder, "package.json"), '{"private":true}');
-  writeFileSync(join(folder, "playwright.config.ts"), CONFIG);
-  writeFileSync(join(folder, "tests", file), text);
+  mkdirSync(nodePath.join(folder, "tests"), { recursive: true });
+  symlinkSync(NODE_MODULES, nodePath.join(folder, "node_modules"));
+  writeFileSync(nodePath.join(folder, "package.json"), '{"private":true}');
+  writeFileSync(nodePath.join(folder, "playwright.config.ts"), CONFIG);
+  writeFileSync(nodePath.join(folder, "tests", file), text);
   return { folder, command, text };
 };
 
@@ -379,7 +381,9 @@ const createAsset = async (
 };
 
 test("four chains run three times on one database, also when the lists hold other kinds of items, and no field check fails", async () => {
-  const site = await start(join(dir, "fields.db"), { AUTH_RATE_LIMIT: "off" });
+  const site = await start(nodePath.join(dir, "fields.db"), {
+    AUTH_RATE_LIMIT: "off",
+  });
   try {
     const projects = Object.entries(CHAINS).map(
       ([name, load]): [string, Project] => [name, makeProject(load())]
@@ -465,7 +469,7 @@ const CHANGES: Record<
 
 for (const [name, [change, step, message]] of Object.entries(CHANGES)) {
   test(`when ${name}, the chain ${step ? `fails at step ${step} with the name of the field and no value` : "passes"}`, async () => {
-    const site = await start(join(dir, `${randomUUID()}.db`), {
+    const site = await start(nodePath.join(dir, `${randomUUID()}.db`), {
       AUTH_RATE_LIMIT: "off",
     });
     const proxy = await changedSite(site, change);
@@ -495,7 +499,7 @@ for (const [name, [change, step, message]] of Object.entries(CHANGES)) {
           .match(/[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/gu)
       );
       assert.ok(given.size >= 4);
-      const written = filesUnder(join(project.folder, "test-results"))
+      const written = filesUnder(nodePath.join(project.folder, "test-results"))
         .map((file) => readFileSync(file, "utf-8"))
         .join("\n");
       for (const value of [...given, DEMO_USER.password]) {

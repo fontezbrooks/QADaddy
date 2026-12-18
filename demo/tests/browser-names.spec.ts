@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -41,7 +41,7 @@ before(async () => {
   if (skip) {
     return;
   }
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-rows-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-rows-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }

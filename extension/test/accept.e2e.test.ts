@@ -15,7 +15,7 @@ import {
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { promisify } from "node:util";
 
@@ -105,12 +105,12 @@ before(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${portOf(server)}`;
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-accept-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-accept-"));
 });
 
 beforeEach(() => {
   accepts = [];
-  rmSync(join(dir, RAN), { force: true });
+  rmSync(nodePath.join(dir, RAN), { force: true });
 });
 
 after(() => {
@@ -130,7 +130,7 @@ const scriptOf = (
 /** Starts a script in `dir`, so that a command that got out of its quotes leaves its file there. */
 const start = async (program: string, script: string): Promise<Ran> => {
   // bash does not look at the name
-  const file = join(dir, `${randomUUID()}.mts`);
+  const file = nodePath.join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
   const env = { PATH: process.env.PATH, BASE_URL: base, QADADDY_PASSWORD: "a" };
   const ended: unknown = await promisify(execFile)(program, [file], {
@@ -305,7 +305,7 @@ for (const [kind, { textOf, run, sha256, skip }] of Object.entries(KINDS)) {
 
         assert.ok(isPassed, said);
         assert.deepEqual([...new Set(sent)], [value]);
-        assert.equal(existsSync(join(dir, RAN)), false);
+        assert.equal(existsSync(nodePath.join(dir, RAN)), false);
       }
     );
   }

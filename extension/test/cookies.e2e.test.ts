@@ -14,7 +14,7 @@ import {
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, beforeEach, after } from "node:test";
 import { promisify } from "node:util";
 
@@ -123,7 +123,7 @@ const listen = (name: string): Promise<Server> => {
 
 before(async () => {
   servers = [await listen("A"), await listen("B")];
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-cookies-e2e-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-cookies-e2e-"));
 });
 
 beforeEach(() => {
@@ -180,7 +180,7 @@ const scripts: [
 ];
 
 const environment = (name: string) => {
-  const tmp = join(dir, `tmp-${name}`);
+  const tmp = nodePath.join(dir, `tmp-${name}`);
   mkdirSync(tmp, { recursive: true });
   const [a, b] = servers.map((server) => `http://127.0.0.1:${portOf(server)}`);
   return {
@@ -196,7 +196,7 @@ const environment = (name: string) => {
 };
 
 const writeScript = (name: string, text: string): string => {
-  const script = join(dir, name);
+  const script = nodePath.join(dir, name);
   writeFileSync(script, text);
   return script;
 };

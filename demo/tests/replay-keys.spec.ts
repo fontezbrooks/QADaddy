@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
 import { correlate } from "../../extension/lib/correlate.ts";
@@ -40,11 +40,13 @@ let dir: string;
 let app: Site;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-replay-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-replay-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
-  app = await start(join(dir, "replay.db"), { AUTH_RATE_LIMIT: "off" });
+  app = await start(nodePath.join(dir, "replay.db"), {
+    AUTH_RATE_LIMIT: "off",
+  });
 });
 
 after(async () => {
@@ -133,7 +135,7 @@ const checkTwoRuns = async (
 };
 
 const writeScript = (name: string, text: string): string => {
-  const script = join(dir, name);
+  const script = nodePath.join(dir, name);
   writeFileSync(script, text);
   return script;
 };

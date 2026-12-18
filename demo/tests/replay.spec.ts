@@ -23,7 +23,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
 import {
@@ -67,11 +67,13 @@ let dir: string;
 let app: Site;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-replay-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-replay-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
-  app = await start(join(dir, "replay.db"), { AUTH_RATE_LIMIT: "off" });
+  app = await start(nodePath.join(dir, "replay.db"), {
+    AUTH_RATE_LIMIT: "off",
+  });
 });
 
 after(async () => {
@@ -167,7 +169,7 @@ const checkTwoRuns = async (
 };
 
 const writeScript = (name: string, text: string): string => {
-  const script = join(dir, name);
+  const script = nodePath.join(dir, name);
   writeFileSync(script, text);
   return script;
 };
@@ -325,7 +327,7 @@ for (const [language, command, file, generate, needs] of languages) {
     `${language}: with the rate limit on, a 429 stops the script with a readable message`,
     { skip: needs },
     async () => {
-      const limited = await start(join(dir, `limited-${file}.db`));
+      const limited = await start(nodePath.join(dir, `limited-${file}.db`));
       try {
         const signInOnly = writeScript(
           `sign-in-${file}`,
@@ -358,7 +360,7 @@ test("the sign-in rate limit is on by default and off with AUTH_RATE_LIMIT=off",
     }
     return responses;
   };
-  const limited = await start(join(dir, "limited.db"));
+  const limited = await start(nodePath.join(dir, "limited.db"));
   try {
     assert.ok(
       (await statuses(limited.base)).includes(429),

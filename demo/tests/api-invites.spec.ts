@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
 import { get, text as textOf } from "../../extension/test/helpers.ts";
@@ -31,12 +31,12 @@ let cookie: string;
 let api: Client;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-demo-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-demo-"));
   if (!process.env.SKIP_BUILD) {
-    build(join(dir, "build.db"));
+    build(nodePath.join(dir, "build.db"));
   }
   // The rate limit is off: these tests sign up and sign in more often than 3 times in 10 seconds.
-  app = await start(join(dir, "test.db"), { AUTH_RATE_LIMIT: "off" });
+  app = await start(nodePath.join(dir, "test.db"), { AUTH_RATE_LIMIT: "off" });
   cookie = await signUp(app.base, "alice@example.com");
   api = await clientFor(app.base, cookie);
 });
@@ -450,7 +450,7 @@ test("an API key manages the invites of its owner's rooms, with no CSRF token", 
 // ---------- storage ----------
 
 test("saves data, sessions and API keys to the SQLite file and loads them after a restart", async () => {
-  const dbFile = join(dir, "restart.db");
+  const dbFile = nodePath.join(dir, "restart.db");
   const first = await start(dbFile);
   let dave: string;
   let asset: Item;
@@ -523,7 +523,7 @@ test("saves data, sessions and API keys to the SQLite file and loads them after 
 });
 
 test("refuses to start on a corrupt database file and leaves the file alone", async () => {
-  const dbFile = join(dir, "corrupt.db");
+  const dbFile = nodePath.join(dir, "corrupt.db");
   const garbage = "this is not a SQLite database\n".repeat(200);
   writeFileSync(dbFile, garbage);
 

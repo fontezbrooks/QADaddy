@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 
 import {
@@ -25,7 +25,7 @@ import type { Listening } from "./proxy.ts";
 let dir: string;
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-browser-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-browser-"));
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
 

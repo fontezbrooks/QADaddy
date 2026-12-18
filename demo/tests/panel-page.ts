@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { RequestListener } from "node:http";
-import { extname, join, normalize } from "node:path";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
@@ -66,9 +66,9 @@ export const serve = async (handler: RequestListener): Promise<Site> => {
 /** Serves the built folder of the extension as it is, so panel.html runs as a page. */
 export const serveExtension = (): Promise<Site> =>
   serve((request, response) => {
-    const file = join(
+    const file = path.join(
       EXTENSION_DIR,
-      normalize(new URL(request.url ?? "", "http://x").pathname)
+      path.normalize(new URL(request.url ?? "", "http://x").pathname)
     );
     if (!file.startsWith(EXTENSION_DIR) || !existsSync(file)) {
       response.writeHead(404).end();
@@ -76,7 +76,7 @@ export const serveExtension = (): Promise<Site> =>
     }
     response
       .writeHead(200, {
-        "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
+        "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream",
       })
       .end(readFileSync(file));
   });

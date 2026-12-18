@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingHttpHeaders, Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, beforeEach, after } from "node:test";
 import { promisify } from "node:util";
 
@@ -77,7 +77,7 @@ before(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${portOf(server)}`;
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-codegen-e2e-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-codegen-e2e-"));
 });
 
 beforeEach(() => {
@@ -111,7 +111,7 @@ const start = async (
 ) => {
   const script = generate(steps, correlate(steps).links, { redact });
   // bash does not look at the name
-  const file = join(dir, `${randomUUID()}.mts`);
+  const file = nodePath.join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script, { mode: 0o755 });
   answers = replies;
   const [program, ...args] = [...command, file];

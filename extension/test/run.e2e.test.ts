@@ -14,7 +14,7 @@ import {
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import path from "node:path";
 import { test, before, beforeEach, after } from "node:test";
 import { promisify } from "node:util";
 
@@ -51,8 +51,8 @@ const lowestNode =
   process.env.LOWEST_NODE_BIN ??
   (process.version === lowest
     ? process.execPath
-    : join(
-        process.env.NVM_DIR ?? join(homedir(), ".nvm"),
+    : path.join(
+        process.env.NVM_DIR ?? path.join(homedir(), ".nvm"),
         "versions/node",
         lowest,
         "bin/node"
@@ -114,7 +114,7 @@ before(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${portOf(server)}`;
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-run-e2e-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-run-e2e-"));
 });
 
 beforeEach(() => {
@@ -143,10 +143,10 @@ const start = async ({
   token,
   packageJson = null,
 }: Start) => {
-  const folder = join(dir, randomUUID());
+  const folder = path.join(dir, randomUUID());
   mkdirSync(folder);
   if (packageJson !== null) {
-    writeFileSync(join(folder, "package.json"), packageJson);
+    writeFileSync(path.join(folder, "package.json"), packageJson);
   }
   const steps = withToken(loadWriteSteps(), EXPIRED);
   const { links } = correlate(steps);
@@ -155,7 +155,7 @@ const start = async ({
     "how to run the script"
   );
   const script = generate(steps, links);
-  writeFileSync(join(folder, file), script);
+  writeFileSync(path.join(folder, file), script);
   const typed = command.replace(
     "QADADDY_AUTHORIZATION='...'",
     `QADADDY_AUTHORIZATION='${token}'`
@@ -164,7 +164,7 @@ const start = async ({
   const env = {
     ...process.env,
     BASE_URL: base,
-    PATH: `${dirname(node)}${delimiter}${process.env.PATH}`,
+    PATH: `${path.dirname(node)}${path.delimiter}${process.env.PATH}`,
   };
   const result: unknown = await run("sh", ["-c", typed], {
     cwd: folder,

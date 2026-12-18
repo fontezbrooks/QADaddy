@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { before, after } from "node:test";
 import { pathToFileURL } from "node:url";
 
@@ -80,14 +80,14 @@ export type Reply = (call: SentCall, index: number) => unknown;
 let dir: string;
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-playwright-"));
-  const standIn = join(dir, "node_modules/@playwright/test");
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-playwright-"));
+  const standIn = path.join(dir, "node_modules/@playwright/test");
   mkdirSync(standIn, { recursive: true });
   writeFileSync(
-    join(standIn, "package.json"),
+    path.join(standIn, "package.json"),
     '{"type":"module","exports":"./index.js"}'
   );
-  writeFileSync(join(standIn, "index.js"), STAND_IN);
+  writeFileSync(path.join(standIn, "index.js"), STAND_IN);
 });
 
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -146,7 +146,7 @@ export const withLoaded = async <T>(
   env: Record<string, string>,
   work: (recorded: Recorded) => Promise<T>
 ): Promise<T> => {
-  const file = join(dir, `${randomUUID()}.mts`);
+  const file = path.join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, text);
   const recorded: Recorded = {
     tests: [],

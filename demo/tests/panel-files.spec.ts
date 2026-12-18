@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 
 import { chromium } from "playwright-core";
@@ -67,7 +67,7 @@ const record = async (entries: Entry[]): Promise<Page> => {
 // ---------- saving and opening ----------
 
 const CSRF_ENTRIES = entriesIn(
-  readFileSync(join(FIXTURES_DIR, "demo-csrf-chain.har.json"), "utf-8"),
+  readFileSync(path.join(FIXTURES_DIR, "demo-csrf-chain.har.json"), "utf-8"),
   "the CSRF recording"
 );
 const QADADDY_PASSWORD = "demo-password";

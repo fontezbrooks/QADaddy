@@ -16,7 +16,7 @@ import {
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { promisify } from "node:util";
 
@@ -139,12 +139,12 @@ before(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${portOf(server)}`;
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-prefix-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-prefix-"));
 });
 
 beforeEach(() => {
   got = [];
-  rmSync(join(dir, RAN), { force: true });
+  rmSync(nodePath.join(dir, RAN), { force: true });
 });
 
 after(() => {
@@ -167,7 +167,7 @@ const start = async (
   env: Env
 ): Promise<Ran> => {
   // bash does not look at the name
-  const file = join(dir, `${randomUUID()}.mts`);
+  const file = nodePath.join(dir, `${randomUUID()}.mts`);
   writeFileSync(file, script);
   const ended: unknown = await promisify(execFile)(program, [file], {
     cwd: dir,
@@ -482,7 +482,7 @@ for (const [what, entries] of Object.entries(ODD)) {
 
         assert.ok(isPassed, said);
         assert.ok(sent.includes("live-value"), sent);
-        assert.equal(existsSync(join(dir, RAN)), false);
+        assert.equal(existsSync(nodePath.join(dir, RAN)), false);
       }
     );
   }

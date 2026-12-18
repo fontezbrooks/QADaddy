@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, after } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -159,9 +159,9 @@ const errorIn = (result: unknown): string =>
   textOf(get(result ?? {}, "error") ?? "", "the error");
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-actions-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-actions-"));
   if (!process.env.SKIP_BUILD) {
-    build(join(dir, "build.db"));
+    build(nodePath.join(dir, "build.db"));
   }
   const ids = Object.entries(
     recordOf(
@@ -173,7 +173,7 @@ before(async () => {
     .map(([id]) => id);
   assert.equal(ids.length, 1, "the build has one renameRoom Server Action");
   actionId = itemAt(ids, 0);
-  app = await start(join(dir, "test.db"), { AUTH_RATE_LIMIT: "off" });
+  app = await start(nodePath.join(dir, "test.db"), { AUTH_RATE_LIMIT: "off" });
   owner = await signUp("olivia@example.com");
 });
 

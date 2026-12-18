@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 
 import { chromium } from "playwright-core";
@@ -38,7 +38,7 @@ declare global {
   }
 }
 
-const FIXTURE = join(FIXTURES_DIR, "demo-action-chain.har.json");
+const FIXTURE = path.join(FIXTURES_DIR, "demo-action-chain.har.json");
 // A Server Action whose answer holds an id that the next JSON call sends.
 const BLOCKED_CHAIN = [
   entry("POST", "/api/projects", { text: '{"id":"project-77aa01bc"}' }, 1),

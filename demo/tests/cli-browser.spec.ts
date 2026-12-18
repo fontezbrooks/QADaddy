@@ -17,7 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -48,7 +48,7 @@ const {
 } = process.env;
 
 const startSite = (name: string): Promise<Site> =>
-  start(join(dir, `${name}.db`), { AUTH_RATE_LIMIT: "off" });
+  start(path.join(dir, `${name}.db`), { AUTH_RATE_LIMIT: "off" });
 
 let dir: string;
 let app: Site;
@@ -59,7 +59,7 @@ before(async () => {
   if (skip) {
     return;
   }
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-cli-browser-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-cli-browser-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
@@ -143,12 +143,12 @@ const makeRoom = async (site: Site, name: string): Promise<string> => {
 
 /** A project with Playwright and `recordings`, { name: text }. */
 const makeProject = (recordings: Record<string, string>): string => {
-  const folder = join(dir, randomUUID());
+  const folder = path.join(dir, randomUUID());
   mkdirSync(folder);
-  symlinkSync(NODE_MODULES, join(folder, "node_modules"));
-  writeFileSync(join(folder, "package.json"), '{"private":true}');
+  symlinkSync(NODE_MODULES, path.join(folder, "node_modules"));
+  writeFileSync(path.join(folder, "package.json"), '{"private":true}');
   for (const [name, text] of Object.entries(recordings)) {
-    writeFileSync(join(folder, `${name}.har.json`), text);
+    writeFileSync(path.join(folder, `${name}.har.json`), text);
   }
   return folder;
 };
@@ -189,7 +189,7 @@ const runTool = (
 ): Promise<Ended> => startRun(folder, args, env).ended;
 const writtenIn = (folder: string): string =>
   [".qadaddy", "playwright-report"]
-    .map((name) => join(folder, name))
+    .map((name) => path.join(folder, name))
     .filter(existsSync)
     .flatMap(filesUnder)
     .map((file) => readFileSync(file, "latin1"))
@@ -225,11 +225,11 @@ test(
 const reportOf = (folder: string): string => {
   const zip = there(
     /data:application\/zip;base64,(?<zip>[^"<]+)/u.exec(
-      readFileSync(join(folder, "playwright-report/index.html"), "utf-8")
+      readFileSync(path.join(folder, "playwright-report/index.html"), "utf-8")
     )?.[1],
     "the data of the report"
   );
-  writeFileSync(join(folder, "report.zip"), Buffer.from(zip, "base64"));
+  writeFileSync(path.join(folder, "report.zip"), Buffer.from(zip, "base64"));
   const text = execFileSync("unzip", ["-p", "report.zip"], {
     cwd: folder,
     encoding: "utf-8",

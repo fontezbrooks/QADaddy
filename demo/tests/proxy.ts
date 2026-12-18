@@ -9,7 +9,7 @@ import type {
   OutgoingHttpHeaders,
   ServerResponse,
 } from "node:http";
-import { join } from "node:path";
+import path from "node:path";
 
 import {
   get,
@@ -274,4 +274,4 @@ export const brokenSite = async (
 export const filesUnder = (folder: string): string[] =>
   readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name));
+    .map((entry) => path.join(entry.parentPath, entry.name));

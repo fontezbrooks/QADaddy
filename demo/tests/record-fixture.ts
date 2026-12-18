@@ -26,7 +26,7 @@
 
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -346,7 +346,7 @@ const record = async (
   executablePath: string
 ): Promise<Entry[]> => {
   const debugPort = await freePort();
-  const profile = mkdtempSync(join(tmpdir(), "qadaddy-profile-"));
+  const profile = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-profile-"));
   const context = await chromium.launchPersistentContext(profile, {
     headless: false,
     executablePath,
@@ -388,8 +388,8 @@ if (!existsSync(executablePath)) {
     `No Chromium at ${executablePath}. Run "npx playwright-core install chromium" or set CHROMIUM.`
   );
 }
-const dir = mkdtempSync(join(tmpdir(), "qadaddy-record-"));
-const app = await start(join(dir, "record.db"));
+const dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-record-"));
+const app = await start(nodePath.join(dir, "record.db"));
 try {
   const entries = trim(await record(app.base, executablePath));
   const har = JSON.stringify(

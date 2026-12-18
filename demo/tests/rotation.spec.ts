@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { test, before, after } from "node:test";
 import { promisify } from "node:util";
 
@@ -66,11 +66,11 @@ let dir: string;
 let app: Site;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-rotation-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "qadaddy-rotation-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
-  app = await start(join(dir, "rotation.db"), {
+  app = await start(nodePath.join(dir, "rotation.db"), {
     AUTH_RATE_LIMIT: "off",
     AUTH_ROTATE_SESSION: "on",
   });
@@ -145,7 +145,7 @@ const createClock = (cookie: string, csrfToken: string): Promise<Response> =>
 // ---------- the setting ----------
 
 test("by default GET /api/csrf sets no cookie, and the session goes on working", async () => {
-  const plain = await start(join(dir, "plain.db"));
+  const plain = await start(nodePath.join(dir, "plain.db"));
   try {
     const cookie = await signIn(plain.base);
 
@@ -275,7 +275,7 @@ const chainEnv = () => ({
 });
 
 const writeScript = (name: string, text: string): string => {
-  const script = join(dir, name);
+  const script = nodePath.join(dir, name);
   writeFileSync(script, text);
   return script;
 };

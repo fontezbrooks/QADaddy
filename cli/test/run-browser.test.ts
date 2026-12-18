@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:https";
-import { join } from "node:path";
+import path from "node:path";
 import { test } from "node:test";
 
 import { get, itemAt, parse, portOf } from "../../extension/test/helpers.ts";
@@ -45,18 +45,18 @@ test("run --browser writes one browser test per file and starts the Playwright o
     assert.deepEqual(get(parse(stdout), "args"), [
       "test",
       "--config",
-      join(".qadaddy", "playwright.config.mjs"),
+      path.join(".qadaddy", "playwright.config.mjs"),
       "--retries",
       "2",
     ]);
-    assert.deepEqual(readdirSync(join(folder, ".qadaddy")).sort(), [
+    assert.deepEqual(readdirSync(path.join(folder, ".qadaddy")).sort(), [
       ".gitignore",
       "more.spec.ts",
       "playwright.config.mjs",
       "rooms.spec.ts",
     ]);
     const [first, ...rest] = readFileSync(
-      join(folder, ".qadaddy/rooms.spec.ts"),
+      path.join(folder, ".qadaddy/rooms.spec.ts"),
       "utf-8"
     ).split("\n");
     assert.equal(
@@ -71,11 +71,11 @@ test("run --browser writes one browser test per file and starts the Playwright o
       )
     );
     assert.doesNotMatch(
-      readFileSync(join(folder, ".qadaddy/more.spec.ts"), "utf-8"),
+      readFileSync(path.join(folder, ".qadaddy/more.spec.ts"), "utf-8"),
       /demo-password|session_token=/u
     );
     const { default: config } = await import(
-      `${join(folder, ".qadaddy/playwright.config.mjs")}?${randomUUID()}`
+      `${path.join(folder, ".qadaddy/playwright.config.mjs")}?${randomUUID()}`
     );
     assert.deepEqual([config.workers, config.use], [1, { trace: "off" }]);
   }
@@ -96,7 +96,7 @@ test("run --browser ends with the exit code of Playwright, and run without it ne
       code
     );
   }
-  rmSync(join(folder, "launched.txt"));
+  rmSync(path.join(folder, "launched.txt"));
   assert.equal(
     (
       await cli(["run", "a.har.json"], {
@@ -106,7 +106,7 @@ test("run --browser ends with the exit code of Playwright, and run without it ne
     ).code,
     0
   );
-  assert.equal(existsSync(join(folder, "launched.txt")), false);
+  assert.equal(existsSync(path.join(folder, "launched.txt")), false);
 });
 
 test("run --browser without the browser of Playwright: one line with the command that installs it, code 2, and nothing is written", async () => {
@@ -126,7 +126,7 @@ test("run --browser without the browser of Playwright: one line with the command
       stderr,
       "qadaddy: The browser of Playwright is not installed. Run: npx playwright install chromium\n"
     );
-    assert.equal(existsSync(join(folder, ".qadaddy")), false);
+    assert.equal(existsSync(path.join(folder, ".qadaddy")), false);
   }
 });
 
@@ -173,8 +173,8 @@ test("run --browser names a value that is not set before it starts a browser, al
       "qadaddy: Not set in the environment: QADADDY_PASSWORD. A recorded secret is never in a test.\n"
     );
     assert.equal(
-      existsSync(join(folder, "launched.txt")) ||
-        existsSync(join(folder, ".qadaddy")),
+      existsSync(path.join(folder, "launched.txt")) ||
+        existsSync(path.join(folder, ".qadaddy")),
       false
     );
   }
@@ -184,7 +184,10 @@ test("run --browser names a value that is not set before it starts a browser, al
 
 /** A server with a certificate of its own, made for this run by openssl. Nobody trusts it unless told to. */
 const ownCertificate = async (folder: string) => {
-  const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
+  const [key, cert] = [
+    path.join(folder, "key.pem"),
+    path.join(folder, "cert.pem"),
+  ];
   execFileSync(
     "openssl",
     [

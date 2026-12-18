@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { test, before, after } from "node:test";
 
 import { fromHar, refusalTest } from "../../extension/lib/recording.ts";
@@ -39,11 +39,11 @@ let dir: string;
 let app: Site;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-refusals-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-refusals-"));
   if (!process.env.SKIP_BUILD) {
     build();
   }
-  app = await start(join(dir, "refusals.db"), { AUTH_RATE_LIMIT: "off" });
+  app = await start(path.join(dir, "refusals.db"), { AUTH_RATE_LIMIT: "off" });
   for (const account of [FIRST, SECOND]) {
     const response = await fetch(`${app.base}/api/auth/sign-up/email`, {
       method: "POST",
@@ -61,12 +61,12 @@ after(async () => {
 
 /** A project with Playwright and these recordings, as the panel saves them. */
 const makeProject = (recordings: Record<string, Recording>): string => {
-  const folder = join(dir, randomUUID());
+  const folder = path.join(dir, randomUUID());
   mkdirSync(folder);
-  symlinkSync(NODE_MODULES, join(folder, "node_modules"));
-  writeFileSync(join(folder, "package.json"), '{"private":true}');
+  symlinkSync(NODE_MODULES, path.join(folder, "node_modules"));
+  writeFileSync(path.join(folder, "package.json"), '{"private":true}');
   for (const [name, recording] of Object.entries(recordings)) {
-    writeFileSync(join(folder, `${name}.har.json`), save(recording));
+    writeFileSync(path.join(folder, `${name}.har.json`), save(recording));
   }
   return folder;
 };
@@ -117,7 +117,7 @@ test("a site whose sign-in is at another address: the call that the page sent be
   ];
   const folder = makeProject({});
   writeFileSync(
-    join(folder, "app.har.json"),
+    path.join(folder, "app.har.json"),
     save(fromHar(JSON.stringify({ log: { entries } })))
   );
   const siteWith = (open: string[]) =>
@@ -273,12 +273,12 @@ test("the refusal tests of all chains pass a strict tsc", async () => {
   const folder = makeProject({});
   for (const name of ["csrf", "api-key", "share", "action", "signin"]) {
     writeFileSync(
-      join(folder, `${name}.spec.ts`),
+      path.join(folder, `${name}.spec.ts`),
       refusalTest(fixture(name)).text
     );
   }
   writeFileSync(
-    join(folder, "tsconfig.json"),
+    path.join(folder, "tsconfig.json"),
     JSON.stringify({
       compilerOptions: {
         strict: true,
@@ -294,7 +294,7 @@ test("the refusal tests of all chains pass a strict tsc", async () => {
 
   const result = await ranOf(
     exec(process.execPath, [
-      join(NODE_MODULES, "typescript/bin/tsc"),
+      path.join(NODE_MODULES, "typescript/bin/tsc"),
       "-p",
       folder,
     ])
@@ -304,7 +304,7 @@ test("the refusal tests of all chains pass a strict tsc", async () => {
 });
 
 test("the tool works from its packed file, installed in an empty folder: a healthy site passes, a fault is found", async () => {
-  const folder = join(dir, randomUUID());
+  const folder = path.join(dir, randomUUID());
   mkdirSync(folder);
   const npmEnv = Object.fromEntries(
     Object.entries(cleanEnv).filter(([name]) => !/^npm_/iu.test(name))
@@ -325,17 +325,22 @@ test("the tool works from its packed file, installed in an empty folder: a healt
     get(packedFile, "filename"),
     "the name of the packed file"
   );
-  writeFileSync(join(folder, "package.json"), '{"private":true}');
+  writeFileSync(path.join(folder, "package.json"), '{"private":true}');
   await exec(
     "npm",
     ["install", "-D", "--offline", "--no-audit", "--no-fund", `./${filename}`],
     { cwd: folder, env: npmEnv }
   );
   for (const name of ["@playwright", "playwright", "playwright-core"]) {
-    symlinkSync(join(NODE_MODULES, name), join(folder, "node_modules", name));
+    symlinkSync(
+      path.join(NODE_MODULES, name),
+      path.join(folder, "node_modules", name)
+    );
   }
-  writeFileSync(join(folder, "csrf.har.json"), save(fixture("csrf")));
-  const packed = [join(folder, "node_modules/qadaddy/dist/cli/qadaddy.js")];
+  writeFileSync(path.join(folder, "csrf.har.json"), save(fixture("csrf")));
+  const packed = [
+    path.join(folder, "node_modules/qadaddy/dist/cli/qadaddy.js"),
+  ];
   const site = await brokenSite(app, "write");
   try {
     const healthy = await run(

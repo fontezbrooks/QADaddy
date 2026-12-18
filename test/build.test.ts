@@ -17,7 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -26,12 +26,12 @@ const HOOK = ".githooks/post-merge";
 
 let dir = "";
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), "qadaddy-build-"));
+  dir = mkdtempSync(path.join(tmpdir(), "qadaddy-build-"));
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const newFolder = (): string => {
-  const folder = join(dir, randomUUID());
+  const folder = path.join(dir, randomUUID());
   mkdirSync(folder);
   return folder;
 };
@@ -59,9 +59,12 @@ const copyOfSources = (): string => {
     "cli",
     "extension",
   ]) {
-    cpSync(join(ROOT, name), join(folder, name), { recursive: true });
+    cpSync(path.join(ROOT, name), path.join(folder, name), { recursive: true });
   }
-  symlinkSync(join(ROOT, "node_modules"), join(folder, "node_modules"));
+  symlinkSync(
+    path.join(ROOT, "node_modules"),
+    path.join(folder, "node_modules")
+  );
   return folder;
 };
 
@@ -73,18 +76,18 @@ const build = (folder: string) =>
   });
 const filesIn = (folder: string): string[] =>
   readdirSync(folder, { recursive: true, encoding: "utf-8" })
-    .filter((file) => statSync(join(folder, file)).isFile())
+    .filter((file) => statSync(path.join(folder, file)).isFile())
     .sort();
 
 test("the build makes the folder that Chrome loads and the tool, with nothing in it of an earlier build and no tests", () => {
   const folder = copyOfSources();
-  mkdirSync(join(folder, "dist/extension"), { recursive: true });
-  writeFileSync(join(folder, "dist/extension/renamed.js"), "");
+  mkdirSync(path.join(folder, "dist/extension"), { recursive: true });
+  writeFileSync(path.join(folder, "dist/extension/renamed.js"), "");
 
   const { status, stdout, stderr } = build(folder);
 
   assert.equal(status, 0, stdout + stderr);
-  const lib = readdirSync(join(ROOT, "extension/lib")).map((file) =>
+  const lib = readdirSync(path.join(ROOT, "extension/lib")).map((file) =>
     file.replace(/\.[jt]s$/u, "")
   );
   const modules = [
@@ -100,7 +103,7 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
     "extension/panel.html",
   ];
   assert.deepEqual(
-    filesIn(join(folder, "dist")),
+    filesIn(path.join(folder, "dist")),
     [
       ...modules.flatMap((name) => [`${name}.js`, `${name}.d.ts`]),
       ...pages,
@@ -108,20 +111,20 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
   );
   for (const page of pages) {
     assert.equal(
-      readFileSync(join(folder, "dist", page), "utf-8"),
-      readFileSync(join(ROOT, page), "utf-8"),
+      readFileSync(path.join(folder, "dist", page), "utf-8"),
+      readFileSync(path.join(ROOT, page), "utf-8"),
       page
     );
   }
-  assert.equal(existsSync(join(folder, "dist.new")), false);
+  assert.equal(existsSync(path.join(folder, "dist.new")), false);
 });
 
 test("a build that fails says so and leaves the panel of the build before in place", () => {
   const folder = copyOfSources();
-  mkdirSync(join(folder, "dist/extension"), { recursive: true });
-  writeFileSync(join(folder, "dist/extension/panel.js"), "the old panel");
+  mkdirSync(path.join(folder, "dist/extension"), { recursive: true });
+  writeFileSync(path.join(folder, "dist/extension/panel.js"), "the old panel");
   writeFileSync(
-    join(folder, "extension/lib/broken.ts"),
+    path.join(folder, "extension/lib/broken.ts"),
     "export const count: number = 'one';\n"
   );
 
@@ -129,9 +132,9 @@ test("a build that fails says so and leaves the panel of the build before in pla
 
   assert.notEqual(status, 0);
   assert.match(stdout, /broken\.ts.*error TS2322/u);
-  assert.deepEqual(filesIn(join(folder, "dist")), ["extension/panel.js"]);
+  assert.deepEqual(filesIn(path.join(folder, "dist")), ["extension/panel.js"]);
   assert.equal(
-    readFileSync(join(folder, "dist/extension/panel.js"), "utf-8"),
+    readFileSync(path.join(folder, "dist/extension/panel.js"), "utf-8"),
     "the old panel"
   );
 });
@@ -170,30 +173,30 @@ const pull = ({
 }): { asked: string[]; printed: string; status: number | null } => {
   const folder = newFolder();
   const [origin, clone, bin, log] = [
-    join(folder, "origin"),
-    join(folder, "clone"),
-    join(folder, "bin"),
-    join(folder, "npm.log"),
+    path.join(folder, "origin"),
+    path.join(folder, "clone"),
+    path.join(folder, "bin"),
+    path.join(folder, "npm.log"),
   ];
-  mkdirSync(join(origin, ".githooks"), { recursive: true });
+  mkdirSync(path.join(origin, ".githooks"), { recursive: true });
   mkdirSync(bin);
-  writeFileSync(join(bin, "npm"), FAKE_NPM, { mode: 0o755 });
+  writeFileSync(path.join(bin, "npm"), FAKE_NPM, { mode: 0o755 });
   writeFileSync(log, "");
-  copyFileSync(join(ROOT, HOOK), join(origin, HOOK));
+  copyFileSync(path.join(ROOT, HOOK), path.join(origin, HOOK));
   for (const name of ["package-lock.json", "panel.ts"]) {
-    writeFileSync(join(origin, name), "old");
+    writeFileSync(path.join(origin, name), "old");
   }
-  writeFileSync(join(origin, ".gitignore"), "node_modules\n");
+  writeFileSync(path.join(origin, ".gitignore"), "node_modules\n");
   git(origin, "init", "--quiet", "--initial-branch=main");
   git(origin, "add", ".");
   git(origin, "commit", "--quiet", "-m", "one");
   git(folder, "clone", "--quiet", origin, clone);
   git(clone, "config", "core.hooksPath", ".githooks");
   if (isInstalled) {
-    mkdirSync(join(clone, "node_modules"));
-    writeFileSync(join(clone, "node_modules/.package-lock.json"), "{}");
+    mkdirSync(path.join(clone, "node_modules"));
+    writeFileSync(path.join(clone, "node_modules/.package-lock.json"), "{}");
   }
-  writeFileSync(join(origin, changed), "new");
+  writeFileSync(path.join(origin, changed), "new");
   git(origin, "commit", "--quiet", "-am", "two");
 
   const { status, stdout, stderr } = spawnSync("git", ["pull", "--quiet"], {
@@ -201,13 +204,13 @@ const pull = ({
     encoding: "utf-8",
     env: {
       ...gitEnv,
-      PATH: `${bin}${delimiter}${process.env["PATH"]}`,
+      PATH: `${bin}${path.delimiter}${process.env["PATH"]}`,
       NPM_LOG: log,
       FAIL: fail,
     },
   });
   assert.equal(
-    readFileSync(join(clone, changed), "utf-8"),
+    readFileSync(path.join(clone, changed), "utf-8"),
     "new",
     "the pull itself went through"
   );

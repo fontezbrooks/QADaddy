@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -19,8 +19,9 @@ const files = execFileSync(
   { cwd: ROOT, encoding: "utf-8" }
 )
   .split("\n")
-  .filter((file) => file !== "" && existsSync(join(ROOT, file)));
-const read = (file: string): string => readFileSync(join(ROOT, file), "utf-8");
+  .filter((file) => file !== "" && existsSync(path.join(ROOT, file)));
+const read = (file: string): string =>
+  readFileSync(path.join(ROOT, file), "utf-8");
 
 // ---------- TypeScript only ----------
 

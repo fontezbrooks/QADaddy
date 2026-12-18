@@ -13,7 +13,7 @@ import {
 import { createRequire } from "node:module";
 import { isIP } from "node:net";
 import { constants } from "node:os";
-import { basename, join } from "node:path";
+import nodePath from "node:path";
 import { connect } from "node:tls";
 import { parseArgs } from "node:util";
 
@@ -167,7 +167,8 @@ const generate = (args: string[]): void => {
 
 /** "recordings/my room.har.json" -> "my-room.spec.ts", with no sign that has a meaning in a Playwright pattern. */
 const testName = (file: string): string => {
-  const name = basename(file)
+  const name = nodePath
+    .basename(file)
     .replace(/(?:\.har)?\.json$|\.har$/iu, "")
     .normalize("NFC")
     .replaceAll(/[^\p{L}\p{N}._-]+/gu, "-")
@@ -241,7 +242,9 @@ const commandOf = (file: string, format: Format, options: string[]): string => {
   ].join(" ");
 };
 
-const projectRequire = createRequire(join(process.cwd(), "package.json"));
+const projectRequire = createRequire(
+  nodePath.join(process.cwd(), "package.json")
+);
 
 const findPlaywright = (): string => {
   try {
@@ -344,7 +347,7 @@ const untested = ({
   }
   return [
     ...(noSignIn === "" ? [] : [`${file}: ${noSignIn}`]),
-    `${file}: ${summary}${notes.length === 0 ? "" : ` What is not tested, and why, is at the top of ${join(FOLDER, name)}.`}`,
+    `${file}: ${summary}${notes.length === 0 ? "" : ` What is not tested, and why, is at the top of ${nodePath.join(FOLDER, name)}.`}`,
     ...(second.reason === "" ? [] : [`${start} ${second.reason}`]),
     ...(account2 === "" ? [] : [account2]),
   ];
@@ -355,7 +358,7 @@ const isMadeByRun = (path: string): boolean =>
 
 /** Writes the tests and their config into FOLDER, and gives the path of the config. Files that `run` did not make are left alone. */
 const writeTests = (tests: Test[]): string => {
-  const inFolder = (name: string): string => join(FOLDER, name);
+  const inFolder = (name: string): string => nodePath.join(FOLDER, name);
   const foreign = [CONFIG, ...tests.map(({ name }) => name)]
     .map(inFolder)
     .find((path) => existsSync(path) && !isMadeByRun(path));

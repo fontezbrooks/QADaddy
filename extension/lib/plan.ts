@@ -195,7 +195,7 @@ type ReplayedStep = Step & { lostCookies?: string[] };
 // The names of the cookies it set are kept apart as `lostCookies`: a replay never gets those cookies.
 const withoutLeftOut = (steps: Step[]): ReplayedStep[] =>
   steps.map((step) => (isLeftOut(step)
-    ? { ...step, url: `${originOf(step)}/`, headers: [], body: null, responseBody: null, setCookies: [], lostCookies: step.setCookies ?? [] }
+    ? { ...step, url: `${originOf(step)}/`, headers: [], body: null, responseBody: null, setCookies: [], lostCookies: step.setCookies }
     : step));
 
 // A step in words, for a comment or a message: the method and the path as recorded. Query values are
@@ -217,7 +217,7 @@ function lostCookieSetter(steps: ReplayedStep[]): number {
   const sameOrigin = (a: Step, b: Step): boolean => originOf(a) === originOf(b);
   return steps.findIndex((setter, at) => (setter.lostCookies ?? []).some((name) =>
     steps.some((step, index) => index > at && sameOrigin(step, setter) && sentCookies(step).includes(name)
-      && !steps.slice(0, index).some((earlier) => sameOrigin(earlier, setter) && (earlier.setCookies ?? []).includes(name)))));
+      && !steps.slice(0, index).some((earlier) => sameOrigin(earlier, setter) && earlier.setCookies.includes(name)))));
 }
 
 type CookieMode = 'jar' | 'variable';
@@ -236,10 +236,10 @@ function cookieModes(steps: ReplayedStep[]): Map<string, CookieMode> {
   return new Map(origins.flatMap((origin): [origin: string, mode: CookieMode][] => {
     const own = steps.filter((step) => originOf(step) === origin);
     if (lostCookieSetter(own) !== -1) return [[origin, 'variable']];
-    const fromServer = new Set(own.flatMap((step) => step.setCookies ?? []));
+    const fromServer = new Set(own.flatMap((step) => step.setCookies));
     if (fromServer.size === 0) return own.some((step) => sentCookies(step).length > 0) ? [[origin, 'variable']] : [];
     const isOlder = own.some((step, index) => {
-      const setBefore = new Set(own.slice(0, index).flatMap((earlier) => earlier.setCookies ?? []));
+      const setBefore = new Set(own.slice(0, index).flatMap((earlier) => earlier.setCookies));
       return sentCookies(step).some((name) => fromServer.has(name) && !setBefore.has(name));
     });
     return [[origin, isOlder ? 'variable' : 'jar']];
@@ -275,8 +275,8 @@ function hiddenResponses(steps: Step[], fields: SecretField[], links: Link[], re
   return steps.map((step, index) => {
     const inBody = new RegExp(`^${index}:(body|form):`);
     const sendsPassword = fields.some(({ key, name, optional }) => !optional && inBody.test(key) && PASSWORD_FIELD.test(name));
-    const earlier = new Set(steps.slice(0, index).filter((other) => originOf(other) === originOf(step)).flatMap((other) => other.setCookies ?? []));
-    if (sendsPassword || (step.setCookies ?? []).some((name) => !earlier.has(name))) return HIDDEN_RESPONSE;
+    const earlier = new Set(steps.slice(0, index).filter((other) => originOf(other) === originOf(step)).flatMap((other) => other.setCookies));
+    if (sendsPassword || step.setCookies.some((name) => !earlier.has(name))) return HIDDEN_RESPONSE;
     return sent.size > 0 && leaves(parseJson(step.responseBody)).some(({ value }) => sent.has(String(value))) ? HIDDEN_SOURCE : null;
   });
 }

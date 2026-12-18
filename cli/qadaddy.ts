@@ -25,7 +25,7 @@ const HELP = `${USAGE}
   run               sends the recorded calls as API tests
   run --browser     repeats the recorded clicks in a browser
   run --refusals    also sends calls that the API must refuse: without sign-in, without the CSRF token, and as another user.
-                    That last one needs a second account, in EMAIL_2 and PASSWORD_2. A call that is not refused does its work,
+                    That last one needs a second account, in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2. A call that is not refused does its work,
                     so use a test system only, with accounts made for testing.
   generate          prints the test or script and runs nothing
 
@@ -178,13 +178,13 @@ function checkVariables(tests: Test[]): void {
  * What a refusal test tests in this run, and what it cannot, as lines. Throws when both accounts are the same one, and when nothing is left to test.
  */
 function untested({ file, name, calls, notes, noSignIn, summary, second }: NamedFile & RefusalTest): string[] {
-  const { EMAIL_2 = '' } = process.env;
-  const missing = ['EMAIL_2', 'PASSWORD_2'].filter((variable) => !process.env[variable]);
+  const { QADADDY_EMAIL_2 = '' } = process.env;
+  const missing = ['QADADDY_EMAIL_2', 'QADADDY_PASSWORD_2'].filter((variable) => !process.env[variable]);
   const start = `${file}: NOT tested as another user:`;
   const account = second.firstAddress;
   const plain = (address: string): string => address.trim().toLowerCase();
   // `account.name` is null when the recorded address is in no variable.
-  if (account !== null && missing.length === 0 && plain(EMAIL_2) === plain((account.name === null ? undefined : process.env[account.name]) ?? account.value)) throw new Error(`${file}: ${SAME_ACCOUNT}`);
+  if (account !== null && missing.length === 0 && plain(QADADDY_EMAIL_2) === plain((account.name === null ? undefined : process.env[account.name]) ?? account.value)) throw new Error(`${file}: ${SAME_ACCOUNT}`);
   const lacksAccount = second.calls > 0 && missing.length > 0;
   const account2 = lacksAccount ? `${start} ${second.calls} call${second.calls === 1 ? '' : 's'}. Set ${missing.join(' and ')} to a second test account.` : '';
   if (lacksAccount && calls.length === second.calls) throw new Error(`${account2} There is nothing else to test.`);

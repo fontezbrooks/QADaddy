@@ -77,7 +77,7 @@ const scriptOf = (language: keyof typeof GENERATORS, entries: Entry[]): string =
 async function start(program: string, script: string): Promise<Ran> {
   const file = join(dir, `${randomUUID()}.mts`); // bash does not look at the name
   writeFileSync(file, script);
-  const env = { PATH: process.env.PATH, BASE_URL: base, PASSWORD: 'a' };
+  const env = { PATH: process.env.PATH, BASE_URL: base, QADADDY_PASSWORD: 'a' };
   const ended: unknown = await promisify(execFile)(program, [file], { cwd: dir, env }).then((output) => ({ ...output, code: 0 }), (error: unknown) => error);
   const isPassed = get(ended, 'code') === 0 && text(get(ended, 'stdout'), 'its output').includes('"hi"');
   return { isPassed, said: text(get(ended, 'stderr'), 'its errors'), accepts };
@@ -85,7 +85,7 @@ async function start(program: string, script: string): Promise<Ran> {
 
 async function playTest(script: string): Promise<Ran> {
   const { sent, error } = await play(script, {
-    env: { PASSWORD: 'a' },
+    env: { QADADDY_PASSWORD: 'a' },
     reply: ({ method, url, headers }) => {
       const { status, body } = siteAnswer(method, new URL(url).pathname, headers.Accept);
       return answer(status, body);
@@ -106,31 +106,31 @@ async function playRefusals(entries: Entry[]): Promise<Ran> {
 
 const missingTools = ['bash', 'curl', 'jq'].filter((tool) => spawnSync(tool, ['--version']).error !== undefined);
 
-/** `sha256` is the hash of the text for CHAIN without an Accept header, made by the code from before a script sent one. */
+/** `sha256` is the hash of the text for CHAIN without an Accept header, made by the code from before a script sent one, and again for the prefix QADADDY_. */
 interface Kind { textOf: (entries: Entry[]) => string; run: (entries: Entry[]) => Promise<Ran>; sha256: string; skip: string | false }
 const KINDS: Record<string, Kind> = {
   bash: {
     textOf: (entries) => scriptOf('bash', entries),
     run: (entries) => start('bash', scriptOf('bash', entries)),
-    sha256: '62732a1bcc92f80671446745404fe607b98e85ff6d1e84887b65d234cb4d9bc5',
+    sha256: 'ab1a55f47c1e689f0a6a977a4dcd256cc8a250788cbf94276f086ad3b22ca84a',
     skip: missingTools.length > 0 ? `needs ${missingTools.join(', ')}` : false,
   },
   TypeScript: {
     textOf: (entries) => scriptOf('typescript', entries),
     run: (entries) => start(process.execPath, scriptOf('typescript', entries)),
-    sha256: '637ad1c9e2f318c3ade65fba19ad61806c4e7f2078c35a62438619332ff58f8b',
+    sha256: '6b204dab9b35f3591c703724bb02aecc38bfc9c43a2e7ed0f40e3c84d7f12a36',
     skip: false,
   },
   Playwright: {
     textOf: (entries) => scriptOf('playwright', entries),
     run: (entries) => playTest(scriptOf('playwright', entries)),
-    sha256: '23433c587ba5169581c69cfb9bfdb2a884f471051cc3593e888bcde5a979b346',
+    sha256: '65f319aa7c18ee64035502273570e47420974ca1ef9c40d26a4128d3d7481a79',
     skip: false,
   },
   refusal: {
     textOf: (entries) => refusalTest(recordingOf(entries)).text,
     run: playRefusals,
-    sha256: '35fbdf88a9ca3084fcce2ee6deae929190aa3f25fc512e4b8a38f742895f2259',
+    sha256: 'f9ed131718686fc49ba49ef02c082ebd05b0ad60ddb638b5d186c54ad3b13432',
     skip: false,
   },
 };
@@ -198,16 +198,16 @@ for (const [kind, { textOf, run, sha256, skip }] of Object.entries(KINDS)) {
   }
 }
 
-// The hashes are from the code before a script sent the header. Those of its refusal and its browser test are in baseline.json.
+// The hashes are from the code before a script sent the header, and made again for the prefix QADADDY_. Those of its refusal and its browser test are in baseline.json.
 test('a file that an older QADaddy saved, with "*/*" or no Accept in each call, gives the scripts that it gave then', () => {
   const { steps, activeLinks } = chainOf(fromHar(readFileSync(new URL('./saved/share-with-clicks.har.json', import.meta.url), 'utf8')));
 
   const hashes = Object.fromEntries(Object.entries(GENERATORS).map(([language, generate]) => [language, createHash('sha256').update(generate(steps, activeLinks)).digest('hex')]));
 
   assert.deepEqual(hashes, {
-    typescript: '8b616507af4e76a15126e9ad7ff6cdd8761221b6d56bcd885d7af602ea26a36f',
-    bash: 'a994b936f6d855441f91939bb8de1f595d33994b0715ac9fe6237aa913821c6c',
-    playwright: 'a6ee629ca3dd0c8aad7dff46c1468bb99243725488260387c8066a461704d4d9',
+    typescript: 'ab3d8e7eff0a9cf30851623e5b65f4c16fb3305a48ea82c2063dc0a119cf182c',
+    bash: '46b7b0ae40360aac58ce5cf12bd2a48ed5d34508eed72ea7e1070447f66062ba',
+    playwright: '5e064b5a18ab798e7b8806c0a9f897078e50bb849fec1f8569e2f44d2ceeb9c5',
   });
 });
 

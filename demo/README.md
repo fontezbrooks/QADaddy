@@ -52,29 +52,29 @@ The replay takes the recordings in `../extension/test/fixtures/`, generates the 
 
 `demo-csrf-chain.har.json` is the chain with the session cookie and the CSRF token:
 
-- The whole chain, sign-in included, runs twice with only `PASSWORD` set. The script keeps the session cookie its sign-in sets and takes the CSRF token from its own `GET /api/csrf` call. A wrong password, a wrong address and the sign-in rate limit each stop it with the server's message.
-- Without the sign-in, as if recording had started after it, the chain runs twice with a session cookie passed in `COOKIE`, and stops with a 401 once that session is signed out.
-- The three writes alone, as if the token call had not been recorded, run twice when the script is given `COOKIE` and that session's token in `X_CSRF_TOKEN`. With no token, another session's token or the recorded one, the script stops with a 403.
+- The whole chain, sign-in included, runs twice with only `QADADDY_PASSWORD` set. The script keeps the session cookie its sign-in sets and takes the CSRF token from its own `GET /api/csrf` call. A wrong password, a wrong address and the sign-in rate limit each stop it with the server's message.
+- Without the sign-in, as if recording had started after it, the chain runs twice with a session cookie passed in `QADADDY_COOKIE`, and stops with a 401 once that session is signed out.
+- The three writes alone, as if the token call had not been recorded, run twice when the script is given `QADADDY_COOKIE` and that session's token in `QADADDY_X_CSRF_TOKEN`. With no token, another session's token or the recorded one, the script stops with a 403.
 
 `demo-api-key-chain.har.json` is the chain with an API key: sign in, create a key, then make the three writes with the key and no cookie.
 
-- The whole chain runs twice with only `PASSWORD` set. Each run creates its own key and sends it on the calls that follow. The script holds no key, and it prints neither the key nor the response that returned it.
-- The calls made with the key alone, as if recording had started after the key was created, run twice with a key passed in `X_API_KEY` and nothing else: no sign-in, no cookie jar, no CSRF token. Without `X_API_KEY` the script asks for it. With a revoked key, an unknown key or the recorded key it stops with a 401.
+- The whole chain runs twice with only `QADADDY_PASSWORD` set. Each run creates its own key and sends it on the calls that follow. The script holds no key, and it prints neither the key nor the response that returned it.
+- The calls made with the key alone, as if recording had started after the key was created, run twice with a key passed in `QADADDY_X_API_KEY` and nothing else: no sign-in, no cookie jar, no CSRF token. Without `QADADDY_X_API_KEY` the script asks for it. With a revoked key, an unknown key or the recorded key it stops with a 401.
 
 `demo-share-chain.har.json` is the chain that shares a room, with the session cookie and the CSRF token. It goes four ids deep: the clock's id and the room's id as before, then an invite whose id comes from a call that needed the room's id, then two calls that need the room's id and the invite's id.
 
-- The chain up to the read of the invite runs twice with only `PASSWORD` set. Each run leaves one new invite in the room it has just made, and no run reuses an id of the recording or of the other run.
+- The chain up to the read of the invite runs twice with only `QADADDY_PASSWORD` set. Each run leaves one new invite in the room it has just made, and no run reuses an id of the recording or of the other run.
 - The whole chain, revoke included, runs twice. Each run revokes its own invite.
 - With the link for the invite's id taken out, the script sends the recorded id and stops with a 404. So the two runs above pass only because the id was linked.
 
 `demo-action-chain.har.json` is the chain with a Server Action in the middle: sign in, create a clock, create a room, rename the room, add the clock to the room. The rename cannot be replayed (see [Renaming a room](#renaming-a-room-a-server-action)).
 
-- The whole chain runs twice with only `PASSWORD` set. The scripts leave the rename out and send the JSON calls before and after it. Each run makes its own clock and room and adds the one to the other, and the room keeps the name it was created with, because nothing renamed it.
+- The whole chain runs twice with only `QADADDY_PASSWORD` set. The scripts leave the rename out and send the JSON calls before and after it. Each run makes its own clock and room and adds the one to the other, and the room keeps the name it was created with, because nothing renamed it.
 - While it runs, each script says on stderr which steps it left out: the rename and the two page fetches after the sign-in.
 
 `tests/playwright.spec.ts` takes the same four recordings, writes the Playwright test of each into a small Playwright project, and starts it with the command the panel shows. It needs no browser.
 
-- Each chain runs twice and leaves new records with new ids each time: the whole chain, also on a site that replaces the session cookie part-way, the chain with only `COOKIE`, both API key chains, the share chain and the chain around the Server Action.
+- Each chain runs twice and leaves new records with new ids each time: the whole chain, also on a site that replaces the session cookie part-way, the chain with only `QADADDY_COOKIE`, both API key chains, the share chain and the chain around the Server Action.
 - Against a small server of its own it checks that a run that fails (a refused request, another status, no answer, the time limit) names the step and prints and writes no password, key, token or cookie, and that every kind of body arrives as it was recorded.
 - The generated files pass a strict `tsc`.
 
@@ -156,7 +156,7 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms" -H "$JSON" -H "X-CSRF-Token: $CSRF" 
 # 201
 ```
 
-A script the recorder writes from this site takes the token from its own `GET /api/csrf` call, so it needs nothing but `PASSWORD`. Only when that call is not in the recording does it read the token from the `X_CSRF_TOKEN` environment variable.
+A script the recorder writes from this site takes the token from its own `GET /api/csrf` call, so it needs nothing but `QADADDY_PASSWORD`. Only when that call is not in the recording does it read the token from the `QADADDY_X_CSRF_TOKEN` environment variable.
 
 ## API keys
 
@@ -186,9 +186,9 @@ A script the recorder writes sends its cookie jar on every step. That is why a g
 
 ### What a key looks like
 
-A key is 64 hex characters. The plugin's own default is 64 letters with no digit, and the recorder would not link such a key: it passes a value from a response to a later request only when the value looks like an id, which for a token means 12 or more characters from `A-Z a-z 0-9 _ . -` with at least one letter and one digit. A key with `+` or `/` in it (plain base64) would not link either. `lib/auth.ts` sets the generator. A key that does not link is not lost: the script then reads it from `X_API_KEY`.
+A key is 64 hex characters. The plugin's own default is 64 letters with no digit, and the recorder would not link such a key: it passes a value from a response to a later request only when the value looks like an id, which for a token means 12 or more characters from `A-Z a-z 0-9 _ . -` with at least one letter and one digit. A key with `+` or `/` in it (plain base64) would not link either. `lib/auth.ts` sets the generator. A key that does not link is not lost: the script then reads it from `QADADDY_X_API_KEY`.
 
-The recorder looks for the key in JSON response bodies only, not in response headers. The key comes back in the body of `POST /api/auth/api-key/create`, so a recording that includes that call needs no `X_API_KEY`.
+The recorder looks for the key in JSON response bodies only, not in response headers. The key comes back in the body of `POST /api/auth/api-key/create`, so a recording that includes that call needs no `QADADDY_X_API_KEY`.
 
 The plugin's limit of 10 requests a day for one key is turned off.
 

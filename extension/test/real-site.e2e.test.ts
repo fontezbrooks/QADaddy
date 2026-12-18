@@ -178,7 +178,7 @@ for (const [language, command, file, generate, needs] of [
       received = [];
       posts = new Map();
 
-      const { stdout, stderr } = await run(command, [script], { env: { ...process.env, PASSWORD: 'replay-password' } });
+      const { stdout, stderr } = await run(command, [script], { env: { ...process.env, QADADDY_PASSWORD: 'replay-password' } });
 
       assert.deepEqual([...posts.values()], [{ title: 'REST post', comments: [] }, { title: 'GraphQL post', comments: ['First'] }], `run ${attempt}`);
       assert.ok([...posts.keys()].every((id) => !recordedIds.includes(id)));

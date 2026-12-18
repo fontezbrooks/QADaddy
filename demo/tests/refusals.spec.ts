@@ -24,10 +24,10 @@ const CLI = join(ROOT, 'dist/cli/qadaddy.js');
 const NODE_MODULES = fileURLToPath(new URL('../node_modules', import.meta.url));
 const FIRST = { name: 'First', email: 'first@example.com', password: 'first-test-password' };
 const SECOND = { name: 'Second', email: 'second@example.com', password: 'second-test-password' };
-const ENV = { EMAIL: FIRST.email, PASSWORD: FIRST.password };
-const BOTH = { ...ENV, EMAIL_2: SECOND.email, PASSWORD_2: SECOND.password };
+const ENV = { QADADDY_EMAIL: FIRST.email, QADADDY_PASSWORD: FIRST.password };
+const BOTH = { ...ENV, QADADDY_EMAIL_2: SECOND.email, QADADDY_PASSWORD_2: SECOND.password };
 // Nothing of the caller's shell may stand in for a value the test should ask for, or change what Playwright prints.
-const { COOKIE: ignored1, EMAIL: ignored2, PASSWORD: ignored3, EMAIL_2: ignored4, PASSWORD_2: ignored5, BASE_URL: ignored6, CI: ignored7, ...cleanEnv } = process.env;
+const { QADADDY_COOKIE: ignored1, QADADDY_EMAIL: ignored2, QADADDY_PASSWORD: ignored3, QADADDY_EMAIL_2: ignored4, QADADDY_PASSWORD_2: ignored5, BASE_URL: ignored6, CI: ignored7, ...cleanEnv } = process.env;
 
 let dir: string;
 let app: Site;
@@ -133,8 +133,8 @@ test('without a second account the other kinds pass, and the run says what is no
   const { code, printed } = await run(folder, ['csrf'], { ...ENV, BASE_URL: app.base });
 
   assert.equal(code, 0, printed);
-  assert.match(printed, /^qadaddy: csrf\.har\.json: NOT tested as another user: 3 calls\. Set EMAIL_2 and PASSWORD_2 to a second test account\.$/m);
-  assert.match(printed, /^\s+- .* › NOT tested as another user: 3 calls\. Set EMAIL_2 and PASSWORD_2/m);
+  assert.match(printed, /^qadaddy: csrf\.har\.json: NOT tested as another user: 3 calls\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2 to a second test account\.$/m);
+  assert.match(printed, /^\s+- .* › NOT tested as another user: 3 calls\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2/m);
   assert.match(printed, /1 skipped\s+1 passed/);
   assert.doesNotMatch(printed, /refuses calls .*as another user/);
 });
@@ -234,7 +234,7 @@ test('a fault that only looks like a refusal is found: without its own token the
     const { code, printed } = await run(makeProject({ csrf: fixture('csrf') }), ['csrf'], { ...BOTH, BASE_URL: site.base });
 
     assert.equal(code, 1);
-    assert.match(printed, /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused as another user\.\s+It was sent by the second user, signed in with EMAIL_2, with the record of the first user from step 10, and the site answered 201\./);
+    assert.match(printed, /Step 13, POST \/api\/rooms\/\*\/assets, was NOT refused as another user\.\s+It was sent by the second user, signed in with QADADDY_EMAIL_2, with the record of the first user from step 10, and the site answered 201\./);
   } finally {
     await site.stop();
   }
@@ -259,7 +259,7 @@ test('a site whose sign-in is at another address: the call that the page sent be
   });
   const play = async (open: string[]) => {
     const site = await siteWith(open);
-    try { return await run(folder, ['app'], { AUTHORIZATION: TOKEN, BASE_URL: site.base }); } finally { await site.stop(); }
+    try { return await run(folder, ['app'], { QADADDY_AUTHORIZATION: TOKEN, BASE_URL: site.base }); } finally { await site.stop(); }
   };
 
   const strict = await play(['Hello']);
@@ -281,14 +281,14 @@ test('a site whose sign-in is at another address: the call that the page sent be
 test('the wrong password of the second account, and one account twice, are said in a clear line', async () => {
   const folder = makeProject({ csrf: fixture('csrf') });
 
-  const wrong = await run(folder, ['csrf'], { ...BOTH, PASSWORD_2: 'a-wrong-password', BASE_URL: app.base });
-  const twice = await run(folder, ['csrf'], { ...BOTH, EMAIL_2: FIRST.email, BASE_URL: app.base });
+  const wrong = await run(folder, ['csrf'], { ...BOTH, QADADDY_PASSWORD_2: 'a-wrong-password', BASE_URL: app.base });
+  const twice = await run(folder, ['csrf'], { ...BOTH, QADADDY_EMAIL_2: FIRST.email, BASE_URL: app.base });
 
   assert.equal(wrong.code, 1);
-  assert.match(wrong.printed, /NOT tested as another user: step 13, POST \/api\/rooms\/\*\/assets\.\s+The second user could not do step 1 \(POST \/api\/auth\/sign-in\/email\) itself: the site answered 401\. Check EMAIL_2 and PASSWORD_2\./);
+  assert.match(wrong.printed, /NOT tested as another user: step 13, POST \/api\/rooms\/\*\/assets\.\s+The second user could not do step 1 \(POST \/api\/auth\/sign-in\/email\) itself: the site answered 401\. Check QADADDY_EMAIL_2 and QADADDY_PASSWORD_2\./);
   assert.doesNotMatch(wrong.printed + writtenIn(folder), /a-wrong-password/);
   assert.equal(twice.code, 2);
-  assert.equal(twice.printed, 'qadaddy: csrf.har.json: EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.\n');
+  assert.equal(twice.printed, 'qadaddy: csrf.har.json: QADADDY_EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.\n');
 });
 
 test('a refused call that gets no answer is not a refusal, and its cookie and token are not printed', async () => {

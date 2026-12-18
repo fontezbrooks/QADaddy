@@ -25,8 +25,8 @@ test('a record that was there before is found again by its own id, in its row an
   const list = (seconds: number): Entry => call(seconds, 'GET', '/api/rooms', { response: { data: [{ id: OTHER_ID }, { id: ID }] } });
   const text = textOf([list(1.5), call(9.1, 'DELETE', `/api/rooms/${ID}`)], [open(1), click(9, 'Delete', { ways: [{ rows: [{ kind: 'tr', in: 'data-id', isOwn: true, id: ID }], locator: role('Delete') }] })]);
 
-  assert.ok(text.includes('page.locator(`tr[data-id*="${ROOM_ID}"]`)'), text);
-  assert.ok(text.includes('`DELETE ${BASE_URL}/api/rooms/${encodeURIComponent(ROOM_ID)}`'), text);
+  assert.ok(text.includes('page.locator(`tr[data-id*="${QADADDY_ROOM_ID}"]`)'), text);
+  assert.ok(text.includes('`DELETE ${BASE_URL}/api/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}`'), text);
   assert.doesNotMatch(text, /data\[1\]/);
 });
 
@@ -138,7 +138,7 @@ test('a read that an address needs is sent after the write that ended last, and 
 
 test('a row of a slow list is awaited longer', () => {
   const slow = textOf([call(1.1, 'GET', '/api/rooms', { response: { data: [{ id: ID }] } })].map((entry) => ({ ...entry, time: 13_000 })), [open(1), click(20, 'Add', inRow(byText(ID)))]);
-  assert.match(slow, /await showRow\(row, page\.locator\("li"\), 13, "ROOM_ID"\);/);
+  assert.match(slow, /await showRow\(row, page\.locator\("li"\), 13, "QADADDY_ROOM_ID"\);/);
   assert.match(slow, /test\.setTimeout\(82_000\);/, 'the test has that time too');
 });
 
@@ -182,7 +182,7 @@ test('an id of this run tells nothing apart, and the id of a record that was the
   const old = textOf([listOf(1.5, '/api/rooms', { id: ID }, { id: OTHER_ID }), room(5, ID, { cards: [] }), room(5.1, OTHER_ID, { cards: 7 })], [open(1), click(4.9, 'Show', inRow(byText(ID)))]);
 
   assert.deepEqual(toldApart(made), []);
-  assert.deepEqual(toldApart(old), [['{"variables.id":ROOM_ID}', `[{"variables.id":"${OTHER_ID}"}]`], [`{"variables.id":"${OTHER_ID}"}`, '[{"variables.id":ROOM_ID}]']]);
+  assert.deepEqual(toldApart(old), [['{"variables.id":QADADDY_ROOM_ID}', `[{"variables.id":"${OTHER_ID}"}]`], [`{"variables.id":"${OTHER_ID}"}`, '[{"variables.id":QADADDY_ROOM_ID}]']]);
 });
 
 test('when nothing tells two calls apart, both are awaited, only what both answers have is checked, and a comment says so', () => {
@@ -229,14 +229,14 @@ test('an opened address with a record that may be new says so', () => {
 
   const text = textOf(entries, [open(1), click(4.9, 'Go'), open(30, `${SITE}/rooms/${ID}`)]);
 
-  assert.match(text, /\/\/ This record was first seen after a write, .*\n\s*await page\.goto\(`\$\{BASE_URL\}\/rooms\/\$\{encodeURIComponent\(ROOM_ID\)\}`\);/);
+  assert.match(text, /\/\/ This record was first seen after a write, .*\n\s*await page\.goto\(`\$\{BASE_URL\}\/rooms\/\$\{encodeURIComponent\(QADADDY_ROOM_ID\)\}`\);/);
 });
 
 test('a secret that was typed and stands in an opened address too has one variable', () => {
   const text = textOf([call(3, 'POST', '/api/sign-in', { body: { password: 'hunter22-x' } })], [open(1), fill(2, 'Password', 'hunter22-x', { field: 'password', isPassword: true }), click(2.9, 'Sign in'), open(30, `${SITE}/welcome?password=hunter22-x`)]);
 
-  assert.equal(text.match(/const PASSWORD\w* = /g)?.length, 1);
-  assert.ok(text.includes('/welcome?password=${encodeURIComponent(PASSWORD)}`'), text);
+  assert.equal(text.match(/const QADADDY_PASSWORD\w* = /g)?.length, 1);
+  assert.ok(text.includes('/welcome?password=${encodeURIComponent(QADADDY_PASSWORD)}`'), text);
 });
 
 /** The variables for records at the top of a test, as { name: recorded id }. */
@@ -252,27 +252,27 @@ test('a record that was there before is one variable, with the recorded id as it
   const entries = [listOf(1.5, '/api/rooms', { id: ID }), call(5.1, 'GET', `/api/rooms/${ID}`), call(9.1, 'DELETE', `/api/rooms/${ID}/assets/${OTHER_ID}`)];
   const text = textOf(entries, [open(1), click(5, 'Open', inRow(byText(ID))), click(9, 'Remove', inRow({ kind: 'tr', in: 'data-id', isOwn: true, id: ID })), open(30, `${SITE}/rooms/${ID}?from=${ID}#/rooms/${ID}/edit`)]);
 
-  assert.deepEqual(recordsIn(text), { ROOM_ID: ID, ASSET_ID: OTHER_ID });
+  assert.deepEqual(recordsIn(text), { QADADDY_ROOM_ID: ID, QADADDY_ASSET_ID: OTHER_ID });
   assert.doesNotMatch(codeOf(text), new RegExp(`${ID}|${OTHER_ID}`));
   for (const part of [
-    'filter({ hasText: `${ROOM_ID}` })', 'locator(`tr[data-id*="${ROOM_ID}"]`)', '`GET ${BASE_URL}/api/rooms/${encodeURIComponent(ROOM_ID)}`',
-    '`DELETE ${BASE_URL}/api/rooms/${encodeURIComponent(ROOM_ID)}/assets/${encodeURIComponent(ASSET_ID)}`',
-    'page.goto(`${BASE_URL}/rooms/${encodeURIComponent(ROOM_ID)}?from=${encodeURIComponent(ROOM_ID)}#/rooms/${encodeURIComponent(ROOM_ID)}/edit`)',
+    'filter({ hasText: `${QADADDY_ROOM_ID}` })', 'locator(`tr[data-id*="${QADADDY_ROOM_ID}"]`)', '`GET ${BASE_URL}/api/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}`',
+    '`DELETE ${BASE_URL}/api/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}/assets/${encodeURIComponent(QADADDY_ASSET_ID)}`',
+    'page.goto(`${BASE_URL}/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}?from=${encodeURIComponent(QADADDY_ROOM_ID)}#/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}/edit`)',
   ]) assert.ok(text.includes(part), `${part}\n${text}`);
-  assert.match(text, /showRow\(row, page\.locator\("li"\), 1, "ROOM_ID"\)/, 'a row that is not there can name its variable');
+  assert.match(text, /showRow\(row, page\.locator\("li"\), 1, "QADADDY_ROOM_ID"\)/, 'a row that is not there can name its variable');
 });
 
 test('the variable of a record is named after the address or the list it stands in', () => {
   const graphql = (path: string, value: unknown): Entry => call(1.5, 'POST', '/graphql', { body: { operationName: 'L', query: 'query L { x }' }, response: { data: { [path]: value } } });
   const nameIn = (entry: Entry, ...more: Entry[]): string => Object.keys(recordsIn(textOf([entry, ...more], [open(1), click(5, 'Open', inRow(byText(ID)))]))).join();
 
-  assert.equal(nameIn(listOf(1.5, '/api/categories', { id: ID })), 'CATEGORY_ID');
-  assert.equal(nameIn(listOf(1.5, '/api/v2/addresses', { id: ID })), 'ADDRESS_ID');
-  assert.equal(nameIn(listOf(1.5, '/api/team-members', { id: ID })), 'TEAM_MEMBER_ID');
-  assert.equal(nameIn(listOf(1.5, '/api/search', { ownerId: ID })), 'OWNER_ID');
-  assert.equal(nameIn(graphql('meetingRooms', { edges: [{ node: { id: ID } }] })), 'MEETING_ROOM_ID');
-  assert.equal(nameIn(graphql('items', [{ id: ID }])), 'RECORD_ID', 'no word says what it is');
-  assert.equal(nameIn(listOf(1.5, '/api/search', { id: ID }), call(5.1, 'GET', `/api/clocks/${ID}`)), 'CLOCK_ID', 'an address says it best');
+  assert.equal(nameIn(listOf(1.5, '/api/categories', { id: ID })), 'QADADDY_CATEGORY_ID');
+  assert.equal(nameIn(listOf(1.5, '/api/v2/addresses', { id: ID })), 'QADADDY_ADDRESS_ID');
+  assert.equal(nameIn(listOf(1.5, '/api/team-members', { id: ID })), 'QADADDY_TEAM_MEMBER_ID');
+  assert.equal(nameIn(listOf(1.5, '/api/search', { ownerId: ID })), 'QADADDY_OWNER_ID');
+  assert.equal(nameIn(graphql('meetingRooms', { edges: [{ node: { id: ID } }] })), 'QADADDY_MEETING_ROOM_ID');
+  assert.equal(nameIn(graphql('items', [{ id: ID }])), 'QADADDY_RECORD_ID', 'no word says what it is');
+  assert.equal(nameIn(listOf(1.5, '/api/search', { id: ID }), call(5.1, 'GET', `/api/clocks/${ID}`)), 'QADADDY_CLOCK_ID', 'an address says it best');
 });
 
 test('two records never share a name, nor does a record and a secret, and the names are the same each time', () => {
@@ -281,20 +281,20 @@ test('two records never share a name, nor does a record and a secret, and the na
   ];
   const make = () => textOf(entries, [open(1), click(5, 'Open', inRow(byText(OTHER_ID))), click(9, 'Open', inRow(byText(ID))), click(13, 'Use', inRow(byText('key1234567890')))]);
 
-  assert.deepEqual(recordsIn(make()), { ROOM_ID: OTHER_ID, ROOM_ID_2: ID, TOKEN_ID: 'key1234567890' });
+  assert.deepEqual(recordsIn(make()), { QADADDY_ROOM_ID: OTHER_ID, QADADDY_ROOM_ID_2: ID, QADADDY_TOKEN_ID: 'key1234567890' });
   assert.equal(make(), make());
   const sent = textOf([...entries, call(17.1, 'GET', '/api/me?tokenId=tok-123')], [open(1), click(5, 'Use', inRow(byText('key1234567890'))), open(17, `${SITE}/?tokenId=tok-123`)]);
-  assert.match(sent, /const TOKEN_ID = process\.env\.TOKEN_ID \?\? missing/);
-  assert.deepEqual(recordsIn(sent), { TOKEN_ID_2: 'key1234567890' });
+  assert.match(sent, /const QADADDY_TOKEN_ID = process\.env\.QADADDY_TOKEN_ID \?\? missing/);
+  assert.deepEqual(recordsIn(sent), { QADADDY_TOKEN_ID_2: 'key1234567890' });
 });
 
 test('an id is written into an address the way it was recorded there, and as it is into a row', () => {
   const id = 'Z2lkOi8vcm9vbS8x==';
   const text = textOf([listOf(1.5, '/api/rooms', { id }), call(5.1, 'GET', `/api/rooms/${id}`), call(9.1, 'GET', `/api/rooms/${encodeURIComponent(id)}`)], [open(1), click(5, 'Open', inRow(byText(id))), click(9, 'Open', inRow(byText(id)))]);
 
-  assert.deepEqual(recordsIn(text), { ROOM_ID: id });
-  assert.ok(text.includes('`GET ${BASE_URL}/api/rooms/${encodeURI(ROOM_ID)}`') && text.includes('`GET ${BASE_URL}/api/rooms/${encodeURIComponent(ROOM_ID)}`'), text);
-  assert.ok(text.includes('hasText: `${ROOM_ID}`'), text);
+  assert.deepEqual(recordsIn(text), { QADADDY_ROOM_ID: id });
+  assert.ok(text.includes('`GET ${BASE_URL}/api/rooms/${encodeURI(QADADDY_ROOM_ID)}`') && text.includes('`GET ${BASE_URL}/api/rooms/${encodeURIComponent(QADADDY_ROOM_ID)}`'), text);
+  assert.ok(text.includes('hasText: `${QADADDY_ROOM_ID}`'), text);
 });
 
 test('a locator that holds the id of its record takes the same id as the row', () => {
@@ -303,7 +303,7 @@ test('a locator that holds the id of its record takes the same id as the row', (
   const old = textOf([listOf(1.5, '/api/rooms', { id })], [open(1), click(5, 'Open', link(id))]);
   const made = textOf([call(5, 'POST', '/api/rooms', { status: 201, response: { data: { id } } })], [open(1), click(4.9, 'Create'), click(9, 'Open', link(id))]);
 
-  assert.ok(old.includes('row.locator(`a[href="/rooms/${ROOM_ID}"]`)'), old);
+  assert.ok(old.includes('row.locator(`a[href="/rooms/${QADADDY_ROOM_ID}"]`)'), old);
   assert.ok(made.includes('row.locator(`a[href="/rooms/${rooms1.data.id}"]`)'), made);
 });
 
@@ -311,8 +311,8 @@ test('when the id of one record begins with the id of another, a locator takes t
   const link = { locator: { by: 'css', name: 'a[href="/rooms/1234567"]' } };
   const text = textOf([listOf(1.5, '/api/rooms', { id: '123456' }, { id: '1234567' })], [open(1), open(3, `${SITE}/rooms/123456`), open(5, `${SITE}/rooms/1234567`), click(9, 'Second', link)]);
 
-  assert.deepEqual(recordsIn(text), { ROOM_ID: '123456', ROOM_ID_2: '1234567' });
-  assert.ok(text.includes('page.locator(`a[href="/rooms/${ROOM_ID_2}"]`)'), text);
+  assert.deepEqual(recordsIn(text), { QADADDY_ROOM_ID: '123456', QADADDY_ROOM_ID_2: '1234567' });
+  assert.ok(text.includes('page.locator(`a[href="/rooms/${QADADDY_ROOM_ID_2}"]`)'), text);
 });
 
 test('a record of this run gets no variable, and a test without old records has no helper for them', () => {
@@ -325,6 +325,6 @@ test('the comment about a record that may be new stays where the record is used,
   const visit = call(5, 'POST', '/api/visited', { body: { page: '/rooms' } });
   const text = textOf([listOf(1.5, '/api/rooms', { id: OTHER_ID }), visit, listOf(5.5, '/api/rooms', { id: ID }, { id: OTHER_ID })], [open(1), click(4.9, 'Go'), click(9, 'Open', inRow(byText(ID)))]);
 
-  assert.match(text, /\/\/ This record was first seen after a write, .*\n\s*const row = .*ROOM_ID/);
+  assert.match(text, /\/\/ This record was first seen after a write, .*\n\s*const row = .*QADADDY_ROOM_ID/);
   assert.equal(text.split('This record was first seen after a write').length, 2);
 });

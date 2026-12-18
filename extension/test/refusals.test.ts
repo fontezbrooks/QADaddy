@@ -94,11 +94,11 @@ test('without sign-in: no cookie, no key and no bearer token are sent, the rest 
   assert.equal(bearer.sent.filter(({ headers, url }) => headers.Authorization === undefined && !url.endsWith('/login')).length, 2);
 });
 
-test('without sign-in: a token in the query is taken out, and a recorded COOKIE is not sent', async () => {
+test('without sign-in: a token in the query is taken out, and a recorded QADADDY_COOKIE is not sent', async () => {
   const entries = [harEntry({ url: `${API}/feed?page=1&access_token=abcdef123456&size=2`, headers: { Cookie: 'sid=recorded' } }), harEntry({ url: `${API}/last?api_key=abcdef123456`, second: 1 })];
   const site: Site = { answerTo: ({ url, cookies }) => ({ status: cookies.sid || /token|key/.test(url) ? 200 : 401, body: '{}' }) };
 
-  const { sent, problems } = await runRefusals(made(entries).text, site, { env: { COOKIE: 'sid=live', ACCESS_TOKEN: 'live', API_KEY: 'live' } });
+  const { sent, problems } = await runRefusals(made(entries).text, site, { env: { QADADDY_COOKIE: 'sid=live', QADADDY_ACCESS_TOKEN: 'live', QADADDY_API_KEY: 'live' } });
 
   assert.deepEqual(problems, []);
   assert.deepEqual(sent.filter(({ status }) => status === 401).map(({ url, cookies }) => [url, cookies]), [[`${API}/feed?page=1&size=2`, {}], [`${API}/last`, {}]]);
@@ -107,7 +107,7 @@ test('without sign-in: a token in the query is taken out, and a recorded COOKIE 
 test('without sign-in: a token in the query is taken out of an address that takes an id of this run', async () => {
   const read = harEntry({ url: `${API}/notes/${UUID}?access_token=abcdef123456`, headers: BEARER, response: { id: UUID }, second: 3 });
 
-  const { sent } = await runNotes([SIGN_IN, MAKE, read], REFUSE, { env: { PASSWORD: 'a', ACCESS_TOKEN: 'live' } });
+  const { sent } = await runNotes([SIGN_IN, MAKE, read], REFUSE, { env: { QADADDY_PASSWORD: 'a', QADADDY_ACCESS_TOKEN: 'live' } });
 
   const alone = sent.filter(({ method, headers }) => method === 'GET' && headers.Authorization === undefined).map(({ url }) => url);
   assert.deepEqual(alone, [`${API}/notes/33333333-3333-4333-8333-000000000001`]);
@@ -117,7 +117,7 @@ test('a key that the sign-in sent too belongs to the app and stays in every call
   const app = { 'X-Api-Key': 'app-wide-key-1' };
   const withApp = [SIGN_IN, MAKE, READ].map((entry) => ({ ...entry, request: { ...entry.request, headers: [...there(entry.request.headers, 'its headers'), { name: 'X-Api-Key', value: app['X-Api-Key'] }] } }));
 
-  const { sent, problems } = await runNotes(withApp, REFUSE, { env: { PASSWORD: 'a', EMAIL_2: 'b@example.com', PASSWORD_2: 'b', X_API_KEY: 'live-app-key' } });
+  const { sent, problems } = await runNotes(withApp, REFUSE, { env: { QADADDY_PASSWORD: 'a', QADADDY_EMAIL_2: 'b@example.com', QADADDY_PASSWORD_2: 'b', QADADDY_X_API_KEY: 'live-app-key' } });
 
   assert.deepEqual(problems, []);
   assert.ok(sent.every(({ headers }) => headers['X-Api-Key'] === 'live-app-key'));
@@ -229,12 +229,12 @@ test('a text that says it is JSON and is not is sent as bytes, in the refused ca
 async function saysOfExpired(): Promise<string> {
   const token = (year: number): string => `Bearer ${jwt({ exp: Date.UTC(year, 0, 2, 3, 4, 5) / 1000 })}`;
   const read = harEntry({ url: `${API}/notes`, headers: { Authorization: token(2100) }, response: { ok: true } });
-  const { error } = await runRefusals(made([read]).text, { answerTo: () => ({ status: 401, body: 'no' }) }, { env: { AUTHORIZATION: token(2026) } });
+  const { error } = await runRefusals(made([read]).text, { answerTo: () => ({ status: 401, body: 'no' }) }, { env: { QADADDY_AUTHORIZATION: token(2026) } });
   return messageOf(error);
 }
 
 test('a refused real call whose token has expired is named with the time, and with the variable for a new one', async () => {
-  assert.match(await saysOfExpired(), /The token in AUTHORIZATION expired at 2026-01-02T03:04:05Z\. .*AUTHORIZATION='Bearer <new token>' npx playwright test /);
+  assert.match(await saysOfExpired(), /The token in QADADDY_AUTHORIZATION expired at 2026-01-02T03:04:05Z\. .*QADADDY_AUTHORIZATION='Bearer <new token>' npx playwright test /);
 });
 
 test('the command for a run with a new token names the file of the refusal test', async () => {
@@ -247,24 +247,24 @@ const commandsOf = (entries: Entry[]): string[] => {
   return [...made([...entries, read]).text.matchAll(/(?:\w+='[^']*' )+npx playwright test [\w.]+/g)].map(([command]) => command);
 };
 
-test('with a second user the command for a new token holds EMAIL_2 and PASSWORD_2, as the one at the top does', () => {
+test('with a second user the command for a new token holds QADADDY_EMAIL_2 and QADADDY_PASSWORD_2, as the one at the top does', () => {
   assert.deepEqual(commandsOf([SIGN_IN, MAKE, READ]), [
-    "X_ACCESS_TOKEN='...' PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx playwright test refusals.spec.ts",
-    "X_ACCESS_TOKEN='<new token>' PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx playwright test refusals.spec.ts",
+    "QADADDY_X_ACCESS_TOKEN='...' QADADDY_PASSWORD='...' QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts",
+    "QADADDY_X_ACCESS_TOKEN='<new token>' QADADDY_PASSWORD='...' QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts",
   ]);
 });
 
 test('without a second user neither command holds one', () => {
   assert.deepEqual(commandsOf([]), [
-    "X_ACCESS_TOKEN='...' npx playwright test refusals.spec.ts",
-    "X_ACCESS_TOKEN='<new token>' npx playwright test refusals.spec.ts",
+    "QADADDY_X_ACCESS_TOKEN='...' npx playwright test refusals.spec.ts",
+    "QADADDY_X_ACCESS_TOKEN='<new token>' npx playwright test refusals.spec.ts",
   ]);
 });
 
 test('a token that does not say when it expires puts no command for a new one into the refusal test', () => {
   const { text } = made([harEntry({ url: `${API}/notes`, headers: { Authorization: 'Bearer opaque' }, response: { ok: true } })]);
 
-  assert.match(text, /AUTHORIZATION/);
+  assert.match(text, /QADADDY_AUTHORIZATION/);
   assert.doesNotMatch(text, /expire|new token/);
   assert.deepEqual(text.match(/npx playwright test \S+/g), ['npx playwright test refusals.spec.ts'], 'only the one at the top');
 });
@@ -322,7 +322,7 @@ function runGraphql({ alone = UNAUTHENTICATED, foreign = '{"data":{"note":null}}
     const isForeign = call.headers.Authorization.includes('token-for-b') && text(get(call.data, 'variables', 'id'), 'the id').endsWith('1');
     return isForeign ? { status: 200, body: foreign } : ok({ data: { note: { text: 'hi' } } });
   };
-  return runRefusals(made(GRAPHQL).text, { answerTo }, { env: { PASSWORD: 'a', EMAIL_2: 'b@example.com', PASSWORD_2: 'b' } });
+  return runRefusals(made(GRAPHQL).text, { answerTo }, { env: { QADADDY_PASSWORD: 'a', QADADDY_EMAIL_2: 'b@example.com', QADADDY_PASSWORD_2: 'b' } });
 }
 
 test('GraphQL: errors and an empty answer are told from data', async () => {
@@ -450,10 +450,10 @@ test('when only a second user is left to test, the test is named after that and 
 });
 
 test('when only a second user is left to test and there is none, nothing is sent, and a skipped test says what is missing', async () => {
-  const { tests, skippedTests, sent } = await runNotes([SIGN_IN, MAKE, READ], REFUSE, { refusals: ONLY_OTHERS, env: { PASSWORD: 'a' } });
+  const { tests, skippedTests, sent } = await runNotes([SIGN_IN, MAKE, READ], REFUSE, { refusals: ONLY_OTHERS, env: { QADADDY_PASSWORD: 'a' } });
 
   assert.deepEqual([tests, sent], [[], []]);
-  assert.deepEqual(skippedTests, ['NOT tested as another user: 1 call. Set EMAIL_2 and PASSWORD_2 to a second test account.']);
+  assert.deepEqual(skippedTests, ['NOT tested as another user: 1 call. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2 to a second test account.']);
 });
 
 test('a mark without a kind is for all kinds, one with a kind for that one, and one that fits no call is named', () => {
@@ -487,7 +487,7 @@ test('a write that slips through and takes away what a later step needs stops th
   let isFull = false;
   const refused = (call: SiteCall, kind: string): SiteAnswer => (call.method === 'POST' && kind === 'no sign-in' ? ((isFull = true), { status: 201, body: '{}' }) : REFUSE(call, kind));
 
-  const { error, problems } = await runNotes([SIGN_IN, MAKE, READ], refused, { env: { PASSWORD: 'a' }, real: (call) => (call.method === 'POST' && isFull ? { status: 409, body: 'one only' } : undefined) });
+  const { error, problems } = await runNotes([SIGN_IN, MAKE, READ], refused, { env: { QADADDY_PASSWORD: 'a' }, real: (call) => (call.method === 'POST' && isFull ? { status: 409, body: 'one only' } : undefined) });
 
   assert.match(itemAt(problems, 0), /^Step 2, POST \/notes, was NOT refused/);
   assert.match(itemAt(problems, 1), /^Step 2 itself then answered 409 instead of 201/);
@@ -516,7 +516,7 @@ for (const [fault, [faults, first, words]] of Object.entries(FAULTS)) {
 test('without a second account the other kinds run, and a skipped test names what is missing', async () => {
   const { text, second } = refusalTest(fixture('csrf'));
 
-  for (const [env, names] of [[ENV, 'EMAIL_2 and PASSWORD_2'], [{ ...ENV, EMAIL_2: 'x@example.com' }, 'PASSWORD_2'], [{ ...BOTH, EMAIL_2: '' }, 'EMAIL_2']] satisfies [Record<string, string>, string][]) {
+  for (const [env, names] of [[ENV, 'QADADDY_EMAIL_2 and QADADDY_PASSWORD_2'], [{ ...ENV, QADADDY_EMAIL_2: 'x@example.com' }, 'QADADDY_PASSWORD_2'], [{ ...BOTH, QADADDY_EMAIL_2: '' }, 'QADADDY_EMAIL_2']] satisfies [Record<string, string>, string][]) {
     const { sent, problems, tests, skippedTests } = await runRefusals(text, miniSite(), { env });
 
     assert.deepEqual(problems, []);
@@ -531,11 +531,11 @@ test('without a second account the other kinds run, and a skipped test names wha
 
 test('the same account twice is refused before anything is sent', async () => {
   const { text } = refusalTest(fixture('csrf'));
-  for (const env of [{ ...BOTH, EMAIL_2: ' Demo@Example.com' }, { ...BOTH, EMAIL: SECOND.email }]) {
+  for (const env of [{ ...BOTH, QADADDY_EMAIL_2: ' Demo@Example.com' }, { ...BOTH, QADADDY_EMAIL: SECOND.email }]) {
     const { sent, error } = await runRefusals(text, miniSite(), { env });
 
     assert.equal(sent.length, 0);
-    assert.match(messageOf(error), /^EMAIL_2 is the account of the first user\. Set it to another account/);
+    assert.match(messageOf(error), /^QADADDY_EMAIL_2 is the account of the first user\. Set it to another account/);
   }
 });
 
@@ -547,18 +547,18 @@ test('a recording without a sign-in says so in one line, and the rest is tested'
   assert.match(second.reason, /^the recording has no sign-in/);
   const site = miniSite();
   const { cookies } = site.answerTo({ method: 'POST', url: `${DEMO_ORIGIN}/api/auth/sign-in/email`, headers: {}, cookies: {}, data: FIRST });
-  const { problems, skippedTests } = await runRefusals(text, site, { env: { ...BOTH, COOKIE: `sid=${there(cookies, 'the cookies of the sign-in').sid}` } });
+  const { problems, skippedTests } = await runRefusals(text, site, { env: { ...BOTH, QADADDY_COOKIE: `sid=${there(cookies, 'the cookies of the sign-in').sid}` } });
   assert.deepEqual(problems, []);
   assert.match(itemAt(skippedTests, 0), /^NOT tested as another user: the recording has no sign-in/);
 });
 
 test('a second account that cannot sign in or cannot do the same itself is said, and its refusals prove nothing', async () => {
   const { text } = refusalTest(fixture('csrf'));
-  const wrong = await runRefusals(text, miniSite(), { env: { ...BOTH, PASSWORD_2: 'wrong' } });
+  const wrong = await runRefusals(text, miniSite(), { env: { ...BOTH, QADADDY_PASSWORD_2: 'wrong' } });
   const readOnly = await runRefusals(text, miniSite({ before: (call, who, { isWrite }) => (isWrite && who === SECOND.email ? { status: 403 } : undefined) }), { env: BOTH });
 
   for (const { problems } of [wrong, readOnly]) assert.equal(problems.length, 1);
-  assert.match(itemAt(wrong.problems, 0), /^NOT tested as another user: .*could not do step 1 .*401.*EMAIL_2 and PASSWORD_2/s);
+  assert.match(itemAt(wrong.problems, 0), /^NOT tested as another user: .*could not do step 1 .*401.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2/s);
   assert.match(itemAt(readOnly.problems, 0), /^NOT tested as another user: .*step 13.*could not do step 7 .*403/s);
 });
 
@@ -584,7 +584,7 @@ test('the second account is signed in with a user name too, in JSON and in a for
     const { text, second } = made([signIn, MAKE, READ]);
     const site: Site = { answerTo: () => ({ status: 200, body: '{"accessToken":"token-abc123def457"}' }) };
 
-    const { sent } = await runRefusals(text, site, { env: { PASSWORD: 'a', EMAIL_2: 'b@x', PASSWORD_2: 'b' } });
+    const { sent } = await runRefusals(text, site, { env: { QADADDY_PASSWORD: 'a', QADADDY_EMAIL_2: 'b@x', QADADDY_PASSWORD_2: 'b' } });
 
     assert.equal(second.reason, '');
     assert.deepEqual(sent.filter(({ url }) => url.endsWith('/login')).map(({ data }) => data), [typeof expected === 'string' ? 'grant_type=password&username=sam&password=a' : { username: 'sam', password: 'a' }, expected]);
@@ -609,7 +609,7 @@ test('the second user signs in with the token of its own sign-in page, and with 
   const signIn = harEntry({ method: 'POST', url: `${API}/login`, body: { csrfToken: 'csrf-abc123def456', username: name, password: 'secret-1' }, response: { accessToken: 'token-abc123def456' }, second: 1 });
   const { site, signIns } = pageWithToken(name);
 
-  await runRefusals(made([page, signIn, MAKE, READ]).text, site, { env: { PASSWORD: 'a', EMAIL_2: 'b@x', PASSWORD_2: 'b' } });
+  await runRefusals(made([page, signIn, MAKE, READ]).text, site, { env: { QADADDY_PASSWORD: 'a', QADADDY_EMAIL_2: 'b@x', QADADDY_PASSWORD_2: 'b' } });
 
   assert.deepEqual(signIns, [{ csrfToken: 'csrf-page-1-0000', username: name, password: 'a' }, { csrfToken: 'csrf-page-2-0000', username: 'b@x', password: 'b' }]);
 });
@@ -622,7 +622,7 @@ test('the second user is sent on to another page only where the recording was', 
   let count = 0;
   const site: Site = { answerTo: (call) => (call.url.endsWith('/login') ? { status: 303, location: '/', cookies: { sid: String(get(call.data, 'email')) } } : { status: call.method === 'POST' ? 201 : 200, body: JSON.stringify({ id: `33333333-3333-4333-8333-${String((count += 1)).padStart(12, '0')}` }) }) };
 
-  const { sent } = await runRefusals(made(entries).text, site, { env: { PASSWORD: 'a', EMAIL_2: 'b@x', PASSWORD_2: 'b' } });
+  const { sent } = await runRefusals(made(entries).text, site, { env: { QADADDY_PASSWORD: 'a', QADADDY_EMAIL_2: 'b@x', QADADDY_PASSWORD_2: 'b' } });
 
   const own = sent.filter(({ url, data, cookies }) => (url.endsWith('/login') ? get(data, 'email') : cookies.sid) === 'b@x').map(({ method, url, options }) => [callOf({ method, url }).replace(/33333333\S+/, '*'), options.maxRedirects]);
   assert.deepEqual(own, [['POST /login', undefined], ['POST /notes', 0], ['GET /notes/*', 0], ['GET /notes/*', 0]]);
@@ -658,7 +658,7 @@ test('the run command has a place for both accounts, and the file says what it d
   const { text, run } = refusalTest(fixture('csrf'));
 
   assert.equal(there(run, 'how to run it').file, 'refusals.spec.ts');
-  assert.equal(there(run, 'how to run it').command, "PASSWORD='...' EMAIL_2='...' PASSWORD_2='...' npx playwright test refusals.spec.ts");
+  assert.equal(there(run, 'how to run it').command, "QADADDY_PASSWORD='...' QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts");
   assert.match(text, /test system/);
   assert.deepEqual(text.match(/from '.*'/g), ["from '@playwright/test'"]);
   assert.doesNotMatch(text, /demo-password|session_token|[0-9a-f]{64}|[0-9a-f]{8}-[0-9a-f]{4}-/);

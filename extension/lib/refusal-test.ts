@@ -11,7 +11,7 @@ import type { SecretAt } from './plan.ts';
 import type { Counts, Mark, RefusedCall, Refusals, SignIn } from './refusals.ts';
 import type { Choices, HowToRun, Link, Plan, PlannedStep, PlanPart, Ref, SentStep, Step } from './types.ts';
 
-const SECOND_VARIABLES = ['EMAIL_2', 'PASSWORD_2'];
+const SECOND_VARIABLES = ['QADADDY_EMAIL_2', 'QADADDY_PASSWORD_2'];
 const NOTHING_SIGNED_IN = 'no call was sent with a session, a token or a key after a sign-in.';
 const ALL_OPEN = 'every call that could be tested is in "Calls not to check".';
 const NO_SIGN_IN_RECORDED = 'The recording holds no sign-in with a user name and a password. So QADaddy cannot tell for sure which calls were sent signed in, and takes a call with any cookie, token or key for one. A call that is then named as open may be one that the page sends before anybody signs in. If the site signs in at another address, add that address to "Origins to keep". Then record again from the sign-in page.';
@@ -45,7 +45,7 @@ const secondPlan = (plan: Plan, foreign: number[] = []): Plan => ({ ...plan, ste
 function secondSignIn({ plan, steps, links, refusals }: Context): SentStep {
   const { fieldKey } = refusals;
   const signIn = signInOf(refusals);
-  const names = new Map([...signIn.passwords.map((field): [key: string, variable: string] => [fieldKey(signIn.index, field), 'PASSWORD_2']), [fieldKey(signIn.index, signIn.account), 'EMAIL_2']]);
+  const names = new Map([...signIn.passwords.map((field): [key: string, variable: string] => [fieldKey(signIn.index, field), 'QADADDY_PASSWORD_2']), [fieldKey(signIn.index, signIn.account), 'QADADDY_EMAIL_2']]);
   const secretAt: SecretAt = (where, at) => names.get(fieldKey(signIn.index, { where, at })) ?? plan.variables.get(fieldKey(signIn.index, { where, at }));
   const isTyped = ({ toStep, where, at }: Link): boolean => toStep === signIn.index && names.has(fieldKey(signIn.index, { where, at }));
   return { ...sentAt(plan, signIn.index), body: planBody(itemAt(steps, signIn.index), links.filter((link) => link.toStep === signIn.index && !isTyped(link)), secretAt) };
@@ -87,7 +87,7 @@ function secondUsersCalls(index: number, context: Context): { before: string[]; 
   if (!refusals.own.has(index)) return { before: [], after: [] };
   const own = secondPlan(plan);
   const sent = index === signInOf(refusals).index ? secondSignIn(context) : sentAt(plan, index);
-  // COOKIE belongs to the first user. When the site cannot do without it, the second user's own call fails and says so.
+  // QADADDY_COOKIE belongs to the first user. When the site cannot do without it, the second user's own call fails and says so.
   const cookies = refusals.headersOf(index, 'cookie');
   const step = { ...sent, headers: sent.headers.filter((header) => !cookies.includes(header)) };
   const lines = attempts.flatMap((foreign) => {
@@ -166,7 +166,7 @@ const ABOUT = {
     read: '', write: 'another website can make the browser of a signed-in user send this call', open: 'If this call is meant to be open without a token',
   },
   'other user': {
-    name: 'as another user', box: "Another user's record", sent: 'by the second user, signed in with EMAIL_2,',
+    name: 'as another user', box: "Another user's record", sent: 'by the second user, signed in with QADADDY_EMAIL_2,',
     read: 'one user can read what belongs to another user', write: 'one user can change what belongs to another user', open: 'If this record is meant to be open to other users, or both accounts are in one team',
   },
 };
@@ -323,7 +323,7 @@ async function asSecond(run: Run, call: Call, needs: unknown[], send: () => Prom
 
   const isSignIn = call.step === SIGN_IN_STEP;
   run.isSecondOut ||= isSignIn;
-  const why = !canSend ? 'an earlier answer gave it no value for this call.' : response === null ? 'there was no answer.' : 'the site answered ' + response.status() + '. ' + (isSignIn ? 'Check EMAIL_2 and PASSWORD_2.' : afterLeaks(run) || 'Use a second account that may do the same as the first.');
+  const why = !canSend ? 'an earlier answer gave it no value for this call.' : response === null ? 'there was no answer.' : 'the site answered ' + response.status() + '. ' + (isSignIn ? 'Check QADADDY_EMAIL_2 and QADADDY_PASSWORD_2.' : afterLeaks(run) || 'Use a second account that may do the same as the first.');
   run.problem ||= 'The second user could not do step ' + call.step + ' (' + call.call + ') itself: ' + why;
   return undefined;
 }
@@ -427,9 +427,9 @@ export function generateRefusalTest(steps: Step[], links: Link[], { redact = tru
       timeLimit(plan.sent.length + calls.length + own.size),
       ...tsVariables(plan, redact),
       ...(address !== null ? [
-        "const EMAIL_2 = process.env.EMAIL_2 ?? '';",
-        "const PASSWORD_2 = process.env.PASSWORD_2 ?? '';",
-        `if (EMAIL_2.trim().toLowerCase() === ${address.name ?? quote(address.value)}.trim().toLowerCase()) throw new Error(${quote(SAME_ACCOUNT)});`,
+        "const QADADDY_EMAIL_2 = process.env.QADADDY_EMAIL_2 ?? '';",
+        "const QADADDY_PASSWORD_2 = process.env.QADADDY_PASSWORD_2 ?? '';",
+        `if (QADADDY_EMAIL_2.trim().toLowerCase() === ${address.name ?? quote(address.value)}.trim().toLowerCase()) throw new Error(${quote(SAME_ACCOUNT)});`,
       ] : []),
       "const run: Run = { alone: '', leaks: [], untested: [], problem: '', isSecondOut: false };",
       'const newContext = playwright.request.newContext.bind(playwright.request);',
@@ -452,4 +452,4 @@ export function generateRefusalTest(steps: Step[], links: Link[], { redact = tru
   return { text, run, calls, notes, noSignIn, counts, summary, second: { ...second, firstAddress: address }, needed: requiredNames(plan, true) };
 }
 
-export const SAME_ACCOUNT = 'EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.';
+export const SAME_ACCOUNT = 'QADADDY_EMAIL_2 is the account of the first user. Set it to another account, or a call as another user proves nothing.';

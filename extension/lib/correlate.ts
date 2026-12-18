@@ -111,7 +111,7 @@ export function formFields(step: Pick<Step, 'headers' | 'body'>): FormBody | nul
   return boundary === null ? null : { encoded: false, fields: multipartFields(step.body, expected(boundary[2] ?? boundary[1], 'the boundary of a multipart body')) };
 }
 
-// Headers that are never linked: the cookie jar or COOKIE replays cookies, Origin follows its base URL, and
+// Headers that are never linked: the cookie jar or QADADDY_COOKIE replays cookies, Origin follows its base URL, and
 // the client works out the rest. ":authority" and ":path" are how HTTP/2 writes the host and the path.
 const UNLINKED_HEADER = /^(cookie|content-length|host|origin|referer|:.*)$/i;
 // "Bearer abc123": one scheme word, one space, then the value. The scheme is kept as the link's `prefix`.

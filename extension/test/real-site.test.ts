@@ -116,7 +116,7 @@ test('links a bearer token in the base64 alphabet to the response that returned 
 
   assert.ok(ts.includes('{ authorization: `Bearer ${login1.accessToken}` }'));
   assert.ok(bash.includes('-H "authorization: Bearer ${R1_ACCESSTOKEN}"'));
-  for (const script of [ts, bash]) assert.ok(!script.includes('AUTHORIZATION') && !script.includes(token));
+  for (const script of [ts, bash]) assert.ok(!script.includes('QADADDY_AUTHORIZATION') && !script.includes(token));
 });
 
 test('links GraphQL ids in the variables: base64 with padding, a URN, a global id', () => {
@@ -202,12 +202,12 @@ test('a token goes only to the address it was recorded for', () => {
   const { bash, ts } = generateBoth(steps);
   const open = generateBoth(steps, { redact: false });
 
-  assert.ok(bash.includes('"${BASE_URL}/me" \\\n  -H "authorization: $AUTHORIZATION"'));
-  assert.ok(bash.includes('"${BASE_URL_2}/events" \\\n  -H "authorization: $AUTHORIZATION_2"'));
-  assert.ok(bash.includes('"${BASE_URL}/posts" \\\n  -H "authorization: $AUTHORIZATION"'));
-  assert.ok(bash.includes('"${BASE_URL_3}/config" \\\n  -H "authorization: $AUTHORIZATION"'), 'one value sent to two addresses is one variable');
-  assert.ok(ts.includes('`${BASE_URL_2}/events`, { authorization: AUTHORIZATION_2 }'));
-  assert.ok(open.bash.includes("AUTHORIZATION_2=${AUTHORIZATION_2:-'Bearer stats-token-2'}"));
+  assert.ok(bash.includes('"${BASE_URL}/me" \\\n  -H "authorization: $QADADDY_AUTHORIZATION"'));
+  assert.ok(bash.includes('"${BASE_URL_2}/events" \\\n  -H "authorization: $QADADDY_AUTHORIZATION_2"'));
+  assert.ok(bash.includes('"${BASE_URL}/posts" \\\n  -H "authorization: $QADADDY_AUTHORIZATION"'));
+  assert.ok(bash.includes('"${BASE_URL_3}/config" \\\n  -H "authorization: $QADADDY_AUTHORIZATION"'), 'one value sent to two addresses is one variable');
+  assert.ok(ts.includes('`${BASE_URL_2}/events`, { authorization: QADADDY_AUTHORIZATION_2 }'));
+  assert.ok(open.bash.includes("QADADDY_AUTHORIZATION_2=${QADADDY_AUTHORIZATION_2:-'Bearer stats-token-2'}"));
   for (const script of [bash, ts]) assert.doesNotMatch(script, /member-token|stats-token/);
 });
 
@@ -222,15 +222,15 @@ test('the variable for a second address never takes the name of another header',
 
     const { bash } = generateBoth(steps, { redact: false });
 
-    assert.ok(bash.includes("X_API_KEY=${X_API_KEY:-'member-1'}"));
-    assert.ok(bash.includes('/b" \\\n  -H "x-api-key: $X_API_KEY_3"') && bash.includes("X_API_KEY_3=${X_API_KEY_3:-'stats-2'}"));
-    assert.ok(bash.includes('/c" \\\n  -H "x-api-key-2: $X_API_KEY_2"') && bash.includes("X_API_KEY_2=${X_API_KEY_2:-'other-3'}"));
+    assert.ok(bash.includes("QADADDY_X_API_KEY=${QADADDY_X_API_KEY:-'member-1'}"));
+    assert.ok(bash.includes('/b" \\\n  -H "x-api-key: $QADADDY_X_API_KEY_3"') && bash.includes("QADADDY_X_API_KEY_3=${QADADDY_X_API_KEY_3:-'stats-2'}"));
+    assert.ok(bash.includes('/c" \\\n  -H "x-api-key-2: $QADADDY_X_API_KEY_2"') && bash.includes("QADADDY_X_API_KEY_2=${QADADDY_X_API_KEY_2:-'other-3'}"));
   }
 });
 
 test('with several addresses the note says which cookie is needed and for which address', () => {
   const steps = [makeStep({ url: `${APP}/config` }), makeStep({ url: `${API}/me`, headers: [{ name: 'Cookie', value: 'sid=1' }] })];
 
-  assert.match(cookieNote(steps), /the script will need COOKIE_2 \(for https:\/\/member-api\.example\.com\)\./);
-  assert.match(cookieNote(steps.slice(1)), /the script will need COOKIE\./);
+  assert.match(cookieNote(steps), /the script will need QADADDY_COOKIE_2 \(for https:\/\/member-api\.example\.com\)\./);
+  assert.match(cookieNote(steps.slice(1)), /the script will need QADADDY_COOKIE\./);
 });

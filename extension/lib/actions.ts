@@ -8,7 +8,7 @@
 // the id of its record: { rows: [{ kind, in, isOwn, id, isShown }], locator }. `dialogs` are the questions of the browser that the
 // action led to: [{ type, isAccepted, at }].
 // While recording an action also has `ref` (which element), `field` (its name) and `isPassword`. Those are not saved.
-import { SECRET_FIELD, buildPlan, fieldVariable } from './codegen.ts';
+import { ADDRESS_VARIABLE, PREFIX, SECRET_FIELD, buildPlan, fieldVariable } from './codegen.ts';
 import { expected, isObject, leaves, parseJson } from './correlate.ts';
 import { CLOCK_SLACK_MS, originOf, startedAt } from './har.ts';
 import type { Action, Dialog, DialogEvent, Entry, Link, Locator, RecordedAction, Row, RowPart, Step } from './types.ts';
@@ -95,16 +95,16 @@ export function withRows(actions: RecordedAction[], steps: Step[], kept: Entry[]
 /** `actions` with the events of the recorder added. An event can come late, after newer ones: it goes to its place by time. */
 export const addEvents = (actions: RecordedAction[], events: unknown[]): RecordedAction[] => [...actions, ...events.filter(isEvent)].toSorted(byTime).reduce<RecordedAction[]>(withAction, []);
 
-// "user[newPassword]" -> NEW_PASSWORD, as the scripts name the variable of such a field in a form.
+// "user[newPassword]" -> QADADDY_NEW_PASSWORD, as the scripts name the variable of such a field in a form.
 function variableOf(field: string): string {
   const keys = field.split(/[[\]]+/).filter(Boolean);
   const nearest = keys.findLastIndex((key) => SECRET_FIELD.test(key));
-  return keys.length === 0 ? 'PASSWORD' : fieldVariable(keys.slice(nearest)); // -1 takes the last one
+  return keys.length === 0 ? `${PREFIX}PASSWORD` : fieldVariable(keys.slice(nearest)); // -1 takes the last one
 }
 
 /**
  * `actions` with each typed secret replaced by the name of its variable: what a password field held, what a request of
- * `steps` sends as a secret, the address of a sign-in (EMAIL), and what was typed into a field with a secret name.
+ * `steps` sends as a secret, the address of a sign-in (QADADDY_EMAIL), and what was typed into a field with a secret name.
  */
 export function withVariables(actions: RecordedAction[], steps: Step[], links: Link[]): RecordedAction[] {
   if (actions.length === 0) return actions;
@@ -123,7 +123,7 @@ export function withVariables(actions: RecordedAction[], steps: Step[], links: L
 /** What was typed as a secret: the values that `withVariables` left out of `named`. Not the address of a sign-in, which is no secret. */
 export const typedSecrets = (actions: RecordedAction[], named: RecordedAction[]): string[] => actions.flatMap(({ value }, index) => {
   const { secret } = expected(named[index], 'the same actions in both lists');
-  return value !== undefined && secret !== undefined && !/^EMAIL(_\d+)?$/.test(String(secret)) ? [value] : [];
+  return value !== undefined && secret !== undefined && !ADDRESS_VARIABLE.test(String(secret)) ? [value] : [];
 });
 
 /**
@@ -198,10 +198,15 @@ export function savedAction(action: RecordedAction): Action {
   return { at, page, kind: action.kind, ...(isElement(element) ? { element: { tag: element.tag, name: element.name } } : {}), ...more };
 }
 
+// A file has the names without the prefix, as before there was one. So an older QADaddy can read it, and no file can name a variable of the computer.
+const withSecret = (action: Action, change: (name: string) => string): Action => (action.secret === undefined ? action : { ...action, secret: change(action.secret) });
+export const actionInFile = (action: Action): Action => withSecret(action, (name) => name.slice(PREFIX.length));
+const actionFromFile = (action: Action): Action => withSecret(action, (name) => `${PREFIX}${name}`);
+
 // Only what was typed can be a secret, so a choice needs its value.
 const isAction = (action: unknown): action is RecordedAction => hasShape(action) && originOf(action.page) !== null
   && (action.secret === undefined || (isText(action.secret) && VARIABLE.test(action.secret)))
   && (!TYPING.includes(action.kind) || action.value !== undefined || (action.kind === 'fill' && action.secret !== undefined));
 
 /** The actions in a file. What is not an action is left out, as an older or a newer QADaddy may have written it. */
-export const readActions = (value: unknown): Action[] => (Array.isArray(value) ? value.filter(isAction).map(savedAction).toSorted(byTime) : []);
+export const readActions = (value: unknown): Action[] => (Array.isArray(value) ? value.filter(isAction).map(savedAction).map(actionFromFile).toSorted(byTime) : []);

@@ -104,7 +104,7 @@ function environment(name: string) {
   const tmp = join(dir, `tmp-${name}`);
   mkdirSync(tmp, { recursive: true });
   const [a, b] = servers.map((server) => `http://127.0.0.1:${portOf(server)}`);
-  return { tmp, env: { ...process.env, TMPDIR: tmp, BASE_URL: a, BASE_URL_2: b, PASSWORD: 'pw' } };
+  return { tmp, env: { ...process.env, TMPDIR: tmp, BASE_URL: a, BASE_URL_2: b, QADADDY_PASSWORD: 'pw' } };
 }
 
 function writeScript(name: string, text: string): string {

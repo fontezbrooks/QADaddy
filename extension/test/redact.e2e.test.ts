@@ -66,7 +66,7 @@ after(() => {
 const stepTo = (path: string): Step =>
   makeStep({ method: 'POST', url: `https://api.test${path}?page=2&api_key=recorded-key&sort=name`, body: { user: 'sam', login: { password: 'recorded-pw' } } });
 
-const env = () => ({ ...process.env, BASE_URL: base, API_KEY: QUERY_SECRET, PASSWORD: BODY_SECRET });
+const env = () => ({ ...process.env, BASE_URL: base, QADADDY_API_KEY: QUERY_SECRET, QADADDY_PASSWORD: BODY_SECRET });
 
 function writeScript(name: string, text: string): string {
   const script = join(dir, name);
@@ -119,7 +119,7 @@ const formStep = bodyStep('application/x-www-form-urlencoded; charset=UTF-8', 'u
 const multipartStep = bodyStep(`multipart/form-data; boundary=${BOUNDARY}`, multipartBody('recorded-pw'));
 
 const runWithPassword = (command: string, script: string) => {
-  return run(command, [script], { env: { ...process.env, BASE_URL: base, PASSWORD: FORM_SECRET } });
+  return run(command, [script], { env: { ...process.env, BASE_URL: base, QADADDY_PASSWORD: FORM_SECRET } });
 };
 
 for (const [language, command, file, generate] of [

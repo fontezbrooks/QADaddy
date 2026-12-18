@@ -62,11 +62,11 @@ test('a secret-named JSON body field becomes an environment variable in both lan
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.match(ts, /^const PASSWORD = process\.env\.PASSWORD \?\? missing\("PASSWORD"\);$/m);
-  assert.ok(ts.includes('await call("POST", `${BASE_URL}/login`, { "Content-Type": "application/json" }, { email: EMAIL, password: PASSWORD });'));
-  assert.ok(ts.includes("PASSWORD='...' node chain.mts"));
-  assert.ok(bash.includes(`PASSWORD=\${PASSWORD:?Set PASSWORD (${REDACTED})}`));
-  assert.ok(bash.includes(`BODY=$(jq -c --arg v1 "$EMAIL" --arg v2 "$PASSWORD" 'setpath(["email"]; $v1) | setpath(["password"]; $v2)' <<<'{"email":null,"password":null}')`));
+  assert.match(ts, /^const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);$/m);
+  assert.ok(ts.includes('await call("POST", `${BASE_URL}/login`, { "Content-Type": "application/json" }, { email: QADADDY_EMAIL, password: QADADDY_PASSWORD });'));
+  assert.ok(ts.includes("QADADDY_PASSWORD='...' node chain.mts"));
+  assert.ok(bash.includes(`QADADDY_PASSWORD=\${QADADDY_PASSWORD:?Set QADADDY_PASSWORD (${REDACTED})}`));
+  assert.ok(bash.includes(`BODY=$(jq -c --arg v1 "$QADADDY_EMAIL" --arg v2 "$QADADDY_PASSWORD" 'setpath(["email"]; $v1) | setpath(["password"]; $v2)' <<<'{"email":null,"password":null}')`));
   for (const script of [ts, bash]) assert.ok(!script.includes('hunter2'), 'the password is not in the script');
 });
 
@@ -75,12 +75,12 @@ test('a secret-named query parameter becomes a URL-encoded environment variable;
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.match(ts, /^const API_KEY = process\.env\.API_KEY \?\? missing\("API_KEY"\);$/m);
-  assert.ok(ts.includes('await call("GET", `${BASE_URL}/feed?api_key=${encodeURIComponent(API_KEY)}&page=2&_rsc=gGxD5YEG8D6u3SPq`, {});'));
-  assert.ok(ts.includes('// 1. GET /feed?api_key={API_KEY}&page=2&_rsc=gGxD5YEG8D6u3SPq'));
-  assert.ok(bash.includes(`API_KEY=\${API_KEY:?Set API_KEY (${REDACTED})}`));
-  assert.ok(bash.includes('R1=$(call -X GET "${BASE_URL}/feed?api_key=$(urlencode "$API_KEY")&page=2&_rsc=gGxD5YEG8D6u3SPq")'));
-  assert.ok(bash.includes(`echo '1. GET /feed?api_key={API_KEY}&page=2&_rsc=gGxD5YEG8D6u3SPq' >&2`));
+  assert.match(ts, /^const QADADDY_API_KEY = process\.env\.QADADDY_API_KEY \?\? missing\("QADADDY_API_KEY"\);$/m);
+  assert.ok(ts.includes('await call("GET", `${BASE_URL}/feed?api_key=${encodeURIComponent(QADADDY_API_KEY)}&page=2&_rsc=gGxD5YEG8D6u3SPq`, {});'));
+  assert.ok(ts.includes('// 1. GET /feed?api_key={QADADDY_API_KEY}&page=2&_rsc=gGxD5YEG8D6u3SPq'));
+  assert.ok(bash.includes(`QADADDY_API_KEY=\${QADADDY_API_KEY:?Set QADADDY_API_KEY (${REDACTED})}`));
+  assert.ok(bash.includes('R1=$(call -X GET "${BASE_URL}/feed?api_key=$(urlencode "$QADADDY_API_KEY")&page=2&_rsc=gGxD5YEG8D6u3SPq")'));
+  assert.ok(bash.includes(`echo '1. GET /feed?api_key={QADADDY_API_KEY}&page=2&_rsc=gGxD5YEG8D6u3SPq' >&2`));
   for (const script of [ts, bash]) {
     assert.ok(!script.includes('k%2F123') && !script.includes('k/123'), 'the key is not in the script');
     assert.doesNotMatch(script, /\bRSC\b/);
@@ -93,8 +93,8 @@ test('nested secret fields are found, named after the nearest secret-looking key
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.ok(ts.includes('{ user: { credentials: { password: PASSWORD } }, tokens: { access: TOKENS_ACCESS, refresh: TOKENS_REFRESH }, items: [{ apiKey: API_KEY }] }'));
-  assert.ok(bash.includes('--arg v1 "$PASSWORD" --arg v2 "$TOKENS_ACCESS" --arg v3 "$TOKENS_REFRESH" --arg v4 "$API_KEY"'));
+  assert.ok(ts.includes('{ user: { credentials: { password: QADADDY_PASSWORD } }, tokens: { access: QADADDY_TOKENS_ACCESS, refresh: QADADDY_TOKENS_REFRESH }, items: [{ apiKey: QADADDY_API_KEY }] }'));
+  assert.ok(bash.includes('--arg v1 "$QADADDY_PASSWORD" --arg v2 "$QADADDY_TOKENS_ACCESS" --arg v3 "$QADADDY_TOKENS_REFRESH" --arg v4 "$QADADDY_API_KEY"'));
   assert.ok(bash.includes(`'setpath(["user","credentials","password"]; $v1) | setpath(["tokens","access"]; $v2) | setpath(["tokens","refresh"]; $v3) | setpath(["items",0,"apiKey"]; $v4)'`));
   assert.ok(bash.includes(`<<<'{"user":{"credentials":{"password":null}},"tokens":{"access":null,"refresh":null},"items":[{"apiKey":null}]}'`));
   for (const script of [ts, bash]) assert.doesNotMatch(script, /p-1|a-1|r-1|k-1/);
@@ -114,11 +114,11 @@ test('a linked value is never treated as a secret: correlation wins', () => {
   assert.ok(linked[0].includes('`${BASE_URL}/orders?token=${encodeURIComponent(session1.csrfToken)}`, {}, { csrfToken: session1.csrfToken });'));
   assert.ok(linked[1].includes('"${BASE_URL}/orders?token=$(urlencode "${R1_CSRFTOKEN}")"'));
   assert.ok(linked[1].includes('urlencode() {'), 'a linked query value alone still gets the helper');
-  for (const script of linked) assert.doesNotMatch(script, /redacted|CSRF_TOKEN|\bTOKEN\b/);
+  for (const script of linked) assert.doesNotMatch(script, /redacted|CSRF_TOKEN|\bQADADDY_TOKEN\b/);
   // With the links unticked the values are ordinary secrets again.
   for (const script of unticked) {
-    assert.match(script, /\bCSRF_TOKEN\b/);
-    assert.match(script, /\bTOKEN\b/);
+    assert.match(script, /\bQADADDY_CSRF_TOKEN\b/);
+    assert.match(script, /\bQADADDY_TOKEN\b/);
     assert.ok(!script.includes('tok_9f8e7d6c5b4a'));
   }
 });
@@ -133,10 +133,10 @@ test('two different secret fields get two variables; one value under one name ge
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.ok(ts.includes('{ currentPassword: CURRENT_PASSWORD, newPassword: NEW_PASSWORD }'));
-  assert.equal(there(ts.match(/\{ password: PASSWORD \}/g), 'the bodies').length, 2, 'the same value under the same name shares a variable');
-  assert.ok(ts.includes('{ password: PASSWORD_2 }'), 'a different value under the same name gets its own variable');
-  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['CURRENT_PASSWORD', 'NEW_PASSWORD', 'PASSWORD', 'PASSWORD_2']);
+  assert.ok(ts.includes('{ currentPassword: QADADDY_CURRENT_PASSWORD, newPassword: QADADDY_NEW_PASSWORD }'));
+  assert.equal(there(ts.match(/\{ password: QADADDY_PASSWORD \}/g), 'the bodies').length, 2, 'the same value under the same name shares a variable');
+  assert.ok(ts.includes('{ password: QADADDY_PASSWORD_2 }'), 'a different value under the same name gets its own variable');
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['QADADDY_CURRENT_PASSWORD', 'QADADDY_NEW_PASSWORD', 'QADADDY_PASSWORD', 'QADADDY_PASSWORD_2']);
   for (const script of [ts, bash]) assert.doesNotMatch(script, /old-pw|new-pw|admin-pw/);
 });
 
@@ -145,7 +145,7 @@ test('a body secret named like a secret header with another value does not share
 
   const { ts } = generateBoth(steps);
 
-  assert.ok(ts.includes('{ "X-Api-Key": X_API_KEY }, { "x-api-key": X_API_KEY_2 });'));
+  assert.ok(ts.includes('{ "X-Api-Key": QADADDY_X_API_KEY }, { "x-api-key": QADADDY_X_API_KEY_2 });'));
 });
 
 test('only non-empty strings are secrets, and a variable never takes a name bash sets itself', () => {
@@ -153,8 +153,8 @@ test('only non-empty strings are secrets, and a variable never takes a name bash
 
   const { ts, bash } = generateBoth(steps);
 
-  assert.ok(ts.includes('`${BASE_URL}/chat?token=`, {}, { max_tokens: 1024, rememberPassword: true, secret: null, password: "", pwd: SECRET_PWD, "2fa_token": SECRET_2FA_TOKEN });'));
-  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['SECRET_PWD', 'SECRET_2FA_TOKEN']);
+  assert.ok(ts.includes('`${BASE_URL}/chat?token=`, {}, { max_tokens: 1024, rememberPassword: true, secret: null, password: "", pwd: QADADDY_SECRET_PWD, "2fa_token": QADADDY_SECRET_2FA_TOKEN });'));
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['QADADDY_SECRET_PWD', 'QADADDY_SECRET_2FA_TOKEN']);
 });
 
 test('scripts without body or query secrets are unchanged: no urlencode helper, full URL in errors', () => {
@@ -173,9 +173,9 @@ test('a secret field never takes the name of a variable the bash script uses for
   const { ts, bash } = generateBoth(steps);
 
   assert.ok(bash.includes(`R1_TOKEN=$(jq -er '.token' <<<"$R1")`));
-  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['SECRET_R1_TOKEN', 'SECRET_R2_SECRET']);
-  assert.ok(bash.includes('--arg v1 "$R1_TOKEN" --arg v2 "$SECRET_R1_TOKEN" --arg v3 "$SECRET_R2_SECRET"'));
-  assert.ok(ts.includes('{ token: session1.token, r1_token: SECRET_R1_TOKEN, r2Secret: SECRET_R2_SECRET }'));
+  assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gm), ['QADADDY_SECRET_R1_TOKEN', 'QADADDY_SECRET_R2_SECRET']);
+  assert.ok(bash.includes('--arg v1 "$R1_TOKEN" --arg v2 "$QADADDY_SECRET_R1_TOKEN" --arg v3 "$QADADDY_SECRET_R2_SECRET"'));
+  assert.ok(ts.includes('{ token: session1.token, r1_token: QADADDY_SECRET_R1_TOKEN, r2Secret: QADADDY_SECRET_R2_SECRET }'));
 });
 
 // ---------- no recorded value is code: recorded-values.e2e.test.ts tries every field, these say how it looks ----------

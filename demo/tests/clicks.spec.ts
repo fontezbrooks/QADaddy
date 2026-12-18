@@ -104,7 +104,7 @@ test('clicks, typed text, choices and ticks on the demo are noted, each once, wi
 
     const tick = '"Use this key, not the session cookie, for the calls on this page"';
     assert.deepEqual(await actions(), [
-      `Open ${app.base}/sign-in`, 'Type the value of PASSWORD in "Password"', 'Click "Sign in"',
+      `Open ${app.base}/sign-in`, 'Type the value of QADADDY_PASSWORD in "Password"', 'Click "Sign in"',
       'Type "Lobby clock" in "Name"', 'Click "Create asset"', 'Type "Boardroom" in "Name"', 'Click "Create room"', 'Click "Add"',
       'Click "Settings: API keys"', 'Type "Robot" in "Name"', 'Click "Create key"', `Tick ${tick}`, `Untick ${tick}`, 'Choose "Video" in "Type"',
     ]);
@@ -280,7 +280,7 @@ for (const isRedacted of [true, false]) {
       await page.getByLabel('Email').click();
       await page.reload();
       hold(false);
-      await seen('Type the value of PASSWORD in "Password"');
+      await seen('Type the value of QADADDY_PASSWORD in "Password"');
       await recorded();
       await signIn(page);
       await create(page, 'Boardroom', 'Create room');
@@ -324,7 +324,7 @@ test('a password in a field that is no longer, or never was, of the type passwor
     await page.mouse.click(600, 700);
     await seen('Type "plain" in "Other"');
 
-    assert.deepEqual((await actions()).slice(1), ['Click "Show"', 'Type the value of A1 in "Plain"', 'Type the value of A2 in "Second"', 'Type the value of USER_PASSWORD in "Third"', 'Type "plain" in "Other"']);
+    assert.deepEqual((await actions()).slice(1), ['Click "Show"', 'Type the value of QADADDY_A1 in "Plain"', 'Type the value of QADADDY_A2 in "Second"', 'Type the value of QADADDY_USER_PASSWORD in "Third"', 'Type "plain" in "Other"']);
     assert.doesNotMatch(JSON.stringify(evals), /sesame/);
   });
 });
@@ -337,7 +337,7 @@ test('a password field inside open shadow roots that was shown before typing is 
     await page.keyboard.type('open-inner-sesame');
     await page.getByRole('button', { name: 'Show' }).click();
     await until(async () => (await actions()).length === 4, 'the typing and two clicks');
-    await seen('Type the value of A1 in "Plain"');
+    await seen('Type the value of QADADDY_A1 in "Plain"');
 
     assert.doesNotMatch(JSON.stringify(evals), /sesame/);
   });

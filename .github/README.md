@@ -91,8 +91,8 @@ Record, copy, run, on the demo site in `demo/`. The bash script needs `curl` and
 7. Save the script under the name that the panel shows above it, and run it with the command next to that name. For the two scripts that is:
 
    ```sh
-   PASSWORD='demo-password' bash chain.sh
-   PASSWORD='demo-password' node chain.mts
+   QADADDY_PASSWORD='demo-password' bash chain.sh
+   QADADDY_PASSWORD='demo-password' node chain.mts
    ```
 
 Run it again and you get a second clock and a second room with new ids. How to run each of the five, and what can go wrong: [docs/outputs.md](../docs/outputs.md).
@@ -103,10 +103,10 @@ Click **Save** in the panel, and put the file into a folder `recordings/` of the
 
 ```sh
 npm install -D qadaddy @playwright/test
-PASSWORD='demo-password' npx qadaddy run recordings/*.har.json
+QADADDY_PASSWORD='demo-password' npx qadaddy run recordings/*.har.json
 ```
 
-Each recording is one test. Another address, a run on every push, and the install without npm: [docs/command-line.md](../docs/command-line.md).
+Each recording is one test. Scripts you already have keep working as they are, with names without `QADADDY_`. What you make new needs [the new ones](../docs/command-line.md). Another address, a run on every push, and the install without npm: [docs/command-line.md](../docs/command-line.md).
 
 ## Features
 
@@ -133,7 +133,7 @@ Each recording is one test. Another address, a run on every push, and the instal
 - **Secrets are found by the name of the field, not by its value.** A secret under a plain name (`key`, `pin`), in a URL path or inside an uploaded file is not redacted. Check the script before sharing it.
 - **No file uploads.** A multipart body is replayed as text, which breaks a binary file.
 - **The browser test can press in the wrong row** when the row holds no id that an answer returned. It was tried in Chromium only.
-- **It signs in only when the sign-in was recorded.** Otherwise the script reads a live session cookie from `COOKIE`.
+- **It signs in only when the sign-in was recorded.** Otherwise the script reads a live session cookie from `QADADDY_COOKIE`.
 
 All the limits: [docs/limits.md](../docs/limits.md).
 

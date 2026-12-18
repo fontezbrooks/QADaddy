@@ -430,11 +430,8 @@ const RoomCard = ({
             onClick={() =>
               run(
                 `Added ${available.length} assets to ${room.name}`,
-                async () => {
-                  for (const asset of available) {
-                    await addToRoom(asset);
-                  }
-                }
+                // One after the other, so that the room keeps their order.
+                () => Array.fromAsync(available, addToRoom)
               )
             }
           >
@@ -571,6 +568,14 @@ const ApiKeys = ({ run, onError }: { run: Run; onError: OnError }) => {
   );
 };
 
+const loadLists = async (): Promise<{ assets: Asset[]; rooms: Room[] }> => {
+  const [assets, rooms] = await Promise.all([
+    api<Asset[]>("GET", "/api/assets"),
+    api<Room[]>("GET", "/api/rooms"),
+  ]);
+  return { assets, rooms };
+};
+
 export const Dashboard = ({ email }: { email: string }) => {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -581,12 +586,9 @@ export const Dashboard = ({ email }: { email: string }) => {
 
   const refresh = async () => {
     try {
-      const [nextAssets, nextRooms] = await Promise.all([
-        api<Asset[]>("GET", "/api/assets"),
-        api<Room[]>("GET", "/api/rooms"),
-      ]);
-      setAssets(nextAssets);
-      setRooms(nextRooms);
+      const lists = await loadLists();
+      setAssets(lists.assets);
+      setRooms(lists.rooms);
     } catch (error) {
       showError(error);
     }
@@ -614,7 +616,16 @@ export const Dashboard = ({ email }: { email: string }) => {
 
   // Load the lists once when the page opens.
   useEffect(() => {
-    refresh();
+    const loadFirst = async () => {
+      try {
+        const lists = await loadLists();
+        setAssets(lists.assets);
+        setRooms(lists.rooms);
+      } catch (error) {
+        setMessage({ text: errorText(error), isError: true });
+      }
+    };
+    loadFirst();
   }, []);
 
   return (

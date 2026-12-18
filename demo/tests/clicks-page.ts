@@ -322,34 +322,26 @@ export const withPage = async (
     );
 
     /** The list as [text of the action, [its calls]]. Calls before the first action stand under ''. */
-    const list = () =>
-      panel.locator("#steps").evaluate((node): ListedActions => {
-        // Runs in the page, so it has to be in here.
-        const textIn = (item: Element, selector: string): string => {
-          const found = item.querySelector(selector);
-          if (found === null) {
-            throw new TypeError(`No ${selector} in the list`);
-          }
-          return found.textContent;
-        };
-        const calls = (parent: Element) =>
-          [...parent.querySelectorAll(":scope > li:not(.action)")].map((item) =>
-            textIn(item, "code")
-          );
-        const first = calls(node);
-        const actionsIn = [...node.querySelectorAll(":scope > li.action")].map(
-          (item): ListedActions[number] => {
-            const inner = item.querySelector("ol");
-            return [textIn(item, ".what"), inner ? calls(inner) : []];
-          }
-        );
-        return [
-          ...(first.length > 0
-            ? [["", first] satisfies ListedActions[number]]
-            : []),
-          ...actionsIn,
-        ];
-      });
+    const list = async (): Promise<ListedActions> => {
+      const shown = await panel.locator("#steps").evaluate((node) =>
+        [node, ...node.querySelectorAll(":scope > li.action")].map((item) => {
+          const holder = item === node ? node : item.querySelector("ol");
+          const calls = holder?.querySelectorAll(":scope > li:not(.action)");
+          return {
+            what: item === node ? "" : item.querySelector(".what")?.textContent,
+            calls: [...(calls ?? [])].map(
+              (call) => call.querySelector("code")?.textContent
+            ),
+          };
+        })
+      );
+      return shown
+        .filter(({ what, calls }) => what !== "" || calls.length > 0)
+        .map(({ what, calls }) => [
+          textOf(what, "the text of an action"),
+          calls.map((call) => textOf(call, "the text of a call")),
+        ]);
+    };
     const actions = async () => {
       const listed = await list();
       return listed.map(([text]) => text);

@@ -1,0 +1,73 @@
+name: Load test
+
+# Runs the load test that QADaddy writes with the real k6. The other tests use a stand-in in Node, which cannot see a fault that only k6 has.
+# k6 2.0.0 is the lowest version that QADaddy supports. To move to a newer one, change K6_VERSION and K6_SHA256 together: the second one is
+# the line of linux-amd64.tar.gz in k6-v<version>-checksums.txt, at https://github.com/grafana/k6/releases.
+
+on:
+  pull_request:
+    # What the load test is made with, and the site it runs against.
+    paths: &paths
+      - .github/workflows/load-test.yml
+      - cli/**
+      - demo/**
+      - extension/lib/**
+      - extension/test/helpers.ts
+      - package*.json
+      - tsconfig*.json
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run before it. Runs on main and by hand are never stopped.
+concurrency:
+  group: load-test-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: k6
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Next.js would report the build to its makers.
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Get k6
+        env:
+          K6_VERSION: 2.0.0
+          K6_SHA256: 2ae87d976f6cdba17185bdd980d8819a3a98e9092c6f0638cd58272ecefc8b90
+        run: |
+          archive="$RUNNER_TEMP/k6.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 --output "$archive" \
+            "https://github.com/grafana/k6/releases/download/v$K6_VERSION/k6-v$K6_VERSION-linux-amd64.tar.gz"
+          echo "$K6_SHA256  $archive" | shasum -a 256 --check
+          mkdir "$RUNNER_TEMP/k6"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/k6" --strip-components 1
+          echo "$RUNNER_TEMP/k6" >> "$GITHUB_PATH"
+      # Without k6 the tests are skipped, not failed.
+      - run: k6 version
+      - run: npm ci
+      - run: npm ci
+        working-directory: demo
+      - run: npm run build
+      - name: Run the three tests
+        working-directory: demo
+        run: |
+          results="$RUNNER_TEMP/results.tap"
+          node --test --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$results" tests/cli-load-test.spec.ts
+          if ! grep -qx "# pass 3" "$results" || ! grep -qx "# skipped 0" "$results"; then
+            echo "::error::Expected 3 tests to pass and none to be skipped. If a test was added or removed, change the number here."
+            exit 1
+          fi

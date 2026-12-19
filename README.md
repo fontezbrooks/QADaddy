@@ -16,7 +16,7 @@ With `--browser` it opens a browser, repeats the clicks and the typing of the re
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice`, the format `k6` and `qadaddy ci` need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice`, the format `k6`, `qadaddy ci` and the file for an AI tool need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
 
 ```sh
 npx playwright install chromium
@@ -45,6 +45,17 @@ QADADDY_PASSWORD='...' npx qadaddy run recordings/*.har.json
 - **A certificate that Node does not trust:** on a work computer the company often looks into web traffic and signs it with a certificate of its own. The browser trusts that one and Node does not, so every run fails at its first call. The command then says so. Set `NODE_USE_SYSTEM_CA=1` (Node 22.19, 24.6 or newer): Node then trusts what the computer trusts. Node 22.15 to 22.18 and 23.8 or newer take `NODE_OPTIONS=--use-system-ca`. With every version, `NODE_EXTRA_CA_CERTS=company.pem` trusts the certificate in that file. Leave the check of certificates on: without it a run sends your password to whoever answers.
 - **Options for Playwright** go after `--`, for example `npx qadaddy run recordings/*.har.json -- --reporter=junit`.
 - **Exit code:** 0 when all tests pass, 1 when one fails, 2 when the command itself is wrong. Then nothing is started.
+
+When a test fails, the command writes one file for each recording that failed, and prints its path:
+
+```text
+qadaddy: recordings/rooms.har.json failed. For the AI tool that you use, .qadaddy/rooms.failure.md holds what is known about it. Read it before you pass it on: personal data can be in it.
+```
+
+- **What to do with it:** give it to the AI tool you use, such as Claude Code, best in the folder with the code of the API, and ask for the cause: `Read .qadaddy/rooms.failure.md and do what it says under "Your task".` The file asks it to say first whether the API changed on purpose, the API is broken or the recording is out of date, and not to weaken a check. `qadaddy` itself calls no AI and sends the file nowhere.
+- **What is in it:** the step that failed, the recorded request and answer, the answer of now, the fields that differ, where the step got its values from, the steps before it, the code of the step and the command that runs it again. Long answers are shortened, so that it fits into one message.
+- **Read it before you give it to anyone.** The values of your `QADADDY_...` variables, and what looks like a password, cookie, token or key in the recording or in an answer, are replaced by a stand-in such as `redacted-3-text`. Names, email addresses, ids and other personal data are still there: no program can tell them for sure. A short secret under a plain name can be missed too.
+- **The next run removes it.** It is in `.qadaddy/`, which git ignores. A run that passes writes none, and neither do `--browser`, `--refusals` and `--twice`.
 
 Check that a recording can run again and again:
 

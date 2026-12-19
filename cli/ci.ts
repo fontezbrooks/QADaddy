@@ -153,18 +153,31 @@ const jobOf = (parts: (Needs & { path: string })[]): Job => ({
   secrets: [...new Set(parts.flatMap(({ secrets }) => secrets))],
 });
 
-/** Throws when an address would need two names on GitHub. All tests of a job read the same variables, so one of them would call the wrong address. */
+/**
+ * Throws when recordings cannot share the variables. An address has one name on GitHub, and a job reads each variable from one place. In
+ * the API test a variable has the name that it has on GitHub, so only the browser test can read one from two places.
+ */
 const checkAddresses = (parts: Part[]): void => {
-  const uses = parts.flatMap(({ file, api, browser }) =>
-    [...api.addresses, ...(browser?.addresses ?? [])].map(
-      ({ origin, from }) => ({ file, origin, from })
-    )
-  );
-  for (const { file, origin, from } of uses) {
-    const first = uses.find((use) => use.origin === origin);
+  const uses = parts.flatMap(({ file, api, browser }) => {
+    const pages = browser?.addresses ?? [];
+    return [
+      ...[...api.addresses, ...pages].map(({ origin, from }) => ({
+        file,
+        what: origin,
+        from,
+      })),
+      ...pages.map(({ name, from }) => ({
+        file,
+        what: `${name} of the browser test`,
+        from,
+      })),
+    ];
+  });
+  for (const { file, what, from } of uses) {
+    const first = uses.find((use) => use.what === what);
     if (first !== undefined && first.from !== from) {
       throw new Error(
-        `${origin} is ${first.from} for ${first.file} and ${from} for ${file}, so one of the two would call the wrong address. Write the workflow without ${file}, and add a job of its own for that one by hand.`
+        `${what} is ${first.from} for ${first.file} and ${from} for ${file}, so one of the two would call the wrong address. Write the workflow without ${file}, and add a job of its own for that one by hand.`
       );
     }
   }

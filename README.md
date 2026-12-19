@@ -59,7 +59,7 @@ QADADDY_PASSWORD='...' npx qadaddy run --twice recordings/*.har.json
 - **A recording that fails already the first time** is not run again, and the command says so. A call that works only once can have had its one time while you recorded it. Set the test system back to before the recording, then run the check.
 - **Several files:** all of them run once, and then those that passed run again. A step can then also fail because another file has changed something. Check that file alone to be sure.
 - **Options after `--`** go to both runs. `--repeat-each` is left out, `--shard` is used for the first run only, and the HTML report does not open by itself. A report in a file, from `--reporter=html` for example, is the one of the last run.
-- **Exit code:** 0 only when every recording passed both times. 1 when a step works once or a run fails.
+- **Exit code:** 0 only when every recording that ran passed both times. One that `--shard` or `--grep` leaves out does not count. 1 when a step works once or a run fails.
 - It is for the API tests: `--twice` cannot be used with `--browser` or `--refusals`.
 
 Random failures are something else. Use Playwright's retries for those: `-- --retries=2`.

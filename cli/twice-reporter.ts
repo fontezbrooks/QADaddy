@@ -128,10 +128,13 @@ export default class TwiceReporter {
     if (file === undefined) {
       return;
     }
-    const results = [...this.#played].map(([name, { test, first }]) => [
-      name,
-      test.outcome() === "unexpected" ? failureOf(first) : null,
-    ]);
+    const results = [...this.#played]
+      // One that was broken off, for example because of --max-failures in another one, has neither passed nor failed.
+      .filter(([, { test }]) => test.outcome() !== "skipped")
+      .map(([name, { test, first }]) => [
+        name,
+        test.outcome() === "unexpected" ? failureOf(first) : null,
+      ]);
     writeFileSync(file, JSON.stringify(Object.fromEntries(results)));
   }
 }

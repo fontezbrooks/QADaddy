@@ -31,7 +31,7 @@ type Play = (
   options: string[],
   env: NodeJS.ProcessEnv
 ) => Promise<Ended>;
-/** null for a test that passed. A test that did not run has no entry. */
+/** null for a test that passed. A test that did not run to its end has no entry. */
 type Results = Map<string, Failure | null>;
 interface Round extends Ended {
   results: Results;
@@ -173,7 +173,7 @@ const ofSecond = (
 };
 
 const NOT_RUN =
-  'An option after "--" can leave it out, or Playwright ended before it.';
+  'An option after "--" can leave it out, or Playwright ended first.';
 
 const verdictOn = (
   { name, recording }: Judged,
@@ -183,7 +183,7 @@ const verdictOn = (
   const before = first.get(name);
   const after = second.get(name);
   if (before === undefined) {
-    return { kind: "not run", text: `was not run. ${NOT_RUN}` };
+    return { kind: "not run", text: `was not run to the end. ${NOT_RUN}` };
   }
   if (before !== null) {
     return { kind: "failed", text: ofFirst(before, callsOf(recording)) };
@@ -191,7 +191,7 @@ const verdictOn = (
   if (after === undefined) {
     return {
       kind: "failed",
-      text: `passed the first time and was not run a second time. ${NOT_RUN}`,
+      text: `passed the first time and was not run to the end a second time. ${NOT_RUN}`,
     };
   }
   return after === null

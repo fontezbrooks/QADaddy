@@ -187,6 +187,15 @@ test("a test that passed is kept as passed, also when only a retry did", () => {
   );
 });
 
+// Playwright says "skipped" about a test that it broke off, for example because of --max-failures in another one.
+test("a test that was broken off or skipped is not kept as passed", () => {
+  for (const status of ["interrupted", "skipped"]) {
+    const { text } = keptOf([attempt(undefined, { status })], "skipped");
+
+    assert.equal(text, "{}", status);
+  }
+});
+
 // A retry is one more run. What it finds can come from the try before it, which stopped half way.
 test("with retries the first try counts", () => {
   const { kept } = keptOf([

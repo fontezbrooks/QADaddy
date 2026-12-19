@@ -303,6 +303,50 @@ for (const [what, answer, wanted] of SECOND_ANSWERS) {
   });
 }
 
+const oneCall = (name: string): string =>
+  saved([harEntry({ url: `${SITE}/api/${name}`, response: { ok: true } })]);
+for (const brokenOff of [1, 2]) {
+  test(`--max-failures breaks off another recording in run ${brokenOff}: it is not said to have passed`, async () => {
+    const site = await listen((call, response) => {
+      const { length: runs } = site.received.filter(
+        ({ url }) => url === call.url
+      );
+      if (runs < brokenOff) {
+        json(response, 200, { ok: true });
+      } else if (call.url === "/api/fails") {
+        // Late enough for the other recording to be under way.
+        setTimeout(() => json(response, 500, { error: "down" }), 2000);
+      }
+      // The other one gets no answer, so it still waits when the first one has failed.
+    });
+    try {
+      const { code, printed, said } = await twice(
+        {
+          "fails.har.json": oneCall("fails"),
+          "waits.har.json": oneCall("waits"),
+        },
+        { BASE_URL: site.base },
+        ["--workers=2", "--max-failures=1"]
+      );
+
+      assert.equal(code, 1, printed);
+      assert.ok(site.received.some(({ url }) => url === "/api/waits"));
+      assert.match(
+        itemAt(said, said.length - 1),
+        brokenOff === 1
+          ? /^qadaddy: waits\.har\.json: was not run to the end\./u
+          : /^qadaddy: waits\.har\.json: passed the first time and was not run to the end a second time\./u
+      );
+      assert.equal(
+        said.filter((line) => line.includes("Second run")).length,
+        brokenOff - 1
+      );
+    } finally {
+      await site.stop();
+    }
+  });
+}
+
 test("a reporter of one's own still prints, for both runs", async () => {
   const site = await listen((call, response) =>
     json(

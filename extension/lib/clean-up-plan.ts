@@ -26,7 +26,7 @@ const REDIRECT = 300;
 
 /** Why a clean-up call is not sent though the site answered the step that makes its record. */
 export const UNSURE =
-  "it is not sure that this run made the record, because the site gave no id with 201 Created";
+  "it is not sure that this run made the record, because the site did not answer with 201 Created and a usable id";
 
 /** A call that runs after the chain. `id` is the one of its record, `needs` are all values without which it is not sent, and `path` is its address without the query. */
 export interface PlannedCleanUp {

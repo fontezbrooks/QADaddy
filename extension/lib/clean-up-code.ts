@@ -41,22 +41,39 @@ const indented = (lines: string[], by: string): string[] =>
   lines.map((line) => (line === "" ? "" : `${by}${line}`));
 
 const MADE_ID = [
-  `// An id that the clean-up may send: from a "201 Created", and a text or a whole number that can stand in an address. Anything else is '',`,
-  "// and then nothing is deleted.",
+  "// A value that the clean-up may send: a text or a whole number that can stand in an address. Anything else is '', and then nothing is deleted.",
+  "function usable(value: unknown): string | number {",
+  String.raw`  const isText = typeof value === 'string' && !/^\.{0,2}$|[\p{Cc}\p{Cs}\uFFFD]/u.test(value);`,
+  "  const isNumber = typeof value === 'number' && Number.isSafeInteger(value) && value > 0;",
+  "  return isText || isNumber ? value : '';",
+  "}",
+  "",
+  `// An id says that this run made its record only when it comes from a "201 Created".`,
   "function madeId(status: number, id: unknown): string | number {",
-  String.raw`  const isText = typeof id === 'string' && !/^\.{0,2}$|[\p{Cc}\p{Cs}\uFFFD]/u.test(id);`,
-  "  const isNumber = typeof id === 'number' && Number.isSafeInteger(id) && id > 0;",
-  "  return status === 201 && (isText || isNumber) ? id : '';",
+  "  return status === 201 ? usable(id) : '';",
   "}",
   "",
 ];
 const NEWER = [
   "// The newest value wins, and an answer without one changes nothing.",
   "function newer(value: unknown, before: unknown): unknown {",
-  "  return (typeof value === 'string' && value !== '') || typeof value === 'number' ? value : before;",
+  "  return usable(value) === '' ? before : value;",
   "}",
   "",
 ];
+/** The argument with which a clean-up call keeps what the next ones need from its answer, such as a new token, or no argument. */
+export const keepAnswer = (
+  cleaning: CleanUpPlan,
+  { number }: PlannedCleanUp
+): string[] => {
+  const lines = cleaning
+    .keptAt(number - 1)
+    .map(
+      ({ value, path }) =>
+        `${keptAccess(value)} = newer(answer${optionalAccess(path)}, ${keptAccess(value)});`
+    );
+  return lines.length === 0 ? [] : [`(answer) => { ${lines.join(" ")} }`];
+};
 const hasOthers = ({ kept }: CleanUpPlan): boolean =>
   kept.some(({ isMade }) => !isMade);
 
@@ -67,10 +84,12 @@ export const scriptHelpers = (cleaning: CleanUpPlan): string[] => [
   ...MADE_ID,
   ...(hasOthers(cleaning) ? NEWER : []),
   "// Sends one call of the clean-up, and returns what it could not delete. The answer of the server is not told: it can hold a secret.",
-  "async function remove(what: string, url: string, headers: Record<string, string>, body?: unknown): Promise<string[]> {",
+  "async function remove(what: string, url: string, headers: Record<string, string>, body?: unknown, keep: (answer: any) => void = () => {}): Promise<string[]> {",
   "  const seen = { status: 0 };",
-  "  await call('DELETE', url, headers, body, seen).catch(() => null);",
-  `  return seen.status >= 200 && seen.status < 300 ? [] : [\`Not deleted: \${what}, got \${seen.status || 'no answer'}.\`];`,
+  "  const answer = await call('DELETE', url, headers, body, seen).catch(() => null);",
+  "  const isDeleted = seen.status >= 200 && seen.status < 300;",
+  "  if (isDeleted) keep(answer);",
+  `  return isDeleted ? [] : [\`Not deleted: \${what}, got \${seen.status || 'no answer'}.\`];`,
   "}",
   "",
 ];
@@ -195,12 +214,13 @@ export const testHelpers = (cleaning: CleanUpPlan): string[] => [
       ]
     : []),
   "// Sends one call of the clean-up as a step, and returns what it could not delete. The answer of the server is not told: it can hold a secret.",
-  "async function remove(title: string, what: string, recorded: number, send: () => Promise<APIResponse>): Promise<string[]> {",
+  "async function remove(title: string, what: string, recorded: number, send: () => Promise<APIResponse>, keep: (answer: any) => void = () => {}): Promise<string[]> {",
   "  let failure = '';",
   "  const step = test.step(title, async () => {",
   "    const response = await send().catch(() => null);",
   "    const got = response?.status() ?? 'no answer';",
   `    failure = \`\${response?.ok() ? 'Not as recorded' : 'Not deleted'}: \${what}, got \${got}.\`;`,
+  "    if (response?.ok()) keep(await response.json().catch(() => null));",
   "    expect(got, what).toBe(recorded);",
   "  });",
   "  return step.then(() => [], () => [failure]);",

@@ -16,6 +16,10 @@ export interface Rules {
   /** A write needs the newest token of GET /csrf, and its cookie when `hasCookies`. */
   needsToken?: boolean;
   hasCookies?: boolean;
+  /** Each write answers with a new token, and then only that one counts. */
+  renewsToken?: boolean;
+  /** The id of the old record in the list, in place of its own. */
+  listed?: unknown;
 }
 export interface SiteCall {
   method: string;
@@ -60,6 +64,15 @@ export const makeSite = (rules: Rules = {}) => {
     (headerOf(call, "x-csrf-token") === token &&
       (!rules.hasCookies || headerOf(call, "cookie") === `sid=${token}`));
 
+  /** The body of an answer to a write, with a new token when the site gives one. */
+  const written = (data: unknown): unknown => {
+    if (!rules.renewsToken) {
+      return { data };
+    }
+    token = `token-${randomUUID()}`;
+    return { data, csrfToken: token };
+  };
+
   const reply = (call: SiteCall): SiteReply => {
     const { method, path, text } = call;
     calls.push(`${method} ${path}`);
@@ -86,10 +99,13 @@ export const makeSite = (rules: Rules = {}) => {
       const fields = parseJson(text);
       const record = { id, name: isObject(fields) ? fields.name : undefined };
       records.set(`${path}/${encodeURIComponent(String(id))}`, record);
-      return { status: rules.created ?? 201, body: { data: record } };
+      return { status: rules.created ?? 201, body: written(record) };
     }
     if (path === "/rooms") {
-      return { status: 200, body: { data: [...records.values()] } };
+      const [old, ...others] = records.values();
+      const first =
+        rules.listed === undefined ? old : { ...old, id: rules.listed };
+      return { status: 200, body: { data: [first, ...others] } };
     }
     const found = records.get(samePath(path));
     if (found === undefined) {
@@ -97,6 +113,7 @@ export const makeSite = (rules: Rules = {}) => {
     }
     if (method === "DELETE") {
       records.delete(samePath(path));
+      return { status: 200, body: written(found) };
     }
     return { status: 200, body: { data: found } };
   };

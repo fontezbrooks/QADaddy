@@ -3,6 +3,7 @@
 import {
   ANSWER_LIMIT,
   OVER,
+  keepAnswer,
   testEnd,
   testHelpers,
   testHook,
@@ -210,7 +211,11 @@ const sendLines = (step: SentStep, plan: Plan, keeps: string[]): string[] =>
         "const response = await sent.catch(reasonOnly);",
       ];
 
-const cleanUpCall = (planned: PlannedCleanUp, plan: Plan): CodeCall => {
+const cleanUpCall = (
+  planned: PlannedCleanUp,
+  plan: Plan,
+  cleaning: CleanUpPlan
+): CodeCall => {
   const { step, number, title: name } = planned;
   const send = requestCall(step, plan, { more: [ANSWER_LIMIT] });
   return {
@@ -218,7 +223,9 @@ const cleanUpCall = (planned: PlannedCleanUp, plan: Plan): CodeCall => {
     lines: around(
       `left.push(...await remove(${JSON.stringify(`${number}. ${name}`)}, ${tsWhat(planned, plan)}, ${step.status}, () => `,
       send,
-      "));"
+      `${keepAnswer(cleaning, planned)
+        .map((keep) => `, ${keep}`)
+        .join("")}));`
     ),
   };
 };
@@ -380,7 +387,7 @@ export const generatePlaywright = (
     ...(cleans
       ? testEnd(
           cleaning,
-          cleaning.calls.map((planned) => cleanUpCall(planned, plan))
+          cleaning.calls.map((planned) => cleanUpCall(planned, plan, cleaning))
         )
       : []),
     "});",

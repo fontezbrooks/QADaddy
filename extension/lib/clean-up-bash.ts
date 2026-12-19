@@ -15,13 +15,17 @@ export interface BashCall {
 
 const variable = ({ number }: KeptValue): string => `KEPT_${number}`;
 
-/** The lines after a step that keep what the clean-up needs from its answer. */
-export const bashKeeps = (cleaning: CleanUpPlan, index: number): string[] =>
+/** The lines after a step that keep what the clean-up needs from its answer, which is in `answer`. */
+export const bashKeeps = (
+  cleaning: CleanUpPlan,
+  index: number,
+  answer = `$R${index + 1}`
+): string[] =>
   cleaning
     .keptAt(index)
     .map(
       ({ value, path }) =>
-        `${value.isMade ? "keep_id" : "keep_value"} ${variable(value)} "$R${index + 1}" ${shellQuote(jqPath(path))}`
+        `${value.isMade ? "keep_id" : "keep_value"} ${variable(value)} "${answer}" ${shellQuote(jqPath(path))}`
     );
 
 const pathOf = ({ path }: PlannedCleanUp, ending: string): string =>
@@ -40,7 +44,8 @@ const pathOf = ({ path }: PlannedCleanUp, ending: string): string =>
 const callLines = (
   planned: PlannedCleanUp,
   { setup, args }: BashCall,
-  ending: string
+  ending: string,
+  keeps: string[]
 ): string[] => {
   const { number, title, id, needs } = planned;
   const areThere = needs.map((value) => `-n \${${variable(value)}-}`);
@@ -49,7 +54,9 @@ const callLines = (
   return [
     `  if [[ ${areThere.join(" && ")} ]]; then`,
     `    echo ${shellQuote(`${number}. ${title}`)} >&2`,
+    ...(keeps.length > 0 ? ['    ANSWER=""'] : []),
     `    ${[...setup, remove].join(" && ")}${setup.length > 0 ? ` || ${unsure}` : ""}`,
+    ...keeps.map((line) => `    ${line}`),
     `  elif [[ -n \${${variable(id)}+x} ]]; then`,
     `    ${unsure}`,
     "  fi",
@@ -60,28 +67,23 @@ const callLines = (
 const onSignal = (signal: string, code: number): string =>
   `trap 'trap "" INT TERM HUP; exit ${code}' ${signal}`;
 
-const KEEP_ID = [
-  '# keep_id NAME ANSWER PATH. Only from a "201 Created", and only a text or a whole number that can stand in an address.',
-  "keep_id() {",
-  '  local id="" url="" head',
-  `  head=$(LC_ALL=C grep '^HTTP/' "$HEAD_FILE" | tail -n 1) || head=""`,
-  "  if [[ $head =~ ^HTTP/[0-9.]+\\ 201([^0-9]|$) ]]; then",
-  `    id=$(jq -er "try ($3) catch null"' | select(`,
-  String.raw`      if type == "string" then test("^\\.{0,2}$|[\\p{Cc}\\x{FFFD}]") | not`,
-  `      else type == "number" and . == floor and . > 0 and . <= 9007199254740991 end)' <<<"$2" 2>/dev/null) || id=""`,
-  `    url=$(jq -rn --arg v "$id" '$v|@uri') || url=""`,
-  "  fi",
-  '  if [[ -z $url ]]; then id=""; fi',
-  `  printf -v "$1" '%s' "$id"`,
+const KEEP = [
+  "# keep_value NAME ANSWER PATH. Only a text or a whole number that can stand in an address. The newest value wins.",
+  "keep_value() {",
+  "  local value url",
+  `  value=$(jq -er "try ($3) catch null"' | select(`,
+  String.raw`    if type == "string" then test("^\\.{0,2}$|[\\p{Cc}\\x{FFFD}]") | not`,
+  `    else type == "number" and . == floor and . > 0 and . <= 9007199254740991 end)' <<<"$2" 2>/dev/null) || return 0`,
+  `  url=$(jq -rn --arg v "$value" '$v|@uri') || return 0`,
+  `  printf -v "$1" '%s' "$value"`,
   `  printf -v "$1_URL" '%s' "$url"`,
   "}",
-];
-const KEEP_VALUE = [
-  "# keep_value NAME ANSWER PATH. The newest value wins.",
-  "keep_value() {",
-  "  local value",
-  `  value=$(jq -er "try ($3) catch null"' | select((type == "string" and . != "") or type == "number")' <<<"$2" 2>/dev/null) || return 0`,
-  `  printf -v "$1" '%s' "$value"`,
+  '# keep_id NAME ANSWER PATH. Only from a "201 Created". Without one the name is empty.',
+  "keep_id() {",
+  "  local head",
+  `  printf -v "$1" '%s' ""`,
+  `  head=$(LC_ALL=C grep '^HTTP/' "$HEAD_FILE" | tail -n 1) || head=""`,
+  `  if [[ $head =~ ^HTTP/[0-9.]+\\ 201([^0-9]|$) ]]; then keep_value "$@"; fi`,
   "}",
 ];
 const REMOVE = [
@@ -93,9 +95,13 @@ const REMOVE = [
   "remove() {",
   "  local what=$1 status",
   "  shift",
-  `  status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$@")`,
+  String.raw`  ANSWER=$(curl -sS --max-time 30 -w '\n%{http_code}' "$@")`,
+  String.raw`  status=${"$"}{ANSWER##*$'\n'}`,
+  String.raw`  ANSWER=${"$"}{ANSWER%$'\n'*}`,
+  "  if [[ $status == 2?? ]]; then return 0; fi",
+  '  ANSWER=""',
   '  if [[ -z $status || $status == 000 ]]; then status="no answer"; fi',
-  '  if [[ $status != 2?? ]]; then not_deleted "$what, got $status"; fi',
+  '  not_deleted "$what, got $status"',
   "}",
 ];
 
@@ -118,13 +124,17 @@ export const bashCleanUp = (
     "LEFT=0",
     "HEAD_FILE=$(mktemp)",
     "",
-    ...KEEP_ID,
-    ...(others.length > 0 ? KEEP_VALUE : []),
+    ...KEEP,
     "",
     ...REMOVE,
     "clean_up() {",
     ...cleaning.calls.flatMap((planned, index) =>
-      callLines(planned, calls[index] ?? { setup: [], args: [] }, ending)
+      callLines(
+        planned,
+        calls[index] ?? { setup: [], args: [] },
+        ending,
+        bashKeeps(cleaning, planned.number - 1, "$ANSWER")
+      )
     ),
     "}",
     "",

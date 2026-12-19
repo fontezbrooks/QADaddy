@@ -135,6 +135,11 @@
       .action ol {
         margin-top: 2px;
       }
+      .clean-up {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 12px;
+      }
       .what {
         overflow-wrap: anywhere;
       }
@@ -160,6 +165,7 @@
       #redact-note:empty,
       #clicks-note:empty,
       #typed-note:empty,
+      #clean-up-note:empty,
       #browser-note:empty,
       #statuses-error:empty {
         display: none;
@@ -231,6 +237,7 @@
 
     <h2>Recorded clicks and requests</h2>
     <ol id="steps"></ol>
+    <p id="clean-up-note" class="muted"></p>
 
     <h2>Detected links</h2>
     <p class="muted">

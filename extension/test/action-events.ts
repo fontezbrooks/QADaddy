@@ -60,6 +60,7 @@ export const recordingOf = (
   untickedLinks: [],
   skipFields: [],
   uniqueValues: [],
+  cleanUp: [],
   refusals: { statuses: {}, openCalls: [] },
   actions: [],
   isCleaned: false,

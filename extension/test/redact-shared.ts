@@ -17,6 +17,7 @@ export const recordingOf = (entries: Entry[]): Recording => ({
   untickedLinks: [],
   skipFields: [],
   uniqueValues: [],
+  cleanUp: [],
   isCleaned: false,
   refusals: { statuses: {}, openCalls: [] },
   actions: [],

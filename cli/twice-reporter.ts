@@ -15,6 +15,8 @@ export interface Failure {
   came: string;
   /** The usual cause and what to do, when a step fails so after it has passed once. null when it says nothing about the recording. */
   cause: string | null;
+  /** The chain passed, and a call of the clean-up after it failed. */
+  isCleanUp?: true;
 }
 
 // What is used of Playwright's reporter API. It is the Playwright of the project, so its own types are not here.
@@ -23,6 +25,8 @@ export interface Attempt {
   status: string;
   retry: number;
   steps: { title: string; category: string; error?: { message?: string } }[];
+  /** All errors of the try, the first one first. */
+  errors?: { message?: string }[];
 }
 interface PlayedTest {
   location: { file: string };
@@ -46,6 +50,9 @@ const OTHER_STATUS =
 const OTHER_FIELDS = /^Error: fields that changed since the recording\n/u;
 const NO_VALUE = /^Error: [^\n]*, which steps? \d[^\n]* sends?\n/u;
 const NO_ANSWER = /^Error: apiRequestContext\.\w+: (?<reason>[^\n]*)/u;
+// What the clean-up throws when the chain passed, see clean-up-code.ts. The first line is the first call that failed.
+const LEFT =
+  /^Error: Not (?:deleted|as recorded): step (?<step>\d+), [^\n]*?(?:, (?<came>got (?:\d{3}|no answer))\.)?(?:\n|$)/u;
 const ERROR_CODE = /\bE[A-Z]{4,}\b/u;
 
 const ofStatus = (status: number): Omit<Failure, "step"> => {
@@ -91,7 +98,7 @@ const ofMessage = (message: string): Omit<Failure, "step"> => {
 const numberOf = (title: string | undefined): number =>
   Number(/^(?<number>\d+)\. /u.exec(title ?? "")?.[1] ?? 0);
 
-const failureOf = ({ status, steps }: Attempt): Failure => {
+const failureOf = ({ status, steps, errors }: Attempt): Failure => {
   const own = steps.filter(({ category }) => category === "test.step");
   // The step that runs when the time is up is the last one. Not each version of Playwright gives it an error.
   if (status === "timedOut") {
@@ -102,6 +109,17 @@ const failureOf = ({ status, steps }: Attempt): Failure => {
     };
   }
   const failed = own.find(({ error }) => error !== undefined);
+  const left = LEFT.exec(
+    stripVTControlCharacters(errors?.[0]?.message ?? "")
+  )?.groups;
+  if (failed === undefined && left !== undefined) {
+    return {
+      step: Number(left.step),
+      came: left.came ?? "got no sure id for it",
+      cause: null,
+      isCleanUp: true,
+    };
+  }
   return {
     step: numberOf(failed?.title),
     ...ofMessage(stripVTControlCharacters(failed?.error?.message ?? "")),

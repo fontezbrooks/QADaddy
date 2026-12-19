@@ -27,10 +27,15 @@ const VALUE = `Error: data.id, which step 3 sends\n\n${EXPECT}not.toBe${ESC}[2m(
 /** One try of a test with steps. The last one failed with `message`, or without one when it is missing. */
 const attempt = (
   message: string | undefined,
-  { status = "failed", retry = 0 }: { status?: string; retry?: number } = {}
+  {
+    status = "failed",
+    retry = 0,
+    errors = [],
+  }: { status?: string; retry?: number; errors?: string[] } = {}
 ): Attempt => ({
   status,
   retry,
+  errors: errors.map((text) => ({ message: text })),
   steps: [
     { title: "Before Hooks", category: "hook" },
     { title: "1. GET /api/first", category: "test.step" },
@@ -215,4 +220,50 @@ test("it leaves the terminal to the reporters of Playwright, and is quiet when n
 
   assert.equal(reporter.printsToStdio(), false);
   assert.equal(existsSync("undefined"), false);
+});
+
+// ---------- the clean-up ----------
+
+const left = (step: number, end: string): string =>
+  `Error: Not deleted: step ${step}, DELETE /api/rooms/a%20b${end}`;
+
+test("a clean-up call that fails after a chain that passed is named with its recorded number", () => {
+  for (const [errors, step, came] of [
+    [[left(5, ", got 500.")], 5, "got 500"],
+    [[left(5, ", got no answer.")], 5, "got no answer"],
+    [[`${left(12, ", got 404.")}\n${left(13, ", got 500.")}`], 12, "got 404"],
+    [[left(5, ", got 200.").replace("deleted", "as recorded")], 5, "got 200"],
+    [
+      [left(5, ": it is not sure that this run made the record.")],
+      5,
+      "got no sure id for it",
+    ],
+  ] as const) {
+    const { kept } = keptOf([attempt(undefined, { errors: [...errors] })]);
+    assert.deepEqual(kept, { step, came, cause: null, isCleanUp: true });
+  }
+});
+
+test("a failed clean-up never takes the place of the step that failed before it", () => {
+  const chain = keptOf([attempt(refused(409, "{}"))]).kept;
+  const errors = [refused(409, "{}"), left(5, ", got 500.")];
+  assert.deepEqual(keptOf([attempt(errors[0], { errors })]).kept, chain);
+
+  const late = { status: "timedOut" };
+  assert.deepEqual(
+    keptOf([
+      attempt(undefined, {
+        ...late,
+        errors: ["Test timeout of 2000ms exceeded.", left(5, ", got 500.")],
+      }),
+    ]).kept,
+    keptOf([attempt(undefined, late)]).kept
+  );
+
+  const { kept } = keptOf([
+    attempt(undefined, {
+      errors: ["Error: Set the X variable", left(5, ", got 500.")],
+    }),
+  ]);
+  assert.equal(get(kept, "step"), 0);
 });

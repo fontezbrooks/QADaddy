@@ -2,6 +2,15 @@
 // Playwright test, from the same plan. What plan.ts and bash.ts give is handed on here, so this file is the one to import from.
 
 import {
+  keptAccess,
+  scriptBody,
+  scriptHelpers,
+  scriptKeeps,
+} from "./clean-up-code.ts";
+import type { CodeCall } from "./clean-up-code.ts";
+import { cleanUpIntro, planCleanUp } from "./clean-up-plan.ts";
+import type { CleanUpPlan, PlannedCleanUp } from "./clean-up-plan.ts";
+import {
   EMPTY,
   ENDING_COMMENT,
   ENDING_MESSAGE,
@@ -66,6 +75,7 @@ export {
   label,
   nothingToReplay,
   numbered,
+  optionalAccess,
   pathKey,
   piecesOf,
   planBody,
@@ -83,7 +93,9 @@ const jsKey = (key: string): string =>
   JS_IDENTIFIER.test(key) ? key : JSON.stringify(key);
 
 const tsRef = (ref: Ref, plan: Plan): string => {
-  const expression = `${answerName(plan, ref.step)}${jsAccess(ref.path)}`;
+  const expression = ref.kept
+    ? keptAccess(ref.kept)
+    : `${answerName(plan, ref.step)}${jsAccess(ref.path)}`;
   if (ref.cast === "number") {
     return `Number(${expression})`;
   }
@@ -157,17 +169,32 @@ const tsParts = (body: PartsBody, plan: Plan): string => {
   return `\`${text.join("")}\``;
 };
 
-/** The URL of a step as a template literal. A secret, and a linked value that needs it, is percent-encoded. */
-export const tsUrl = (step: SentStep, plan: Plan): string => {
-  const parts = step.url.map((part) => {
-    if (typeof part === "string") {
-      return escapeTemplate(part);
-    }
-    const value = partValue(part, plan);
-    return `\${${part.secret || part.encoded ? `encodeURIComponent(${value})` : value}}`;
-  });
-  return `\`\${${step.base}}${parts.join("")}\``;
-};
+// An address, or a part of it, as the text of a template literal. A secret, and a linked value that needs it, is percent-encoded.
+const tsAddress = (parts: PlanPart[], plan: Plan): string =>
+  parts
+    .map((part) => {
+      if (typeof part === "string") {
+        return escapeTemplate(part);
+      }
+      const value = partValue(part, plan);
+      return `\${${part.secret || part.encoded ? `encodeURIComponent(${value})` : value}}`;
+    })
+    .join("");
+
+/** The URL of a step as a template literal. */
+export const tsUrl = (step: SentStep, plan: Plan): string =>
+  `\`\${${step.base}}${tsAddress(step.url, plan)}\``;
+
+/** A template literal that names a call of the clean-up with the id of this run. A secret in its path is named by its variable. */
+export const tsWhat = ({ number, path }: PlannedCleanUp, plan: Plan): string =>
+  `\`step ${number}, DELETE ${tsAddress(
+    path.map((part) =>
+      typeof part !== "string" && part.secret !== undefined
+        ? `{${part.secret}}`
+        : part
+    ),
+    plan
+  )}\``;
 
 /** The headers of a step as an object literal. `asText` wraps a linked value that is a whole header, for a client that takes text only. */
 export const tsHeaders = (
@@ -217,25 +244,52 @@ export const tsBody = (body: PlannedBody, plan: Plan): string => {
   return body.parts ? tsParts(body, plan) : tsValue(body.json, [], body, plan);
 };
 
-const tsStep = (step: PlannedStep, index: number, plan: Plan): string[] => {
+const tsStep = (
+  step: PlannedStep,
+  index: number,
+  plan: Plan,
+  cleaning: CleanUpPlan
+): string[] => {
+  if (cleaning.isMoved(index)) {
+    return [];
+  }
   if (step.leftOut !== undefined) {
     return [
       `  // ${inComment(step.leftOut)}`,
       `  console.error(${JSON.stringify(step.leftOut)});`,
     ];
   }
+  const isSeen = cleaning.keptAt(index).some(({ value }) => value.isMade);
   const body = step.body === null ? [] : [tsBody(step.body, plan)];
   const args = [
     JSON.stringify(step.method),
     tsUrl(step, plan),
     tsHeaders(step, plan),
-    ...body,
+    ...(isSeen ? [body[0] ?? "undefined", "seen"] : body),
   ];
   return [
     `  // ${index + 1}. ${inComment(label(step, plan))}`,
     ...step.notSent.map((line) => `  // ${inComment(line)}`),
     `  const ${step.name} = await call(${args.join(", ")});`,
+    ...scriptKeeps(cleaning, index, step.name),
   ];
+};
+
+const tsCleanUpCall = (planned: PlannedCleanUp, plan: Plan): CodeCall => {
+  const { step, number, title } = planned;
+  const args = [
+    tsWhat(planned, plan),
+    tsUrl(step, plan),
+    tsHeaders(step, plan),
+    ...(step.body === null ? [] : [tsBody(step.body, plan)]),
+  ];
+  return {
+    planned,
+    lines: [
+      `// ${number}. ${inComment(title)}`,
+      `left.push(...await remove(${args.join(", ")}));`,
+    ],
+  };
 };
 
 /** A `const` for each base URL and each secret, read from the environment. `missing` comes from tsMissing. */
@@ -322,11 +376,15 @@ const tsExpiry = (plan: Plan, redact: boolean): string[] => [
   "",
 ];
 
-/** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
+/** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. */
 export const generateTypeScript = (
   steps: Step[],
   links: Link[],
-  { redact = true, typed }: { redact?: boolean; typed?: TypedValue[] } = {}
+  {
+    redact = true,
+    typed,
+    cleanUp = [],
+  }: { redact?: boolean; typed?: TypedValue[]; cleanUp?: number[] } = {}
 ): string => {
   if (steps.length === 0) {
     return `// ${EMPTY}\n`;
@@ -335,13 +393,23 @@ export const generateTypeScript = (
   if (plan.sent.length === 0) {
     return nothingToReplay(plan, "//");
   }
+  const cleaning = planCleanUp(plan, steps, links, cleanUp);
+  const cleans = cleaning.calls.length > 0;
   const expires = plan.expiring.length > 0;
   const jars = plan.bases.filter(({ jar }) => jar !== null);
-  const hidden = plan.steps
+  const inChain = plan.steps.filter((_step, index) => !cleaning.isMoved(index));
+  const hidden = inChain
     .filter((step) => step.hidden !== null)
     .map((step) => `${step.name}: 'Not printed: ${step.hidden}.'`);
+  const chain = plan.steps.flatMap((step, index) =>
+    tsStep(step, index, plan, cleaning)
+  );
+  const names = inChain
+    .filter(({ leftOut }) => leftOut === undefined)
+    .map(({ name }) => name);
+  const result = `  return { ${names.join(", ")} };`;
   return [
-    ...intro(plan).map((line) => `// ${line}`),
+    ...[...intro(plan), ...cleanUpIntro(cleaning)].map((line) => `// ${line}`),
     `// ${runIntro("typescript")}  ${runCommand("typescript", plan, redact)}`,
     "// Do not run it with npx ts-node: that fails with TypeScript 7 before the script starts.",
     "declare const process: { env: Record<string, string | undefined>; exitCode?: number };",
@@ -359,7 +427,7 @@ export const generateTypeScript = (
     ...(jars.length > 0 ? tsJar(jars) : []),
     ...(expires ? tsExpiry(plan, redact) : []),
     "// Sends one request and returns the parsed response. Throws on an HTTP error so the chain stops there.",
-    "async function call(method: string, url: string, headers: Record<string, string>, body?: unknown): Promise<any> {",
+    `async function call(method: string, url: string, headers: Record<string, string>, body?: unknown${cleans ? ", seen = { status: 0 }" : ""}): Promise<any> {`,
     "  const payload = body === undefined || typeof body === 'string' ? body : JSON.stringify(body);",
     ...(jars.length > 0
       ? [
@@ -372,6 +440,7 @@ export const generateTypeScript = (
       : [
           "  const response = await fetch(url, { method, headers, body: payload });",
         ]),
+    ...(cleans ? ["  seen.status = response.status;"] : []),
     "  const text = await response.text();",
     `  if (!response.ok) throw new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : "url"}} failed with \${response.status}: \${text}${expires ? `\${[401, 403].includes(response.status) ? expiredToken(headers) : ''}` : ""}\`);`,
     "  try {",
@@ -381,12 +450,18 @@ export const generateTypeScript = (
     "  }",
     "}",
     "",
+    ...(cleans ? scriptHelpers(cleaning) : []),
     "export async function runChain() {",
     ...[...tsEnding(plan, "console.error"), ...tsNewValues(plan)].map(
       (line) => `  ${line}`
     ),
-    ...plan.steps.flatMap((step, index) => tsStep(step, index, plan)),
-    `  return { ${plan.sent.map(({ name }) => name).join(", ")} };`,
+    ...(cleans
+      ? scriptBody(
+          cleaning,
+          cleaning.calls.map((planned) => tsCleanUpCall(planned, plan)),
+          { steps: chain, result }
+        )
+      : [...chain, result]),
     "}",
     "",
     "// Runs the chain when this file is executed. Delete this block to import runChain() from other code.",

@@ -44,6 +44,7 @@ const recordingOf = (
   untickedLinks: [],
   skipFields: [],
   uniqueValues: [],
+  cleanUp: [],
   isCleaned: false,
   refusals: { statuses: {}, openCalls: [] },
   actions: [],

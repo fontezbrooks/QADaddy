@@ -18,7 +18,7 @@ test.step.skip = (title) => { globalThis.recorded.skipped.push(title); };
 test.skip = (title) => { globalThis.recorded.skippedTests.push(title); };
 test.info = () => ({ timeout: globalThis.recorded.timeout });
 test.use = () => {};
-test.afterEach = () => {};
+test.afterEach = (title, hook) => { if (hook) globalThis.recorded.hooks.push(hook); };
 test.setTimeout = (limit) => { globalThis.recorded.limits.push(limit); };
 export const expect = (received, message) => {
   const check = (passed, wanted) => { if (!passed) throw new Error((message || '') + '\\nExpected: ' + wanted + '\\nReceived: ' + received); };
@@ -54,6 +54,8 @@ export interface DeclaredTest {
 /** What the stand-in notes while a file is loaded and its test runs. */
 export interface Recorded {
   tests: DeclaredTest[];
+  /** What runs after the test: the afterEach hooks that have a title. */
+  hooks: (() => Promise<unknown>)[];
   titles: string[];
   skipped: string[];
   skippedTests: string[];
@@ -150,6 +152,7 @@ export const withLoaded = <T>(
   writeFileSync(file, text);
   const recorded: Recorded = {
     tests: [],
+    hooks: [],
     titles: [],
     skipped: [],
     skippedTests: [],
@@ -172,15 +175,17 @@ interface Play {
   env?: Record<string, string>;
   reply: Reply;
   timeout?: number;
+  /** When the time of the test is over, for a test that does not end before. */
+  over?: Promise<unknown>;
 }
 
 /**
  * Loads the file without a variable set, runs its test with `env`, and returns what it sent and how it ended. `reply(call, index)`
- * makes the response of each request. `timeout` is the time limit that the project sets.
+ * makes the response of each request. `timeout` is the time limit that the project sets. `hookError` is the failure after the test.
  */
 export const play = (
   text: string,
-  { env = {}, reply, timeout = 30_000 }: Play
+  { env = {}, reply, timeout = 30_000, over }: Play
 ) => {
   const sent: SentCall[] = [];
   const send =
@@ -212,10 +217,21 @@ export const play = (
   };
   return withLoaded(text, {}, async (recorded) => {
     recorded.timeout = timeout;
-    const { tests, titles, skipped, limits } = recorded;
-    const error = await failureOf(
-      withEnv(env, () => itemAt(tests, 0).body({ request }))
-    );
-    return { tests, titles, skipped, limits, sent, error };
+    const { tests, hooks, titles, skipped, limits } = recorded;
+    return await withEnv(env, async () => {
+      const body = failureOf(itemAt(tests, 0).body({ request }));
+      const isLate = Symbol("late");
+      const first = await Promise.race([
+        body,
+        over?.then(() => isLate) ?? body,
+      ]);
+      let hookError: unknown = null;
+      for (const hook of hooks) {
+        hookError ??= await failureOf(hook());
+      }
+      // Playwright does not stop the body of a test whose time is over.
+      const error = first === isLate ? await body : first;
+      return { tests, titles, skipped, limits, sent, error, hookError };
+    });
   });
 };

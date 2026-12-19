@@ -1,5 +1,8 @@
 // Pure: turns steps + links (from correlate.ts) into a bash script.
 
+import { HEAD_OPTION, bashCleanUp, bashKeeps } from "./clean-up-bash.ts";
+import type { BashCall } from "./clean-up-bash.ts";
+import { cleanUpIntro, planCleanUp } from "./clean-up-plan.ts";
 import { expected } from "./correlate.ts";
 import {
   EMPTY,
@@ -17,6 +20,14 @@ import {
   renewal,
   stepRefs,
 } from "./plan.ts";
+import {
+  bashVar,
+  encodedVar,
+  escapeDoubleQuoted,
+  jqPath,
+  shellQuote,
+  shellWord,
+} from "./shell.ts";
 import type {
   Json,
   JsonPath,
@@ -25,37 +36,10 @@ import type {
   PlannedBody,
   PlannedStep,
   Ref,
+  SentStep,
   Step,
   TypedValue,
 } from "./types.ts";
-
-const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/u;
-
-export const shellQuote = (text: string): string =>
-  `'${text.replaceAll("'", "'\\''")}'`;
-// A plain word, such as GET, stays as it is.
-const shellWord = (text: string): string =>
-  /^[\w-]+$/u.test(text) ? text : shellQuote(text);
-const escapeDoubleQuoted = (text: string): string =>
-  text.replaceAll(/[\\"$`]/gu, "\\$&");
-
-// ponytail: names come from the JSON path, so "a-b" and "a_b" under one parent would collide.
-const bashVar = (ref: Ref): string =>
-  `R${ref.step + 1}_${ref.path
-    .join("_")
-    .toUpperCase()
-    .replaceAll(/[^A-Z0-9]+/gu, "_")}`;
-
-const jqPath = (path: JsonPath): string => {
-  const text = path
-    .map((key) =>
-      typeof key === "string" && JQ_IDENTIFIER.test(key)
-        ? `.${key}`
-        : `[${JSON.stringify(key)}]`
-    )
-    .join("");
-  return text.startsWith(".") ? text : `.${text}`;
-};
 
 /** What jq puts at a place of the body: the text in double quotes. */
 interface Filling {
@@ -107,8 +91,12 @@ const bashBody = (
       if (part.isEnding) {
         return `\${${ending}}`;
       }
-      const variable = `\${${part.secret === undefined ? bashVar(part) : part.secret}}`;
-      return body.encoded ? `$(urlencode "${variable}")` : variable;
+      if (part.secret === undefined) {
+        return body.encoded ? encodedVar(part) : `\${${bashVar(part)}}`;
+      }
+      return body.encoded
+        ? `$(urlencode "\${${part.secret}}")`
+        : `\${${part.secret}}`;
     });
     return { setup: [], arg: [`--data-raw "${text.join("")}"`] };
   }
@@ -160,19 +148,8 @@ const bashBody = (
   };
 };
 
-const bashStep = (
-  step: PlannedStep,
-  index: number,
-  plan: Plan,
-  extracted: Ref[]
-): string[] => {
-  if (step.leftOut !== undefined) {
-    return [
-      "",
-      `# ${inComment(step.leftOut)}`,
-      `echo ${shellQuote(step.leftOut)} >&2`,
-    ];
-  }
+/** A step as curl sends it. */
+const bashCall = (step: SentStep, plan: Plan): BashCall => {
   const url = step.url
     .map((part) => {
       if (typeof part === "string") {
@@ -184,9 +161,7 @@ const bashStep = (
       if (part.isEnding) {
         return `\${${plan.ending}}`;
       }
-      return part.encoded
-        ? `$(urlencode "\${${bashVar(part)}}")`
-        : `\${${bashVar(part)}}`;
+      return part.encoded ? encodedVar(part) : `\${${bashVar(part)}}`;
     })
     .join("");
   const headers = step.headers.map(
@@ -204,18 +179,38 @@ const bashStep = (
   );
   const body = bashBody(step.body, plan);
   const jar = step.jar ? [`-b "$${step.jar}" -c "$${step.jar}"`] : [];
-  const curlArgs = [
-    `-X ${shellWord(step.method)} "\${${step.base}}${url}"`,
-    ...jar,
-    ...headers,
-    ...body.arg,
-  ];
+  return {
+    setup: body.setup,
+    args: [
+      `-X ${shellWord(step.method)} "\${${step.base}}${url}"`,
+      ...jar,
+      ...headers,
+      ...body.arg,
+    ],
+  };
+};
+
+const bashStep = (
+  step: PlannedStep,
+  index: number,
+  plan: Plan,
+  { extracted, keeps }: { extracted: Ref[]; keeps: string[] }
+): string[] => {
+  if (step.leftOut !== undefined) {
+    return [
+      "",
+      `# ${inComment(step.leftOut)}`,
+      `echo ${shellQuote(step.leftOut)} >&2`,
+    ];
+  }
+  const { setup, args } = bashCall(step, plan);
   return [
     "",
     `echo ${shellQuote(`${index + 1}. ${label(step, plan)}`)} >&2`,
     ...step.notSent.map((line) => `# ${inComment(line)}`),
-    ...body.setup,
-    `R${index + 1}=$(call ${curlArgs.join(" \\\n  ")})`,
+    ...setup,
+    `R${index + 1}=$(call ${args.join(" \\\n  ")})`,
+    ...keeps,
     ...extracted.map(
       (ref) =>
         `${bashVar(ref)}=$(jq -er ${shellQuote(jqPath(ref.path))} <<<"$R${index + 1}")`
@@ -224,10 +219,14 @@ const bashStep = (
 };
 
 // `call` of a bash script whose recorded token has an expiry: it needs the status, so curl writes that on a last line.
-const bashExpiringCall = (plan: Plan, redact: boolean): string[] => [
+const bashExpiringCall = (
+  plan: Plan,
+  redact: boolean,
+  head: string
+): string[] => [
   "call() {",
   "  local out status arg",
-  `  out=$(curl -sS --fail-with-body -w '\\n%{http_code}' "$@") || {`,
+  `  out=$(curl -sS ${head}--fail-with-body -w '\\n%{http_code}' "$@") || {`,
   `    status=\${out##*$'\\n'}`,
   `    echo "Request failed: \${out%$'\\n'*}" >&2`,
   "    if [[ $status == 401 || $status == 403 ]]; then",
@@ -269,11 +268,15 @@ const bashEnding = ({ ending }: Plan): string[] => [
   `echo "${ENDING_MESSAGE} \${${ending}}." >&2`,
 ];
 
-/** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
+/** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. */
 export const generateBash = (
   steps: Step[],
   links: Link[],
-  { redact = true, typed }: { redact?: boolean; typed?: TypedValue[] } = {}
+  {
+    redact = true,
+    typed,
+    cleanUp = [],
+  }: { redact?: boolean; typed?: TypedValue[]; cleanUp?: number[] } = {}
 ): string => {
   if (steps.length === 0) {
     return `# ${EMPTY}\n`;
@@ -282,17 +285,22 @@ export const generateBash = (
   if (plan.sent.length === 0) {
     return nothingToReplay(plan, "#");
   }
+  const cleaning = planCleanUp(plan, steps, links, cleanUp);
+  const cleans = cleaning.calls.length > 0;
+  const head = cleans ? HEAD_OPTION : "";
   const refs = [
     ...new Map(
       plan.steps.flatMap(stepRefs).map((ref) => [bashVar(ref), ref])
     ).values(),
   ];
   const jars = plan.bases.flatMap(({ jar }) => jar ?? []);
-  const lastStep = expected(plan.sent.at(-1), "a step that is sent");
-  const last = plan.steps.indexOf(lastStep) + 1;
+  const last = plan.steps.findLastIndex(
+    (step, index) => step.leftOut === undefined && !cleaning.isMoved(index)
+  );
+  const { hidden } = expected(plan.steps[last], "a step that is sent");
   return [
     "#!/usr/bin/env bash",
-    ...intro(plan).map((line) => `# ${line}`),
+    ...[...intro(plan), ...cleanUpIntro(cleaning)].map((line) => `# ${line}`),
     `# Needs ${RUN.bash.needs}.`,
     "set -euo pipefail",
     "",
@@ -317,18 +325,25 @@ export const generateBash = (
       ? [
           "# Cookies the server sets are kept in a private folder, one file per origin, and deleted when the script ends.",
           "JAR_DIR=$(mktemp -d)",
-          `trap 'rm -rf "$JAR_DIR"' EXIT`,
+          ...(cleans ? [] : [`trap 'rm -rf "$JAR_DIR"' EXIT`]),
           ...jars.map(({ name, file }) => `${name}="$JAR_DIR/${file}"`),
           "",
         ]
       : []),
+    ...(cleans
+      ? bashCleanUp(
+          cleaning,
+          cleaning.calls.map(({ step }) => bashCall(step, plan)),
+          { ending: plan.ending, hasJars: jars.length > 0 }
+        )
+      : []),
     "# Sends one request and prints the response body. Stops the script on an HTTP error.",
     ...(plan.expiring.length > 0
-      ? bashExpiringCall(plan, redact)
+      ? bashExpiringCall(plan, redact, head)
       : [
           "call() {",
           "  local out",
-          '  out=$(curl -sS --fail-with-body "$@") || { echo "Request failed: $out" >&2; exit 1; }',
+          `  out=$(curl -sS ${head}--fail-with-body "$@") || { echo "Request failed: $out" >&2; exit 1; }`,
           "  printf '%s\\n' \"$out\"",
           "}",
         ]),
@@ -342,17 +357,17 @@ export const generateBash = (
     ...(plan.newValues.length > 0 ? ["", ...bashNewValues(plan)] : []),
     ...(plan.ending === "" ? [] : ["", ...bashEnding(plan)]),
     ...plan.steps.flatMap((step, index) =>
-      bashStep(
-        step,
-        index,
-        plan,
-        refs.filter((ref) => ref.step === index)
-      )
+      cleaning.isMoved(index)
+        ? []
+        : bashStep(step, index, plan, {
+            extracted: refs.filter((ref) => ref.step === index),
+            keeps: bashKeeps(cleaning, index),
+          })
     ),
     "",
-    lastStep.hidden === null
-      ? `printf '%s\\n' "$R${last}"`
-      : `echo ${shellQuote(`The response of step ${last} is not printed: ${lastStep.hidden}.`)} >&2`,
+    hidden === null
+      ? `printf '%s\\n' "$R${last + 1}"`
+      : `echo ${shellQuote(`The response of step ${last + 1} is not printed: ${hidden}.`)} >&2`,
     "",
   ].join("\n");
 };

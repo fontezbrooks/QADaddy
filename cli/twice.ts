@@ -7,9 +7,9 @@ import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expected, isObject } from "../extension/lib/correlate.ts";
-import { chainOf } from "../extension/lib/recording.ts";
-import { callName } from "../extension/lib/refusal-steps.ts";
+import { usedCleanUps } from "../extension/lib/recording.ts";
 import type { Recording } from "../extension/lib/types.ts";
+import { callsOf } from "./calls.ts";
 import { RESULTS_FILE } from "./twice-reporter.ts";
 import type { Failure } from "./twice-reporter.ts";
 
@@ -85,7 +85,7 @@ const failureIn = (value: unknown): Failure | null => {
   if (value === null) {
     return null;
   }
-  const { step, came, cause } = expected(
+  const { step, came, cause, isCleanUp } = expected(
     isObject(value) ? value : undefined,
     "a failure"
   );
@@ -93,6 +93,7 @@ const failureIn = (value: unknown): Failure | null => {
     step: Number(step),
     came: String(came),
     cause: cause === null ? null : String(cause),
+    ...(isCleanUp === true ? { isCleanUp } : {}),
   };
 };
 
@@ -130,24 +131,25 @@ const playRound = async (
 
 // ---------- what the runs say ----------
 
-/** The calls of a recording in words without ids: POST /api/rooms/*. undefined for one that is left out. */
-const callsOf = (recording: Recording): (string | undefined)[] => {
-  const { steps, activeLinks } = chainOf(recording);
-  return steps.map((step, index) => {
-    const linked = activeLinks
-      .filter(({ toStep, where }) => toStep === index && where === "path")
-      .map(({ at }) => at);
-    return step.leftOut ? undefined : callName(step, new Set(linked));
-  });
-};
-
 const placeOf = (step: number, calls: (string | undefined)[]): string =>
   step === 0
     ? "What comes before step 1"
     : `Step ${step}, ${expected(calls[step - 1], "the call of a step")},`;
 
-const notTried = (step: number, calls: (string | undefined)[]): string => {
-  const count = calls.slice(step).filter((call) => call !== undefined).length;
+/** `isMoved` tells the steps that run as clean-up: after the others, and also when one of those fails. */
+interface Calls {
+  calls: (string | undefined)[];
+  isMoved: (index: number) => boolean;
+}
+const readCalls = (recording: Recording): Calls => {
+  const moved = new Set(usedCleanUps(recording));
+  return { calls: callsOf(recording), isMoved: (index) => moved.has(index) };
+};
+
+const notTried = (step: number, { calls, isMoved }: Calls): string => {
+  const count = calls.filter(
+    (call, index) => index >= step && call !== undefined && !isMoved(index)
+  ).length;
   if (count === 0) {
     return "";
   }
@@ -155,21 +157,24 @@ const notTried = (step: number, calls: (string | undefined)[]): string => {
 };
 
 const ofFirst = (
-  { step, came, cause }: Failure,
-  calls: (string | undefined)[]
+  { step, came, cause, isCleanUp }: Failure,
+  { calls }: Calls
 ): string =>
-  `fails already the first time. ${placeOf(step, calls)} ${came}. So it was not run a second time, and this is no finding of --twice.${cause === null ? "" : " If this call can work only once, the recording has used that up: set the test system back first."}`;
+  `fails already the first time. ${placeOf(step, calls)} ${came}${isCleanUp ? " in the clean-up, so its record can still be there" : ""}. So it was not run a second time, and this is no finding of --twice.${cause === null ? "" : " If this call can work only once, the recording has used that up: set the test system back first."}`;
 
 const ofSecond = (
-  { step, came, cause }: Failure,
-  calls: (string | undefined)[]
+  { step, came, cause, isCleanUp }: Failure,
+  read: Calls
 ): string => {
-  const place = placeOf(step, calls);
+  const place = placeOf(step, read.calls);
+  if (isCleanUp) {
+    return `${place} passed the first time, and the second run ${came} in the clean-up, so its record can still be there. All steps before the clean-up passed both times.`;
+  }
   const what =
     cause === null
       ? `passed the first time, and the second run ${came}. That says nothing about the recording: look at the site, and run it again.`
       : `works once: the second run ${came}. ${cause}`;
-  return `${place} ${what}${notTried(step, calls)}`;
+  return `${place} ${what}${notTried(step, read)}`;
 };
 
 const NOT_RUN =
@@ -186,7 +191,7 @@ const verdictOn = (
     return { kind: "not run", text: `was not run to the end. ${NOT_RUN}` };
   }
   if (before !== null) {
-    return { kind: "failed", text: ofFirst(before, callsOf(recording)) };
+    return { kind: "failed", text: ofFirst(before, readCalls(recording)) };
   }
   if (after === undefined) {
     return {
@@ -196,7 +201,7 @@ const verdictOn = (
   }
   return after === null
     ? { kind: "passed", text: "passed both times." }
-    : { kind: "failed", text: ofSecond(after, callsOf(recording)) };
+    : { kind: "failed", text: ofSecond(after, readCalls(recording)) };
 };
 
 /** Plays the recordings twice, says what came out, and gives the exit code. */

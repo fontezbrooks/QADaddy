@@ -76,6 +76,8 @@ export interface Step {
   responseBody: string | null;
   bodyLost: boolean;
   setCookies: string[];
+  /** The cookies that the answer took away. Only there when it did. */
+  endedCookies?: string[];
   leftOut: string | null;
 }
 
@@ -163,8 +165,17 @@ export interface Ref {
   cast: string | null;
   asNumber: boolean;
   encoded?: boolean;
+  /** In a call that runs as clean-up: where the script keeps the value. */
+  kept?: KeptValue;
   secret?: undefined;
   isEnding?: undefined;
+}
+/** A value that the clean-up sends, see clean-up-plan.ts. An `isMade` one is the id of a record that this run made. `sources` are the answers that give it, and the newest one counts. `number` is its place among the kept values, from 1. */
+export interface KeptValue {
+  name: string;
+  number: number;
+  isMade: boolean;
+  sources: Pick<Ref, "step" | "path">[];
 }
 /** A value that the script reads from the variable `secret`. In a browser test it can also be code that takes a new id from the answers of the steps `sources`. */
 export interface SecretPart {
@@ -445,6 +456,7 @@ export interface Recording {
   untickedLinks: string[];
   skipFields: string[];
   uniqueValues: string[];
+  cleanUp: string[];
   refusals: Choices;
   actions: RecordedAction[];
   isCleaned: boolean;
@@ -493,6 +505,7 @@ export interface SavedFile {
       untickedLinks: string[];
       skipFields: string[];
       uniqueValues?: string[];
+      cleanUp?: string[];
       refusals?: Choices;
       actions?: Action[];
     };

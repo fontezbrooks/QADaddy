@@ -12,7 +12,7 @@ import {
   parseJson,
   safeDecode,
 } from "./correlate.ts";
-import { isSecretWhateverValue } from "./headers.ts";
+import { ASP_NET_TOKEN, CSRF, isSecretWhateverValue } from "./headers.ts";
 import type {
   Json,
   JsonPath,
@@ -27,9 +27,6 @@ import type {
 
 // ---------- what a request holds ----------
 
-export const CSRF = /csrf|xsrf/iu;
-// The CSRF token of ASP.NET.
-export const ASP_NET_TOKEN = /^requestverificationtoken$/iu;
 const COOKIE = /^cookie$/iu;
 // An address, or the name of a field, with which somebody can be signed in without a password.
 const SIGNS_IN =

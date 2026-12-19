@@ -6,9 +6,8 @@
 import { isGraphql, isRead, itemAt } from "./browser-plan.ts";
 import { fieldKey } from "./codegen.ts";
 import { isObject } from "./correlate.ts";
+import { ASP_NET_TOKEN, CSRF } from "./headers.ts";
 import {
-  CSRF,
-  ASP_NET_TOKEN,
   SIGN_OUT,
   hasWorked,
   hasGraphqlAnswer,

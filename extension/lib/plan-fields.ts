@@ -383,6 +383,16 @@ export const jsAccess = (path: JsonPath): string =>
     )
     .join("");
 
+// A response may lack the value, so the path to it is read with "?.".
+export const optionalAccess = (path: JsonPath): string =>
+  path
+    .map((key) =>
+      typeof key === "string" && JS_IDENTIFIER.test(key)
+        ? `?.${key}`
+        : `?.[${JSON.stringify(key)}]`
+    )
+    .join("");
+
 export const label = (step: SentStep, plan: Plan): string => {
   const path = step.url.map((part) => {
     if (typeof part === "string") {

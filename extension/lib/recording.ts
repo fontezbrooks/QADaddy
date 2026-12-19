@@ -19,6 +19,7 @@ import type { CleanUpCall } from "./clean-up.ts";
 import { generateBash, generateTypeScript } from "./codegen.ts";
 import { correlate, expected, isObject } from "./correlate.ts";
 import { entryToStep, originOf, selectEntries } from "./har.ts";
+import { generateK6 } from "./k6.ts";
 import { generatePlaywright } from "./playwright.ts";
 import { removeSecrets } from "./redact.ts";
 import { generateRefusalTest } from "./refusal-test.ts";
@@ -45,6 +46,7 @@ export const GENERATORS = {
   typescript: generateTypeScript,
   bash: generateBash,
   playwright: generatePlaywright,
+  k6: generateK6,
 };
 
 // The number changes only when an older QADaddy could no longer read the file. A new name in the field does not change it.

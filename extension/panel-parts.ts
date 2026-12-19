@@ -60,7 +60,7 @@ export const ui = {
   note: box("note"),
   typed: box("typed"),
   typedNote: box("typed-note"),
-  browserNote: box("browser-note"),
+  outputNote: box("output-note"),
   redact: input("redact"),
   copy: button("copy"),
   copied: box("copied"),

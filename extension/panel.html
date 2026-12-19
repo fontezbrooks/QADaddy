@@ -157,7 +157,7 @@
         margin: 4px 0 0;
       }
       #clicks-note,
-      #browser-note {
+      #output-note {
         margin: 4px 0 0;
       }
       #run:empty,
@@ -166,7 +166,7 @@
       #clicks-note:empty,
       #typed-note:empty,
       #clean-up-note:empty,
-      #browser-note:empty,
+      #output-note:empty,
       #statuses-error:empty {
         display: none;
       }
@@ -273,6 +273,11 @@
       >
       <label
         class="inline"
+        title="A script for k6 in which many users repeat the chain at the same time"
+        ><input type="radio" name="language" value="k6" /> Load test (k6)</label
+      >
+      <label
+        class="inline"
         title="A Playwright test that repeats your clicks in a real browser"
         ><input type="radio" name="language" value="browser" /> Browser
         test</label
@@ -337,7 +342,7 @@
       <ul id="refusal-notes" aria-label="What the refusal test sends"></ul>
     </div>
     <p id="run"></p>
-    <p id="browser-note" class="muted"></p>
+    <p id="output-note" class="muted"></p>
     <textarea
       id="output"
       readonly

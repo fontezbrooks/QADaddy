@@ -40,10 +40,12 @@ const callLines = ({ planned, lines }: CodeCall): string[] => {
 const indented = (lines: string[], by: string): string[] =>
   lines.map((line) => (line === "" ? "" : `${by}${line}`));
 
-const MADE_ID = [
+// What cannot stand in an address: nothing, one or two dots, a control character, or half of a character.
+const UNUSABLE = String.raw`/^\.{0,2}$|[\p{Cc}\p{Cs}\uFFFD]/u`;
+const madeId = (unusable: string): string[] => [
   "// A value that the clean-up may send: a text or a whole number that can stand in an address. Anything else is '', and then nothing is deleted.",
   "function usable(value: unknown): string | number {",
-  String.raw`  const isText = typeof value === 'string' && !/^\.{0,2}$|[\p{Cc}\p{Cs}\uFFFD]/u.test(value);`,
+  `  const isText = typeof value === 'string' && !${unusable}.test(value);`,
   "  const isNumber = typeof value === 'number' && Number.isSafeInteger(value) && value > 0;",
   "  return isText || isNumber ? value : '';",
   "}",
@@ -77,12 +79,16 @@ export const keepAnswer = (
 const hasOthers = ({ kept }: CleanUpPlan): boolean =>
   kept.some(({ isMade }) => !isMade);
 
-// ---------- the TypeScript script ----------
+// ---------- the TypeScript script and the load test ----------
 
+/** The functions that say which values of an answer the clean-up may send. `unusable` is the rule for a text that it may not. */
+export const keptHelpers = (
+  cleaning: CleanUpPlan,
+  unusable = UNUSABLE
+): string[] => [...madeId(unusable), ...(hasOthers(cleaning) ? NEWER : [])];
 /** The functions that the clean-up of the TypeScript script needs. */
 export const scriptHelpers = (cleaning: CleanUpPlan): string[] => [
-  ...MADE_ID,
-  ...(hasOthers(cleaning) ? NEWER : []),
+  ...keptHelpers(cleaning),
   "// Sends one call of the clean-up, and returns what it could not delete. The answer of the server is not told: it can hold a secret.",
   "async function remove(what: string, url: string, headers: Record<string, string>, body?: unknown, keep: (answer: any) => void = () => {}): Promise<string[]> {",
   "  const seen = { status: 0 };",
@@ -107,11 +113,11 @@ export const scriptKeeps = (
       : `  ${keptAccess(value)} = newer(${answered}, ${keptAccess(value)});`;
   });
 
-/** The steps and the line that returns their results, with the clean-up behind them. Both are lines of a function body. */
+/** The steps and the line that returns their results, if any, with the clean-up behind them. Both are lines of a function body. */
 export const scriptBody = (
   cleaning: CleanUpPlan,
   calls: CodeCall[],
-  { steps, result }: { steps: string[]; result: string }
+  { steps, result }: { steps: string[]; result?: string }
 ): string[] => [
   "  // What the clean-up sends, as the answers of this run gave it.",
   `  const kept: Record<string, any> = ${startValues(cleaning)};`,
@@ -120,7 +126,7 @@ export const scriptBody = (
   "  try {",
   ...indented(steps, "  "),
   "    hasPassed = true;",
-  `  ${result}`,
+  ...(result === undefined ? [] : [`  ${result}`]),
   "  } finally {",
   "    // The clean-up. A call that fails does not stop the next one.",
   "    const left: string[] = [];",
@@ -194,7 +200,7 @@ export const testEnd = (cleaning: CleanUpPlan, calls: CodeCall[]): string[] => [
 
 /** The functions that the clean-up of the test needs. */
 export const testHelpers = (cleaning: CleanUpPlan): string[] => [
-  ...MADE_ID,
+  ...madeId(UNUSABLE),
   "// The id in an answer. undefined when the site refused the call or gave no answer.",
   "async function keepId(sent: Promise<APIResponse>, read: (body: any) => unknown): Promise<unknown> {",
   "  const response = await sent.catch(() => null);",

@@ -53,6 +53,8 @@ const PACKED = [
   "package.json",
   ...[
     "cli/qadaddy",
+    "cli/twice",
+    "cli/twice-reporter",
     "extension/lib/types",
     "extension/lib/plan",
     "extension/lib/headers",

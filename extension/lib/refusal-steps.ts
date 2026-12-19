@@ -85,7 +85,7 @@ const operationNames = (step: Step): string[] =>
     .filter((name) => typeof name === "string");
 
 /** A call in words that stay the same in the next recording: GET /api/rooms/*, and the operation of GraphQL. */
-const callName = (step: Step, linked: Set<Place["at"]>): string => {
+export const callName = (step: Step, linked: Set<Place["at"]>): string => {
   const path = segmentsOf(step)
     .map((segment, at) =>
       linked.has(at) || isIdLike(safeDecode(segment)) || DIGITS.test(segment)

@@ -92,6 +92,8 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
   );
   const modules = [
     "cli/qadaddy",
+    "cli/twice",
+    "cli/twice-reporter",
     "extension/devtools",
     "extension/panel",
     "extension/panel-parts",

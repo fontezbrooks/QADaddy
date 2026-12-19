@@ -11,6 +11,7 @@
 - Sign-in. When the recording holds the call that signs in, the script signs in itself: it keeps the cookies the server sets and sends them on the later steps, reads `QADADDY_PASSWORD` from the environment, and takes the address from `QADADDY_EMAIL` (optional; the recorded address is the default).
 - The `Origin` header, which many sites check on a sign-in or a write. It follows the base URL of the page, which has a variable of its own when the API is on another address.
 - More than one origin in one chain. A cookie set by one origin is never sent to another, and neither is a token. (The Playwright test follows Playwright's cookie rules, see [the limits](limits.md).)
+- Names that must be unique. Tick a value that you typed, and each run sends it with an ending of its own, the same one at every place. [Unique test data](../extension/README.md#unique-test-data).
 - Values no earlier response returned. The panel marks them in red, so you know the replay would reuse an old record.
 
 What it does not handle: [limits.md](limits.md).

@@ -54,6 +54,7 @@ QADADDY_PASSWORD='...' npx qadaddy run --twice recordings/*.har.json
 - **What it does:** it runs the API tests, and when that run has ended it runs them once more. The second run starts anew: no cookie, id or token of the first one is in it.
 - **Use a test system only.** Both runs create real records, so you get each of them twice.
 - **A step that works once** passed the first time and failed the second. It is named with what came back: `Step 7, POST /api/invites/*/accept, works once: the second run got 409`. Usually it sends a fixed id or a name that must be new, or it uses something that can be used only once. That is the usual cause, and the command does not know it for sure.
+- **A name that must be unique** is repaired with a tick: open the recording in the panel, tick the name under **Typed values** and save it again. Each run then sends the name with a new ending.
 - **Another failure in the second run** is not called that: no answer, the time limit, a certificate, 408, 429 and 5xx. The command says what happened.
 - **After a failed step** the test stops, so the steps after it are not tried a second time. Repair that step and run the check again: there can be one more.
 - **A recording that fails already the first time** is not run again, and the command says so. A call that works only once can have had its one time while you recorded it. Set the test system back to before the recording, then run the check.

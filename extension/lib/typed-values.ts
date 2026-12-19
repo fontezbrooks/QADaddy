@@ -24,7 +24,7 @@ import {
   sentTexts,
   signInTest,
 } from "./typed-texts.ts";
-import type { SentText } from "./typed-texts.ts";
+import type { Offer, SentText } from "./typed-texts.ts";
 import type {
   Entry,
   Link,
@@ -39,13 +39,6 @@ interface Chain {
   kept: Entry[];
   steps: Step[];
   activeLinks: Link[];
-}
-/** A value with the first step that sends it in its body, and the first one after it was typed. `isKnown`: there was a field with this name whatever was typed. */
-interface Offer {
-  value: string;
-  first: number;
-  since: number;
-  isKnown: boolean;
 }
 
 // ---------- what the clicks say ----------
@@ -202,10 +195,23 @@ const offersOf = (
       typedAt === undefined
         ? 0
         : steps.findIndex((_, index) => typing.sentAt(index) >= typedAt);
-    return isFixed(value, first, isKnown, chain)
-      ? []
-      : [{ value, first, since, isKnown }];
+    const offer = { value, first, since, isKnown };
+    return isFixed(offer, chain) ? [] : [offer];
   });
+};
+
+// Without clicks a search for a name looks typed too: "name eq 'Boardroom'". The name in it gets the ending, not the whole text.
+// A longer name with a page of its own, "/rooms/board-room-north", is not such a text.
+const withoutSearches = (offers: Offer[], texts: SentText[]): Offer[] => {
+  const pages = new Set(
+    texts.flatMap(({ place, bare }) => (place.where === "path" ? [bare] : []))
+  );
+  const finders = offers.map(({ value }) => ({ value, isIn: finderOf(value) }));
+  return offers.filter(
+    ({ value }) =>
+      pages.has(plain(value)) ||
+      !finders.some((one) => one.value !== value && one.isIn(value, "word"))
+  );
 };
 
 // ---------- where each one is sent ----------
@@ -239,7 +245,8 @@ export const findTypedValues = (
   const { steps } = chain;
   const texts = sentTexts(chain);
   const isSignIn = signInTest(texts, steps);
-  const offers = offersOf(actions, texts, chain);
+  const all = offersOf(actions, texts, chain);
+  const offers = isGuess(actions) ? withoutSearches(all, texts) : all;
   const offered = new Set(offers.map(({ value }) => value));
 
   const open = texts.filter(

@@ -128,7 +128,13 @@ const bashBody = (
       ([key, pieces]): [key: string, filling: Filling] => [
         key,
         {
-          text: pieces.map(escapeDoubleQuoted).join(`\${${ending}}`),
+          text: pieces
+            .map((piece) =>
+              typeof piece === "string"
+                ? escapeDoubleQuoted(piece)
+                : `\${${ending}}`
+            )
+            .join(""),
           asNumber: false,
         },
       ]

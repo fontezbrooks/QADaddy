@@ -174,14 +174,18 @@ export interface SecretPart {
   encoded?: undefined;
   isEnding?: undefined;
 }
-/** The place of the ending that is new in each run, see endings.ts. */
+/** The place of the ending that is new in each run, see endings.ts. `value` is the typed value it belongs to, and `variable` is there when it is not the one of the plan. */
 export interface EndingPart {
   isEnding: true;
+  value: string;
+  variable?: string;
   secret?: undefined;
   sources?: undefined;
   path?: undefined;
   encoded?: undefined;
 }
+/** A text with an ending in it. */
+export type EndedText = (string | EndingPart)[];
 export type PlanPart = string | Ref | SecretPart | EndingPart;
 
 /** A header whose value an earlier answer gave. */
@@ -212,14 +216,13 @@ export interface OwnHeader {
 export type PlannedHeader = LinkedHeader | OwnHeader;
 
 /**
- * The value of a JSON body. `refs` and `secrets` say by pathKey() what is put into it. `endings` has the texts with an ending, in pieces:
- * the ending goes between each two of them.
+ * The value of a JSON body. `refs` and `secrets` say by pathKey() what is put into it. `endings` has the texts with an ending.
  */
 export interface JsonBody {
   json: Json;
   refs: Map<string, Ref>;
   secrets: Map<string, string>;
-  endings: Map<string, string[]>;
+  endings: Map<string, EndedText>;
   raw?: undefined;
   parts?: undefined;
   encoded?: undefined;

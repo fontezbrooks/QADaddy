@@ -25,4 +25,5 @@
 - Response bodies that are not JSON are not searched.
 - The browser test can press in the wrong row when the row holds no id that an answer returned. See [As a browser test](outputs.md#as-a-browser-test). It was tried in Chromium only.
 - Clicks inside an embedded frame, and the last click before the page goes to another address, are not recorded. The panel says so. [What else is missed](../extension/README.md#what-is-missed).
+- All users of the load test sign in with one account. It follows no redirect, and an id that stands only in the `Location` header of an answer stays the recorded one. Ctrl-C stops k6 without the clean-up. [What stays behind](outputs.md#as-a-load-test).
 - A replay creates real data. Point `BASE_URL` at a sandbox. A recorded `DELETE` can be marked with **Use as clean-up**, and then [deletes what the run made](../extension/README.md#clean-up-after-a-run). A delete by `POST` or GraphQL cannot be marked, and the browser test and the refusal test do not follow the mark.

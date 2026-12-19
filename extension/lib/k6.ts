@@ -10,14 +10,8 @@ import {
   scriptKeeps,
 } from "./clean-up-code.ts";
 import type { CodeCall } from "./clean-up-code.ts";
-import {
-  CREATED,
-  cleanUpIntro,
-  planCleanUp,
-  withoutQuery,
-} from "./clean-up-plan.ts";
+import { cleanUpIntro, planCleanUp, withoutQuery } from "./clean-up-plan.ts";
 import type { CleanUpPlan, PlannedCleanUp } from "./clean-up-plan.ts";
-import { answersItsParent } from "./clean-up.ts";
 import {
   EMPTY,
   buildPlan,
@@ -36,6 +30,7 @@ import {
   tsVariables,
   tsWhat,
 } from "./codegen.ts";
+import { recordsOf } from "./left-behind.ts";
 import { neededText, neededValues, title } from "./playwright.ts";
 import { LOAD_HOST, LOCAL_HOSTS, calledBases } from "./run-command.ts";
 import type { Link, Plan, PlannedStep, Step, TypedValue } from "./types.ts";
@@ -45,8 +40,6 @@ const ANSWER_S = 30;
 const PAUSE_S = 1;
 // 12 random digits and a dash. The 6 of a single run would come twice in some thousand rounds.
 const ENDING_CHARS = 13;
-const SUCCESS = 200;
-const REDIRECT = 300;
 
 // ---------- the first lines ----------
 
@@ -58,40 +51,20 @@ const stepList = (numbers: number[]): string =>
 const records = (count: number): string =>
   `${count} record${count === 1 ? "" : "s"}`;
 
-/** What a round leaves behind, as far as the recording says it. A record is deleted by a call whose address ends with its id. */
+/** What a round leaves behind, as far as the recording says it. */
 const leftBehind = (
   steps: Step[],
-  { sent }: Plan,
+  plan: Plan,
   { calls }: CleanUpPlan
 ): string[] => {
-  const made = steps.flatMap((step, index) =>
-    step.leftOut === null && step.status === CREATED && !answersItsParent(step)
-      ? [index + 1]
-      : []
-  );
+  const { made, left } = recordsOf(steps, plan);
   if (made.length === 0) {
-    return sent.some(({ method }) => WRITES.has(method))
+    return plan.sent.some(({ method }) => WRITES.has(method))
       ? [
           "The recording does not say how many records a round leaves behind: no step was answered with 201 Created for a new record.",
         ]
       : [];
   }
-  const deleted = new Set(
-    sent
-      .filter(
-        ({ method, status }) =>
-          method === "DELETE" && status >= SUCCESS && status < REDIRECT
-      )
-      .map(({ url }) =>
-        withoutQuery(url).findLast((part) => part !== "/" && part !== "")
-      )
-      .flatMap((part) =>
-        typeof part === "object" && part.path !== undefined
-          ? [part.step + 1]
-          : []
-      )
-  );
-  const left = made.filter((number) => !deleted.has(number));
   const isSure = calls.length >= made.length;
   return [
     left.length === 0

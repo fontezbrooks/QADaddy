@@ -201,10 +201,15 @@ const offersOf = (
 };
 
 // Without clicks a search for a name looks typed too: "name eq 'Boardroom'". The name in it gets the ending, not the whole text.
-const withoutLonger = (offers: Offer[]): Offer[] => {
+// A longer name with a page of its own, "/rooms/board-room-north", is not such a text.
+const withoutSearches = (offers: Offer[], texts: SentText[]): Offer[] => {
+  const pages = new Set(
+    texts.flatMap(({ place, bare }) => (place.where === "path" ? [bare] : []))
+  );
   const finders = offers.map(({ value }) => ({ value, isIn: finderOf(value) }));
   return offers.filter(
     ({ value }) =>
+      pages.has(plain(value)) ||
       !finders.some((one) => one.value !== value && one.isIn(value, "word"))
   );
 };
@@ -241,7 +246,7 @@ export const findTypedValues = (
   const texts = sentTexts(chain);
   const isSignIn = signInTest(texts, steps);
   const all = offersOf(actions, texts, chain);
-  const offers = isGuess(actions) ? withoutLonger(all) : all;
+  const offers = isGuess(actions) ? withoutSearches(all, texts) : all;
   const offered = new Set(offers.map(({ value }) => value));
 
   const open = texts.filter(

@@ -246,6 +246,15 @@ const namesIn = ({ body }: SentStep): string[] =>
     ? typedIn(body?.parts ?? [])
     : typedIn([...body.endings.values()].flat());
 
+/** Which steps made the records that a step sends the ids of: first the one that its address ends with. */
+const askedAt = (step: SentStep): number[] =>
+  [
+    ...stepRefs({ url: [], headers: [], body: step.body }),
+    ...stepRefs({ url: step.url, headers: [], body: null }),
+  ]
+    .map((ref) => ref.step)
+    .toReversed();
+
 /**
  * A step as the second user sends it to ask for the records of the first that the steps `foreign` made. Each ticked name goes with its
  * record: it is the first user's when the record is. A name that no step before has sent is a new one, and the second user's own.
@@ -256,20 +265,20 @@ const withNamesOf = (
   foreign: number[],
   plan: Plan
 ): SentStep => {
-  // The first step that sent the name made its record. A later one only names it.
-  const makerOf = (value: string, steps: number[]): number | undefined =>
-    steps
-      .toSorted((a, b) => a - b)
-      .find((at) => namesIn(sentAt(plan, at)).includes(value));
-  const before = plan.steps.flatMap((one, at) =>
-    at < index && one.leftOut === undefined ? [at] : []
-  );
-  const asked = stepRefs({ ...step, headers: [] }).map((ref) => ref.step);
+  const asked = new Set(askedAt(step));
   const isOwn = (value: string): boolean => {
-    const maker = makerOf(value, asked);
-    return maker === undefined
-      ? makerOf(value, before) === undefined
-      : !foreign.includes(maker);
+    const senders = plan.steps.flatMap((one, at) =>
+      at < index && one.leftOut === undefined && namesIn(one).includes(value)
+        ? [{ one, at }]
+        : []
+    );
+    // The first that sent the name made the record or, when it has an id in its address, gave it the name. A later one only names it.
+    const [record] = senders.flatMap(({ one, at }) =>
+      [at, ...askedAt(one)].filter((maker) => asked.has(maker)).slice(0, 1)
+    );
+    return record === undefined
+      ? senders.length === 0
+      : !foreign.includes(record);
   };
   const chosen = (part: EndingPart): EndingPart =>
     isOwn(part.value) ? part : { ...part, variable: plan.ending };

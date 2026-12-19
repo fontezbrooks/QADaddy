@@ -357,7 +357,7 @@ test("an unticked link: not possible, and a mark that was set before has no effe
   assert.deepEqual(judge(CHAIN, { marks: [6], unticked: ["5:path:2"] }), [
     {
       number: 5,
-      reason: WAITS,
+      reason: "step 6 deletes what it belongs to",
       isMarked: false,
       isUsed: false,
     },

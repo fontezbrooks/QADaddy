@@ -100,7 +100,7 @@ export const ofNow = (
   ];
   const cut = answer.isWhole
     ? ""
-    : "The connection ended in the middle of this answer.";
+    : "The connection ended in the middle of this answer. Its last word is left out, because it can be a part of a secret.";
   if (body.kind === "empty") {
     return { head, body: "", note: cut || "It has no body." };
   }

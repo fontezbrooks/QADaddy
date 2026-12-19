@@ -233,13 +233,14 @@ test("an answer that ends in the middle is shown as far as it came", async () =>
       thirdIs({
         end: "cut",
         headers: { "Content-Type": "text/plain" },
-        body: "the first half",
+        body: "the first half of i",
       })
     )
   );
 
   assert.match(section(text, 1), /the connection ended in the middle/u);
-  assert.match(section(text, 3), /the first half/u);
+  assert.match(section(text, 3), /the first half of …/u);
+  assert.match(section(text, 3), /Its last word is left out/u);
 });
 
 test("the time limit is over while a step waits for its answer", async () => {

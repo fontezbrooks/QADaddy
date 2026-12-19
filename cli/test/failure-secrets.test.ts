@@ -4,8 +4,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { fromHar } from "../../extension/lib/recording.ts";
 import { jwt } from "../../extension/test/helpers.ts";
+import { describeFailure } from "../failure.ts";
 import {
+  CHAIN,
   LIVE_TOKEN,
   PASSWORD,
   TOKEN,
@@ -19,6 +22,14 @@ import {
 } from "./failing.ts";
 import type { Answered, Asked } from "./failing.ts";
 
+const hex = (code: number, length: number): string =>
+  code.toString(16).padStart(length, "0");
+const escapeEach = (text: string, write: (code: number) => string): string =>
+  [...text].map((sign) => write(sign.codePointAt(0) ?? 0)).join("");
+const percent = (sign: string): string =>
+  `%${hex(sign.codePointAt(0) ?? 0, 2)}`;
+const percentAll = (text: string): string =>
+  text.replaceAll(/[^a-z0-9]/giu, percent);
 const NEW = "n3w-T0k3n-kqp456wvu654";
 /** Every sequence of base64 signs of a text, decoded from each place where it can begin. */
 const decoded = (text: string): string[] =>
@@ -213,6 +224,98 @@ test("a secret that the shortening cuts in two is gone before", async () => {
     };
     const text = fileOf(await runAgainst(thirdIs({ status: 400, body })));
     assert.doesNotMatch(text, /n3w-/u);
+  }
+});
+
+test("a secret that the end of a long error cuts in two is gone before", () => {
+  const recording = fromHar(harOf(CHAIN));
+  const played = { file: "a.har.json", name: "a.spec.ts", text: "", again: "" };
+  for (let before = 580; before <= 600; before += 1) {
+    const message = `Error: ${"-".repeat(before)} ${PASSWORD} end`;
+    const text = describeFailure(
+      { ...played, recording },
+      {
+        file: "/a.spec.ts",
+        retry: 0,
+        repeat: 0,
+        status: "failed",
+        errors: [{ message, stack: message }],
+        calls: [],
+      },
+      { QADADDY_PASSWORD: PASSWORD }
+    );
+    assert.match(section(text, 1), /-{580}/u);
+    assert.doesNotMatch(text, /mark/u, String(before));
+  }
+});
+
+test("a secret in the middle of which the connection ended is gone, also its first half", async () => {
+  for (const body of [
+    `{"note":"use ${PASSWORD.slice(0, -4)}`,
+    `use ${PASSWORD.slice(0, 8)}`,
+  ]) {
+    const text = fileOf(
+      await runAgainst(
+        thirdIs({
+          status: 400,
+          headers: { "Content-Type": "text/plain" },
+          body,
+          end: "cut",
+        })
+      )
+    );
+    assert.match(section(text, 3), /use …/u);
+    assert.doesNotMatch(text, /marker/u);
+  }
+});
+
+/** Ways to write a secret that the server can have used. */
+const WRITTEN: [how: string, write: (text: string) => string][] = [
+  ["percent-encoded", (text) => text.replaceAll(/[^a-z]/gu, percent)],
+  ["percent-encoded twice", (text) => percentAll(percentAll(text))],
+  ["with \\u", (text) => escapeEach(text, (code) => `\\u${hex(code, 4)}`)],
+  ["with \\x", (text) => escapeEach(text, (code) => `\\x${hex(code, 2)}`)],
+  ["as HTML, decimal", (text) => escapeEach(text, (code) => `&#${code};`)],
+  ["as HTML, hex", (text) => escapeEach(text, (code) => `&#x${hex(code, 2)};`)],
+];
+for (const [how, write] of WRITTEN) {
+  test(`the password in an answer is found when it is written ${how}`, async () => {
+    const written = write(PASSWORD);
+    const text = fileOf(
+      await runAgainst(
+        thirdIs({
+          status: 400,
+          headers: { "Content-Type": "text/plain" },
+          body: `a &lt;b&gt; \\n tells ${written} and %E9 goes on`,
+        })
+      )
+    );
+
+    assert.ok(!text.includes(written));
+    assert.match(
+      section(text, 3),
+      /tells redacted-QADADDY_PASSWORD and %E9 goes on/u
+    );
+  });
+}
+
+test("the stand-in says what kind of value stood there", async () => {
+  const kinds = {
+    digits: 4_815_162_342_108,
+    uuid: "3f0c2a5e-8d41-4b7a-9c66-1e2d3c4b5a69",
+    hex: "9f86d081884c7d659a2feaa0c55ad015",
+    jwt: jwt({ sub: "marker-person" }),
+    text: NEW,
+  };
+  for (const [kind, value] of Object.entries(kinds)) {
+    const body = { secret: String(value) };
+    const text = fileOf(await runAgainst(thirdIs({ status: 400, body })));
+
+    assert.ok(!text.includes(String(value)), kind);
+    assert.match(
+      section(text, 3),
+      new RegExp(`"secret": "redacted-\\d+-${kind}"`, "u")
+    );
   }
 });
 

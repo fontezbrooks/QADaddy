@@ -120,18 +120,27 @@ A recording holds the headers that the page added to a call next to those that t
 | Header | What a script does |
 | --- | --- |
 | One whose value an earlier answer gave, such as a CSRF token | Sends the value that the answer gives in this run, after its scheme word if it had one (`Bearer`) |
-| `Authorization`, `Cookie`, and an `X-...` header with `token`, `key`, `secret`, `auth` or `csrf` in its name | Reads it from a variable. Cookies that a recorded answer set need none |
-| Any other `X-...` header, `Content-Type`, and `Accept` unless it is `*/*` | Sends it as it was recorded |
+| `Authorization` and `Cookie` | Reads it from a variable. Cookies that a recorded answer set need none |
+| `Content-Type`, and `Accept` unless it is `*/*` | Sends it as it was recorded |
 | `Origin` | Sends the `BASE_URL` it was recorded for |
-| A header without `X-` that is a secret: `apikey`, `api-key`, `csrf-token`... | Reads it from a variable: `QADADDY_APIKEY`, `QADADDY_API_KEY`, `QADADDY_CSRF_TOKEN` |
-| `Idempotency-Key` | Sends a new UUID in each run. To the recorded key a site gives the recorded answer again, or it refuses the call. Two calls that were recorded with one key get one |
+| Any other one that is a secret: `apikey`, `X-Api-Key`, `X-Session-Id`, `X-Signature`... | Reads it from a variable: `QADADDY_APIKEY`, `QADADDY_X_API_KEY`, `QADADDY_X_SESSION_ID`, `QADADDY_X_SIGNATURE` |
+| `Idempotency-Key`, `X-Idempotency-Key` | Sends a new UUID in each run. To the recorded key a site gives the recorded answer again, or it refuses the call. Two calls that were recorded with one key get one |
 | `DPoP` | Leaves it out: it is signed for one call at one moment, and only the page has the key for it. A site that asks for it refuses the call |
 | `If-Match`, `If-Unmodified-Since`, `If-Range` | Leaves it out, unless it is `*`: it names the version of a record in the recording, and a site refuses an old one with 412 |
 | `If-None-Match`, `If-Modified-Since` | Leaves it out, unless it is `*`: the answer would have no body when nothing has changed. The browser's cache adds them too |
-| One with an empty name or value, or with a sign that is not plain ASCII | Leaves it out: curl, `fetch` and Playwright do not send those alike |
-| Any other one: `Prefer`, `Accept-Profile`, `api-version`, `tenant-id`, `Range`... | Sends it as it was recorded |
+| One with an empty name or value, or with a sign that is not plain ASCII | Leaves it out: curl, `fetch` and Playwright do not send those alike. An `X-...` header is left out only when it is a secret with an empty value |
+| Any other one: `Prefer`, `X-Requested-With`, `X-Tenant-Id`, `api-version`, `Range`... | Sends it as it was recorded |
 
-**A header without `X-` is a secret by its name or by its value.** By its name: one with `auth`, `key`, `token`, `secret`, `session`, `signature`, `credential`, `password`, `jwt` or `csrf` in it, and `otp`, `pin`, `sid` and `sig`. By its value: a JWT, `Bearer ...`, a long text of mixed letters and digits, and an address or JSON with a token or a password in it. So a long id can become a variable too, and the script then asks for it. A UUID, a date and a version are sent as they were recorded, and so are the ids of tracing tools (`traceparent`, `sentry-trace`, `baggage`).
+**A header is a secret by its name or by its value,** with `X-` in front or without. By its name: one with `auth`, `key`, `token`, `secret`, `session`, `signature`, `credential`, `password`, `jwt` or `csrf` in it, and `otp`, `pin`, `sid` and `sig`, also as `X-Otp` and so on. By its value: a JWT, `Bearer ...`, a long text of mixed letters and digits, and an address or JSON with a token or a password in it. So a long id can become a variable too, and the script then asks for it. A UUID, a date and a version are sent as they were recorded, and so are the ids that tell one request from another (`X-Request-Id`, `X-Correlation-Id`, `X-Trace-Id`, `X-B3-TraceId`, `X-Amzn-Trace-Id`, `traceparent`, `sentry-trace`, `baggage`...).
+
+**A signature** (`X-Signature`, `X-Amz-Signature`) is a variable, and one variable holds one value. When the page signs each call anew, the site refuses the replay: the recording does not show how to sign.
+
+**Up to version 0.2.0** a secret `X-...` header was a variable only with `token`, `key`, `secret`, `auth` or `csrf` in its name, and any other one, such as `X-Session-Id`, stood in the script and in a saved file. `X-Idempotency-Key` was a variable. So:
+
+- Scripts you already have keep working as they are. Look whether one holds such a secret before you share it. A script you make new asks for it.
+- `qadaddy run` makes its tests anew, so it stops and names a variable that is not set, such as `QADADDY_X_SESSION_ID`. Add it to the secrets of your workflow.
+- `QADADDY_X_IDEMPOTENCY_KEY` is no longer read. You can take it out of your workflow.
+- A recording saved before still holds the secret. No new script shows it, but saving the opened file again does not take it out. Record again, or take the value out by hand.
 
 **A header that cannot be sent again has a line in the script**, at its call: `# The header If-Match is not sent: ...`.
 
@@ -167,10 +176,11 @@ Response headers other than `Content-Type` and `Set-Cookie` are not saved. A use
 ### What stays in the file
 
 - Names, email addresses, ids, texts you typed, and everything else in the responses.
-- A secret under a name that is not listed above, for example `pin` or `code` in something you typed, or an `X-Session-Id` header. The script sends such a value as it was recorded, and the file needs it for that.
+- A secret under a name that is not listed above, for example `pin` or `code` in something you typed. The script sends such a value as it was recorded, and the file needs it for that.
 - A secret in the path of a URL, unless it is a JWT or the same value is a secret elsewhere in the recording.
 - A secret that the site sends back in another encoding, such as base64, under an ordinary name. Percent-encoding and the escapes of JSON are found.
 - The name of a file you uploaded, and its text (but see "In longer texts").
+- In a file saved by version 0.2.0 or an older one: a secret in a header such as `X-Session-Id`. See [Request headers](#request-headers).
 
 So look through a file before you share it.
 
@@ -259,7 +269,7 @@ One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the
 
 | Kind | What is sent | Which steps |
 | --- | --- | --- |
-| Without sign-in | No cookie, no `Authorization`, no key or token in a header or in the address. The CSRF token stays, so that the site cannot refuse because of that. So does a key that the sign-in call sent too, such as the `apikey` of a project: it belongs to the app. A key that the sign-in call did not send, or any key when no sign-in was recorded, is taken away | Those after the sign-in that were sent with a session, a token or a key. The same call is tested once |
+| Without sign-in | No cookie, no `Authorization`, no key or token in a header or in the address. The CSRF token stays, so that the site cannot refuse because of that. So does a key that the sign-in call sent too, such as the `apikey` of a project: it belongs to the app. A key that the sign-in call did not send, or any key when no sign-in was recorded, is taken away. An `X-...` header named as an id, such as `X-Device-Id`, stays, also when its value looks like a key: alone it signs nobody in | Those after the sign-in that were sent with a session, a token or a key. The same call is tested once |
 | Without the CSRF token | The first user's cookies and headers, without the header whose name has `csrf` or `xsrf` in it | Writes that were recorded with such a header. Not those with the `RequestVerificationToken` of ASP.NET: it answers 400 when that is missing, as to any wrong call, and the test says so |
 | As another user | The second user's own call, with its own session, token or key, and one id of the first user in it: in the address, the query, a JSON body or a form. An invite goes together with its room, and also alone into the second user's own room | Those with the id of a record that an earlier `POST` of the chain made |
 

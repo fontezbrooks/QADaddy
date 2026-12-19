@@ -131,10 +131,11 @@ This is about files saved by the QADaddy panel with **Redact secrets** on, which
 - **Taken out:** passwords, cookies and tokens. Each is replaced by a stand-in such as `qadaddy-redacted-3`.
 - **Still there:** names, email addresses, ids, texts you typed, and everything else the API answered. So record with a test account.
 - **Secrets that can be missed:**
-  - one under a name that does not say so, such as `pin` or `code` in something you typed, or an `X-Session-Id` header
+  - one under a name that does not say so, such as `pin` or `code` in something you typed
   - one in the path of a URL
   - one that the site sends back in another encoding, such as base64
   - one in the text of a file you uploaded
+  - one in a header such as `X-Session-Id` or `X-Signature`, in a file saved by version 0.2.0 or an older one. Opening that file and saving it again does not take it out: record again, or take the value out by hand
 
 Look through a file before you commit or share it.
 

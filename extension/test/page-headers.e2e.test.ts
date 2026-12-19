@@ -39,6 +39,7 @@ import { answer, play } from "./stand-in.ts";
 const RAN = "ran-a-command";
 const CHAIN = [SIGN_IN, MAKE, READ];
 const KEY = { name: "apikey", value: "pk-recorded-1" };
+const SESSION = "8f010317cd0958832135bbeb9b5434b83550416af56f65f1";
 const LIVE = { QADADDY_PASSWORD: "a", QADADDY_APIKEY: "pk-live-2" };
 
 /** The entry with these headers before its own. */
@@ -264,6 +265,10 @@ const PLAIN: Record<string, string> = {
   traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
   "Cache-Control": "no-store",
   "If-Match": "*",
+  "X-Requested-With": "XMLHttpRequest",
+  "X-Tenant-Id": "7d444840-9dc0-41d1-b245-5ffdce74fad2",
+  "X-Request-Id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "X-Amz-Date": "20261218T152922Z",
 };
 
 // What a name or a value can hold to get out of its place.
@@ -519,84 +524,155 @@ for (const [kind, { textOf, run, skip }] of Object.entries(KINDS)) {
     }
   );
 
-  test(
-    `${kind}: an Idempotency-Key is a new UUID in each run`,
-    { skip },
-    async () => {
-      const recorded = "992c7f4e-7223-4389-93e6-58cf282da066";
-      const entries = chainWith({ name: "Idempotency-Key", value: recorded });
+  for (const keyName of ["Idempotency-Key", "X-Idempotency-Key"]) {
+    test(
+      `${kind}: an ${keyName} is a new UUID in each run`,
+      { skip },
+      async () => {
+        const recorded = "992c7f4e-7223-4389-93e6-58cf282da066";
+        const entries = chainWith({ name: keyName, value: recorded });
 
-      const runs = [await run(entries, LIVE), await run(entries, LIVE)];
+        const runs = [await run(entries, LIVE), await run(entries, LIVE)];
 
-      for (const ran of runs) {
-        assert.ok(ran.isPassed, ran.said);
-      }
-      const keys = runs.flatMap((ran) =>
-        makers(ran).map(({ headers }) => String(headers["idempotency-key"]))
-      );
-      for (const key of keys) {
-        assert.match(
-          key,
-          /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+        for (const ran of runs) {
+          assert.ok(ran.isPassed, ran.said);
+        }
+        const keys = runs.flatMap((ran) =>
+          makers(ran).map(({ headers }) =>
+            String(headers[keyName.toLowerCase()])
+          )
         );
+        for (const key of keys) {
+          assert.match(
+            key,
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+          );
+        }
+        assert.equal(
+          new Set([recorded, ...keys]).size,
+          keys.length + 1,
+          "no call has the key of another one"
+        );
+        assert.ok(!textOf(entries).includes(recorded));
       }
-      assert.equal(
-        new Set([recorded, ...keys]).size,
-        keys.length + 1,
-        "no call has the key of another one"
-      );
-      assert.ok(!textOf(entries).includes(recorded));
-    }
-  );
+    );
+
+    test(
+      `${kind}: an ${keyName} that was recorded in quotes, as the standard writes it, is sent in quotes`,
+      { skip },
+      async () => {
+        const ran = await run(
+          chainWith({
+            name: keyName.toLowerCase(),
+            value: '"992c7f4e-7223-4389-93e6-58cf282da066"',
+          }),
+          LIVE
+        );
+
+        assert.ok(ran.isPassed, ran.said);
+        for (const { headers } of makers(ran)) {
+          assert.match(
+            String(headers[keyName.toLowerCase()]),
+            /^"[0-9a-f-]{36}"$/u
+          );
+        }
+      }
+    );
+
+    test(
+      `${kind}: a call that the page sent again with the same ${keyName} has the same key again, and another one has its own`,
+      { skip },
+      async () => {
+        const make = (key: string, second: number): Entry => ({
+          ...withHeaders(MAKE, [KEY, { name: keyName, value: key }]),
+          startedDateTime: new Date(
+            Date.UTC(2026, 11, 14, 18, 0, second)
+          ).toISOString(),
+        });
+        const entries = [
+          withHeaders(SIGN_IN, [KEY]),
+          make("key-a", 2),
+          make("key-a", 3),
+          make("key-b", 4),
+        ];
+
+        const ran = await run(entries, LIVE);
+
+        assert.ok(ran.isPassed, ran.said);
+        // The refusal test also sends calls without sign-in.
+        const [first, again, other] = makers(ran)
+          .filter(({ headers }) => headers.authorization !== undefined)
+          .map(({ headers }) => headers[keyName.toLowerCase()]);
+        assert.match(String(first), /^[0-9a-f-]{36}$/u);
+        assert.equal(again, first);
+        assert.notEqual(other, first);
+      }
+    );
+  }
 
   test(
-    `${kind}: an Idempotency-Key that was recorded in quotes, as the standard writes it, is sent in quotes`,
+    `${kind}: a secret X- header is read from its variable, and without it nothing is sent`,
     { skip },
     async () => {
-      const ran = await run(
-        chainWith({
-          name: "idempotency-key",
-          value: '"992c7f4e-7223-4389-93e6-58cf282da066"',
-        }),
-        LIVE
-      );
+      const entries = chainWith({ name: "X-Session-Id", value: SESSION });
 
-      assert.ok(ran.isPassed, ran.said);
-      for (const { headers } of makers(ran)) {
-        assert.match(String(headers["idempotency-key"]), /^"[0-9a-f-]{36}"$/u);
-      }
-    }
-  );
-
-  test(
-    `${kind}: a call that the page sent again with the same Idempotency-Key has the same key again, and another one has its own`,
-    { skip },
-    async () => {
-      const make = (key: string, second: number): Entry => ({
-        ...withHeaders(MAKE, [KEY, { name: "Idempotency-Key", value: key }]),
-        startedDateTime: new Date(
-          Date.UTC(2026, 11, 14, 18, 0, second)
-        ).toISOString(),
+      const without = await run(entries, {
+        ...LIVE,
+        X_SESSION_ID: "MARKER",
+        SESSION_ID: "MARKER",
       });
-      const entries = [
-        withHeaders(SIGN_IN, [KEY]),
-        make("key-a", 2),
-        make("key-a", 3),
-        make("key-b", 4),
-      ];
+      const ran = await run(entries, {
+        ...LIVE,
+        QADADDY_X_SESSION_ID: "session-live",
+      });
 
-      const ran = await run(entries, LIVE);
-
+      assert.equal(without.isPassed, false);
+      assert.match(without.said, /\bQADADDY_X_SESSION_ID\b/u);
+      assert.deepEqual(without.calls, []);
+      assert.ok(!without.said.includes("MARKER"));
       assert.ok(ran.isPassed, ran.said);
-      // The refusal test also sends calls without sign-in.
-      const [first, again, other] = makers(ran)
-        .filter(({ headers }) => headers.authorization !== undefined)
-        .map(({ headers }) => headers["idempotency-key"]);
-      assert.match(String(first), /^[0-9a-f-]{36}$/u);
-      assert.equal(again, first);
-      assert.notEqual(other, first);
+      assert.ok(sentAs(ran, "X-Session-Id").includes("session-live"));
+      assert.ok(
+        !JSON.stringify([ran.calls, textOf(entries)]).includes(SESSION)
+      );
     }
   );
+
+  test(
+    `${kind}: an X- header with a name of odd signs that HTTP allows is one variable, and runs nothing`,
+    { skip },
+    async () => {
+      const name = `X-a'\`$&*!session`;
+
+      const ran = await run(chainWith({ name, value: "recorded" }), {
+        ...LIVE,
+        QADADDY_X_A_SESSION: "session-live",
+      });
+
+      assert.ok(ran.isPassed, ran.said);
+      assert.ok(sentAs(ran, name).includes("session-live"));
+      assert.equal(existsSync(nodePath.join(dir, RAN)), false);
+    }
+  );
+
+  // its helper makes the test without the recorded secrets
+  for (const [what, value] of Object.entries(kind === "refusal" ? {} : ODD)) {
+    test(
+      `${kind}: a secret X- header value with ${what} that is kept in the script is sent as it was recorded, and runs nothing`,
+      { skip },
+      async () => {
+        const ran = await run(
+          chainWith({ name: "X-Session-Id", value }),
+          { QADADDY_PASSWORD: "a" },
+          false
+        );
+
+        assert.ok(ran.isPassed, ran.said);
+        assert.deepEqual(sentAs(ran, "X-Session-Id"), [value]);
+        assert.equal(existsSync(nodePath.join(dir, RAN)), false);
+      }
+    );
+  }
 }
 
 test("refusal: a call that must be refused and the call of the second user have an Idempotency-Key of their own", async () => {

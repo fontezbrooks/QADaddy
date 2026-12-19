@@ -3,7 +3,7 @@
 `qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without the panel: as API tests, or as clicks in a browser. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
 > [!IMPORTANT]
-> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice` needs a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
+> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice` and the format `k6` need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
 
 1. Install it with Playwright, in the project that will hold the tests. API tests need no browser:
 
@@ -77,9 +77,10 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   ```sh
   npx qadaddy generate recordings/rooms.har.json > chain.spec.ts
   npx qadaddy generate recordings/rooms.har.json --format bash > chain.sh
+  npx qadaddy generate recordings/rooms.har.json --format k6 > load.ts
   ```
 
-  The formats are `playwright`, `typescript`, `bash`, `browser` and `refusals`.
+  The formats are `playwright`, `typescript`, `bash`, `browser`, `refusals` and `k6`. The last one is a [load test](outputs.md#as-a-load-test), for a test system only. `qadaddy run` does not start it: k6 does, with `k6 run load.ts`.
 
 `run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
 

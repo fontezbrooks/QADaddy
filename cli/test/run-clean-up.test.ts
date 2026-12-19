@@ -19,7 +19,7 @@ import { call } from "../../extension/test/unique-shared.ts";
 import { clicked, cli, makeProject, saved, write } from "./tool.ts";
 
 const FILE = "room.har.json";
-const FORMATS = ["playwright", "typescript", "bash"];
+const FORMATS = ["playwright", "typescript", "bash", "k6"];
 const ASSET_KEY = "4:DELETE";
 const ROOM_KEY = "5:DELETE";
 /** The same chain, and a delete of the record that was there before. */

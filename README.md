@@ -16,7 +16,7 @@ With `--browser` it opens a browser, repeats the clicks and the typing of the re
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice` needs a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice` and the format `k6` need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
 
 ```sh
 npx playwright install chromium
@@ -100,9 +100,18 @@ npx qadaddy generate recordings/rooms.har.json > rooms.spec.ts
 npx qadaddy generate recordings/rooms.har.json --format bash > rooms.sh
 npx qadaddy generate recordings/rooms.har.json --format browser > clicks.spec.ts
 npx qadaddy generate recordings/rooms.har.json --format refusals > refusals.spec.ts
+npx qadaddy generate recordings/rooms.har.json --format k6 > load.ts
 ```
 
-The formats are `playwright` (the default), `typescript`, `bash`, `browser` and `refusals`.
+The formats are `playwright` (the default), `typescript`, `bash`, `browser`, `refusals` and `k6`.
+
+`k6` is a load test: many users repeat the recorded chain at the same time, each with records of its own. Start it with [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) 2.0 or newer, which is not part of `qadaddy`:
+
+```sh
+QADADDY_LOAD_USERS=50 QADADDY_LOAD_TIME=2m QADADDY_PASSWORD='demo-password' k6 run load.ts
+```
+
+Without the first two variables it is 5 users for 30 seconds. The test fails when fewer than 99% of the calls are faster than 3 seconds, or when more than 1% of the checks fail. **Use a test system only**: it makes many real records. `DELETE` calls that are marked with "use as clean-up" delete them after each round, but not after Ctrl-C. For a site on another computer, name its host in `QADADDY_LOAD_HOST`, or nothing is sent.
 
 ## On every push
 

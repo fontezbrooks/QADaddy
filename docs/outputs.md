@@ -1,6 +1,6 @@
 # What QADaddy writes
 
-Choose one of the five above the script in the panel. The [steps in the README](../.github/README.md#use) lead there.
+Choose one of the six above the script in the panel. The [steps in the README](../.github/README.md#use) lead there.
 
 ## As a script: TypeScript or bash
 
@@ -157,6 +157,53 @@ The panel says how many of the recorded calls are tested, how many are the same 
 ![The panel with Refusal test chosen: boxes for the statuses that count as a refusal and for the calls not to check, a line that says how many calls are sent of each kind, and the command with a place for both accounts](panel-refusals.png)
 
 Which calls are tested and what counts as refused is in [extension/README.md](../extension/README.md#the-refusal-test).
+
+## As a load test
+
+Choose **Load test (k6)** to see what the site does when many users work at the same time. Each user repeats the recorded chain again and again: it signs in, makes its own clock and room, and adds one to the other.
+
+**Use it on a test system only.** It makes many real records and can bring a site down. Mark the `DELETE` calls with [Use as clean-up](../extension/README.md#clean-up-after-a-run), and each round deletes what it made.
+
+The script runs with [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) 2.0 or newer, a free tool of Grafana. QADaddy does not bring it along and does not start it. On a Mac, `brew install k6` gets it. Save the script as `load.ts` and start it:
+
+```sh
+QADADDY_PASSWORD='demo-password' k6 run load.ts
+```
+
+That is 5 users for 30 seconds. You change it when you start it, not in the script:
+
+```sh
+QADADDY_LOAD_USERS=50 QADADDY_LOAD_TIME=2m QADADDY_PASSWORD='demo-password' k6 run load.ts
+```
+
+| Variable | What it sets | Without it |
+| --- | --- | --- |
+| `QADADDY_LOAD_USERS` | How many users work at the same time | `5` |
+| `QADADDY_LOAD_TIME` | How long they start new rounds, such as `45s` or `2m` | `30s` |
+| `QADADDY_LOAD_LIMIT` | The time in which 99% of the calls need their answer, such as `500ms` | `3s` |
+| `QADADDY_LOAD_HOST` | The host you allow the test to go to, see below | this computer only |
+
+Use these and not the options `--vus` and `--duration` of k6. Those replace the plan in the script, and with it the time that the last rounds get for their clean-up.
+
+**It fails** with exit code 99 when fewer than 99% of the calls are faster than the limit, when more than 1% of the checks fail, or when no round passes. A step passes with a status from 200 to 299, or with the recorded one, when its answer has what later steps send. A step that fails ends its round, after the clean-up. It is named, for example `Step 08. GET /api/rooms/…: got 404.`, and the other rounds go on. k6 shows the times for each step under its method and path.
+
+**It asks before it goes to another computer.** When the address is not `localhost`, `127.0.0.1` or `::1`, it sends nothing until you name the host. Two hosts stand with a comma between them:
+
+```sh
+BASE_URL='https://test.example.com' QADADDY_LOAD_HOST=test.example.com QADADDY_PASSWORD='...' k6 run load.ts
+```
+
+**All users sign in with the same account.** A site that limits sign-ins can answer 429, and the round then ends at step 1. The production build of the demo site allows 3 sign-ins in 10 seconds. `AUTH_RATE_LIMIT=off` in front of `npm start` turns that off there.
+
+**What stays behind:**
+
+- Without clean-up, everything that the rounds made. The top of the script says how many records that is for each round.
+- With clean-up, nothing after a normal end: k6 waits for the last rounds. After **Ctrl-C** it stops at once, so each user can leave the records of one round. The same happens when a last round needs longer than 30 seconds for each of its calls.
+- A record whose create got no answer, and one that the site refuses to delete. The test names the second kind and fails.
+
+k6 sends [usage statistics](https://grafana.com/docs/k6/latest/set-up/usage-collection/) to Grafana when it runs. `K6_NO_USAGE_REPORT=true` in front of the command stops that.
+
+How a round works is in [extension/README.md](../extension/README.md#the-load-test).
 
 ## See which click made which call
 

@@ -79,7 +79,8 @@ const addressOf = (step: Step): string => {
 };
 const originOf = (step: Step): string => new URL(step.url).origin;
 
-const withoutQuery = (url: PlanPart[]): PlanPart[] => {
+/** The parts of an address in front of its query. */
+export const withoutQuery = (url: PlanPart[]): PlanPart[] => {
   const end = url.findIndex(
     (part) => typeof part === "string" && part.includes("?")
   );

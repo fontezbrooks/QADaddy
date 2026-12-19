@@ -29,7 +29,7 @@ Needs Chrome 110 or newer, and Node 22.18 or newer to build it. The extension as
    - `step N URL path ← step M response .data.id` (the room id)
    - `step N body .assetId ← step K response .data.id` (the clock id)
    - `step N header "X-CSRF-Token" ← step J response .data.csrfToken`, once for each of the three writes
-9. Choose **TypeScript**, **bash** or **Playwright test**, click **Copy**, and save the script as `chain.mts`, `chain.sh` or, in the test folder of a Playwright project, `chain.spec.ts`. For the other two see [The browser test](#the-browser-test) and [The refusal test](#the-refusal-test).
+9. Choose **TypeScript**, **bash** or **Playwright test**, click **Copy**, and save the script as `chain.mts`, `chain.sh` or, in the test folder of a Playwright project, `chain.spec.ts`. For the other three see [The browser test](#the-browser-test), [The refusal test](#the-refusal-test) and [The load test](#the-load-test).
 10. Run it with the command shown above the script. The password is redacted, so pass it in. The script signs in by itself and takes the CSRF token from its own `GET /api/csrf` call:
 
 ```sh
@@ -61,8 +61,8 @@ Run it again: you get a second clock and a second room with new ids.
 | A request struck through | A step the script cannot replay: a Next.js Server Action, a Next.js page fetch (`?_rsc=...`) or another call answered with `text/x-component`. The reason is written next to it, and the script leaves it out. It keeps its number, so the numbers in the panel and in the script agree. |
 | "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
-| Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults, and a saved file holds them too. It is ticked and locked after you open a file whose secrets were removed, because there is nothing to show. |
-| TypeScript, bash, Playwright test, Browser test, Refusal test | What to write. TypeScript is the default. You can change it after recording. |
+| Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults, and a saved file holds them too. The load test never holds them. It is ticked and locked after you open a file whose secrets were removed, because there is nothing to show. |
+| TypeScript, bash, Playwright test, Browser test, Refusal test, Load test (k6) | What to write. TypeScript is the default. You can change it after recording. |
 | Fields not to check | Shown for the Playwright test and the browser test. Paths of response fields that the test does not check, separated by commas, as a failure prints them: `data.image, data[].url`. See [Field checks](#field-checks). |
 | Statuses that count as a refusal, Calls not to check | Shown for the refusal test. See [The refusal test](#the-refusal-test). |
 | The line above the script | The name to save the script as, what it needs, and the command that runs it, with a place for each variable that must be set. |
@@ -100,7 +100,7 @@ While a page loads, the events the panel has not fetched yet are in the page's `
 
 ## What the script contains
 
-This is for the three outputs that send the calls themselves. Where the Playwright test differs, [its own section](#the-playwright-test) says how. The browser test leaves the calls to the page: [see there](#the-browser-test).
+This is for the three outputs that send the calls themselves. Where the Playwright test differs, [its own section](#the-playwright-test) says how. The browser test leaves the calls to the page: [see there](#the-browser-test). The load test sends the same calls as the TypeScript script, and [its section](#the-load-test) says what is different.
 
 - **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded, and for the page when its API is on another address) and one variable per secret header: `QADADDY_AUTHORIZATION`, `QADADDY_COOKIE`, `QADADDY_APIKEY`... (see [Request headers](#request-headers)). When two addresses were sent different values, each has its own: `QADADDY_AUTHORIZATION_2` is for `BASE_URL_2`. Each can be overridden with an environment variable of the same name. Every variable whose value goes to the site begins with `QADADDY_`, so that a script never sends something else your computer has set, such as a `GITHUB_TOKEN`. Scripts and tests you already have keep working as they are, with the old names without `QADADDY_`. A script you make new, a `qadaddy run` and the secrets of a workflow need the new names: put `QADADDY_` in front of each name you set today, but not of `BASE_URL`. A header that is linked to an earlier response gets no variable.
 - **Secrets in a query string, a JSON body or a form.** A query parameter, a JSON body field, or a field of a form-encoded (`application/x-www-form-urlencoded`) or multipart body whose name contains `password`, `passwd`, `passphrase`, `passcode`, `pwd`, `secret`, `token`, `credential`, `api_key`, `access_key` or `private_key` (any case, `apiKey` too) becomes a variable named after it, with `QADADDY_` in front: `password` gives `QADADDY_PASSWORD`, `newPassword` gives `QADADDY_NEW_PASSWORD`, `{ "tokens": { "access": ... } }` gives `QADADDY_TOKENS_ACCESS`, the form field `user[password]` gives `QADADDY_PASSWORD`. Two different values under one name give `QADADDY_PASSWORD` and `QADADDY_PASSWORD_2`. A linked value is never treated as a secret, and only non-empty strings are, so `max_tokens: 1024` stays as recorded in JSON (a form has no numbers, so there `max_tokens=5` becomes a variable). In a form-encoded body the value you supply is percent-encoded for you; in a multipart body it is sent as typed. Uploaded files are not searched. The match is on the name alone: a secret under a plain name such as `key` or `pin` is not caught.
@@ -171,7 +171,7 @@ A room that must have a name of its own can be created once. The second run send
 - **What is never offered:** ids, secrets, links, numbers, dates, `true` and `false`, what you chose from a list or with a radio button, and everything in the call that signs in. A call that sends a password counts as one, so the name in a sign-up form is not offered either. Nor is a value that also stands where no ending can be put, such as a header, or a body that is neither JSON nor a form: a test must not fail because only half of its values changed. Text typed into a rich text editor is not recorded as typed, so it is not offered when there are clicks.
 - **Length:** the value gets up to 15 characters longer, for the second user of the refusal test up to 17. When a field has a limit, the site can refuse it. Record a shorter name then.
 - **An address** stays valid. Many mail servers bring `jane+anything@` to the mailbox of `jane@`, but a site can refuse the plus sign.
-- **Where it works:** TypeScript, bash, the Playwright test and the refusal test, in which the second user gets an ending of its own. The browser test does not follow the ticks and types what you typed: it finds rows and buttons by the names in the recording.
+- **Where it works:** TypeScript, bash, the Playwright test, the refusal test, in which the second user gets an ending of its own, and the load test, in which each round of each user gets a longer one (`qadaddy-1be2ab83-03dd`, up to 22 characters with the space). The browser test does not follow the ticks and types what you typed: it finds rows and buttons by the names in the recording.
 - The ticks are saved with the recording, so `qadaddy run` and `qadaddy generate` follow them. An older version opens the file too, and sends the recorded values.
 
 ## Clean-up after a run
@@ -195,8 +195,8 @@ Otherwise the box is off, and the reason stands next to it. When you untick a li
 - A call that fails does not stop the next one. The message names it, such as `Not deleted: step 6, DELETE /api/rooms/0190a7c4-…, got 500.`, and the run fails.
 - The first failure of the chain stays the failure of the run, and its exit code stays. What was not deleted is told beside it.
 - The newest session and the newest token of the run are used.
-- The bash script also cleans up once after Ctrl-C. `qadaddy run` does too, through Playwright. The TypeScript script does not.
-- With `--twice` each of the two runs cleans up after itself.
+- The bash script also cleans up once after Ctrl-C. `qadaddy run` does too, through Playwright. The TypeScript script and the load test do not.
+- With `--twice` each of the two runs cleans up after itself. In the load test each round does.
 
 **What stays behind:** a record whose id never came back, because the create got no answer or bash was stopped during it. Only calls with the method `DELETE` can be ticked, not a delete by `POST` or GraphQL. The browser test and the refusal test do not follow the mark.
 
@@ -424,6 +424,18 @@ A call is recognised by its method, address and path, for GraphQL also by its op
 
 **What Playwright stores.** A trace holds everything, the password too. The HTML report shows what was typed, so the test types secrets in a way that does not show there, and empties those fields before Playwright writes down what a failed page shows. If the page itself shows a secret, it can be in `test-results/`.
 
+## The load test
+
+A script for k6, written from the same plan as the TypeScript script. How to start it, when it fails and what stays behind is in [docs/outputs.md](../docs/outputs.md#as-a-load-test).
+
+- **One round of one user is the whole recorded chain:** the sign-in, the steps with the ids of this round, then the calls marked with [Use as clean-up](#clean-up-after-a-run). Each round starts with an empty cookie jar for each address and has its own ids, tokens, endings and idempotency keys. Nothing is shared between users. After each round a user waits one second.
+- **A step passes** with a status from 200 to 299 or with the recorded one, and when its answer holds each value that a later step sends. It does not check the fields of the answers, as the Playwright test does.
+- **Redirects are not followed.** The recording has the call behind a redirect as a step of its own.
+- **A step that fails ends its round.** The clean-up of that round still runs. The failure is a failed check, and the message has the number, the method, the path without its query and the status, never the answer or a secret. An id that a step returned has a placeholder there.
+- **The end of the time:** no new round starts. Rounds under way get 30 seconds, with a clean-up 30 seconds for each call, to finish. After that, and after Ctrl-C, k6 cuts them off, and the code that deletes does not run.
+- **The lock** looks at every address of the chain, `BASE_URL_2` too, after your variables are read.
+- **k6 before 2.0** sends no cookie marked `Secure` to `http://localhost`, so a sign-in on this computer can fail there.
+
 ## How links are found
 
 For every request, the recorder looks at each URL path segment, each query parameter value, each field of a JSON body, each field of a form-encoded or multipart body, and each request header except `Cookie`, `Origin`, `Referer`, `Host` and `Content-Length`. If an earlier response's JSON holds exactly the same value, that is a link. For a header such as `Authorization: Bearer abc123def456`, the part after the scheme word is compared, and the script puts the word back. When several earlier responses hold it, the earliest one wins, because that is the step that created it.
@@ -459,7 +471,7 @@ The end-to-end check against the demo site is in `demo/`: it builds the site, ge
 npm ci && cd demo && npm install && npm test
 ```
 
-The same command runs the panel's own tests (`demo/tests/panel*.spec.ts`) and those of the recorded clicks (`demo/tests/clicks*.spec.ts`), presses without a click (`demo/tests/presses.spec.ts`), the way elements are found (`demo/tests/locators.spec.ts`) and the browser test (`demo/tests/browser*.spec.ts` and `demo/tests/timing.spec.ts`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed.
+The same command runs the panel's own tests (`demo/tests/panel*.spec.ts`) and those of the recorded clicks (`demo/tests/clicks*.spec.ts`), presses without a click (`demo/tests/presses.spec.ts`), the way elements are found (`demo/tests/locators.spec.ts`) and the browser test (`demo/tests/browser*.spec.ts` and `demo/tests/timing.spec.ts`): they load the built `panel.html` in Chromium with a stand-in for `chrome.devtools`, and are skipped when no Chromium is installed. `demo/tests/cli-load-test.spec.ts` starts a small load test of the demo site with the real k6, and is skipped when no k6 is installed. The other tests of the load test run the script in Node, with a stand-in for k6 (`test/k6-stand-in.ts`).
 
 ## Files
 
@@ -477,7 +489,8 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/plan.ts`: works out what a script needs, and each step in words, with `lib/plan-fields.ts` (the fields of a request and the names of their variables) and `lib/run-command.ts` (how a script is run)
 - `lib/typed-values.ts`: which values were typed and where each is sent, with `lib/typed-texts.ts` (the texts of the requests) and `lib/endings.ts` (where the ending goes in a text)
 - `lib/codegen.ts`, `lib/bash.ts`: write the TypeScript script and the bash script, with `lib/shell.ts` (quoting for bash)
-- `lib/clean-up.ts`: which `DELETE` calls can run as clean-up, and why the others cannot, with `lib/clean-up-plan.ts` (what each needs from the answers of the run), `lib/clean-up-code.ts` (the clean-up of the TypeScript script and the Playwright test) and `lib/clean-up-bash.ts` (the one of the bash script)
+- `lib/k6.ts`: writes the load test
+- `lib/clean-up.ts`: which `DELETE` calls can run as clean-up, and why the others cannot, with `lib/clean-up-plan.ts` (what each needs from the answers of the run), `lib/clean-up-code.ts` (the clean-up of the TypeScript script, the Playwright test and the load test) and `lib/clean-up-bash.ts` (the one of the bash script)
 - `lib/calls.ts`: which recorded calls are equal, and how the browser test tells calls with one name apart
 - `lib/records.ts`: the variables of the browser test for records that were there before
 - `lib/timers.ts`: which recorded calls came from a timer of the page

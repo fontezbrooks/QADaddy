@@ -40,7 +40,7 @@ import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
 const USAGE =
-  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|browser|refusals], or qadaddy run [--browser|--refusals|--twice] <file...> [-- <Playwright options>]";
+  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals], or qadaddy run [--browser|--refusals|--twice] <file...> [-- <Playwright options>]";
 const HELP = `${USAGE}
 
   run               sends the recorded calls as API tests
@@ -51,6 +51,8 @@ const HELP = `${USAGE}
                     That last one needs a second account, in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2. A call that is not refused does its work,
                     so use a test system only, with accounts made for testing.
   generate          prints the test or script and runs nothing
+    --format k6     prints a load test that you start yourself, with k6 run. In it many users send the recorded calls at the same time
+                    and make real records, so use a test system only.
 
 A run ends with 0 when all tests pass, 1 when one fails, and 2 when the command itself is wrong.`;
 // Playwright ends with 1 when a test fails
@@ -183,7 +185,7 @@ const generate = (args: string[]): void => {
   }
   if (!isFormat(values.format)) {
     throw new Error(
-      `Unknown format "${values.format}". Use playwright, typescript, bash, browser or refusals.`
+      `Unknown format "${values.format}". Use playwright, typescript, bash, k6, browser or refusals.`
     );
   }
   const { text, recording } = readScript(file, values.format);

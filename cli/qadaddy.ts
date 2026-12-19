@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -36,11 +37,12 @@ import type { RefusalTest } from "../extension/lib/refusal-test.ts";
 import { shellQuote } from "../extension/lib/shell.ts";
 import type { PlannedBase, Recording } from "../extension/lib/types.ts";
 import { cleanUpNotes } from "./calls.ts";
+import { writeCi } from "./ci.ts";
 import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
 const USAGE =
-  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals], or qadaddy run [--browser|--refusals|--twice] <file...> [-- <Playwright options>]";
+  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals], or qadaddy run [--browser|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
 const HELP = `${USAGE}
 
   run               sends the recorded calls as API tests
@@ -53,6 +55,8 @@ const HELP = `${USAGE}
   generate          prints the test or script and runs nothing
     --format k6     prints a load test that you start yourself, with k6 run. In it many users send the recorded calls at the same time
                     and make real records, so use a test system only.
+  ci                writes a workflow for GitHub Actions that runs the recordings on each push and once a day. It sends nothing,
+                    and it never writes over a file. Each run makes real records, so use a test system only.
 
 A run ends with 0 when all tests pass, 1 when one fails, and 2 when the command itself is wrong.`;
 // Playwright ends with 1 when a test fails
@@ -618,6 +622,30 @@ const run = async (args: string[]): Promise<void> => {
   process.exitCode = code;
 };
 
+// ---------- ci ----------
+
+/** Writes the workflow for the recordings. All of them are read before anything is written. */
+const ci = (args: string[]): void => {
+  const { positionals: files } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {},
+  });
+  if (files.length === 0) {
+    throw new Error(USAGE);
+  }
+  const recordings = nameTests(files).map(({ file }) => ({
+    file,
+    recording: readScript(file, "playwright").recording,
+  }));
+  // The workflow has the files that links lead to, and its run names the tests after those.
+  nameTests(files.map((file) => realpathSync.native(file)));
+  writeCi(recordings);
+  for (const { file, recording } of recordings) {
+    sayCleanUp(file, recording, "playwright");
+  }
+};
+
 // ---------- start ----------
 
 /** Says in one line what is wrong. */
@@ -637,6 +665,8 @@ try {
     generate(args);
   } else if (command === "run") {
     await run(args);
+  } else if (command === "ci") {
+    ci(args);
   } else {
     throw new Error(USAGE);
   }

@@ -1,7 +1,7 @@
 // What the command line tool says when it is called in a wrong way, and its help.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -10,7 +10,7 @@ import { get, listOf, parse, recordOf } from "../../extension/test/helpers.ts";
 import { FIXTURES, makeProject, cli, write, saved, clicked } from "./tool.ts";
 
 const USAGE =
-  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|k6\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\]\n$/u;
+  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|k6\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\], or qadaddy ci <file\.\.\.>\n$/u;
 /** A recording of step 1, when the clicks had no locators yet. */
 const withoutLocators = (): string => {
   const log = recordOf(get(parse(clicked()), "log"), "the log");
@@ -39,7 +39,7 @@ test("the help says what each command sends, and that refusal tests belong on a 
     assert.match(`${stdout.split("\n")[0]}\n`, USAGE);
     assert.match(
       stdout,
-      /--twice .*two times.*test system only.*--refusals .*must refuse.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2.*test system only, with accounts made for testing/su
+      /--twice .*two times.*test system only.*--refusals .*must refuse.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2.*test system only, with accounts made for testing.*\n {2}ci .*GitHub Actions.*sends nothing.*never writes over a file.*test system only/su
     );
   }
 });
@@ -56,6 +56,12 @@ const WRONG: Wrong[] = [
   ["generate without a file", ["generate"], USAGE],
   ["generate with two files", ["generate", "a.har.json", "b.har.json"], USAGE],
   ["run without a file", ["run"], USAGE],
+  ["ci without a file", ["ci"], USAGE],
+  [
+    "ci with an option to write over a file, which there is not",
+    ["ci", "--force", "a.har.json"],
+    /^qadaddy: .*--force.*\n$/u,
+  ],
   ["run with Playwright options only", ["run", "--", "--headed"], USAGE],
   [
     "an unknown format",
@@ -161,7 +167,7 @@ const WRONG: Wrong[] = [
     ["run", "--browser", "clicks.har.json", "folder/clicks.har.json"],
     /would both become clicks\.spec\.ts/u,
   ],
-  ...["generate", "run"].flatMap((command): Wrong[] => [
+  ...["generate", "run", "ci"].flatMap((command): Wrong[] => [
     [
       `${command}: a file that is missing`,
       [command, "recordings/*.har.json"],
@@ -193,16 +199,18 @@ const WRONG: Wrong[] = [
       /^qadaddy: left-out\.har\.json: There are no requests to replay in this file\.\n$/u,
     ],
   ]),
-  [
-    "run: a wrong file after a good one",
-    ["run", "a.har.json", "not.har.json"],
-    /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/u,
-  ],
-  [
-    "run: two files of one name",
-    ["run", "a.har.json", "folder/a.har.json"],
-    /^qadaddy: a\.har\.json and folder\/a\.har\.json would both become a\.spec\.ts\. Rename one\.\n$/u,
-  ],
+  ...["run", "ci"].flatMap((command): Wrong[] => [
+    [
+      `${command}: a wrong file after a good one`,
+      [command, "a.har.json", "not.har.json"],
+      /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/u,
+    ],
+    [
+      `${command}: two files of one name`,
+      [command, "a.har.json", "folder/a.har.json"],
+      /^qadaddy: a\.har\.json and folder\/a\.har\.json would both become a\.spec\.ts\. Rename one\.\n$/u,
+    ],
+  ]),
   [
     "run: names that differ only in case or in signs",
     ["run", "my room.har.json", "folder/My-Room.har"],
@@ -213,6 +221,7 @@ const WRONG: Wrong[] = [
 for (const [reason, args, message] of WRONG) {
   test(`${reason}: one line, code 2, and nothing is written`, async () => {
     const folder = makeProject();
+    mkdirSync(path.join(folder, ".git"));
     const leftOut = fromHar(
       readFileSync(path.join(FIXTURES, "demo-action-chain.har.json"), "utf-8")
     ).entries.filter(({ request }) => request.url.includes("_rsc"));
@@ -247,6 +256,7 @@ for (const [reason, args, message] of WRONG) {
     assert.deepEqual([code, stdout], [2, ""], stderr);
     assert.match(stderr, message);
     assert.equal(existsSync(path.join(folder, ".qadaddy")), false);
+    assert.equal(existsSync(path.join(folder, ".github")), false);
   });
 }
 

@@ -3,7 +3,7 @@
 `qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without the panel: as API tests, or as clicks in a browser. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
 > [!IMPORTANT]
-> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice` and the format `k6` need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
+> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, the format `k6` and `qadaddy ci` need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
 
 1. Install it with Playwright, in the project that will hold the tests. API tests need no browser:
 
@@ -86,50 +86,79 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
 
 ## On every push
 
-Commit `package.json`, `package-lock.json` and the recordings. `npm ci` in the file below then installs the same version of `qadaddy` as you have.
+1. Write the workflow for GitHub Actions, in the repository that holds the recordings:
 
-This file, saved as `.github/workflows/api-tests.yml`, runs the recordings with GitHub Actions on each push:
+   ```sh
+   npx qadaddy ci recordings/*.har.json
+   ```
+
+   It writes `.github/workflows/qadaddy.yml` and prints what the tests read:
+
+   ```text
+   Wrote .github/workflows/qadaddy.yml. It runs on each push, each day at 05:17 UTC and by hand:
+     API test: recordings/rooms.har.json
+
+   Set this on GitHub first, in the repository under Settings, Secrets and variables, Actions:
+     Variable BASE_URL (recorded as http://localhost:3000)
+     Secret   QADADDY_PASSWORD
+   BASE_URL is the address of a test system that GitHub can reach, without a slash at the end. Each run makes real records there.
+
+   Then commit .github/workflows/qadaddy.yml, package.json, package-lock.json and the recordings.
+   ```
+
+2. Set these values on GitHub. The command does not do it: it sends nothing.
+3. Commit the files. `npm ci` in the workflow then installs the same version of `qadaddy` as you have.
+
+It never writes over a file. When the workflow is there already, it changes nothing and ends with 2. To add a recording later, add its line and its variables by hand, or move the file away and run the command again. A recording outside the repository is refused, because GitHub would not have it.
+
+**When it runs.** On each push, once a day, and by hand with **Run workflow** under **Actions**. It has no run for pull requests from forks, which get no secrets.
+
+- The time of day is the line `cron` in the file, in UTC: first the minute, then the hour. GitHub can be late, mostly at the start of an hour.
+- The daily run and the button work only when the file is on the default branch. In a public repository GitHub stops the daily run after 60 days without activity.
+- A push by Dependabot gets no secrets of Actions, so its run stops and names them. Set them under **Dependabot** too, or take its branches out: `push: { branches-ignore: ["dependabot/**"] }`.
+
+**What it runs.** The API test, and the browser test as a job of its own when a recording has clicks in it. One run at a time, and the browser test after the API test, because they use the same test system.
+
+- **A value that is not set:** the job names it and sends nothing.
+- **Records:** each run creates them, also the daily one. The command says how many stay behind, as far as the recording shows it. Calls with the mark **Use as clean-up** [delete them again](../extension/README.md#clean-up-after-a-run), but only in the API test.
+- **Two recordings that count their addresses in another order,** such as one of a page with its API elsewhere and one of the page alone, cannot share a job. The command says so and writes nothing. Write the workflow for one of them, and copy a job for the other.
+- **A variable that a test can do without,** such as `QADADDY_ROOM_ID` in a browser test, is not in the file. Add it under `env:`, next to the others.
+- **A recording that begins after the sign-in** needs a live session in `QADADDY_COOKIE`, and that one runs out. Record from the sign-in page.
+
+**After a failure.** The summary of the run names the test and the step, with what came back. It is not shown at a line of your code, because the test file is made new in each run and is not in the repository. The results are also kept for 7 days as a JUnit file, under **Artifacts**.
+
+> [!WARNING]
+> The JUnit file holds what the run prints, so also the server's answer to a call it refused. Everyone who can read the repository can download it. When the repository is public, that is everyone who is signed in to GitHub.
+
+**The HTML report** is not uploaded, because it can hold the headers of a call that got no answer, cookies and tokens too. To have it all the same, in a private repository, write `--reporter=list,github,junit,html` in the job, copy its last step, and change two lines in the copy. When the project is in a folder of the repository, that folder goes in front, as in `shop/playwright-report/`:
 
 ```yaml
-name: API tests
-on: push
-jobs:
-  api:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - run: npx qadaddy run recordings/*.har.json
-        env:
-          BASE_URL: ${{ vars.BASE_URL }}
-          QADADDY_PASSWORD: ${{ secrets.QADADDY_PASSWORD }}
+name: report
+path: playwright-report/
 ```
 
-For the browser tests, save this as `.github/workflows/browser-tests.yml`. The step before the run installs the browser and what it needs on Linux:
+**Add the other checks.** They are not in the file, because they send calls that should be refused, or many more calls:
 
-```yaml
-name: Browser tests
-on: push
-jobs:
-  browser:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npx qadaddy run --browser recordings/*.har.json
-        env:
-          BASE_URL: ${{ vars.BASE_URL }}
-          QADADDY_PASSWORD: ${{ secrets.QADADDY_PASSWORD }}
+- **`--refusals`:** copy the job `api`. In the copy, change `api` in the first line to `refusals`, and `api-test` to `refusals-test` in all three places. Put `--refusals` behind `npx qadaddy run`, and the second account under `env:`. A line `needs: api`, or `needs: browser` when there is that job, lets it wait for its turn.
+
+  ```yaml
+  QADADDY_EMAIL_2: ${{ secrets.QADADDY_EMAIL_2 }}
+  QADADDY_PASSWORD_2: ${{ secrets.QADADDY_PASSWORD_2 }}
+  ```
+
+- **`--twice`:** put it behind `npx qadaddy run` in the job `api`. Each run then creates its records twice. The JUnit file is the one of the second run.
+- **The [load test](outputs.md#as-a-load-test)** is better started by hand: on each push it would make many records.
+
+**With tests of your own.** There is no `playwright.config.ts` in what the command writes: `qadaddy run` does not use one. When you keep the tests as files instead, with `generate`, these lines in your own config do the same as `qadaddy run`. Two tests then never use the test system at the same time, and no trace holds the password:
+
+```ts
+workers: 1,
+use: { trace: "off" },
 ```
 
-Both values must be set. Without `BASE_URL` the run fails with `Invalid URL`. Set them in the repository under **Settings**, **Secrets and variables**, **Actions**: `QADADDY_PASSWORD` as a secret and `BASE_URL` as a variable. `BASE_URL` has to be an address that GitHub can reach, so not `localhost`, and a test system, because each run creates real records. With **Use as clean-up** [it deletes them again](../extension/README.md#clean-up-after-a-run).
+Workflows that you copied from an older version of this page (`api-tests.yml`, `browser-tests.yml`) run the same tests a second time. Remove them.
 
-These workflows have not run on GitHub yet. Their commands were tried in a clean folder on a Mac, except `--with-deps`, which is for Linux.
+The written workflow has not run on GitHub yet. Its commands were tried one after the other in a new project on a Mac, except `--with-deps`, which is for Linux.
 
 ## Without npm
 

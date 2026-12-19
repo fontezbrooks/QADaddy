@@ -20,6 +20,7 @@ import {
   fieldKey,
   secretFields,
   nameSecrets,
+  piecesOf,
 } from "./plan-fields.ts";
 import type { SecretAt } from "./plan-fields.ts";
 import { RUN, runCommand, runIntro, inComment } from "./run-command.ts";
@@ -39,6 +40,7 @@ import type {
   SentStep,
   Step,
   Target,
+  TypedValue,
 } from "./types.ts";
 
 export {
@@ -48,6 +50,7 @@ export {
   JS_IDENTIFIER,
   pathKey,
   planBody,
+  piecesOf,
   fieldVariable,
   fieldKey,
   requestFields,
@@ -56,7 +59,7 @@ export {
   jsAccess,
   label,
 } from "./plan-fields.ts";
-export type { SecretAt } from "./plan-fields.ts";
+export type { PiecesAt, SecretAt } from "./plan-fields.ts";
 export {
   LOWEST_NODE,
   RUN,
@@ -128,6 +131,13 @@ const NEW_KEY = "IDEMPOTENCY_KEY";
 /** Why a script makes such a key itself, for a comment. */
 export const NEW_IN_EACH_RUN =
   "New in each run: to the recorded key the site gives the recorded answer again, or it refuses the call.";
+
+/** The variable for the ending that is put behind the ticked values. */
+const ENDING = "ENDING";
+/** What a script says of it, for a comment and for a message. */
+export const ENDING_COMMENT =
+  "New in each run, and put behind the typed values that are ticked: so a name that must be unique is.";
+export const ENDING_MESSAGE = "This run marks its test data with";
 
 const originOf = (step: Pick<Step, "url">): string => new URL(step.url).origin;
 const isLeftOut = (step: Pick<Step, "leftOut">): boolean =>
@@ -441,8 +451,10 @@ type HeaderLink = Extract<Link, { where: "header" }>;
 export const buildPlan = (
   allSteps: Step[],
   allLinks: Link[],
-  redact: boolean
+  redact: boolean,
+  typed: TypedValue[] = []
 ): Plan => {
+  const ticked = typed.filter(({ isTicked }) => isTicked);
   const steps = withoutLeftOut(allSteps);
   const links = allLinks.filter(
     ({ toStep, fromStep }) =>
@@ -562,6 +574,7 @@ export const buildPlan = (
     }
     const secretAt: SecretAt = (where, at) =>
       variables.get(fieldKey(index, where, at));
+    const piecesAt = piecesOf(ticked, index);
     const base = baseOf(step);
     const { cookie } = base;
     const recorded = step.headers.flatMap((header, at): PlannedHeader[] => {
@@ -612,12 +625,12 @@ export const buildPlan = (
       base: base.name,
       jar: base.jar?.name ?? null,
       hidden: expected(hidden[index], "a reason or null for each step"),
-      url: urlParts(step, stepLinks, secretAt),
+      url: urlParts(step, stepLinks, secretAt, piecesAt),
       headers: lacksCookie
         ? [...recorded, { name: "Cookie", secret: cookie }]
         : recorded,
       notSent,
-      body: planBody(step, stepLinks, secretAt),
+      body: planBody(step, stepLinks, secretAt, piecesAt),
     };
   });
   // A secret in a URL must be percent-encoded, and the URL must then stay out of error messages.
@@ -647,6 +660,7 @@ export const buildPlan = (
     blocked,
     hasUrlSecret,
     needsUrlencode: hasUrlSecret || fillsForm || fillsQuery,
+    ending: ticked.length > 0 ? ENDING : "",
   };
 };
 

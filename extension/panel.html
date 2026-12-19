@@ -159,6 +159,7 @@
       #saved:empty,
       #redact-note:empty,
       #clicks-note:empty,
+      #typed-note:empty,
       #browser-note:empty,
       #statuses-error:empty {
         display: none;
@@ -239,6 +240,15 @@
     <ul id="links"></ul>
     <ul id="unlinked"></ul>
     <p id="note" class="error" role="status" aria-live="polite"></p>
+
+    <h2>Typed values</h2>
+    <p class="muted">
+      Tick a value that must be unique, such as a name: each run sends it with a
+      new ending, the same one at every place. The browser test does not follow
+      the ticks.
+    </p>
+    <p id="typed-note" class="muted"></p>
+    <ul id="typed"></ul>
 
     <h2>Script</h2>
     <div class="output-bar">

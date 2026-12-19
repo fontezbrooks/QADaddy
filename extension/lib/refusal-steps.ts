@@ -38,11 +38,11 @@ const CODE_FIELD = /code|otp|pin|ticket|nonce|sess|sid$|hash|sig|^t$/iu;
 export const SIGN_OUT = /(?:log|sign)[-_]?(?:out|off)\b/iu;
 // A header that can say who is calling.
 const IDENTITY = /auth|key|token|session|secret|jwt|credential/iu;
-const ACCOUNT_FIELD =
+export const ACCOUNT_FIELD =
   /^(?:e-?mail(?:_?address)?|user(?:_?(?:name|id|email))?|login(?:_?(?:id|name|email))?|identifier|account(?:_?name)?|phone(?:_?number)?)$/iu;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 const DIGITS = /^\d+$/u;
-const isIdName = (name: string): boolean =>
+export const isIdName = (name: string): boolean =>
   /(?:^|[_-])(?:id|uuid|guid|gid)s?$/iu.test(name) ||
   /[a-z](?:Id|ID|Uuid|UUID|Guid)s?$/u.test(name);
 const lastName = (path: JsonPath): string =>

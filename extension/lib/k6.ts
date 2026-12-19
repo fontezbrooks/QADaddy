@@ -135,12 +135,19 @@ const nameOf = (step: PlannedStep, index: number, plan: Plan): string => {
     .trim();
 };
 
+/**
+ * The jar of an address in the script. Each address has its own, as in the TypeScript script: k6 sends a cookie to every port of a host, so
+ * two sites on one test computer would get the sessions of each other.
+ */
+const jarOf = (jar: string | null): string =>
+  jar?.toLowerCase() ?? "new http.CookieJar()";
+
 /** What call() gets in front of the request. Without a jar of its own, a call starts with an empty one. */
 const countedAs = (
   step: Exclude<PlannedStep, { leftOut: string }>,
   name: string
 ): string =>
-  `{ name: ${JSON.stringify(name)}, recorded: ${step.status}, jar${step.jar === null ? ": new http.CookieJar()" : ""} }`;
+  `{ name: ${JSON.stringify(name)}, recorded: ${step.status}, jar: ${jarOf(step.jar)} }`;
 
 const asText = (expression: string): string => `String(${expression})`;
 
@@ -369,7 +376,7 @@ export const generateK6 = (
   const chain = plan.steps.flatMap((step, index) =>
     stepLines(step, index, plan, cleaning)
   );
-  const hasJar = plan.sent.some(({ jar }) => jar !== null);
+  const jars = new Set(plan.sent.flatMap(({ jar }) => jar ?? []));
   return [
     ...head(steps, plan, cleaning).map((line) => `// ${line}`),
     "import { check, sleep } from 'k6';",
@@ -395,7 +402,7 @@ export const generateK6 = (
     ...(cleans ? [...keptHelpers(cleaning, UNUSABLE), ...REMOVE] : []),
     "// One round of one user: the recorded chain. Nothing in it is shared with another round or another user.",
     "async function round(): Promise<void> {",
-    ...(hasJar ? ["  const jar = new http.CookieJar();"] : []),
+    ...[...jars].map((jar) => `  const ${jarOf(jar)} = ${jarOf(null)};`),
     ...[...tsEnding(plan, undefined, ENDING_CHARS), ...tsNewValues(plan)].map(
       (line) => `  ${line}`
     ),

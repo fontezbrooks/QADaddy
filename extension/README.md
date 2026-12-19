@@ -57,6 +57,7 @@ Run it again: you get a second clock and a second room with new ids.
 | "Chrome did not deliver its response body" | The page moved on right after the call, so Chrome dropped the answer. The call is replayed, but no later step can take a value from it. |
 | Detected links | Each ticked link replaces a recorded value with the value from an earlier response. Untick a link that is wrong and that value stays as recorded. |
 | Typed values | Text that you typed and that a call sends in its body, each with a tick box. Off until you tick it. A ticked value gets an ending that is new in each run, so a name that must be unique works again. See [Unique test data](#unique-test-data). |
+| Use as clean-up | On each recorded `DELETE`. Off until you tick it. The script then sends the call after the last step, also when a step failed. When that is not safe, the box is off and the reason stands next to it. See [Clean-up after a run](#clean-up-after-a-run). |
 | A request struck through | A step the script cannot replay: a Next.js Server Action, a Next.js page fetch (`?_rsc=...`) or another call answered with `text/x-component`. The reason is written next to it, and the script leaves it out. It keeps its number, so the numbers in the panel and in the script agree. |
 | "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
@@ -173,9 +174,37 @@ A room that must have a name of its own can be created once. The second run send
 - **Where it works:** TypeScript, bash, the Playwright test and the refusal test, in which the second user gets an ending of its own. The browser test does not follow the ticks and types what you typed: it finds rows and buttons by the names in the recording.
 - The ticks are saved with the recording, so `qadaddy run` and `qadaddy generate` follow them. An older version opens the file too, and sends the recorded values.
 
+## Clean-up after a run
+
+Each run makes new records. To have them deleted again, also when a step fails, delete them at the end of the recording and tick **Use as clean-up** on those `DELETE` calls. They leave their place and run after the last step, in the recorded order, with the ids of this run. They keep their numbers.
+
+**It deletes only what the same run made.** QADaddy never guesses a delete address. A `DELETE` can be ticked only when all of this is true:
+
+- The id at the end of its address comes, through a ticked link, from the answer to a `POST` that was recorded with `201 Created`, and it is the id of the new record itself. An id from a list, from a read or from a create that answered 200 is not enough: that record can be an old one.
+- Nothing in the recording knew the id before that answer.
+- The address is the one of the `POST` with the id behind it, so `POST /rooms` and `DELETE /rooms/{id}`, or the same kind of record below one that the run made too, so `DELETE /rooms/{id}/assets/{id}` after `POST /assets`. After `POST /rooms/{id}/assets`, a `DELETE /assets/{id}` cannot be ticked, because the site can have added an old asset.
+- The call sends no other value that could name another record.
+- No later step needs its answer, or needs the record to be gone, such as a read that was recorded with 404.
+- The session is still there at the end: no later sign-out, sign-in or 401.
+
+Otherwise the box is off, and the reason stands next to it. When you untick a link later, the mark has no effect and the panel says so. A room that holds an asset: tick the `DELETE` of the room first.
+
+**In a run:**
+
+- A call is sent only when the run got its id, again with `201 Created`. A record that was never made is skipped.
+- A call that fails does not stop the next one. The message names it, such as `Not deleted: step 6, DELETE /api/rooms/0190a7c4-…, got 500.`, and the run fails.
+- The first failure of the chain stays the failure of the run, and its exit code stays. What was not deleted is told beside it.
+- The newest session and the newest token of the run are used.
+- The bash script also cleans up once after Ctrl-C. `qadaddy run` does too, through Playwright. The TypeScript script does not.
+- With `--twice` each of the two runs cleans up after itself.
+
+**What stays behind:** a record whose id never came back, because the create got no answer or bash was stopped during it. Only calls with the method `DELETE` can be ticked, not a delete by `POST` or GraphQL. The browser test and the refusal test do not follow the mark.
+
+The marks are saved with the recording, so `qadaddy run` and `qadaddy generate` follow them. An older version opens the file too, and sends the calls at their recorded place.
+
 ## Saved recordings
 
-**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked, the typed values you ticked, the fields not to check, and the statuses and open calls of the refusal test. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all outputs are the same as before, byte for byte.
+**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked, the typed values you ticked, the calls you marked as clean-up, the fields not to check, and the statuses and open calls of the refusal test. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all outputs are the same as before, byte for byte.
 
 Record with a test account. The panel says on every save that names, email addresses and other values are still in the file.
 
@@ -284,7 +313,7 @@ Two things can hold secrets. They are off unless you ask for them after `--`:
 
 One file, `refusals.spec.ts`, with one `test(...)` that replays the chain as the Playwright test does, and next to its steps sends calls that the API must refuse. A run names every call that was let through.
 
-**These are calls that should not work.** One that is not refused does its work: it can change or delete something. So use a test system only, with accounts made for testing. The test uses only records that it has just made, with one exception: a setting that has an id of its own looks like a new record in a recording, so the test can change it. Each run leaves new records behind under both accounts, as any replay does.
+**These are calls that should not work.** One that is not refused does its work: it can change or delete something. So use a test system only, with accounts made for testing. The test uses only records that it has just made, with one exception: a setting that has an id of its own looks like a new record in a recording, so the test can change it. Each run leaves new records behind under both accounts. The mark **Use as clean-up** does not count in this test.
 
 **One thing is wrong at a time.** At each step the refused calls go out first, then the real call, then the same call by the second user with its own records. When the real call fails, its refusals prove nothing and the run fails at that step.
 
@@ -390,6 +419,7 @@ A call is recognised by its method, address and path, for GraphQL also by its op
 - It starts signed out. Record from the sign-in page. Otherwise the panel and the test say so.
 - A page at another address that a click led to: the click may be missing. The test waits 5 seconds for the page to come there by itself, and then opens the address.
 - Typed names are the same in each run. A field that must be unique fails in the second one.
+- The mark **Use as clean-up** does not count: the test presses the delete button where you pressed it, and deletes nothing after a failure.
 - The window has the size that Playwright gives it. A page that hides its menu in a smaller window can lack an element.
 
 **What Playwright stores.** A trace holds everything, the password too. The HTML report shows what was typed, so the test types secrets in a way that does not show there, and empties those fields before Playwright writes down what a failed page shows. If the page itself shows a secret, it can be in `test-results/`.
@@ -436,7 +466,7 @@ The same command runs the panel's own tests (`demo/tests/panel*.spec.ts`) and th
 Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` file for each `.ts` file, with the other three as they are.
 
 - `manifest.json`, `devtools.html`, `devtools.ts`: register the DevTools panel
-- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`. `panel-parts.ts` holds the elements of the page and the small parts of it
+- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`. `panel-parts.ts` holds the elements of the page and the small parts of it, `panel-clean-up.ts` the mark on a `DELETE`
 - `lib/recording.ts`: from a recording to its steps, links and scripts, and to and from a HAR file
 - `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again (`lib/recorder-locators.ts`) and for what an element is and how it is named (`lib/recorder-elements.ts`). The only code that runs there
 - `lib/actions.ts`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
@@ -446,7 +476,8 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/correlate.ts`: finds the links, and the values that only a left-out step returned
 - `lib/plan.ts`: works out what a script needs, and each step in words, with `lib/plan-fields.ts` (the fields of a request and the names of their variables) and `lib/run-command.ts` (how a script is run)
 - `lib/typed-values.ts`: which values were typed and where each is sent, with `lib/typed-texts.ts` (the texts of the requests) and `lib/endings.ts` (where the ending goes in a text)
-- `lib/codegen.ts`, `lib/bash.ts`: write the TypeScript script and the bash script
+- `lib/codegen.ts`, `lib/bash.ts`: write the TypeScript script and the bash script, with `lib/shell.ts` (quoting for bash)
+- `lib/clean-up.ts`: which `DELETE` calls can run as clean-up, and why the others cannot, with `lib/clean-up-plan.ts` (what each needs from the answers of the run), `lib/clean-up-code.ts` (the clean-up of the TypeScript script and the Playwright test) and `lib/clean-up-bash.ts` (the one of the bash script)
 - `lib/calls.ts`: which recorded calls are equal, and how the browser test tells calls with one name apart
 - `lib/records.ts`: the variables of the browser test for records that were there before
 - `lib/timers.ts`: which recorded calls came from a timer of the page

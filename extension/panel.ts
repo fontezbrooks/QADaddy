@@ -101,6 +101,13 @@ interface State {
 const NO_MESSAGE: Message = { text: "", isError: false };
 const REPEATED_ROWS =
   'A repeated row, such as one of two rooms with an "Add" button each, is found by the id of its record. The file keeps that id and nothing else of the row. When the row shows no id that an answer returned, the test can press in another row.';
+const LOAD_TEST =
+  "Many users repeat the chain at the same time and make real records: use a test system only. The script never holds a secret, also when Redact secrets is off.";
+/** What is said under the command of an output. */
+const OUTPUT_NOTES = new Map([
+  ["browser", REPEATED_ROWS],
+  ["k6", LOAD_TEST],
+]);
 
 // All panel state. Replaced, never mutated in place.
 // `isCleaned` is set for an opened file whose secrets were removed. `session` is a new object for each recording and
@@ -695,7 +702,8 @@ const render = (): void => {
   const { run } = script;
   renderRefusals(refusals);
   ui.note.textContent = script.note;
-  ui.browserNote.textContent = isBrowser && run !== null ? REPEATED_ROWS : "";
+  ui.outputNote.textContent =
+    run === null ? "" : (OUTPUT_NOTES.get(language) ?? "");
   // the outputs that check fields
   ui.skipFieldsRow.hidden = !["playwright", "browser"].includes(language);
   ui.output.value = script.text;

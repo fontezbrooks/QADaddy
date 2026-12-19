@@ -10,7 +10,7 @@ import { get, listOf, parse, recordOf } from "../../extension/test/helpers.ts";
 import { FIXTURES, makeProject, cli, write, saved, clicked } from "./tool.ts";
 
 const USAGE =
-  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\]\n$/u;
+  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|k6\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\]\n$/u;
 /** A recording of step 1, when the clicks had no locators yet. */
 const withoutLocators = (): string => {
   const log = recordOf(get(parse(clicked()), "log"), "the log");
@@ -60,7 +60,7 @@ const WRONG: Wrong[] = [
   [
     "an unknown format",
     ["generate", "a.har.json", "--format", "python"],
-    /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash, browser or refusals\.\n$/u,
+    /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash, k6, browser or refusals\.\n$/u,
   ],
   [
     "a format without a value",

@@ -279,6 +279,7 @@ test(
           ["typescript", true],
           ["bash", false],
           ["playwright", false],
+          ["k6", false],
           ["browser", false],
           ["refusals", false],
         ]

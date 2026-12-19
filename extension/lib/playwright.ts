@@ -98,12 +98,16 @@ export const neededValues = (index: number, plan: Plan): NeededValue[] => {
   }));
 };
 
-// Not toBeTruthy(): 0 can be an id. `use` says what it is needed for.
-export const valueCheck = (
+/** A needed value in words. `use` says what it is needed for. */
+export const neededText = (
   { path, senders }: NeededValue,
   use = inWords(senders)
 ): string =>
-  `expect(body${optionalAccess(path)} ?? "", ${JSON.stringify(`${jsAccess(path).replace(/^\./u, "") || "the response"}, which ${use}`)}).not.toBe("");`;
+  `${jsAccess(path).replace(/^\./u, "") || "the response"}, which ${use}`;
+
+// Not toBeTruthy(): 0 can be an id.
+export const valueCheck = (value: NeededValue, use?: string): string =>
+  `expect(body${optionalAccess(value.path)} ?? "", ${JSON.stringify(neededText(value, use))}).not.toBe("");`;
 
 export const fieldCheck = (shape: Shape): string =>
   `expect(fieldChanges([body], ${JSON.stringify(shape)}, ""), "fields that changed since the recording").toEqual([]);`;

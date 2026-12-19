@@ -497,7 +497,7 @@ test("--shard holds for the first run only: the second one runs all that the fir
   assert.ok(!optionsOf(second).some((option) => option.includes("shard")));
   assert.deepEqual(get(second, "files"), ["a.spec.ts"]);
   assert.equal(code, 0);
-  assert.match(said.join("\n"), /b\.har\.json: was not run/u);
+  assert.match(said.join("\n"), /b\.har\.json: was not run to the end\./u);
 });
 
 test("the code is 1 when nothing was judged, or when a recording had no second run", async () => {
@@ -505,10 +505,13 @@ test("the code is 1 when nothing was judged, or when a recording had no second r
   const half = await twice([{}, { "invite.spec.ts": "left out" }]);
 
   assert.deepEqual([none.code, half.code], [1, 1]);
-  assert.match(none.said.join("\n"), /invite\.har\.json: was not run/u);
+  assert.match(
+    none.said.join("\n"),
+    /invite\.har\.json: was not run to the end\./u
+  );
   assert.match(
     half.said.join("\n"),
-    /invite\.har\.json: passed the first time and was not run a second time/u
+    /invite\.har\.json: passed the first time and was not run to the end a second time/u
   );
 });
 

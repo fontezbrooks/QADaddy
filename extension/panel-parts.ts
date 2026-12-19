@@ -3,7 +3,7 @@
 import { childOf, itemAt } from "./lib/browser-plan.ts";
 import { cookieNote, howToRun } from "./lib/codegen.ts";
 import { expected, formFields, parseJson } from "./lib/correlate.ts";
-import { piecesAround } from "./lib/endings.ts";
+import { withEnding } from "./lib/endings.ts";
 import { parseFields } from "./lib/fields.ts";
 import { GENERATORS } from "./lib/recording.ts";
 import type { RefusalTest } from "./lib/refusal-test.ts";
@@ -124,9 +124,11 @@ const typedItem = (
   steps: Step[],
   onTick: (value: string, isTicked: boolean) => void
 ): HTMLLIElement => {
-  const sent = piecesAround(value, [{ value }])
-    .map(shortTyped)
-    .join("qadaddy-…");
+  const sent = withEnding(value, [{ value }])
+    .map((piece) =>
+      typeof piece === "string" ? shortTyped(piece) : "qadaddy-…"
+    )
+    .join("");
   const named = places
     .slice(0, MAX_PLACES)
     .map((place) => describeTarget(place, steps));

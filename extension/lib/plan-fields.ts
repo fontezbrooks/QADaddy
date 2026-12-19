@@ -8,9 +8,10 @@ import {
   parseJson,
   safeDecode,
 } from "./correlate.ts";
-import { piecesAround } from "./endings.ts";
+import { withEnding } from "./endings.ts";
 import { SECRET_FIELD } from "./headers.ts";
 import type {
+  EndedText,
   JsonPath,
   Link,
   NamedValue,
@@ -85,12 +86,12 @@ export type SecretAt = (
   at: JsonPath | number
 ) => string | undefined;
 
-/** The text at a place of a step in pieces, when a ticked value stands in it. Between each two of them goes the ending. */
+/** The text at a place of a step with the ending in it, when a ticked value stands there. */
 export type PiecesAt = (
   where: Place["where"],
   at: JsonPath | number,
   text: string
-) => string[] | undefined;
+) => EndedText | undefined;
 /** Says it for the step `toStep`. `typed` are the ticked values. */
 export const piecesOf =
   (typed: TypedValue[], toStep: number): PiecesAt =>
@@ -101,15 +102,13 @@ export const piecesOf =
         .filter((place) => place.key === key)
         .map(({ inside }) => ({ value, inside }))
     );
-    return values.length === 0 ? undefined : piecesAround(text, values);
+    return values.length === 0 ? undefined : withEnding(text, values);
   };
-const withEndings = (
-  pieces: string[],
+const encoded = (
+  pieces: EndedText,
   encode: (text: string) => string
-): PlanPart[] =>
-  pieces.flatMap((piece, index): PlanPart[] =>
-    index === 0 ? [encode(piece)] : [{ isEnding: true }, encode(piece)]
-  );
+): EndedText =>
+  pieces.map((piece) => (typeof piece === "string" ? encode(piece) : piece));
 
 // The URL after the origin as a list of literal strings, refs and secrets ({ secret: variable name }).
 export const urlParts = (
@@ -134,7 +133,7 @@ export const urlParts = (
   const segments = url.pathname.split("/").map((segment, index): PlanPart[] => {
     const pieces = piecesAt("path", index, safeDecode(segment));
     return pieces
-      ? withEndings(pieces, encodeURIComponent)
+      ? encoded(pieces, encodeURIComponent)
       : [refAt("path", index) ?? segment];
   });
   const params = [...url.searchParams].map(
@@ -143,7 +142,7 @@ export const urlParts = (
       if (pieces) {
         return [
           `${encodeURIComponent(name)}=`,
-          ...withEndings(pieces, encodeURIComponent),
+          ...encoded(pieces, encodeURIComponent),
         ];
       }
       const ref = refAt("query", index);
@@ -188,7 +187,7 @@ export const planBody = (
   );
   const endings = new Map(
     leaves(json).flatMap(
-      ({ value, path }): [key: string, pieces: string[]][] => {
+      ({ value, path }): [key: string, pieces: EndedText][] => {
         const pieces =
           typeof value === "string" ? piecesAt("body", path, value) : undefined;
         return pieces ? [[pathKey(path), pieces]] : [];
@@ -211,10 +210,10 @@ const planForm = (
     ({ start, end, value: text }, at) => {
       const pieces = piecesAt("form", at, text);
       if (pieces) {
-        const encode = form?.encoded
-          ? encodeURIComponent
-          : (piece: string): string => piece;
-        return [{ start, end, values: withEndings(pieces, encode) }];
+        const values: PlanPart[] = form?.encoded
+          ? encoded(pieces, encodeURIComponent)
+          : pieces;
+        return [{ start, end, values }];
       }
       const link = stepLinks.find(
         (candidate) => candidate.where === "form" && candidate.at === at

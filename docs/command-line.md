@@ -3,7 +3,7 @@
 `qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without the panel: as API tests, or as clicks in a browser. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
 > [!IMPORTANT]
-> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
+> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice` needs a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
 
 1. Install it with Playwright, in the project that will hold the tests. API tests need no browser:
 
@@ -46,6 +46,20 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   ```
 
   Without `QADADDY_EMAIL_2` and `QADADDY_PASSWORD_2` it says what it did not test. With the same account twice it ends with 2.
+
+- **Can it run again:** `--twice` runs the API tests, waits for the end, and runs them once more from the start. It names each step that passed the first time and failed the second. Both runs create their records, so use a test system only:
+
+  ```sh
+  QADADDY_PASSWORD='demo-password' npx qadaddy run --twice recordings/*.har.json
+  ```
+
+  On the demo site, a guest who accepts an invite twice gets this:
+
+  ```text
+  qadaddy: recordings/invite.har.json: Step 5, POST /api/rooms/*/invites/*/accept, works once: the second run got 409. Usually it sends a value that must be new each time, or uses something that works only once. Record it again so that an earlier step makes what it needs, or set the test system back before each run. The step after it was not tried a second time: the test stops at the first step that fails.
+  ```
+
+  It ends with 0 only when every recording that ran passed both times. A second run that gets no answer, hits the time limit or gets a 408, 429 or 5xx ends with 1 too, and is not called "works once". A recording that fails already the first time is not run again: an invite that you accepted while you recorded is used up, so set the test system back first. `--twice` cannot be used with `--browser` or `--refusals`.
 
 - **Another database:** a room that was there before the recording has a variable at the top of the browser test, such as `QADADDY_ROOM_ID`. Set it to the id of a room in that database. Without it the test looks for the recorded one.
 - **Variables:** each recording asks for the ones it needs, such as `QADADDY_PASSWORD`. All recordings of one command read the same ones, so two accounts need two commands, one after the other.

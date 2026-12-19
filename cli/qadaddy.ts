@@ -33,13 +33,17 @@ import {
 import { SAME_ACCOUNT } from "../extension/lib/refusal-test.ts";
 import type { RefusalTest } from "../extension/lib/refusal-test.ts";
 import type { PlannedBase, Recording } from "../extension/lib/types.ts";
+import { runTwice } from "./twice.ts";
+import type { Ended } from "./twice.ts";
 
 const USAGE =
-  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|browser|refusals], or qadaddy run [--browser|--refusals] <file...> [-- <Playwright options>]";
+  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|browser|refusals], or qadaddy run [--browser|--refusals|--twice] <file...> [-- <Playwright options>]";
 const HELP = `${USAGE}
 
   run               sends the recorded calls as API tests
   run --browser     repeats the recorded clicks in a browser
+  run --twice       sends the recorded calls two times, one run after the other, and names each step that works only once.
+                    Both runs create their records, so use a test system only.
   run --refusals    also sends calls that the API must refuse: without sign-in, without the CSRF token, and as another user.
                     That last one needs a second account, in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2. A call that is not refused does its work,
                     so use a test system only, with accounts made for testing.
@@ -73,7 +77,8 @@ interface NamedFile {
   file: string;
   name: string;
 }
-type Test = NamedFile & Script & { addresses: Address[] };
+type Read = Script & { addresses: Address[]; recording: Recording };
+type Test = NamedFile & Read;
 
 // Anything can be thrown, so an error is looked at field by field.
 const errorFields = (error: unknown): Record<string, unknown> =>
@@ -124,17 +129,14 @@ const scriptOf = (
 };
 
 /** The script of the recording in a file. Throws an Error that names the file. */
-const readScript = (
-  file: string,
-  format: Format,
-  again?: string
-): Script & { addresses: Address[] } => {
+const readScript = (file: string, format: Format, again?: string): Read => {
   try {
     // TextDecoder drops a byte order mark, as the panel does.
     const recording = fromHar(new TextDecoder().decode(readFileSync(file)));
     return {
       ...scriptOf(recording, format, again),
       addresses: addressesOf(recording),
+      recording,
     };
   } catch (error) {
     throw new Error(
@@ -357,9 +359,28 @@ const untested = ({
 const isMadeByRun = (path: string): boolean =>
   readFileSync(path, "utf-8").startsWith(MADE);
 
-/** Writes the tests and their config into FOLDER, and gives the path of the config. Files that `run` did not make are left alone. */
-const writeTests = (tests: Test[]): string => {
-  const inFolder = (name: string): string => nodePath.join(FOLDER, name);
+const inFolder = (name: string): string => nodePath.join(FOLDER, name);
+
+/** Writes the config of a run of the tests with these names, and gives its path. */
+const writeConfig = (names: string[]): string => {
+  // The config of the project is not used: its test folder would hide these tests, and a trace would hold the password.
+  // One worker, because recordings often share an account.
+  const config = {
+    testDir: ".",
+    testMatch: names,
+    workers: 1,
+    outputDir: "./results",
+    use: { trace: "off" },
+  };
+  writeFileSync(
+    inFolder(CONFIG),
+    `${MADE}, and made again on each run.\nexport default ${JSON.stringify(config, null, 2)};\n`
+  );
+  return inFolder(CONFIG);
+};
+
+/** Writes the tests into FOLDER. Files that `run` did not make are left alone, the config too. */
+const writeTests = (tests: Test[]): void => {
   const foreign = [CONFIG, ...tests.map(({ name }) => name)]
     .map(inFolder)
     .find((path) => existsSync(path) && !isMadeByRun(path));
@@ -386,20 +407,6 @@ const writeTests = (tests: Test[]): string => {
       `${MADE} from ${file.replaceAll(/\s+/gu, " ")}, and made again on each run.\n${text}`
     );
   }
-  // The config of the project is not used: its test folder would hide these tests, and a trace would hold the password.
-  // One worker, because recordings often share an account.
-  const config = {
-    testDir: ".",
-    testMatch: tests.map(({ name }) => name),
-    workers: 1,
-    outputDir: "./results",
-    use: { trace: "off" },
-  };
-  writeFileSync(
-    inFolder(CONFIG),
-    `${MADE}, and made again on each run.\nexport default ${JSON.stringify(config, null, 2)};\n`
-  );
-  return inFolder(CONFIG);
 };
 
 // ---------- a certificate that Node does not trust ----------
@@ -479,33 +486,40 @@ const explainCertificate = async (tests: Test[]): Promise<void> => {
 
 // ---------- starting Playwright ----------
 
-/** Starts Playwright and ends as it ends. A signal is passed on, so that no process stays behind. */
-const play = (
+/** Starts Playwright and waits for its end. A signal is passed on, so that no process stays behind. */
+const play = async (
   playwright: string,
   config: string,
   options: string[],
-  onFailure: () => void
-): void => {
+  env = process.env
+): Promise<Ended> => {
   const child = spawn(
     process.execPath,
     [playwright, "test", "--config", config, ...options],
-    { stdio: "inherit" }
+    { stdio: "inherit", env }
   );
+  let wasStopped = false;
+  const pass = (signal: NodeJS.Signals): void => {
+    wasStopped = true;
+    child.kill(signal);
+  };
   for (const signal of SIGNALS) {
-    process.on(signal, () => child.kill(signal));
+    process.on(signal, pass);
   }
-  child.on("error", stop);
-  child.on("exit", (code, signal) => {
-    process.exitCode =
-      code ??
+  await once(child, "exit");
+  for (const signal of SIGNALS) {
+    process.off(signal, pass);
+  }
+  const { exitCode, signalCode } = child;
+  return {
+    code:
+      exitCode ??
       128 +
         constants.signals[
-          expected(signal ?? undefined, "an exit code or a signal")
-        ];
-    if (code === 1) {
-      onFailure();
-    }
-  });
+          expected(signalCode ?? undefined, "an exit code or a signal")
+        ],
+    wasStopped,
+  };
 };
 
 const run = async (args: string[]): Promise<void> => {
@@ -515,13 +529,22 @@ const run = async (args: string[]): Promise<void> => {
   const { values, positionals: files } = parseArgs({
     args: own,
     allowPositionals: true,
-    options: { browser: { type: "boolean" }, refusals: { type: "boolean" } },
+    options: {
+      browser: { type: "boolean" },
+      refusals: { type: "boolean" },
+      twice: { type: "boolean" },
+    },
   });
   if (files.length === 0) {
     throw new Error(USAGE);
   }
   if (values.browser && values.refusals) {
     throw new Error("Use --browser or --refusals, not both.");
+  }
+  if (values.twice && (values.browser || values.refusals)) {
+    throw new Error(
+      `--twice runs the API test, so it cannot be used with --${values.browser ? "browser" : "refusals"}.`
+    );
   }
   const apiFormat = values.refusals ? "refusals" : "playwright";
   const format = values.browser ? "browser" : apiFormat;
@@ -538,14 +561,31 @@ const run = async (args: string[]): Promise<void> => {
   if (values.browser) {
     await checkBrowser(options);
   }
-  const config = writeTests(tests);
+  writeTests(tests);
   for (const gap of gaps) {
     console.error(`qadaddy: ${gap}`);
   }
-  // In the browser test the browser makes the calls, and it has its own list of whom to trust.
-  play(playwright, config, options, () =>
-    values.browser ? undefined : explainCertificate(tests)
+  const playTests = async (
+    names: string[],
+    more: string[],
+    env?: NodeJS.ProcessEnv
+  ): Promise<Ended> => {
+    const ended = await play(playwright, writeConfig(names), more, env);
+    // In the browser test the browser makes the calls, and it has its own list of whom to trust.
+    if (ended.code === 1 && !values.browser) {
+      await explainCertificate(tests);
+    }
+    return ended;
+  };
+  if (values.twice) {
+    process.exitCode = await runTwice(tests, options, playTests);
+    return;
+  }
+  const { code } = await playTests(
+    tests.map(({ name }) => name),
+    options
   );
+  process.exitCode = code;
 };
 
 // ---------- start ----------

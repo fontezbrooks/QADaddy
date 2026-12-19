@@ -54,6 +54,7 @@ export const ui = {
   skipFields: input("skip-fields"),
   skipFieldsRow: box("skip-fields-row"),
   steps: box("steps"),
+  cleanUpNote: box("clean-up-note"),
   links: box("links"),
   unlinked: box("unlinked"),
   note: box("note"),
@@ -215,7 +216,7 @@ export const requestCount = (count: number, word = ""): string =>
 
 // What a request is, in words. With several addresses the path alone does not say where it went, and in
 // GraphQL every path is the same, so the operation is named.
-export const requestText = (
+const requestText = (
   { method, url, body }: Step,
   isOneAddress: boolean
 ): string => {
@@ -234,6 +235,49 @@ export const removeButton = (
     { type: "button", className: "remove", title, ariaLabel, onclick },
     "×"
   );
+
+/** A step in the list. `more` comes under it. */
+export const stepItem = (
+  step: Step,
+  index: number,
+  { isOneAddress, onRemove }: { isOneAddress: boolean; onRemove: () => void },
+  ...more: HTMLElement[]
+): HTMLLIElement => {
+  const request = [
+    el("code", {}, requestText(step, isOneAddress)),
+    el(
+      "span",
+      { className: step.status >= 400 ? "error" : "muted" },
+      ` → ${step.status}`
+    ),
+  ];
+  // A step the script cannot replay is struck through, and the reason is written out: a strike-through alone is not read aloud.
+  return el(
+    "li",
+    { className: step.leftOut ? "left-out" : "" },
+    ...(step.leftOut
+      ? [
+          el("s", {}, ...request),
+          el("span", {}, ` Left out of the script: ${step.leftOut}.`),
+        ]
+      : request),
+    ...(step.bodyLost && !step.leftOut
+      ? [
+          el(
+            "span",
+            {},
+            " Chrome did not deliver its response body, so no later step can take a value from it."
+          ),
+        ]
+      : []),
+    removeButton(
+      "Leave this request out of the script",
+      `Remove step ${index + 1}`,
+      onRemove
+    ),
+    ...more
+  );
+};
 
 const callCount = (count: number): string =>
   `${count} call${count === 1 ? "" : "s"}`;
@@ -303,13 +347,19 @@ export const chosenLanguage = (): string => {
 };
 
 // The script of a plain generator. A value of panel.html that names none fails as calling it did before.
-const isGenerated = (language: string): language is keyof typeof GENERATORS =>
-  Object.hasOwn(GENERATORS, language);
+export const isGenerated = (
+  language: string
+): language is keyof typeof GENERATORS => Object.hasOwn(GENERATORS, language);
 export const generated = (
   language: string,
   steps: Step[],
   links: Link[],
-  options: { redact: boolean; skipFields: string[]; typed: TypedValue[] }
+  options: {
+    redact: boolean;
+    skipFields: string[];
+    typed: TypedValue[];
+    cleanUp: number[];
+  }
 ): { text: string; run: HowToRun | null; note: string } => {
   if (!isGenerated(language)) {
     throw new TypeError(`No output is called ${language}.`);

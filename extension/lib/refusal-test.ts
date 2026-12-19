@@ -22,6 +22,7 @@ import {
   tsNewValue,
   tsNewValues,
   tsVariables,
+  optionalAccess,
 } from "./codegen.ts";
 import { expected } from "./correlate.ts";
 import type { SecretAt } from "./plan.ts";
@@ -33,7 +34,6 @@ import {
   needsBytes,
   neededValues,
   notSentLines,
-  optionalAccess,
   requestCall,
   requestLines,
   statusCheck,

@@ -1,14 +1,27 @@
 // Pure: turns steps + links (from correlate.ts) into one @playwright/test API test.
 
 import {
+  ANSWER_LIMIT,
+  OVER,
+  keepAnswer,
+  testEnd,
+  testHelpers,
+  testHook,
+  testKeeps,
+  testStart,
+} from "./clean-up-code.ts";
+import type { CodeCall } from "./clean-up-code.ts";
+import { cleanUpIntro, planCleanUp } from "./clean-up-plan.ts";
+import type { CleanUpPlan, PlannedCleanUp } from "./clean-up-plan.ts";
+import {
   EMPTY,
-  JS_IDENTIFIER,
   buildPlan,
   inComment,
   intro,
   jsAccess,
   label,
   nothingToReplay,
+  optionalAccess,
   pathKey,
   renewal,
   runCommand,
@@ -21,12 +34,12 @@ import {
   tsNewValues,
   tsUrl,
   tsVariables,
+  tsWhat,
 } from "./codegen.ts";
 import { expected, isObject, parseJson } from "./correlate.ts";
 import { FIELD_CHANGES, responseShapes } from "./fields.ts";
 import type {
   CommandOptions,
-  JsonPath,
   Link,
   NeededValue,
   Output,
@@ -84,16 +97,6 @@ export const neededValues = (index: number, plan: Plan): NeededValue[] => {
     ],
   }));
 };
-
-// A response may lack the value, so the path to it is read with "?.".
-export const optionalAccess = (path: JsonPath): string =>
-  path
-    .map((key) =>
-      typeof key === "string" && JS_IDENTIFIER.test(key)
-        ? `?.${key}`
-        : `?.[${JSON.stringify(key)}]`
-    )
-    .join("");
 
 // Not toBeTruthy(): 0 can be an id. `use` says what it is needed for.
 export const valueCheck = (
@@ -198,14 +201,46 @@ export const requestLines = (
 export const notSentLines = ({ notSent }: SentStep): string[] =>
   notSent.map((line) => `// ${inComment(line)}`);
 
+// The call, and the lines that keep its answer for the clean-up, when that needs it.
+const sendLines = (step: SentStep, plan: Plan, keeps: string[]): string[] =>
+  keeps.length === 0
+    ? requestLines(step, plan)
+    : [
+        ...around("const sent = ", requestCall(step, plan), ";"),
+        ...keeps,
+        "const response = await sent.catch(reasonOnly);",
+      ];
+
+const cleanUpCall = (
+  planned: PlannedCleanUp,
+  plan: Plan,
+  cleaning: CleanUpPlan
+): CodeCall => {
+  const { step, number, title: name } = planned;
+  const send = requestCall(step, plan, { more: [ANSWER_LIMIT] });
+  return {
+    planned,
+    lines: around(
+      `left.push(...await remove(${JSON.stringify(`${number}. ${name}`)}, ${tsWhat(planned, plan)}, ${step.status}, () => `,
+      send,
+      `${keepAnswer(cleaning, planned)
+        .map((keep) => `, ${keep}`)
+        .join("")}));`
+    ),
+  };
+};
+
 // An answer that is not JSON reads as null: the error of json() quotes the answer, which can be a token.
 // `shape` is the one of the recorded answer, or null when its fields are not checked.
 const testStep = (
   step: PlannedStep,
   index: number,
   plan: Plan,
-  shape: Shape | null
+  { shape, cleaning }: { shape: Shape | null; cleaning: CleanUpPlan }
 ): string[] => {
+  if (cleaning.isMoved(index)) {
+    return [];
+  }
   if (step.leftOut !== undefined) {
     return [
       `  await test.step.skip(${JSON.stringify(step.leftOut)}, async () => {});`,
@@ -215,7 +250,8 @@ const testStep = (
   const needed = neededValues(index, plan);
   const lines = [
     ...notSentLines(step),
-    ...requestLines(step, plan),
+    ...(cleaning.calls.length > 0 ? [OVER] : []),
+    ...sendLines(step, plan, testKeeps(cleaning, index)),
     statusCheck(step, plan),
     ...(needed.length > 0 || shape !== null
       ? ["const body = await response.json().catch(() => null);"]
@@ -281,7 +317,7 @@ const ownNames = (typed: TypedValue[]): string[] =>
     isTicked && isFieldName ? [value] : []
   );
 
-/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. `typed` are the typed values: a ticked one gets an ending that is new in each run. `again` is the command line that made the test, when one did. */
+/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. `typed` are the typed values: a ticked one gets an ending that is new in each run. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. `again` is the command line that made the test, when one did. */
 export const generatePlaywright = (
   steps: Step[],
   links: Link[],
@@ -289,11 +325,13 @@ export const generatePlaywright = (
     redact = true,
     skipFields = [],
     typed = [],
+    cleanUp = [],
     again,
   }: {
     redact?: boolean;
     skipFields?: string[];
     typed?: TypedValue[];
+    cleanUp?: number[];
     again?: string | undefined;
   } = {}
 ): string => {
@@ -304,10 +342,12 @@ export const generatePlaywright = (
   if (plan.sent.length === 0) {
     return nothingToReplay(plan, "//");
   }
+  const cleaning = planCleanUp(plan, steps, links, cleanUp);
+  const cleans = cleaning.calls.length > 0;
   const missing = tsMissing(plan, redact);
   const shapes = responseShapes(steps, skipFields, ownNames(typed));
   return [
-    ...intro(plan).map((line) => `// ${line}`),
+    ...[...intro(plan), ...cleanUpIntro(cleaning)].map((line) => `// ${line}`),
     `// ${runIntro("playwright", again)}  ${inComment(runCommand("playwright", plan, redact, null, { again }))}`,
     "// A Playwright trace holds all this test sends and receives, secrets too, and its HTML report can hold request headers. Share neither.",
     "import { test, expect, type APIResponse } from '@playwright/test';",
@@ -317,6 +357,7 @@ export const generatePlaywright = (
       ? ["declare const Buffer: { from(text: string): any };"]
       : []),
     "",
+    ...(cleans ? testHook(cleaning) : []),
     "test('replays the recorded chain', async ({ request }) => {",
     ...(plan.sent.length > CALLS_WITHOUT_LIMIT
       ? [`  ${timeLimit(plan.sent.length)}`]
@@ -334,19 +375,25 @@ export const generatePlaywright = (
       ...tsNewValues(plan),
     ].map((line) => `  ${line}`),
     "",
+    ...(cleans ? testStart() : []),
     ...plan.steps
       .flatMap((step, index) =>
-        testStep(
-          step,
-          index,
-          plan,
-          expected(shapes[index], "a shape or null for each step")
-        )
+        testStep(step, index, plan, {
+          shape: expected(shapes[index], "a shape or null for each step"),
+          cleaning,
+        })
       )
       .slice(0, -1),
+    ...(cleans
+      ? testEnd(
+          cleaning,
+          cleaning.calls.map((planned) => cleanUpCall(planned, plan, cleaning))
+        )
+      : []),
     "});",
     "",
     ...missing,
+    ...(cleans ? testHelpers(cleaning) : []),
     ...(shapes.some((shape) => shape !== null) ? FIELD_CHANGES : []),
     ...REFUSAL,
     ...(plan.expiring.length > 0

@@ -18,7 +18,6 @@ import nodePath from "node:path";
 import { connect } from "node:tls";
 import { parseArgs } from "node:util";
 
-import { shellQuote } from "../extension/lib/bash.ts";
 import type { BrowserTest } from "../extension/lib/browser-test.ts";
 import { buildPlan } from "../extension/lib/codegen.ts";
 import { expected, isObject } from "../extension/lib/correlate.ts";
@@ -30,10 +29,13 @@ import {
   fromHar,
   refusalTest,
   tickedValues,
+  usedCleanUps,
 } from "../extension/lib/recording.ts";
 import { SAME_ACCOUNT } from "../extension/lib/refusal-test.ts";
 import type { RefusalTest } from "../extension/lib/refusal-test.ts";
+import { shellQuote } from "../extension/lib/shell.ts";
 import type { PlannedBase, Recording } from "../extension/lib/types.ts";
+import { cleanUpNotes } from "./calls.ts";
 import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
@@ -44,7 +46,7 @@ const HELP = `${USAGE}
   run               sends the recorded calls as API tests
   run --browser     repeats the recorded clicks in a browser
   run --twice       sends the recorded calls two times, one run after the other, and names each step that works only once.
-                    Both runs create their records, so use a test system only.
+                    Both runs create their records, so use a test system only. The calls that are marked as clean-up delete theirs again.
   run --refusals    also sends calls that the API must refuse: without sign-in, without the CSRF token, and as another user.
                     That last one needs a second account, in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2. A call that is not refused does its work,
                     so use a test system only, with accounts made for testing.
@@ -124,6 +126,7 @@ const scriptOf = (
       redact: true,
       skipFields: recording.skipFields,
       typed: tickedValues(recording),
+      cleanUp: usedCleanUps(recording),
       again,
     }),
     needed: [],
@@ -148,6 +151,24 @@ const readScript = (file: string, format: Format, again?: string): Read => {
   }
 };
 
+/** Says on stderr which marks for clean-up have no effect, so that nobody counts on them. A recorded name starts no line of its own. */
+const sayCleanUp = (
+  file: string,
+  recording: Recording,
+  format: Format
+): void => {
+  const other = format === "refusals" ? "refusal" : "browser";
+  const notes = cleanUpNotes(
+    recording,
+    Object.hasOwn(GENERATORS, format) ? undefined : other
+  );
+  for (const note of notes) {
+    console.error(
+      `qadaddy: ${file}: ${note.replaceAll(/[\p{Cc}\u2028\u2029]+/gu, " ")}`
+    );
+  }
+};
+
 // ---------- generate ----------
 
 const generate = (args: string[]): void => {
@@ -165,7 +186,9 @@ const generate = (args: string[]): void => {
       `Unknown format "${values.format}". Use playwright, typescript, bash, browser or refusals.`
     );
   }
-  process.stdout.write(readScript(file, values.format).text);
+  const { text, recording } = readScript(file, values.format);
+  sayCleanUp(file, recording, values.format);
+  process.stdout.write(text);
 };
 
 // ---------- run ----------
@@ -566,6 +589,9 @@ const run = async (args: string[]): Promise<void> => {
   writeTests(tests);
   for (const gap of gaps) {
     console.error(`qadaddy: ${gap}`);
+  }
+  for (const { file, recording } of tests) {
+    sayCleanUp(file, recording, format);
   }
   const playTests = async (
     names: string[],

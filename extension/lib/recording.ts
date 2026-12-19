@@ -1,7 +1,7 @@
 // Pure: a recording as the panel holds it, the chain it gives, and the HAR file it is saved to and opened from.
-// A recording is { entries, origins, untickedLinks, skipFields, uniqueValues, refusals, actions, isCleaned }: the HAR entries, the addresses to
+// A recording is { entries, origins, untickedLinks, skipFields, uniqueValues, cleanUp, refusals, actions, isCleaned }: the HAR entries, the addresses to
 // keep (none keeps all), the keys of the links that are unticked, the paths of the response fields the Playwright test
-// does not check, the typed values that get an ending, the choices for the refusal test (see refusals.ts), what was done on the page, and whether its secrets were
+// does not check, the typed values that get an ending, the marks of the calls that run as clean-up, the choices for the refusal test (see refusals.ts), what was done on the page, and whether its secrets were
 // taken out when it was saved.
 
 import {
@@ -14,6 +14,8 @@ import {
 } from "./actions.ts";
 import { generateBrowserTest } from "./browser-test.ts";
 import type { BrowserTest } from "./browser-test.ts";
+import { cleanUpCalls } from "./clean-up.ts";
+import type { CleanUpCall } from "./clean-up.ts";
 import { generateBash, generateTypeScript } from "./codegen.ts";
 import { correlate, expected, isObject } from "./correlate.ts";
 import { entryToStep, originOf, selectEntries } from "./har.ts";
@@ -89,6 +91,17 @@ export const tickedValues = (recording: Recording): TypedValue[] =>
   recording.uniqueValues.length === 0
     ? []
     : typedValues(recording).filter(({ isTicked }) => isTicked);
+
+/** What can be said of each DELETE of a recording as clean-up, see clean-up.ts. */
+export const cleanUps = (recording: Recording): CleanUpCall[] =>
+  cleanUpCalls(chainOf(recording), recording.cleanUp);
+/** The indexes of the steps that a script sends as clean-up. */
+export const usedCleanUps = (recording: Recording): number[] =>
+  recording.cleanUp.length === 0
+    ? []
+    : cleanUps(recording).flatMap(({ index, isUsed }) =>
+        isUsed ? [index] : []
+      );
 
 // ---------- saving ----------
 
@@ -211,6 +224,7 @@ const playwrightTest = (recording: Recording): string => {
   return GENERATORS.playwright(steps, activeLinks, {
     skipFields: recording.skipFields,
     typed: tickedValues(recording),
+    cleanUp: usedCleanUps(recording),
   });
 };
 
@@ -295,6 +309,9 @@ export const toHar = (
   const uniqueValues = tickedValues({ ...recording, entries, actions }).map(
     ({ value }) => value
   );
+  const cleanUp = cleanUps({ ...recording, entries })
+    .filter(({ isMarked }) => isMarked)
+    .map(({ key }) => key);
   const log: SavedFile["log"] = {
     version: "1.2",
     creator: { name: "QADaddy", version },
@@ -306,6 +323,7 @@ export const toHar = (
       untickedLinks: recording.untickedLinks.filter((key) => keys.has(key)),
       skipFields: recording.skipFields,
       ...(uniqueValues.length === 0 ? {} : { uniqueValues }),
+      ...(cleanUp.length === 0 ? {} : { cleanUp }),
       ...(hasChoices(recording.refusals ?? NO_CHOICES)
         ? { refusals: recording.refusals }
         : {}),
@@ -392,6 +410,7 @@ export const fromHar = (text: string): Recording => {
     untickedLinks: textsOf(field.untickedLinks),
     skipFields: textsOf(field.skipFields),
     uniqueValues: textsOf(field.uniqueValues),
+    cleanUp: textsOf(field.cleanUp),
     refusals: readChoices(field.refusals),
     actions: readActions(field.actions),
     isCleaned: field.secrets === "removed",

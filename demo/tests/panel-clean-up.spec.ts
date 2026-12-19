@@ -159,6 +159,44 @@ test(
 );
 
 test(
+  "a DELETE whose answer gives a later step its cookie cannot be ticked, and a mark in a file has no effect and says why",
+  { skip },
+  async () => {
+    const room = `/rooms/${ROOM}`;
+    const entries = [
+      call(1, "POST", "/rooms", {
+        body: {},
+        status: 201,
+        response: { id: ROOM },
+        responseHeaders: { "Set-Cookie": "sid=marker-1; Path=/" },
+      }),
+      call(2, "DELETE", room, {
+        headers: { Cookie: "sid=marker-1" },
+        responseHeaders: { "Set-Cookie": "sid=marker-2; Path=/" },
+      }),
+      call(3, "GET", "/profile", { headers: { Cookie: "sid=marker-2" } }),
+    ];
+    const why = "step 3 sends a cookie that its answer set\\.";
+    await withPanel(fileOf([], entries), async (page) => {
+      const plain = await output(page);
+      assert.ok(await boxOf(page, 2).isDisabled());
+      assert.match(
+        await stepOf(page, 2),
+        new RegExp(`Cannot be used as clean-up: ${why}`, "u")
+      );
+
+      await open(page, fileOf(["1:DELETE"], entries));
+      assert.ok(await boxOf(page, 2).isChecked());
+      assert.match(
+        await stepOf(page, 2),
+        new RegExp(`The mark has no effect: ${why}`, "u")
+      );
+      assert.equal(await output(page), plain);
+    });
+  }
+);
+
+test(
   "a mark stays on its step when another request is removed or hidden",
   { skip },
   async () => {

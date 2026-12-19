@@ -160,7 +160,7 @@ const recordChain = (): Promise<Chain> =>
           list: await list(),
           run: await shownText(panel.locator("#run")),
           note: await shownText(panel.locator("#note")),
-          hint: await shownText(panel.locator("#browser-note")),
+          hint: await shownText(panel.locator("#output-note")),
           hasSkipFields: await panel.locator("#skip-fields").isVisible(),
         };
       }
@@ -403,7 +403,7 @@ test(
           /the script will need QADADDY_COOKIE/u,
           "the API test has a variable for that"
         );
-        assert.equal(await shownText(panel.locator("#browser-note")), "");
+        assert.equal(await shownText(panel.locator("#output-note")), "");
 
         await toggle();
         await until(() => panel.locator("#save").isEnabled(), "the last click");

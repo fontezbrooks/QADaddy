@@ -323,6 +323,7 @@ export type Output =
   | "typescript"
   | "bash"
   | "playwright"
+  | "k6"
   | "refusals"
   | "browser";
 /** How a person runs a script: the file to save it as, a sentence, and the command. */

@@ -62,6 +62,7 @@ const PACKED = [
     "extension/lib/types",
     "extension/lib/plan",
     "extension/lib/headers",
+    "extension/lib/k6",
     "extension/lib/bash",
     "extension/lib/clean-up",
     "extension/lib/clean-up-bash",

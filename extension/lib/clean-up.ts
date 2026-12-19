@@ -16,6 +16,7 @@ import {
   expected,
   formFields,
   isIdLike,
+  leaves,
   parseJson,
   safeDecode,
 } from "./correlate.ts";
@@ -113,6 +114,19 @@ const isOwnId = (path: JsonPath, collection: string[]): boolean => {
           typeof key === "string" &&
           (WRAPPER.test(key) || words.includes(letters(key)))
       )
+  );
+};
+
+/**
+ * True when a step answers with a record that its address goes through: POST /rooms/1/assets that answers room 1 made no new record.
+ * A small number is no proof, because note 5 of room 5 has the same one.
+ */
+export const answersItsParent = (step: Step): boolean => {
+  const parents = new Set(partsOf(step).slice(0, -1));
+  const collection = collectionOf(step);
+  return leaves(parseJson(step.responseBody)).some(
+    ({ value, path }) =>
+      isIdLike(value) && parents.has(String(value)) && isOwnId(path, collection)
   );
 };
 

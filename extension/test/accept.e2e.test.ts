@@ -346,10 +346,13 @@ test('a file that an older QADaddy saved, with "*/*" or no Accept in each call, 
   );
 
   const hashes = Object.fromEntries(
-    Object.entries(GENERATORS).map(([language, generate]) => [
-      language,
-      createHash("sha256").update(generate(steps, activeLinks)).digest("hex"),
-    ])
+    // That QADaddy wrote no load test.
+    Object.entries(GENERATORS)
+      .filter(([language]) => language !== "k6")
+      .map(([language, generate]) => [
+        language,
+        createHash("sha256").update(generate(steps, activeLinks)).digest("hex"),
+      ])
   );
 
   assert.deepEqual(hashes, {

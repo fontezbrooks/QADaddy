@@ -1,6 +1,12 @@
 // How a script or a test is run: its file name, the program, what it needs, and the command with the variables in front.
 
-import type { CommandOptions, ExpiringToken, Output, Plan } from "./types.ts";
+import type {
+  CommandOptions,
+  ExpiringToken,
+  Output,
+  Plan,
+  PlannedBase,
+} from "./types.ts";
 
 /** The lowest Node that runs a .mts file without a flag. Node 23 does so from 23.6: https://nodejs.org/api/typescript.html */
 export const LOWEST_NODE = "22.18";
@@ -26,6 +32,12 @@ export const RUN: Record<
     program: "npx playwright test",
     needs: "@playwright/test 1.50 or newer",
   },
+  // Older ones keep a Secure cookie back from http://localhost, which a browser does not.
+  k6: {
+    file: "load.ts",
+    program: "k6 run",
+    needs: "k6 2.0 or newer",
+  },
   refusals: {
     file: "refusals.spec.ts",
     where: " in the test folder of your project",
@@ -49,6 +61,20 @@ export const requiredNames = (plan: Plan, redact: boolean): string[] =>
     ? plan.secrets.filter(({ optional }) => !optional).map(({ name }) => name)
     : [];
 
+/** The hosts that are this computer, as new URL() writes them. A load test starts there without asking. */
+export const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+/** The variable that names the other hosts that a load test may go to. */
+export const LOAD_HOST = "QADADDY_LOAD_HOST";
+/** The addresses that calls are sent to. The others are only named in an Origin header. */
+export const calledBases = ({ bases, sent }: Plan): PlannedBase[] =>
+  bases.filter(({ name }) => sent.some(({ base }) => base === name));
+const lockNames = (plan: Plan): string[] =>
+  calledBases(plan).every(({ origin }) =>
+    LOCAL_HOSTS.includes(new URL(origin).hostname)
+  )
+    ? []
+    : [LOAD_HOST];
+
 // The command that runs a script. `token` (an entry of plan.expiring) is shown as the one to replace. A test that `qadaddy run` wrote is
 // under no name of RUN: it is made and started `again`.
 export const runCommand = (
@@ -58,8 +84,11 @@ export const runCommand = (
   token: ExpiringToken | null = null,
   { more = [], again }: CommandOptions = {}
 ): string => {
+  const isLoadTest = language === "k6";
   const names = new Set([
-    ...requiredNames(plan, redact),
+    // A load test never holds a secret, so it always asks for them.
+    ...requiredNames(plan, redact || isLoadTest),
+    ...(isLoadTest ? lockNames(plan) : []),
     ...more,
     ...(token ? [token.name] : []),
   ]);

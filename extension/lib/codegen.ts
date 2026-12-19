@@ -227,14 +227,22 @@ export const tsNewValues = ({ newValues }: Plan): string[] =>
           (value) => `const ${value.name} = ${tsNewValue(value)};`
         ),
       ];
-/** A `const` for the ending of this run, and the line that prints it with `print`. It belongs to the same place. */
-export const tsEnding = ({ ending }: Plan, print: string): string[] =>
+// Of a UUID. A person has to find the records of a run again, so it is short.
+const ENDING_CHARS = 6;
+/** A `const` for the ending of this run, and the line that prints it with `print`, if any. It belongs to the same place. `chars` is how long it is. */
+export const tsEnding = (
+  { ending }: Plan,
+  print?: string,
+  chars = ENDING_CHARS
+): string[] =>
   ending === ""
     ? []
     : [
         `// ${ENDING_COMMENT}`,
-        `const ${ending} = \`qadaddy-\${crypto.randomUUID().slice(0, 6)}\`;`,
-        `${print}(\`${ENDING_MESSAGE} \${${ending}}.\`);`,
+        `const ${ending} = \`qadaddy-\${crypto.randomUUID().slice(0, ${chars})}\`;`,
+        ...(print === undefined
+          ? []
+          : [`${print}(\`${ENDING_MESSAGE} \${${ending}}.\`);`]),
       ];
 
 /** The body of a step: a string, or a literal of the JSON value. */
@@ -300,15 +308,19 @@ const tsCleanUpCall = (
   };
 };
 
-/** A `const` for each base URL and each secret, read from the environment. `missing` comes from tsMissing. */
-export const tsVariables = (plan: Plan, redact: boolean): string[] => [
+/** A `const` for each base URL and each secret, read from `env`. `missing` comes from tsMissing. */
+export const tsVariables = (
+  plan: Plan,
+  redact: boolean,
+  env = "process.env"
+): string[] => [
   ...plan.bases.map(
     ({ name, origin }) =>
-      `const ${name} = process.env.${name} ?? ${JSON.stringify(origin)};`
+      `const ${name} = ${env}.${name} ?? ${JSON.stringify(origin)};`
   ),
   ...plan.secrets.map(
     ({ name, value, optional }) =>
-      `const ${name} = process.env.${name} ?? ${redact && !optional ? `missing(${JSON.stringify(name)})` : JSON.stringify(value)};${expiryComment(name, plan, "//")}`
+      `const ${name} = ${env}.${name} ?? ${redact && !optional ? `missing(${JSON.stringify(name)})` : JSON.stringify(value)};${expiryComment(name, plan, "//")}`
   ),
 ];
 

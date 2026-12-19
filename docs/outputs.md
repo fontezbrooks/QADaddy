@@ -179,7 +179,7 @@ Closing DevTools loses a recording. To keep it:
 1. Record with a **test account**. A saved file holds names, email addresses and everything else the API answered.
 2. Click **Stop recording**, then **Save**. Chrome downloads `localhost-3000.har.json`, named after the address of the first request.
 3. Read the line under the buttons. It says how many secrets were removed. On the demo site there are four: the password, the session cookie, the token in the sign-in answer and the CSRF token.
-4. Later, open the **QADaddy** tab on any page, click **Open** and choose the file. The requests, the clicks, the links you unticked, the typed values you ticked and the origins are back, and the scripts are the same as before.
+4. Later, open the **QADaddy** tab on any page, click **Open** and choose the file. The requests, the clicks, the links you unticked, the typed values you ticked, the calls you marked as clean-up and the origins are back, and the scripts are the same as before.
 
 The file holds the requests in the list. One you removed with `×`, or one that **Origins to keep** hides, is not in it.
 

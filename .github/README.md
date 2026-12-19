@@ -120,6 +120,7 @@ Each recording is one test. Scripts you already have keep working as they are, w
 | **[Refusal test](../docs/outputs.md#as-a-refusal-test)** | Checks that the API refuses calls without sign-in, without the CSRF token, and from another user. |
 | **[Second-run check](../docs/command-line.md)** | Runs a recording twice on the command line, and names the steps that work only once. |
 | **[Unique test data](../extension/README.md#unique-test-data)** | Puts an ending that is new in each run behind the names you tick, so that the second run is not refused. |
+| **[Clean-up after a run](../extension/README.md#clean-up-after-a-run)** | Sends the `DELETE` calls that you mark after the last step, also when a step failed, and only for records that the run made. |
 | **[Recorded clicks](../docs/outputs.md#see-which-click-made-which-call)** | Shows which click made which call. |
 | **[Saved recordings](../docs/outputs.md#save-it-for-later)** | Saves a recording as a HAR file without the secrets it finds, and opens it again later. |
 | **[Your own site](../docs/outputs.md#on-your-own-site)** | Keeps the calls to the addresses you choose, also when the API is on another one than the page. |
@@ -133,7 +134,7 @@ Each recording is one test. Scripts you already have keep working as they are, w
 > [!WARNING]
 > **Use the refusal test on a test system only, with two accounts made for testing that share nothing.** A call that should be refused and is not does its work.
 
-- **A replay creates real data.** Point `BASE_URL` at a sandbox.
+- **A replay creates real data.** Point `BASE_URL` at a sandbox. [Use as clean-up](../extension/README.md#clean-up-after-a-run) deletes it again.
 - **Secrets are found by the name of the field, not by its value.** A secret under a plain name (`key`, `pin`), in a URL path or inside an uploaded file is not redacted. Check the script before sharing it.
 - **No file uploads.** A multipart body is replayed as text, which breaks a binary file.
 - **The browser test can press in the wrong row** when the row holds no id that an answer returned. It was tried in Chromium only.

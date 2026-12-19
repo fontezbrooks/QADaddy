@@ -9,6 +9,7 @@ import {
   withVariables,
 } from "./lib/actions.ts";
 import { itemAt } from "./lib/browser-plan.ts";
+import { cleanUpCalls } from "./lib/clean-up.ts";
 import {
   blockerAdvice,
   blockers,
@@ -36,24 +37,33 @@ import {
 } from "./lib/recording.ts";
 import { DEFAULT_STATUSES, KINDS } from "./lib/refusals.ts";
 import { isGuess } from "./lib/typed-values.ts";
-import type { Entry, RecordedAction, Recording, Step } from "./lib/types.ts";
+import type { Entry, RecordedAction, Recording } from "./lib/types.ts";
+import {
+  cleanUpBox,
+  cleanUpNote,
+  keepingFocus,
+  markedEntries,
+  marksOf,
+  withMark,
+} from "./panel-clean-up.ts";
 import {
   ui,
   el,
   shorten,
+  stepItem,
   jsonPath,
   describeTarget,
   currentRefusals,
   download,
   messageOf,
   requestCount,
-  requestText,
   removeButton,
   renderRefusals,
   renderTyped,
   chosenLanguage,
   generated,
   isChecked,
+  isGenerated,
 } from "./panel-parts.ts";
 
 const TICK_MS = 1000;
@@ -73,6 +83,7 @@ interface State {
   actions: RecordedAction[];
   disabledLinks: Set<string>;
   uniqueValues: Set<string>;
+  cleanUp: Set<Entry>;
   isCleaned: boolean;
   session: object;
   saved: Message;
@@ -101,6 +112,7 @@ let state: State = {
   actions: [],
   disabledLinks: new Set(),
   uniqueValues: new Set(),
+  cleanUp: new Set(),
   isCleaned: false,
   session: {},
   saved: NO_MESSAGE,
@@ -261,6 +273,7 @@ const startRecording = (): void => {
     actions: [],
     disabledLinks: new Set(),
     uniqueValues: new Set(),
+    cleanUp: new Set(),
     isCleaned: false,
     session: {},
     saved: NO_MESSAGE,
@@ -288,6 +301,7 @@ const clearRecording = (): void => {
     actions: [],
     disabledLinks: new Set(),
     uniqueValues: new Set(),
+    cleanUp: new Set(),
     isCleaned: false,
     saved: NO_MESSAGE,
     hasRecorded: false,
@@ -300,16 +314,20 @@ const clearRecording = (): void => {
 
 // ---------- saving and opening ----------
 
-const currentRecording = (): Recording => ({
-  entries: state.entries,
-  origins: parseOrigins(ui.origins.value).origins,
-  untickedLinks: [...state.disabledLinks],
-  skipFields: parseFields(ui.skipFields.value),
-  uniqueValues: [...state.uniqueValues],
-  refusals: currentRefusals(),
-  actions: state.actions,
-  isCleaned: state.isCleaned,
-});
+const currentRecording = (): Recording => {
+  const { origins } = parseOrigins(ui.origins.value);
+  return {
+    entries: state.entries,
+    origins,
+    untickedLinks: [...state.disabledLinks],
+    skipFields: parseFields(ui.skipFields.value),
+    uniqueValues: [...state.uniqueValues],
+    cleanUp: marksOf(state.cleanUp, state.entries, origins),
+    refusals: currentRefusals(),
+    actions: state.actions,
+    isCleaned: state.isCleaned,
+  };
+};
 
 const savedMessage = (
   name: string,
@@ -367,6 +385,7 @@ const openRecording = async (): Promise<void> => {
     return;
   }
   try {
+    const opened = fromHar(await file.text());
     const {
       entries,
       origins,
@@ -376,7 +395,7 @@ const openRecording = async (): Promise<void> => {
       refusals,
       actions,
       isCleaned,
-    } = fromHar(await file.text());
+    } = opened;
     ui.origins.value = origins.join(", ");
     ui.skipFields.value = skipFields.join(", ");
     ui.openCalls.value = refusals.openCalls.join(", ");
@@ -388,6 +407,7 @@ const openRecording = async (): Promise<void> => {
       actions,
       disabledLinks: new Set(untickedLinks),
       uniqueValues: new Set(uniqueValues),
+      cleanUp: markedEntries(opened),
       isCleaned,
       session: {},
       hasRecorded: true,
@@ -471,47 +491,6 @@ const toggleTyped = (value: string, isTicked: boolean): void => {
   setState({ uniqueValues: new Set(isTicked ? [...others, value] : others) });
 };
 
-const stepItem = (
-  step: Step,
-  index: number,
-  entry: Entry,
-  isOneAddress: boolean
-): HTMLLIElement => {
-  const request = [
-    el("code", {}, requestText(step, isOneAddress)),
-    el(
-      "span",
-      { className: step.status >= 400 ? "error" : "muted" },
-      ` → ${step.status}`
-    ),
-  ];
-  // A step the script cannot replay is struck through, and the reason is written out: a strike-through alone is not read aloud.
-  return el(
-    "li",
-    { className: step.leftOut ? "left-out" : "" },
-    ...(step.leftOut
-      ? [
-          el("s", {}, ...request),
-          el("span", {}, ` Left out of the script: ${step.leftOut}.`),
-        ]
-      : request),
-    ...(step.bodyLost && !step.leftOut
-      ? [
-          el(
-            "span",
-            {},
-            " Chrome did not deliver its response body, so no later step can take a value from it."
-          ),
-        ]
-      : []),
-    removeButton(
-      "Leave this request out of the script",
-      `Remove step ${index + 1}`,
-      () => removeEntry(entry)
-    )
-  );
-};
-
 // An action with the calls it made in a list of its own, which goes on with the numbers of the steps.
 const actionItem = (
   actions: RecordedAction[],
@@ -553,7 +532,10 @@ const actionItem = (
 const render = (): void => {
   const { origins, invalid } = parseOrigins(ui.origins.value);
   const recording = currentRecording();
-  const { kept, steps, links, activeLinks, unlinked } = chainOf(recording);
+  const chain = chainOf(recording);
+  const { kept, steps, links, activeLinks, unlinked } = chain;
+  const cleaning = cleanUpCalls(chain, recording.cleanUp);
+  const language = chosenLanguage();
 
   const hidden = hiddenOrigins(state.entries, origins);
   const isOneAddress =
@@ -613,16 +595,29 @@ const render = (): void => {
 
   const actions = withVariables(state.actions, steps, activeLinks);
   const { before, byAction } = callsByAction(actions, kept);
-  const stepItems = (indexes: number[]): HTMLLIElement[] =>
-    indexes.map((index) =>
-      stepItem(itemAt(steps, index), index, itemAt(kept, index), isOneAddress)
+  const itemOf = (index: number): HTMLLIElement => {
+    const entry = itemAt(kept, index);
+    const call = cleaning.find((one) => one.index === index);
+    const onMark = (isMarked: boolean): void =>
+      setState({ cleanUp: withMark(state.cleanUp, entry, isMarked) });
+    return stepItem(
+      itemAt(steps, index),
+      index,
+      { isOneAddress, onRemove: () => removeEntry(entry) },
+      ...(call ? [cleanUpBox(call, onMark)] : [])
     );
-  ui.steps.replaceChildren(
-    ...stepItems(before),
-    ...byAction.map((calls, index) =>
-      actionItem(actions, index, calls[0], stepItems(calls))
+  };
+  const stepItems = (indexes: number[]): HTMLLIElement[] =>
+    indexes.map((index) => itemOf(index));
+  keepingFocus(() =>
+    ui.steps.replaceChildren(
+      ...stepItems(before),
+      ...byAction.map((calls, index) =>
+        actionItem(actions, index, calls[0], stepItems(calls))
+      )
     )
   );
+  ui.cleanUpNote.textContent = cleanUpNote(cleaning, isGenerated(language));
 
   ui.links.replaceChildren(
     ...(links.length === 0
@@ -660,11 +655,11 @@ const render = (): void => {
     )
   );
 
-  const language = chosenLanguage();
   const options = {
     redact: ui.redact.checked,
     skipFields: recording.skipFields,
     typed,
+    cleanUp: cleaning.flatMap(({ index, isUsed }) => (isUsed ? [index] : [])),
   };
   const isBrowser = language === "browser";
 

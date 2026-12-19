@@ -59,7 +59,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   qadaddy: recordings/invite.har.json: Step 5, POST /api/rooms/*/invites/*/accept, works once: the second run got 409. Usually it sends a value that must be new each time, or uses something that works only once. Record it again so that an earlier step makes what it needs, or set the test system back before each run. The step after it was not tried a second time: the test stops at the first step that fails.
   ```
 
-  When the value is a name that must be unique, a tick next to it under **Typed values** in the panel repairs the step: save the recording again, and [each run sends a new name](../extension/README.md#unique-test-data).
+  When the value is a name that must be unique, a tick next to it under **Typed values** in the panel repairs the step: save the recording again, and [each run sends a new name](../extension/README.md#unique-test-data). Calls marked with **Use as clean-up** run at the end of [each of the two runs](../extension/README.md#clean-up-after-a-run).
 
   It ends with 0 only when every recording that ran passed both times. A second run that gets no answer, hits the time limit or gets a 408, 429 or 5xx ends with 1 too, and is not called "works once". A recording that fails already the first time is not run again: an invite that you accepted while you recorded is used up, so set the test system back first. `--twice` cannot be used with `--browser` or `--refusals`.
 
@@ -126,7 +126,7 @@ jobs:
           QADADDY_PASSWORD: ${{ secrets.QADADDY_PASSWORD }}
 ```
 
-Both values must be set. Without `BASE_URL` the run fails with `Invalid URL`. Set them in the repository under **Settings**, **Secrets and variables**, **Actions**: `QADADDY_PASSWORD` as a secret and `BASE_URL` as a variable. `BASE_URL` has to be an address that GitHub can reach, so not `localhost`, and a test system, because each run creates real records.
+Both values must be set. Without `BASE_URL` the run fails with `Invalid URL`. Set them in the repository under **Settings**, **Secrets and variables**, **Actions**: `QADADDY_PASSWORD` as a secret and `BASE_URL` as a variable. `BASE_URL` has to be an address that GitHub can reach, so not `localhost`, and a test system, because each run creates real records. With **Use as clean-up** [it deletes them again](../extension/README.md#clean-up-after-a-run).
 
 These workflows have not run on GitHub yet. Their commands were tried in a clean folder on a Mac, except `--with-deps`, which is for Linux.
 

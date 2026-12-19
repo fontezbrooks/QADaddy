@@ -91,11 +91,13 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
     file.replace(/\.[jt]s$/u, "")
   );
   const modules = [
+    "cli/calls",
     "cli/qadaddy",
     "cli/twice",
     "cli/twice-reporter",
     "extension/devtools",
     "extension/panel",
+    "extension/panel-clean-up",
     "extension/panel-parts",
     ...lib.map((name) => `extension/lib/${name}`),
   ];

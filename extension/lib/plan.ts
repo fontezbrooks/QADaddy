@@ -57,6 +57,7 @@ export {
   secretFields,
   answerName,
   jsAccess,
+  optionalAccess,
   label,
 } from "./plan-fields.ts";
 export type { PiecesAt, SecretAt } from "./plan-fields.ts";

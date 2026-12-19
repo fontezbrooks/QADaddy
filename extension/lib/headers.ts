@@ -4,6 +4,9 @@
 import { safeDecode } from "./correlate.ts";
 import type { NamedValue } from "./types.ts";
 
+export const CSRF = /csrf|xsrf/iu;
+// The CSRF token of ASP.NET.
+export const ASP_NET_TOKEN = /^requestverificationtoken$/iu;
 export const SECRET_HEADER =
   /^(?:authorization|cookie|x-.*(?:token|key|secret|auth|csrf).*)$/iu;
 // ponytail: a query parameter, JSON body field or form field is a secret by its name alone. "tokenType" is
@@ -169,6 +172,9 @@ export const ruleOf = (header: NamedValue): HeaderRule => {
 /** True for a header that is a secret whatever its value. For one that takes its value from an earlier answer: that is often an id as random as a token. */
 export const isSecretWhateverValue = (name: string): boolean =>
   ruleOf({ name, value: "any" }) === "secret";
+/** True for a header that says who is calling. */
+export const isTokenHeader = (name: string): boolean =>
+  isSecretWhateverValue(name) || CSRF.test(name) || ASP_NET_TOKEN.test(name);
 
 const isOther = ({ name }: NamedValue): boolean =>
   !KEPT_HEADER.test(name) &&

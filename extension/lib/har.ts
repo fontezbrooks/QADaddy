@@ -262,8 +262,8 @@ const parseSetCookie = (line: string, now: number): TimedCookie => {
   };
 };
 
-/** The names of the cookies a response set. A cookie it deleted (empty, or already expired) is not one. */
-const setCookieNames = (entry: Entry): string[] => {
+/** The names of the cookies a response `set`, and of those it `ended`: empty, or already expired. */
+const cookieNames = (entry: Entry): { set: string[]; ended: string[] } => {
   const started = Date.parse(entry.startedDateTime ?? "");
   const now = Number.isNaN(started) ? Date.now() : started;
   const recorded = entry.response?.cookies ?? [];
@@ -278,10 +278,17 @@ const setCookieNames = (entry: Entry): string[] => {
           .filter(({ name }) => name.toLowerCase() === "set-cookie")
           .flatMap(({ value }) => value.split("\n"))
           .map((line) => parseSetCookie(line, now));
-  const live = cookies.filter(
-    ({ name, value, expires }) => name && value !== "" && !(expires <= now)
-  );
-  return [...new Set(live.map(({ name }) => name))];
+  const isLive = ({ value, expires }: TimedCookie): boolean =>
+    value !== "" && !(expires <= now);
+  const names = (wanted: boolean): string[] => [
+    ...new Set(
+      cookies
+        .filter((cookie) => cookie.name && isLive(cookie) === wanted)
+        .map(({ name }) => name)
+    ),
+  ];
+  const set = names(true);
+  return { set, ended: names(false).filter((name) => !set.includes(name)) };
 };
 
 // Statuses whose response has no body. 0 is a call that got no response.
@@ -294,6 +301,7 @@ export const entryToStep = (entry: unknown): Step => {
   }
   const { request, response } = entry;
   const status = response?.status ?? 0;
+  const { set, ended } = cookieNames(entry);
   return {
     method: request.method.toUpperCase(),
     url: request.url,
@@ -308,7 +316,8 @@ export const entryToStep = (entry: unknown): Step => {
       typeof response?.content?.text !== "string" &&
       !NO_BODY_STATUSES.has(status) &&
       request.method.toUpperCase() !== "HEAD",
-    setCookies: setCookieNames(entry),
+    setCookies: set,
+    ...(ended.length === 0 ? {} : { endedCookies: ended }),
     leftOut: leftOutReason(entry),
   };
 };

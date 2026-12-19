@@ -28,7 +28,7 @@
 
 <table><tr><td>
 
-**QADaddy** writes a script that replays the whole chain of calls. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`), bash (`curl` and `jq`), a Playwright API test, a Playwright browser test that repeats your clicks, or a Playwright test of what the API must refuse.
+**QADaddy** writes a script that replays the whole chain of calls. The script takes ids from earlier responses and passes them to later requests, so a second run creates new records instead of reusing the recorded ones. You get TypeScript (`fetch`), bash (`curl` and `jq`), a Playwright API test, a Playwright browser test that repeats your clicks, a Playwright test of what the API must refuse, or a load test for k6.
 
 <img src="../docs/panel.png" width="100%" alt="The demo site on the left and the QADaddy panel on the right, while it records. Record clicks is ticked. The panel lists the opened pages, clicks and typed values with the 18 requests they made, starting with the sign-in, two of them left out of the script. Below are two detected links (the CSRF token header of each write), the choice between TypeScript, bash, Playwright test, Browser test and Refusal test, and the start of the generated TypeScript script">
 <p align="right"><sub>A recording made on the demo site. Another one, with <a href="../docs/example.md">the script it gives</a>, is in the docs.</sub></p>
@@ -89,7 +89,7 @@ Record, copy, run, on the demo site in `demo/`. The bash script needs `curl` and
 3. Open DevTools (F12, or Cmd+Option+I on a Mac) and choose the **QADaddy** tab. It may be behind the `»` menu.
 4. Click **Start recording**. Recording has to start on the sign-in page, so that the sign-in is the first call of the chain.
 5. In the page: sign in as `demo@example.com` with the password `demo-password`, add a clock, add a room, then add the clock to the room.
-6. Click **Stop recording**, choose **TypeScript**, **bash**, **Playwright test**, **Browser test** or **Refusal test**, and click **Copy**.
+6. Click **Stop recording**, choose **TypeScript**, **bash**, **Playwright test**, **Browser test**, **Refusal test** or **Load test (k6)**, and click **Copy**.
 7. Save the script under the name that the panel shows above it, and run it with the command next to that name. For the two scripts that is:
 
    ```sh
@@ -97,7 +97,7 @@ Record, copy, run, on the demo site in `demo/`. The bash script needs `curl` and
    QADADDY_PASSWORD='demo-password' node chain.mts
    ```
 
-Run it again and you get a second clock and a second room with new ids. How to run each of the five, and what can go wrong: [docs/outputs.md](../docs/outputs.md).
+Run it again and you get a second clock and a second room with new ids. How to run each of the six, and what can go wrong: [docs/outputs.md](../docs/outputs.md).
 
 ### From the command line
 

@@ -232,6 +232,33 @@ test("refusals: with two named records in one call each name goes with its own i
   assert.ok(sent.some(({ room, asset: of }) => room !== of));
 });
 
+test("refusals: a name that a record got later goes with that record", async () => {
+  const later = "Meeting room";
+  const rename = harEntry({
+    method: "PUT",
+    url: `${API}/rooms/${UUID}`,
+    headers: BEARER,
+    body: { name: later, asset: ASSET },
+    response: { ok: true },
+    second: 4,
+  });
+  const sent = await lookups(
+    [
+      SIGN_IN,
+      make("/rooms", { name: NAME }, UUID, 2),
+      make("/assets", { size: 4 }, ASSET, 3),
+      rename,
+      look({ roomId: UUID, assetId: ASSET, name: later }, 5),
+    ],
+    [NAME, later]
+  );
+
+  assert.ok(sent.some(({ room, asset }) => room !== asset));
+  for (const { room, name } of sent) {
+    assert.equal(name, room);
+  }
+});
+
 test("refusals: what the second user makes in a room of the first has a name of its own", () => {
   const asset = "Projector";
   const entries = [

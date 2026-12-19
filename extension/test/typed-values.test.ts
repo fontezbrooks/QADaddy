@@ -606,6 +606,21 @@ test("without clicks a longer text is a guess, so the value in it is a place", (
   assert.deepEqual(offered(entries), ["Boardroom"]);
 });
 
+test("without clicks a longer name with a page of its own is a name of its own, and not a place of the shorter one", () => {
+  const entries = [
+    post({ name: "Board room" }),
+    call(20, "POST", "/rooms", { body: { name: "Board room North" } }),
+    call(30, "GET", "/rooms/board-room-north"),
+  ];
+
+  assert.deepEqual(offered(entries), ["Board room", "Board room North"]);
+  assert.deepEqual(placesOf(entries, "Board room"), ['0:body:["name"]']);
+  assert.deepEqual(placesOf(entries, "Board room North"), [
+    '1:body:["name"]',
+    "2:path:2",
+  ]);
+});
+
 const query = (text: string): Entry =>
   call(10, "POST", "/graphql", { body: { query: text } });
 test("in the text of a GraphQL query only a value in quotes is a place", () => {

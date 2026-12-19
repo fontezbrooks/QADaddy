@@ -350,7 +350,94 @@ test("an answer in another alphabet than UTF-8 is read when the server says whic
   assert.match(section(text, 3), /Schlüssel fehlt/u);
 });
 
+test("the recorded answer is told as it was: none, an empty one, or one that is no data", async () => {
+  const recorded: [Parameters<typeof call>[3], RegExp[]][] = [
+    [
+      { status: 0, response: "" },
+      [/The recording has no answer for it/u, /No answer was recorded\./u],
+    ],
+    [{ status: 204, response: "" }, [/The recording has no body for it\./u]],
+    [
+      { response: "<p>marker-page</p>", mimeType: "text/html" },
+      [/The body is left out, because it is not JSON.*: 18 bytes\./u],
+    ],
+  ];
+  for (const [more, expected] of recorded) {
+    const text = fileOf(
+      await runAgainst(() => ({ status: 500, body: "" }), {
+        recordings: { "a.har.json": harOf([call(1, "GET", "/api/a", more)]) },
+      })
+    );
+    for (const words of expected) {
+      assert.match(text, words);
+    }
+    assert.doesNotMatch(text, /marker-page/u);
+  }
+});
+
+test("a value is named with its place in the request: the body, the query, a form and a header", async () => {
+  const key = "c0de-for-Later-12345";
+  const first = call(1, "GET", "/api/start", { response: { data: { key } } });
+  const places: [Parameters<typeof call>[3], string, RegExp][] = [
+    [{ body: { of: { key } } }, "/api/next", /in the body, of\.key: from/u],
+    [{ body: {} }, `/api/next?key=${key}`, /in the query of the address: /u],
+    [
+      { body: `key=${key}`, type: "application/x-www-form-urlencoded" },
+      "/api/next",
+      /in the form: from/u,
+    ],
+    [
+      { body: {}, headers: { "X-Trace-Key": key } },
+      "/api/next",
+      /in the header X-Trace-Key: from/u,
+    ],
+  ];
+  for (const [more, url, expected] of places) {
+    const text = fileOf(
+      await runAgainst(
+        ({ method }) =>
+          method === "GET" ? { body: { data: { key } } } : { status: 500 },
+        {
+          recordings: {
+            "a.har.json": harOf([first, call(2, "POST", url, more)]),
+          },
+        }
+      )
+    );
+    assert.match(section(text, 5), expected);
+  }
+});
+
 // ---------- length ----------
+
+test("an answer that is too large to keep is left out with its size", async () => {
+  const body = Buffer.alloc(34 * 1024 * 1024, "a ");
+  const text = await textFor({
+    status: 500,
+    headers: { "Content-Type": "text/plain" },
+    body,
+  });
+
+  assert.match(section(text, 3), /left out.*: text\/plain, 34,816 KB\./u);
+});
+
+test("a long list keeps the item that differs, deep in it", async () => {
+  const rooms = Array.from({ length: 900 }, (_, index) => recordAt(index));
+  const recorded = rooms.map((room) => ({ ...room, seats: 4 }));
+  const now = rooms.with(700, { ...recordAt(700), seats: "four" });
+  const chain = [
+    call(1, "GET", "/api/rooms", { response: { data: recorded } }),
+  ];
+  const text = fileOf(
+    await runAgainst(() => ({ body: { data: now } }), {
+      recordings: { "a.har.json": harOf(chain) },
+    })
+  );
+
+  assert.match(section(text, 4), /data\[\]\.seats: string now/u);
+  assert.match(section(text, 2), /"seats": 4/u);
+  assert.match(section(text, 3), /"seats": "four"/u);
+});
 
 // What fits into one message to an AI tool. See shown.ts.
 const MAX_FILE = 25_000;

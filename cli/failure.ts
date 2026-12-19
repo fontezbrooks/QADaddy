@@ -140,8 +140,12 @@ const errorOf = (
     !isCleanUp &&
     answer !== null &&
     (hasChanged || !isRightStatus(answer.status, recorded));
-  return isTold ? "" : clip(text, MAX_ERROR);
+  return isTold ? "" : text;
 };
+
+/** Shortened only after the secrets are out: the first half of one would not be found. */
+const shownError = (error: string, hider: Hider): string =>
+  clip(hider.text(error), MAX_ERROR);
 
 const differenceText = (
   { path, kind, now, recorded }: Difference,
@@ -354,9 +358,7 @@ const describe = (facts: Facts, hider: Hider): Failure => {
       title: null,
       recordedOn: "",
       what: isLate ? `${LATE}.` : "",
-      error: hider.text(
-        clip(failed.message.replace(/^Error: /u, ""), MAX_ERROR)
-      ),
+      error: shownError(failed.message.replace(/^Error: /u, ""), hider),
       request: null,
       recorded: null,
       now: null,
@@ -382,7 +384,7 @@ const describe = (facts: Facts, hider: Hider): Failure => {
     title: titleOf(plan, index, hider),
     what: whatHappened(failed, step.status, hasChanged),
     recordedOn: dayOf(entry.startedDateTime),
-    error: hider.text(errorOf(failed, step.status, hasChanged)),
+    error: shownError(errorOf(failed, step.status, hasChanged), hider),
     request: ofRequest(clean, planned),
     recorded: ofRecording(clean, keep, nowText),
     now:

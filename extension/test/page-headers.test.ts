@@ -6,15 +6,21 @@ import { test } from "node:test";
 
 import { buildPlan, hardCoded } from "../lib/codegen.ts";
 import {
-  GENERATORS,
   browserTest,
   chainOf,
   fromHar,
   refusalTest,
-  toHar,
 } from "../lib/recording.ts";
-import type { Entry, NamedValue, Recording } from "../lib/types.ts";
+import type { Entry, Recording } from "../lib/types.ts";
 import { get, harEntry, jwt, parse } from "./helpers.ts";
+import {
+  callWith,
+  checkSecret,
+  named,
+  save,
+  scriptsOf,
+  variablesOf,
+} from "./page-headers-shared.ts";
 import {
   API,
   MAKE,
@@ -23,42 +29,6 @@ import {
   UUID,
   recordingOf,
 } from "./refusal-recordings.ts";
-
-const named = (headers: Record<string, string>): NamedValue[] =>
-  Object.entries(headers).map(([name, value]) => ({ name, value }));
-/** A recording of one call with these headers. */
-const callWith = (headers: Record<string, string>): Recording =>
-  recordingOf([
-    harEntry({
-      url: `${API}/notes`,
-      headers: { Authorization: "Bearer recorded-1", ...headers },
-      second: 1,
-    }),
-  ]);
-
-/** Each script of a recording that sends its calls. */
-const scriptsOf = (
-  recording: Recording,
-  redact = true
-): Record<string, string> => {
-  const { steps, activeLinks } = chainOf(recording);
-  return {
-    ...Object.fromEntries(
-      Object.entries(GENERATORS).map(([language, generate]) => [
-        language,
-        generate(steps, activeLinks, { redact }),
-      ])
-    ),
-    refusal: refusalTest(recording, { redact }).text,
-  };
-};
-/** The variables that a script of the recording needs. */
-const variablesOf = (recording: Recording): string[] => {
-  const { steps, activeLinks } = chainOf(recording);
-  return buildPlan(steps, activeLinks, true).secrets.map(({ name }) => name);
-};
-const save = (recording: Recording): { text: string; isSameScript: boolean } =>
-  toHar(recording, { version: "0.2.0" });
 
 // ---------- left out ----------
 
@@ -226,33 +196,6 @@ const SECRET_VALUES: Record<string, string> = {
   "what a saved file has for another secret": "(redacted 7)",
 };
 
-/** Nothing in the scripts and the saved file says the value, and a variable has its place. */
-const checkSecret = (
-  headers: Record<string, string>,
-  secret: string,
-  variable: string
-): void => {
-  const recording = callWith(headers);
-  const saved = save(recording);
-
-  assert.ok(
-    variablesOf(recording).includes(variable),
-    String(variablesOf(recording))
-  );
-  for (const script of Object.values(scriptsOf(recording))) {
-    assert.ok(!script.includes(secret), "the value is in a script");
-    assert.ok(script.includes(variable));
-  }
-  assert.ok(saved.isSameScript);
-  assert.deepEqual(
-    scriptsOf(fromHar(saved.text)),
-    scriptsOf(recording),
-    "the saved file gives the same scripts"
-  );
-  if (!secret.includes("redacted")) {
-    assert.ok(!saved.text.includes(secret), "the value is in the saved file");
-  }
-};
 for (const name of SECRET_NAMES) {
   test(`${name} is a secret by its name: a variable in each script, and hidden in the saved file`, () => {
     checkSecret(

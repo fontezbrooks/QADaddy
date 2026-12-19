@@ -12,7 +12,7 @@ import {
   parseJson,
   safeDecode,
 } from "./correlate.ts";
-import { isSecretWhateverValue } from "./headers.ts";
+import { X_HEADER, isSecretWhateverValue } from "./headers.ts";
 import type {
   Json,
   JsonPath,
@@ -392,9 +392,11 @@ export const readSteps = (steps: Step[], links: Link[], plan: Plan): Facts => {
     if (CSRF.test(name) || ASP_NET_TOKEN.test(name)) {
       return "token";
     }
-    // What is read from a variable looks like a key or a token, by its name or by its value.
+    // What is read from a variable looks like a key or a token, by its name or by its value. One named as an id, such as X-Device-Id, only
+    // looks like one by its value: alone it signs nobody in, and without it an open call would be named as a hole.
+    const isPlainId = X_HEADER.test(name) && isIdName(name);
     const saysNothing =
-      secret === undefined &&
+      (secret === undefined || isPlainId) &&
       !IDENTITY.test(name) &&
       !isSecretWhateverValue(name);
     if (newValue !== undefined || saysNothing) {

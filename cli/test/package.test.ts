@@ -36,6 +36,7 @@ const LIB = [
   "calls",
   "codegen",
   "correlate",
+  "endings",
   "fields",
   "har",
   "playwright",
@@ -46,6 +47,8 @@ const LIB = [
   "refusal-test",
   "refusals",
   "timers",
+  "typed-texts",
+  "typed-values",
 ];
 const PACKED = [
   "LICENSE",

@@ -3,6 +3,8 @@
 import { expected } from "./correlate.ts";
 import {
   EMPTY,
+  ENDING_COMMENT,
+  ENDING_MESSAGE,
   NEW_IN_EACH_RUN,
   RUN,
   buildPlan,
@@ -24,6 +26,7 @@ import type {
   PlannedStep,
   Ref,
   Step,
+  TypedValue,
 } from "./types.ts";
 
 const JQ_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/u;
@@ -54,9 +57,9 @@ const jqPath = (path: JsonPath): string => {
   return text.startsWith(".") ? text : `.${text}`;
 };
 
-/** What jq puts at a place of the body. */
+/** What jq puts at a place of the body: the text in double quotes. */
 interface Filling {
-  variable: string;
+  text: string;
   asNumber: boolean;
 }
 
@@ -84,7 +87,8 @@ const blank = (
 };
 
 const bashBody = (
-  body: PlannedBody | null
+  body: PlannedBody | null,
+  { ending }: Plan
 ): {
   setup: string[];
   arg: string[];
@@ -100,21 +104,33 @@ const bashBody = (
       if (typeof part === "string") {
         return escapeDoubleQuoted(part);
       }
+      if (part.isEnding) {
+        return `\${${ending}}`;
+      }
       const variable = `\${${part.secret === undefined ? bashVar(part) : part.secret}}`;
       return body.encoded ? `$(urlencode "${variable}")` : variable;
     });
     return { setup: [], arg: [`--data-raw "${text.join("")}"`] };
   }
-  // Each value jq puts into the body: linked values first, then secrets.
+  // Each value jq puts into the body: linked values first, then secrets and texts with an ending.
   const filled = new Map([
     ...[...body.refs].map(([key, ref]): [key: string, filling: Filling] => [
       key,
-      { variable: bashVar(ref), asNumber: ref.asNumber },
+      { text: `$${bashVar(ref)}`, asNumber: ref.asNumber },
     ]),
     ...[...body.secrets].map(
       ([key, variable]): [key: string, filling: Filling] => [
         key,
-        { variable, asNumber: false },
+        { text: `$${variable}`, asNumber: false },
+      ]
+    ),
+    ...[...body.endings].map(
+      ([key, pieces]): [key: string, filling: Filling] => [
+        key,
+        {
+          text: pieces.map(escapeDoubleQuoted).join(`\${${ending}}`),
+          asNumber: false,
+        },
       ]
     ),
   ]);
@@ -124,7 +140,7 @@ const bashBody = (
   }
   const values = [...filled];
   const args = values.map(
-    ([, { variable }], index) => `--arg v${index + 1} "$${variable}"`
+    ([, { text }], index) => `--arg v${index + 1} "${text}"`
   );
   const filter = values.map(
     ([key, { asNumber }], index) =>
@@ -159,6 +175,9 @@ const bashStep = (
       if (part.secret !== undefined) {
         return `$(urlencode "$${part.secret}")`;
       }
+      if (part.isEnding) {
+        return `\${${plan.ending}}`;
+      }
       return part.encoded
         ? `$(urlencode "\${${bashVar(part)}}")`
         : `\${${bashVar(part)}}`;
@@ -177,7 +196,7 @@ const bashStep = (
         : `-H ${shellQuote(`${name}: ${value}`)}`;
     }
   );
-  const body = bashBody(step.body);
+  const body = bashBody(step.body, plan);
   const jar = step.jar ? [`-b "$${step.jar}" -c "$${step.jar}"`] : [];
   const curlArgs = [
     `-X ${shellWord(step.method)} "\${${step.base}}${url}"`,
@@ -238,16 +257,22 @@ const bashNewValues = (plan: Plan): string[] => [
   ),
 ];
 
+const bashEnding = ({ ending }: Plan): string[] => [
+  `# ${ENDING_COMMENT}`,
+  `${ending}=qadaddy-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \\n')`,
+  `echo "${ENDING_MESSAGE} \${${ending}}." >&2`,
+];
+
 /** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. */
 export const generateBash = (
   steps: Step[],
   links: Link[],
-  { redact = true }: { redact?: boolean } = {}
+  { redact = true, typed }: { redact?: boolean; typed?: TypedValue[] } = {}
 ): string => {
   if (steps.length === 0) {
     return `# ${EMPTY}\n`;
   }
-  const plan = buildPlan(steps, links, redact);
+  const plan = buildPlan(steps, links, redact, typed);
   if (plan.sent.length === 0) {
     return nothingToReplay(plan, "#");
   }
@@ -309,6 +334,7 @@ export const generateBash = (
         ]
       : []),
     ...(plan.newValues.length > 0 ? ["", ...bashNewValues(plan)] : []),
+    ...(plan.ending === "" ? [] : ["", ...bashEnding(plan)]),
     ...plan.steps.flatMap((step, index) =>
       bashStep(
         step,

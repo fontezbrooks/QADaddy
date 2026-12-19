@@ -3,6 +3,7 @@
 import { childOf, itemAt } from "./lib/browser-plan.ts";
 import { cookieNote, howToRun } from "./lib/codegen.ts";
 import { expected, formFields, parseJson } from "./lib/correlate.ts";
+import { piecesAround } from "./lib/endings.ts";
 import { parseFields } from "./lib/fields.ts";
 import { GENERATORS } from "./lib/recording.ts";
 import type { RefusalTest } from "./lib/refusal-test.ts";
@@ -13,11 +14,14 @@ import type {
   HowToRun,
   JsonPath,
   Link,
+  Place,
   Step,
-  Target,
+  TypedValue,
 } from "./lib/types.ts";
 
 const MAX_VALUE_CHARS = 18;
+const MAX_TYPED_CHARS = 40;
+const MAX_PLACES = 4;
 // how long the address of a download stays valid
 const DOWNLOAD_MS = 10_000;
 
@@ -53,6 +57,8 @@ export const ui = {
   links: box("links"),
   unlinked: box("unlinked"),
   note: box("note"),
+  typed: box("typed"),
+  typedNote: box("typed-note"),
   browserNote: box("browser-note"),
   redact: input("redact"),
   copy: button("copy"),
@@ -90,7 +96,7 @@ export const jsonPath = (path: JsonPath): string =>
     .join("");
 
 export const describeTarget = (
-  { toStep, where, at }: Target,
+  { toStep, where, at }: Place & { toStep: number },
   steps: Step[]
 ): string => {
   if (where === "path") {
@@ -106,6 +112,72 @@ export const describeTarget = (
     return `step ${toStep + 1} form field "${itemAt(expected(formFields(itemAt(steps, toStep)) ?? undefined, "a form body").fields, at).name}"`;
   }
   return `step ${toStep + 1} body ${jsonPath(at)}`;
+};
+
+// ---------- the typed values ----------
+
+const shortTyped = (text: string): string =>
+  text.length > MAX_TYPED_CHARS ? `${text.slice(0, MAX_TYPED_CHARS)}…` : text;
+
+const typedItem = (
+  { value, isTicked, places }: TypedValue,
+  steps: Step[],
+  onTick: (value: string, isTicked: boolean) => void
+): HTMLLIElement => {
+  const sent = piecesAround(value, [{ value }])
+    .map(shortTyped)
+    .join("qadaddy-…");
+  const named = places
+    .slice(0, MAX_PLACES)
+    .map((place) => describeTarget(place, steps));
+  const more = places.length - named.length;
+  return el(
+    "li",
+    {},
+    el(
+      "label",
+      { className: "inline" },
+      el("input", {
+        type: "checkbox",
+        value,
+        checked: isTicked,
+        onchange: (event) => onTick(value, isChecked(event.target)),
+      }),
+      el(
+        "span",
+        { className: "what" },
+        el("code", {}, shortTyped(value)),
+        ", sent as ",
+        el("code", {}, sent),
+        `: ${named.join(", ")}${more === 0 ? "" : ` and ${more} more place${more === 1 ? "" : "s"}`}`
+      )
+    )
+  );
+};
+
+/** Draws the list of typed values. The box that has the focus keeps it, because a tick draws the list again. */
+export const renderTyped = (
+  typed: TypedValue[],
+  steps: Step[],
+  isByGuess: boolean,
+  onTick: (value: string, isTicked: boolean) => void
+): void => {
+  const boxes = (): HTMLInputElement[] => [
+    ...ui.typed.querySelectorAll("input"),
+  ];
+  const focused = boxes().find((one) => one === document.activeElement)?.value;
+  ui.typed.replaceChildren(
+    ...(typed.length === 0
+      ? [el("li", { className: "muted" }, "No typed values found.")]
+      : typed.map((one) => typedItem(one, steps, onTick)))
+  );
+  boxes()
+    .find(({ value }) => value === focused)
+    ?.focus();
+  ui.typedNote.textContent =
+    isByGuess && typed.length > 0
+      ? "No recorded click or key says what was typed here, or a part of the page was in an embedded frame. So this list is a guess: tick only what a person typed."
+      : "";
 };
 
 // ---------- saving and opening ----------
@@ -235,7 +307,7 @@ export const generated = (
   language: string,
   steps: Step[],
   links: Link[],
-  options: { redact: boolean; skipFields: string[] }
+  options: { redact: boolean; skipFields: string[]; typed: TypedValue[] }
 ): { text: string; run: HowToRun | null; note: string } => {
   if (!isGenerated(language)) {
     throw new TypeError(`No output is called ${language}.`);

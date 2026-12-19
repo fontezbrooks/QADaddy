@@ -303,6 +303,101 @@ for (const [what, answer, wanted] of SECOND_ANSWERS) {
   });
 }
 
+// ---------- a name that must be unique ----------
+
+const NAME = "Boardroom";
+/** A room is made, looked for by its name and read. Nothing in it can be done twice with the same name. */
+const roomRecording = (uniqueValues: string[]): string => {
+  const room = { id: ID, name: NAME };
+  const entries = [
+    harEntry({
+      method: "POST",
+      url: `${SITE}/api/rooms`,
+      body: { name: NAME, seats: 4 },
+      status: 201,
+      response: room,
+    }),
+    harEntry({
+      url: `${SITE}/api/rooms?name=${NAME}`,
+      response: [room],
+      second: 1,
+    }),
+    harEntry({ url: `${SITE}/api/rooms/${ID}`, response: room, second: 2 }),
+  ];
+  return toHar(
+    { ...fromHar('{"log":{"entries":[]}}'), entries, uniqueValues },
+    { version: "0.1.0" }
+  ).text;
+};
+
+/** A site that takes each name once and finds a room only by its whole name. */
+const roomSite = () => {
+  const rooms = new Map<string, { id: string; name: string }>();
+  return listen(({ method, url, body }, response) => {
+    if (method === "POST") {
+      const name = String(get(JSON.parse(body), "name"));
+      const room = { id: randomUUID(), name };
+      if (rooms.has(name)) {
+        json(response, 409, { error: "name taken" });
+        return;
+      }
+      rooms.set(name, room);
+      json(response, 201, room);
+      return;
+    }
+    const { pathname, searchParams } = new URL(url, SITE);
+    const asked = searchParams.get("name");
+    const all = [...rooms.values()];
+    json(
+      response,
+      200,
+      asked === null
+        ? all.find(({ id }) => pathname.endsWith(id))
+        : all.filter(({ name }) => name === asked)
+    );
+  });
+};
+
+test("a name that must be unique works once, and passes both times when it is ticked", async () => {
+  const site = await roomSite();
+  const run = (uniqueValues: string[]) =>
+    twice(
+      { "rooms.har.json": roomRecording(uniqueValues) },
+      { BASE_URL: site.base }
+    );
+  try {
+    const plain = await run([]);
+    const ticked = await run([NAME]);
+
+    assert.equal(plain.code, 1, plain.printed);
+    assert.match(
+      plain.said.join("\n"),
+      /Step 1, POST \/api\/rooms, works once: the second run got 409/u
+    );
+    assert.equal(ticked.code, 0, ticked.printed);
+    const endings = [
+      ...ticked.printed.matchAll(
+        /marks its test data with (?<one>qadaddy-\w+)/gu
+      ),
+    ].map(({ groups }) => groups?.one);
+    assert.equal(new Set(endings).size, 2, ticked.printed);
+    // The calls of the two ticked runs: the name is sent and looked for with the ending of its run.
+    assert.deepEqual(
+      site.received
+        .slice(-6)
+        .filter(({ body, url }) => body !== "" || url.includes("?"))
+        .map(({ body, url }) =>
+          body === ""
+            ? new URL(url, SITE).searchParams.get("name")
+            : get(JSON.parse(body), "name")
+        ),
+      endings.flatMap((one) => [`${NAME} ${one}`, `${NAME} ${one}`])
+    );
+  } finally {
+    await site.stop();
+  }
+});
+
 const oneCall = (name: string): string =>
   saved([harEntry({ url: `${SITE}/api/${name}`, response: { ok: true } })]);
 for (const brokenOff of [1, 2]) {

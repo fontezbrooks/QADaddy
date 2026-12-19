@@ -131,6 +131,29 @@ export interface SecretField {
   optional?: true;
 }
 
+/** How a value stands in a longer text: as a word of its own, or directly in quotes. Undefined when it is the whole text. */
+export type Inside = "word" | "quotes" | undefined;
+/** A value that gets the ending in a text, see endings.ts. */
+export interface Ended {
+  value: string;
+  inside?: Inside;
+}
+/** A place of a request that is sent a value that a person typed. */
+export type TypedPlace = (
+  | { where: "path" | "query" | "form"; at: number }
+  | { where: "body"; at: JsonPath }
+) & { key: string; toStep: number; inside?: Inside };
+/**
+ * A value that a person typed, see typed-values.ts, with every place that is sent it. With `isTicked` it gets an ending that is new in each run.
+ * `isFieldName`: an answer has a field with this name, which then has another one in each run too.
+ */
+export interface TypedValue {
+  value: string;
+  isTicked: boolean;
+  isFieldName: boolean;
+  places: TypedPlace[];
+}
+
 // ---------- the plan of a script, see buildPlan() in plan.ts ----------
 
 /** The value at `path` in the response of step `step`. */
@@ -141,6 +164,7 @@ export interface Ref {
   asNumber: boolean;
   encoded?: boolean;
   secret?: undefined;
+  isEnding?: undefined;
 }
 /** A value that the script reads from the variable `secret`. In a browser test it can also be code that takes a new id from the answers of the steps `sources`. */
 export interface SecretPart {
@@ -148,8 +172,17 @@ export interface SecretPart {
   sources?: number[];
   path?: undefined;
   encoded?: undefined;
+  isEnding?: undefined;
 }
-export type PlanPart = string | Ref | SecretPart;
+/** The place of the ending that is new in each run, see endings.ts. */
+export interface EndingPart {
+  isEnding: true;
+  secret?: undefined;
+  sources?: undefined;
+  path?: undefined;
+  encoded?: undefined;
+}
+export type PlanPart = string | Ref | SecretPart | EndingPart;
 
 /** A header whose value an earlier answer gave. */
 export interface LinkedHeader {
@@ -178,11 +211,15 @@ export interface OwnHeader {
 }
 export type PlannedHeader = LinkedHeader | OwnHeader;
 
-/** The value of a JSON body. `refs` and `secrets` say by pathKey() what is put into it. */
+/**
+ * The value of a JSON body. `refs` and `secrets` say by pathKey() what is put into it. `endings` has the texts with an ending, in pieces:
+ * the ending goes between each two of them.
+ */
 export interface JsonBody {
   json: Json;
   refs: Map<string, Ref>;
   secrets: Map<string, string>;
+  endings: Map<string, string[]>;
   raw?: undefined;
   parts?: undefined;
   encoded?: undefined;
@@ -263,6 +300,8 @@ export interface Plan {
   blocked: string[];
   hasUrlSecret: boolean;
   needsUrlencode: boolean;
+  /** The variable for the ending that is new in each run, or "" when nothing is ticked. */
+  ending: string;
 }
 
 /** The scripts and tests that QADaddy writes. */
@@ -402,6 +441,7 @@ export interface Recording {
   origins: string[];
   untickedLinks: string[];
   skipFields: string[];
+  uniqueValues: string[];
   refusals: Choices;
   actions: RecordedAction[];
   isCleaned: boolean;
@@ -449,6 +489,7 @@ export interface SavedFile {
       origins: string[];
       untickedLinks: string[];
       skipFields: string[];
+      uniqueValues?: string[];
       refusals?: Choices;
       actions?: Action[];
     };

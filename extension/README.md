@@ -56,6 +56,7 @@ Run it again: you get a second clock and a second room with new ids.
 | `×` next to a request | Leaves that request out of the script, for example the page's list refreshes. |
 | "Chrome did not deliver its response body" | The page moved on right after the call, so Chrome dropped the answer. The call is replayed, but no later step can take a value from it. |
 | Detected links | Each ticked link replaces a recorded value with the value from an earlier response. Untick a link that is wrong and that value stays as recorded. |
+| Typed values | Text that you typed and that a call sends in its body, each with a tick box. Off until you tick it. A ticked value gets an ending that is new in each run, so a name that must be unique works again. See [Unique test data](#unique-test-data). |
 | A request struck through | A step the script cannot replay: a Next.js Server Action, a Next.js page fetch (`?_rsc=...`) or another call answered with `text/x-component`. The reason is written next to it, and the script leaves it out. It keeps its number, so the numbers in the panel and in the script agree. |
 | "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
@@ -67,7 +68,7 @@ Run it again: you get a second clock and a second room with new ids.
 
 ## Recorded clicks
 
-While **Record clicks** is on, the list shows your actions, and under each the calls that came after it and before the next one. The requests keep their numbers, so they agree with the script. [The browser test](#the-browser-test) is written from the actions. The other outputs do not use them.
+While **Record clicks** is on, the list shows your actions, and under each the calls that came after it and before the next one. The requests keep their numbers, so they agree with the script. [The browser test](#the-browser-test) is written from the actions. The other outputs do not use them, but they tell which [values you typed](#unique-test-data).
 
 | In the list | When |
 | --- | --- |
@@ -152,9 +153,29 @@ A recording holds the headers that the page added to a call next to those that t
 
 If your page sets `Accept-Language` itself, add it to the script: the recording cannot tell that.
 
+## Unique test data
+
+A room that must have a name of its own can be created once. The second run sends the same name and is refused. Tick the name under **Typed values**, and it gets a short ending that is new in each run:
+
+| Recorded | Sent |
+| --- | --- |
+| `Boardroom` | `Boardroom qadaddy-7f3a9c` |
+| `board-room` (small letters, no space) | `board-room-qadaddy-7f3a9c` |
+| `jane@example.com` | `jane+qadaddy-7f3a9c@example.com` |
+| `jane+work@example.com` | `jane+work-qadaddy-7f3a9c@example.com` |
+
+- **One ending for the whole run.** The script prints it once, so you can search for it and delete the records. All of them hold `qadaddy-`.
+- **The same value changes everywhere** from the moment you typed it: in later bodies, in the query and in the path, also inside a longer text such as a filter, and as `board-room` in the address of the page of "Board room". The Playwright test compares no values. When an answer has a field with that very name, such as a list of rooms by name, it does not look for it.
+- **What is offered:** with **Record clicks** on, text that you typed before the call, also when the page sends it in small letters or without its spaces. Without clicks, or when you worked in an embedded frame, it is a guess: plain text in a body that no earlier answer held. The panel says when it is a guess.
+- **What is never offered:** ids, secrets, links, numbers, dates, `true` and `false`, what you chose from a list or with a radio button, and everything in the call that signs in. A call that sends a password counts as one, so the name in a sign-up form is not offered either. Nor is a value that also stands where no ending can be put, such as a header, or a body that is neither JSON nor a form: a test must not fail because only half of its values changed. Text typed into a rich text editor is not recorded as typed, so it is not offered when there are clicks.
+- **Length:** the value gets up to 15 characters longer, for the second user of the refusal test up to 17. When a field has a limit, the site can refuse it. Record a shorter name then.
+- **An address** stays valid. Many mail servers bring `jane+anything@` to the mailbox of `jane@`, but a site can refuse the plus sign.
+- **Where it works:** TypeScript, bash, the Playwright test and the refusal test, in which the second user gets an ending of its own. The browser test does not follow the ticks and types what you typed: it finds rows and buttons by the names in the recording.
+- The ticks are saved with the recording, so `qadaddy run` and `qadaddy generate` follow them. An older version opens the file too, and sends the recorded values.
+
 ## Saved recordings
 
-**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked, the fields not to check, and the statuses and open calls of the refusal test. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all outputs are the same as before, byte for byte.
+**Save** writes a HAR 1.2 file with the requests in the list, in their order, and one extra field, `_QADaddy`, with the [recorded clicks](#recorded-clicks) and your choices: the origins, the links you unticked, the typed values you ticked, the fields not to check, and the statuses and open calls of the refusal test. Requests you removed with `×` and hidden requests are not in it. **Open** brings it all back, and all outputs are the same as before, byte for byte.
 
 Record with a test account. The panel says on every save that names, email addresses and other values are still in the file.
 
@@ -424,6 +445,7 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/har.ts`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.ts`: finds the links, and the values that only a left-out step returned
 - `lib/plan.ts`: works out what a script needs, and each step in words, with `lib/plan-fields.ts` (the fields of a request and the names of their variables) and `lib/run-command.ts` (how a script is run)
+- `lib/typed-values.ts`: which values were typed and where each is sent, with `lib/typed-texts.ts` (the texts of the requests) and `lib/endings.ts` (where the ending goes in a text)
 - `lib/codegen.ts`, `lib/bash.ts`: write the TypeScript script and the bash script
 - `lib/calls.ts`: which recorded calls are equal, and how the browser test tells calls with one name apart
 - `lib/records.ts`: the variables of the browser test for records that were there before

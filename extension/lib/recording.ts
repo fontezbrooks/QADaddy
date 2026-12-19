@@ -1,7 +1,7 @@
 // Pure: a recording as the panel holds it, the chain it gives, and the HAR file it is saved to and opened from.
-// A recording is { entries, origins, untickedLinks, skipFields, refusals, actions, isCleaned }: the HAR entries, the addresses to
+// A recording is { entries, origins, untickedLinks, skipFields, uniqueValues, refusals, actions, isCleaned }: the HAR entries, the addresses to
 // keep (none keeps all), the keys of the links that are unticked, the paths of the response fields the Playwright test
-// does not check, the choices for the refusal test (see refusals.ts), what was done on the page, and whether its secrets were
+// does not check, the typed values that get an ending, the choices for the refusal test (see refusals.ts), what was done on the page, and whether its secrets were
 // taken out when it was saved.
 
 import {
@@ -22,6 +22,7 @@ import { removeSecrets } from "./redact.ts";
 import { generateRefusalTest } from "./refusal-test.ts";
 import type { RefusalTest } from "./refusal-test.ts";
 import { NO_CHOICES, hasChoices, readChoices } from "./refusals.ts";
+import { findTypedValues } from "./typed-values.ts";
 import type {
   Action,
   Cookie,
@@ -34,6 +35,7 @@ import type {
   SavedFile,
   Step,
   Target,
+  TypedValue,
 } from "./types.ts";
 
 // The scripts made from the calls. browserTest() below makes the one from the clicks, and refusalTest() the one that asks for what must be refused.
@@ -78,6 +80,15 @@ export const chainOf = ({
     unlinked,
   };
 };
+
+/** The values that a person typed, see typed-values.ts. The ticked ones get an ending that is new in each run. */
+export const typedValues = (recording: Recording): TypedValue[] =>
+  findTypedValues(recording, chainOf(recording));
+/** The ones that a script puts an ending behind. Nothing is looked for when nothing is ticked, so no script can change then. */
+export const tickedValues = (recording: Recording): TypedValue[] =>
+  recording.uniqueValues.length === 0
+    ? []
+    : typedValues(recording).filter(({ isTicked }) => isTicked);
 
 // ---------- saving ----------
 
@@ -199,6 +210,7 @@ const playwrightTest = (recording: Recording): string => {
   const { steps, activeLinks } = chainOf(recording);
   return GENERATORS.playwright(steps, activeLinks, {
     skipFields: recording.skipFields,
+    typed: tickedValues(recording),
   });
 };
 
@@ -260,6 +272,7 @@ export const refusalTest = (
   return generateRefusalTest(steps, activeLinks, {
     redact,
     choices: recording.refusals,
+    typed: tickedValues(recording),
     again,
   });
 };
@@ -278,6 +291,10 @@ export const toHar = (
   const keys = new Set(
     chainOf({ ...recording, entries }).links.map(({ key }) => key)
   );
+  // Only what the saved steps offer, so that no secret stands there.
+  const uniqueValues = tickedValues({ ...recording, entries, actions }).map(
+    ({ value }) => value
+  );
   const log: SavedFile["log"] = {
     version: "1.2",
     creator: { name: "QADaddy", version },
@@ -288,6 +305,7 @@ export const toHar = (
       origins: recording.origins,
       untickedLinks: recording.untickedLinks.filter((key) => keys.has(key)),
       skipFields: recording.skipFields,
+      ...(uniqueValues.length === 0 ? {} : { uniqueValues }),
       ...(hasChoices(recording.refusals ?? NO_CHOICES)
         ? { refusals: recording.refusals }
         : {}),
@@ -373,6 +391,7 @@ export const fromHar = (text: string): Recording => {
     origins: textsOf(field.origins),
     untickedLinks: textsOf(field.untickedLinks),
     skipFields: textsOf(field.skipFields),
+    uniqueValues: textsOf(field.uniqueValues),
     refusals: readChoices(field.refusals),
     actions: readActions(field.actions),
     isCleaned: field.secrets === "removed",

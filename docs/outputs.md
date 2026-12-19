@@ -164,7 +164,7 @@ Which calls are tested and what counts as refused is in [extension/README.md](..
 
 ![The panel after recording on the demo site with Record clicks on. Under Click "Sign in" stand the sign-in call and the page's first calls, under Click "Create asset" the token call and POST /api/assets, under Click "Create room" the call POST /api/rooms. The password is shown as "the value of QADADDY_PASSWORD"](panel-clicks.png)
 
-- **Only the [browser test](#as-a-browser-test) uses them.** The TypeScript, bash and Playwright outputs are the same with the box on or off.
+- **Only the [browser test](#as-a-browser-test) is written from them.** The TypeScript, bash and Playwright outputs are the same with the box on or off, until you tick a [typed value](../extension/README.md#unique-test-data): the clicks tell which values you typed.
 - **A password is never read.** The list says `Type the value of QADADDY_PASSWORD in "Password"`, with **Redact secrets** on or off.
 - **Other texts you type are kept** as you typed them, in the list and in a saved file. Record with a test account.
 - `×` takes an action out of the list. It does not change the requests.
@@ -179,7 +179,7 @@ Closing DevTools loses a recording. To keep it:
 1. Record with a **test account**. A saved file holds names, email addresses and everything else the API answered.
 2. Click **Stop recording**, then **Save**. Chrome downloads `localhost-3000.har.json`, named after the address of the first request.
 3. Read the line under the buttons. It says how many secrets were removed. On the demo site there are four: the password, the session cookie, the token in the sign-in answer and the CSRF token.
-4. Later, open the **QADaddy** tab on any page, click **Open** and choose the file. The requests, the clicks, the links you unticked and the origins are back, and the scripts are the same as before.
+4. Later, open the **QADaddy** tab on any page, click **Open** and choose the file. The requests, the clicks, the links you unticked, the typed values you ticked and the origins are back, and the scripts are the same as before.
 
 The file holds the requests in the list. One you removed with `×`, or one that **Origins to keep** hides, is not in it.
 

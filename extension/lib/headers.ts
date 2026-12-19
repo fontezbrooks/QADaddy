@@ -14,6 +14,9 @@ export const SECRET_FIELD =
 const SIGN_IN_HEADER = /^(?:authorization|cookie)$/iu;
 // Sent as recorded, whatever the value. Other headers have the rules below.
 const KEPT_HEADER = /^(?:accept|content-type)$/iu;
+/** True for a header that says only which kind of text is sent or wanted. */
+export const isContentHeader = (name: string): boolean =>
+  KEPT_HEADER.test(name);
 const X_HEADER = /^x-.+$/iu;
 // More names count for a header than for a field. A header can be nearly anything, and its name is all that a reader sees of it.
 // ":authority" is the host in HTTP/2.
@@ -114,7 +117,8 @@ const isRandom = (value: string): boolean =>
         .join("").length >= MIN_RANDOM
   );
 
-const holdsSecret = ({ name, value }: NamedValue): boolean => {
+/** True for a value that has a token, a key or a named secret in it, whatever it is called. */
+export const holdsSecret = ({ name, value }: NamedValue): boolean => {
   const text = safeDecode(value);
   return (
     TOKENS.some((pattern) => pattern.test(text)) ||

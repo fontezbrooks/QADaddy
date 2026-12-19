@@ -168,7 +168,7 @@ const stepsOf = (part: PlanPart): number[] => {
   if (typeof part === "string") {
     return [];
   }
-  return part.secret === undefined ? [part.step] : (part.sources ?? []);
+  return part.path === undefined ? (part.sources ?? []) : [part.step];
 };
 
 /** The address of a step as the text of a template literal. An id of a step that `isKnown` denies is a "*". */

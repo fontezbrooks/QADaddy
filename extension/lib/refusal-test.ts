@@ -17,6 +17,7 @@ import {
   runFile,
   runIntro,
   stepRefs,
+  tsEnding,
   tsMissing,
   tsNewValue,
   tsNewValues,
@@ -65,6 +66,7 @@ import type {
   Ref,
   SentStep,
   Step,
+  TypedValue,
 } from "./types.ts";
 
 const SECOND_VARIABLES = ["QADADDY_EMAIL_2", "QADADDY_PASSWORD_2"];
@@ -120,9 +122,14 @@ const withoutParameters = (parts: PlanPart[], names: string[]): PlanPart[] => {
     .filter((piece) => piece !== "");
 };
 
-/** The plan as the second user sees it: the answers it got itself are in `own`. Those of the steps in `foreign` are the first user's. */
+const SECOND_ENDING = "SECOND_ENDING";
+/**
+ * The plan as the second user sees it: the answers it got itself are in `own`. Those of the steps in `foreign` are the first user's.
+ * Its records have an ending of their own, because a name can be taken by the first user.
+ */
 const secondPlan = (plan: Plan, foreign: number[] = []): Plan => ({
   ...plan,
+  ending: SECOND_ENDING,
   steps: plan.steps.map((step, index) =>
     foreign.includes(index) ? step : { ...step, name: `own.${step.name}` }
   ),
@@ -255,6 +262,10 @@ const secondUsersCalls = (
   };
   const lines = attempts.flatMap((foreign) => {
     const mixed = secondPlan(plan, foreign);
+    // The record is the first user's, so its name in the address is too.
+    const url = step.url.map((part) =>
+      typeof part !== "string" && part.isEnding ? { secret: plan.ending } : part
+    );
     const pairs = [
       ...new Map(
         stepRefs({ ...step, headers: [] })
@@ -273,7 +284,7 @@ const secondUsersCalls = (
       `  of: [${foreign.map((at) => at + 1).join(", ")}], same: [${pairs.join(", ")}], needs: [${ownValues(step, mixed, own).join(", ")}],`,
       ...around(
         "  send: () => ",
-        requestCall(step, mixed, {
+        requestCall({ ...step, url }, mixed, {
           client: "second",
           headerPlan: own,
           more: ONCE,
@@ -518,6 +529,13 @@ const contextLines = (kinds: string[], hasOthers: boolean): string[] => [
     : []),
 ];
 
+const endingLines = (plan: Plan, hasOthers: boolean): string[] => [
+  ...tsEnding(plan, "console.log"),
+  ...(plan.ending !== "" && hasOthers
+    ? [`const ${SECOND_ENDING} = \`\${${plan.ending}}-2\`;`]
+    : []),
+];
+
 // The first line of the test. `alone` are the kinds that need no second user, in words.
 const testLine = (alone: string[], hasOthers: boolean): string => {
   const name = `refuses calls ${listed(alone)}`;
@@ -535,13 +553,19 @@ export const generateRefusalTest = (
   {
     redact = true,
     choices = NO_CHOICES,
+    typed,
     again,
-  }: { redact?: boolean; choices?: Choices; again?: string | undefined } = {}
+  }: {
+    redact?: boolean;
+    choices?: Choices;
+    typed?: TypedValue[];
+    again?: string | undefined;
+  } = {}
 ): RefusalTest => {
   if (steps.length === 0) {
     return { ...noTest(""), text: `// ${EMPTY}\n` };
   }
-  const plan = buildPlan(steps, links, redact);
+  const plan = buildPlan(steps, links, redact, typed);
   if (plan.sent.length === 0) {
     return { ...noTest(""), text: nothingToReplay(plan, "//") };
   }
@@ -606,6 +630,7 @@ export const generateRefusalTest = (
     ...indent([
       timeLimit(plan.sent.length + calls.length + own.size),
       ...tsVariables(plan, redact),
+      ...endingLines(plan, hasOthers),
       ...tsNewValues(plan),
       ...(address === null
         ? []

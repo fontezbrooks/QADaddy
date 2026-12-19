@@ -80,6 +80,7 @@ export const recordingOf = (
   origins: [],
   untickedLinks: [],
   skipFields: [],
+  uniqueValues: [],
   isCleaned: false,
   refusals: { statuses: {}, openCalls: [] },
   actions: addEvents([], events),

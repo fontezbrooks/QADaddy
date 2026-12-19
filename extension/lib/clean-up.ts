@@ -12,6 +12,7 @@
 import { CREATED, WRITES, signsIn } from "./clean-up-plan.ts";
 import { SECRET_FIELD, requestFields } from "./codegen.ts";
 import {
+  SCHEME,
   expected,
   formFields,
   isIdLike,
@@ -124,6 +125,18 @@ const sentCookies = (step: Step): string[] =>
     .flatMap(({ value }) => value.split(";"))
     .map((pair) => pair.replace(/[=].*$/su, "").trim());
 
+/** The tokens that a step sends in its headers, its query and its body, without a word such as "Bearer". Cookies are not among them. */
+const sentTokens = (step: Step): string[] => [
+  ...step.headers
+    .filter(({ name }) => isTokenHeader(name) && !/^cookie$/iu.test(name))
+    .map(({ value }) => SCHEME.exec(value)?.[2] ?? value),
+  ...requestFields(step).flatMap(({ keys, value }) =>
+    typeof value === "string" && keys.some((key) => SECRET_FIELD.test(key))
+      ? [value]
+      : []
+  ),
+];
+
 const nameOf = ({ keys }: RequestField): string => keys[0] ?? "";
 const isEmpty = (value: RequestField["value"]): boolean =>
   value === undefined ||
@@ -136,6 +149,8 @@ const inPath = ({ where }: Link): boolean => where === "path";
 // ---------- the rules ----------
 
 const stepName = (index: number): string => `step ${index + 1}`;
+/** Said when a later DELETE is in the way that can be a clean-up call too, at once or after the one that it waits for itself. */
+const USE_FIRST = ". Use that one as clean-up first";
 
 /**
  * What can be said of each DELETE that the scripts send, in the order of the recording. `marks` are the keys of the marked ones: one that
@@ -336,9 +351,7 @@ export const cleanUpCalls = (
     const isParent =
       step.method === "DELETE" &&
       ancestorsOf(maker).has(partsOf(step).at(-1) ?? "");
-    return isParent
-      ? `${name} deletes what it belongs to. Use that one as clean-up first`
-      : null;
+    return isParent ? `${name} deletes what it belongs to` : null;
   };
 
   /** Why the session of the DELETE can be over after the chain, or null. */
@@ -369,17 +382,43 @@ export const cleanUpCalls = (
     return null;
   };
 
-  /** True when a later step sends a cookie that only the answer of this one set. */
-  const givesCookie = (index: number, later: number): boolean =>
-    stepAt(index).setCookies.some(
-      (cookie) =>
-        sentCookies(stepAt(later)).includes(cookie) &&
-        !steps
-          .slice(0, index)
-          .some((step) => !step.leftOut && step.setCookies.includes(cookie))
+  /**
+   * True when nobody knew this value before the DELETE at `index` answered, and no other answer gave it to the step at `later`.
+   * A step does not hold the headers of its answer, so a value that came in one of them is known only by this.
+   */
+  const isNewSince = (index: number, later: number, value: string): boolean => {
+    const answers = (from: number, to: number): boolean =>
+      steps
+        .slice(from, to)
+        .some(({ responseBody }) => (responseBody ?? "").includes(value));
+    const wasKnown =
+      steps
+        .slice(0, index + 1)
+        .some((step) => sentText(step).includes(value)) || answers(0, index);
+    return (
+      !wasKnown && (answers(index, index + 1) || !answers(index + 1, later))
     );
+  };
 
-  const whyNot = (index: number, stays: (later: number) => boolean) => {
+  /** Why the step at `later`, which stays in the chain, would not get the cookie or the token that it had in the recording, or null. */
+  const whyHanded = (index: number, later: number): string | null => {
+    const { setCookies, endedCookies = [] } = stepAt(index);
+    const step = stepAt(later);
+    const name = stepName(later);
+    const sent = sentCookies(step);
+    if (setCookies.some((cookie) => sent.includes(cookie))) {
+      return `${name} sends a cookie that its answer set`;
+    }
+    if (endedCookies.length > 0) {
+      return `its answer takes a cookie away, and ${name} comes after it`;
+    }
+    return sentTokens(step).some((token) => isNewSince(index, later, token))
+      ? `${name} sends a new token, perhaps one from its answer`
+      : null;
+  };
+
+  /** `others` are the DELETE calls after the one at `index`. */
+  const whyNot = (index: number, others: CleanUpCall[]): string | null => {
     const step = stepAt(index);
     if (step.status < SUCCESS || step.status >= REDIRECT) {
       return step.status === 0
@@ -394,21 +433,22 @@ export const cleanUpCalls = (
       return target;
     }
     const maker = target.fromStep;
-    const later = steps.flatMap((one, at) =>
-      at > index && !one.leftOut && stays(at) ? [at] : []
-    );
+    const whyStays = (later: number): string | null => {
+      const other = others.find((one) => one.index === later);
+      if (later <= index || stepAt(later).leftOut || other?.isUsed) {
+        return null;
+      }
+      const why = whyNeeded(index, target, later) ?? whyHanded(index, later);
+      const canBeUsed =
+        other !== undefined && (other.reason?.endsWith(USE_FIRST) ?? true);
+      return why !== null && canBeUsed ? `${why}${USE_FIRST}` : why;
+    };
     return (
       whyNotMade(target) ??
       whyOtherPlace(index, target) ??
       whyMoreSent(index, maker) ??
       whySessionOver(index, maker) ??
-      later
-        .map((at) =>
-          givesCookie(index, at)
-            ? `${stepName(at)} sends a cookie that its answer set`
-            : whyNeeded(index, target, at)
-        )
-        .find((why) => why !== null) ??
+      steps.map((_, later) => whyStays(later)).find((why) => why !== null) ??
       null
     );
   };
@@ -421,10 +461,7 @@ export const cleanUpCalls = (
     }
     const key = markOf(index);
     const isMarked = marks.includes(key);
-    const reason = whyNot(
-      index,
-      (later) => !found.some((one) => one.index === later && one.isUsed)
-    );
+    const reason = whyNot(index, found);
     found.unshift({
       index,
       key,

@@ -184,7 +184,7 @@ Each run makes new records. To have them deleted again, also when a step fails, 
 - Nothing in the recording knew the id before that answer.
 - The address is the one of the `POST` with the id behind it, so `POST /rooms` and `DELETE /rooms/{id}`, or the same kind of record below one that the run made too, so `DELETE /rooms/{id}/assets/{id}` after `POST /assets`. After `POST /rooms/{id}/assets`, a `DELETE /assets/{id}` cannot be ticked, because the site can have added an old asset.
 - The call sends no other value that could name another record.
-- No later step needs its answer, or needs the record to be gone, such as a read that was recorded with 404.
+- No later step needs its answer, such as a cookie or a token that the answer gave or replaced, or needs the record to be gone, such as a read that was recorded with 404. Some sites give a new session with every answer: there, let the `DELETE` calls be the last ones of the recording, and tick the last one first.
 - The session is still there at the end: no later sign-out, sign-in or 401.
 
 Otherwise the box is off, and the reason stands next to it. When you untick a link later, the mark has no effect and the panel says so. A room that holds an asset: tick the `DELETE` of the room first.

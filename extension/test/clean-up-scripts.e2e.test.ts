@@ -72,6 +72,24 @@ const WITH_TOKEN: Entry[] = [
   }),
 ];
 
+/** The chain on a site that sets a new cookie with every answer. */
+const NEW_COOKIES: Entry[] = CHAIN.map((entry, index) => ({
+  ...entry,
+  request: {
+    ...entry.request,
+    headers: [
+      ...(entry.request.headers ?? []),
+      ...(index === 0
+        ? []
+        : [{ name: "Cookie", value: `sid=marker-${index}` }]),
+    ],
+  },
+  response: {
+    ...entry.response,
+    headers: [{ name: "Set-Cookie", value: `sid=marker-${index + 1}; Path=/` }],
+  },
+}));
+
 const makes = (id: string) => ({ body: {}, status: 201, response: { id } });
 const other = (second: number, method: string, path: string, more = {}) =>
   harEntry({
@@ -366,6 +384,29 @@ for (const language of LANGUAGES) {
       assert.deepEqual(late.left, STARTED_WITH);
     }
   );
+
+  // The stand-in for Playwright keeps no cookies. The demo tests run the real one on a site that changes its session.
+  if (language !== "playwright") {
+    test(
+      `${language}: several clean-up calls in a row each send the cookie that the answer before them set`,
+      { skip },
+      async () => {
+        const rules = { renewsCookie: true };
+        const passed = await run(language, NEW_COOKIES, [5, 6], rules);
+        assert.ok(passed.isPassed, passed.said);
+        assert.equal(deletesOf(passed).length, 2);
+        assert.deepEqual(passed.left, STARTED_WITH);
+
+        const failed = await run(language, NEW_COOKIES, [5, 6], {
+          ...rules,
+          refuse: { "GET /rooms/": 500 },
+        });
+        assert.ok(!failed.isPassed);
+        assert.equal(deletesOf(failed).length, 2);
+        assert.deepEqual(failed.left, STARTED_WITH);
+      }
+    );
+  }
 
   test(
     `${language}: the token of another address is sent when the chain ends before the recorded one is there`,

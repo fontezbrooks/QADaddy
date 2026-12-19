@@ -3,7 +3,13 @@
 
 import { expected, isObject, parseJson } from "./correlate.ts";
 import { isTokenHeader } from "./headers.ts";
-import { answerName, jsAccess, label } from "./plan-fields.ts";
+import {
+  PASSWORD_FIELD,
+  answerName,
+  jsAccess,
+  label,
+  requestFields,
+} from "./plan-fields.ts";
 import { stepRefs } from "./plan.ts";
 import type {
   Json,
@@ -23,6 +29,15 @@ import type {
 export const CREATED = 201;
 const SUCCESS = 200;
 const REDIRECT = 300;
+
+export const WRITES = new Set(["POST", "PUT", "PATCH"]);
+const SIGN_IN = /(?:log|sign)[-_]?(?:in|on)\b/iu;
+export const signsIn = (step: Step): boolean =>
+  WRITES.has(step.method) &&
+  (SIGN_IN.test(new URL(step.url).pathname) ||
+    requestFields(step).some(({ keys }) =>
+      keys.some((key) => PASSWORD_FIELD.test(key))
+    ));
 
 /** Why a clean-up call is not sent though the site answered the step that makes its record. */
 export const UNSURE =
@@ -117,7 +132,14 @@ const tokenSources = (
       return typeof value === "string" ? [{ step: at, path: source.path }] : [];
     })
   );
-  const all = [...known, ...again].toSorted((a, b) => a.step - b.step);
+  // A sign-in after the own token can be the one of another user.
+  const isOfAnother = ({ step: at }: Source): boolean => {
+    const source = steps[at];
+    return at > own.step && source !== undefined && signsIn(source);
+  };
+  const all = [...known, ...again]
+    .filter((source) => !isOfAnother(source))
+    .toSorted((a, b) => a.step - b.step);
   return all.filter(
     (source, at) =>
       all.findIndex(({ step: same }) => same === source.step) === at

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, test } from "node:test";
 
 import { ASSET, NOTE, ROOM } from "./clean-up-shared.ts";
-import { get, itemAt, parse } from "./helpers.ts";
+import { get, harEntry, itemAt, parse } from "./helpers.ts";
 import {
   CLEAN_UP,
   MAIL,
@@ -190,6 +190,44 @@ test("a session that was there before the recording comes from QADADDY_COOKIE, a
     cookies,
     Array.from({ length: 4 }, () => "sid=mine")
   );
+});
+
+test("two addresses on one host each get only the cookie that they set themselves, as in the TypeScript script", async () => {
+  const seen: string[] = [];
+  const signsIn = (name: string) =>
+    serve(({ path, headers }) => {
+      seen.push(`${name} ${path} ${headers.cookie ?? ""}`);
+      return path === "/in"
+        ? { status: 200, headers: { "Set-Cookie": `sid=${name}; Path=/` } }
+        : { status: 200 };
+    });
+  const env = { BASE_URL: await signsIn("a"), BASE_URL_2: await signsIn("b") };
+  const hosts = ["https://a.example.com", "https://b.example.org"];
+  const ins = hosts.map((host, index) =>
+    harEntry({
+      method: "POST",
+      url: `${host}/in`,
+      second: index + 1,
+      body: {},
+      responseHeaders: { "Set-Cookie": `sid=marker-${index}; Path=/` },
+    })
+  );
+  const reads = hosts.map((host, index) =>
+    harEntry({
+      url: `${host}/me`,
+      second: index + 3,
+      headers: { Cookie: `sid=marker-${index}` },
+    })
+  );
+
+  const { said } = await play(loadScript([...ins, ...reads]), {
+    env,
+    rounds: 2,
+  });
+
+  const round = ["a /in ", "b /in ", "a /me sid=a", "b /me sid=b"];
+  assert.deepEqual(seen, [...round, ...round]);
+  assert.equal(said, "");
 });
 
 test("a ticked value gets an ending that is new for each user and in each round, and the same at each place of one round", async () => {

@@ -428,7 +428,7 @@ A call is recognised by its method, address and path, for GraphQL also by its op
 
 A script for k6, written from the same plan as the TypeScript script. How to start it, when it fails and what stays behind is in [docs/outputs.md](../docs/outputs.md#as-a-load-test).
 
-- **One round of one user is the whole recorded chain:** the sign-in, the steps with the ids of this round, then the calls marked with [Use as clean-up](#clean-up-after-a-run). Each round starts with an empty cookie jar and has its own ids, tokens, endings and idempotency keys. Nothing is shared between users. After each round a user waits one second.
+- **One round of one user is the whole recorded chain:** the sign-in, the steps with the ids of this round, then the calls marked with [Use as clean-up](#clean-up-after-a-run). Each round starts with an empty cookie jar for each address and has its own ids, tokens, endings and idempotency keys. Nothing is shared between users. After each round a user waits one second.
 - **A step passes** with a status from 200 to 299 or with the recorded one, and when its answer holds each value that a later step sends. It does not check the fields of the answers, as the Playwright test does.
 - **Redirects are not followed.** The recording has the call behind a redirect as a step of its own.
 - **A step that fails ends its round.** The clean-up of that round still runs. The failure is a failed check, and the message has the number, the method, the path without its query and the status, never the answer or a secret. An id that a step returned has a placeholder there.

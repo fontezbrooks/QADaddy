@@ -92,9 +92,11 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
   );
   const modules = [
     "cli/calls",
+    "cli/ci",
     "cli/qadaddy",
     "cli/twice",
     "cli/twice-reporter",
+    "cli/workflow",
     "extension/devtools",
     "extension/panel",
     "extension/panel-clean-up",

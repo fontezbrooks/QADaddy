@@ -359,6 +359,7 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 - `tests/replay.spec.ts`, `tests/replay-keys.spec.ts`: runs the scripts generated from the recorded fixtures against this site
 - `tests/playwright.spec.ts`: runs the Playwright tests generated from those fixtures with the real test runner. `tests/playwright-local.spec.ts` does so against a local server
 - `tests/refusals.spec.ts`, `tests/refusals-accounts.spec.ts`: runs the refusal tests made from those fixtures against this site and against broken versions of it
+- `tests/cli-failure.spec.ts`: the file for an AI tool that `qadaddy run` writes, one run for each kind of failure
 - `tests/rotation.spec.ts`: runs the scripts against this site with `AUTH_ROTATE_SESSION=on`, where the session cookie changes part-way
 - `tests/site.ts`: builds and starts the site for the tests
 - `tests/reading.ts`: checks what the tests read from the site and from a program they ran

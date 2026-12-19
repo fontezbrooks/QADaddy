@@ -3,7 +3,7 @@
 `qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without the panel: as API tests, or as clicks in a browser. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
 > [!IMPORTANT]
-> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, the format `k6` and `qadaddy ci` need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
+> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, the format `k6`, `qadaddy ci` and the file for an AI tool need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
 
 1. Install it with Playwright, in the project that will hold the tests. API tests need no browser:
 
@@ -83,6 +83,35 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   The formats are `playwright`, `typescript`, `bash`, `browser`, `refusals` and `k6`. The last one is a [load test](outputs.md#as-a-load-test), for a test system only. `qadaddy run` does not start it: k6 does, with `k6 run load.ts`.
 
 `run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
+
+## When a test fails
+
+`qadaddy run` writes one file for each recording that failed, with what it knows about the failure, and prints one line with the path. The file is for the AI tool you use, such as Claude Code.
+
+1. Run the recordings. One fails:
+
+   ```text
+   qadaddy: recordings/rooms.har.json failed. For the AI tool that you use, .qadaddy/rooms.failure.md holds what is known about it. Read it before you pass it on: personal data can be in it.
+   ```
+
+2. Read the file. What looks like a secret is replaced by a stand-in, but [personal data stays, and a secret can be missed](../extension/README.md#the-file-for-an-ai-tool).
+3. Give it to your AI tool, best in the folder with the code of the API:
+
+   ```text
+   Read .qadaddy/rooms.failure.md and do what it says under "Your task".
+   ```
+
+The file asks the tool to name the cause before it changes anything. There are three:
+
+| Cause | What to do |
+| --- | --- |
+| The API was changed on purpose | Record the calls again |
+| The API is broken | Repair the API |
+| The recording is out of date: a record is gone, a name is taken | Record the calls again, or [tick the name](../extension/README.md#unique-test-data) |
+
+Do not let it change the test in `.qadaddy/`: the next run makes that file again from the recording.
+
+`qadaddy` calls no AI itself, needs no key for one and sends the file nowhere. A run that passes writes no file. The next run removes the one of the run before, so copy it if you want to keep it. `--browser`, `--refusals` and `--twice` write none. For a browser test, Playwright has [agents of its own](https://playwright.dev/docs/test-agents). In the workflow of `qadaddy ci` the file is written too and is gone with the job: it is not uploaded.
 
 ## On every push
 

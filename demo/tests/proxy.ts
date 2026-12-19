@@ -73,14 +73,21 @@ export const listen = async (
   return { base: `http://127.0.0.1:${portOf(server)}`, received, stop };
 };
 
-/** A proxy in front of `site` that passes each JSON answer through `change(call, json)`, and a page or a script as it is. `answers` are the JSON texts and the cookies it gave. */
+/**
+ * A proxy in front of `site` that passes each JSON answer through `change(call, json)`, and a page or a script as it is. `answers` are the JSON
+ * texts and the cookies it gave. A call that `takes` answers itself (it returns true) does not reach the site.
+ */
 export const changedSite = async (
   site: Pick<Site, "base">,
-  change: (call: Call, json: unknown) => unknown
+  change: (call: Call, json: unknown) => unknown,
+  takes: (call: Call, response: ServerResponse) => boolean = () => false
 ): Promise<Proxy> => {
   const { hostname, port, host } = new URL(site.base);
   const answers: string[] = [];
   const proxy = await listen((call, response) => {
+    if (takes(call, response)) {
+      return;
+    }
     // The site trusts its own address only.
     const headers = {
       ...call.headers,

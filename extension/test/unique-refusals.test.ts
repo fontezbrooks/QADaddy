@@ -18,6 +18,9 @@ const ENV = {
   QADADDY_EMAIL_2: "b@example.com",
   QADADDY_PASSWORD_2: "b",
 };
+// How the script writes the two endings.
+const FIRST = "$".concat("{ENDING}");
+const SECOND = "$".concat("{SECOND_ENDING}");
 const ENDED = /^Board room (?<ending>qadaddy-[0-9a-f]{6}(?:-2)?)$/u;
 
 const CHAIN: Entry[] = [
@@ -136,7 +139,11 @@ const look = (body: unknown, second: number): Entry =>
     response: { ok: true },
     second,
   });
-/** The bodies that the second user sends to /lookup, when every call is allowed. */
+const idOf = (body: unknown, field: string): string =>
+  String(get(body, field)).slice(0, 1);
+const nameOf = (body: unknown, field: string): string =>
+  String(get(body, field)).endsWith("-2") ? "b" : "a";
+/** Whose id and whose name the second user sends to /lookup, when every call is allowed: those of "a", the first user, or of "b". */
 const lookups = async (entries: Entry[], uniqueValues: string[]) => {
   const { steps, activeLinks } = chainOf({
     entries,
@@ -179,8 +186,10 @@ const lookups = async (entries: Entry[], uniqueValues: string[]) => {
     { env: ENV }
   );
   return bodies.map((body) => ({
-    isForeign: String(get(body, "roomId")).startsWith("a"),
-    isSecondName: String(get(body, "name")).endsWith("-2"),
+    room: idOf(body, "roomId"),
+    asset: idOf(body, "assetId"),
+    name: nameOf(body, "name"),
+    assetName: nameOf(body, "assetName"),
   }));
 };
 
@@ -194,10 +203,68 @@ test("refusals: the id of the first user goes with the name of the first user, a
     [NAME]
   );
 
-  assert.deepEqual(new Set(sent.map(({ isForeign }) => isForeign)).size, 2);
-  for (const { isForeign, isSecondName } of sent) {
-    assert.equal(isSecondName, !isForeign);
+  assert.equal(new Set(sent.map(({ room }) => room)).size, 2);
+  for (const { room, name } of sent) {
+    assert.equal(name, room);
   }
+});
+
+test("refusals: with two named records in one call each name goes with its own id", async () => {
+  const asset = "Projector";
+  const sent = await lookups(
+    [
+      SIGN_IN,
+      make("/rooms", { name: NAME }, UUID, 2),
+      make("/assets", { name: asset, room: NAME }, ASSET, 3),
+      look({ roomId: UUID, assetId: ASSET, name: NAME, assetName: asset }, 4),
+      look({ roomId: UUID, assetId: ASSET, name: NAME, assetName: asset }, 5),
+    ],
+    [NAME, asset]
+  );
+
+  // both are the first user's, only one of them, and none
+  assert.equal(new Set(sent.map((one) => one.room + one.asset)).size, 4);
+  for (const one of sent) {
+    assert.equal(one.assetName, one.asset);
+    // the asset was made with the name of its room too, but the name is the room's
+    assert.equal(one.name, one.room);
+  }
+  assert.ok(sent.some(({ room, asset: of }) => room !== of));
+});
+
+test("refusals: what the second user makes in a room of the first has a name of its own", () => {
+  const asset = "Projector";
+  const entries = [
+    SIGN_IN,
+    make("/rooms", { name: NAME }, UUID, 2),
+    make(`/rooms/${UUID}/assets`, { name: asset, room: NAME }, ASSET, 3),
+    harEntry({
+      url: `${API}/rooms/${UUID}/assets?name=${asset}`,
+      headers: BEARER,
+      response: [],
+      second: 4,
+    }),
+  ];
+  const { steps, activeLinks } = chainOf({
+    entries,
+    origins: [],
+    untickedLinks: [],
+  });
+  const { text } = generateRefusalTest(steps, activeLinks, {
+    typed: typedOf(entries, [], [NAME, asset]),
+  });
+
+  assert.ok(
+    text.includes(
+      `{ name: \`Projector ${SECOND}\`, room: \`Board room ${FIRST}\` }`
+    ),
+    text
+  );
+  // looked for in the room of the first user, it is the one that the first user made
+  assert.match(
+    text,
+    /\$\{rooms2\.id\}\/assets\?name=Projector%20\$\{ENDING\}/u
+  );
 });
 
 for (const [what, body] of [
@@ -216,8 +283,8 @@ for (const [what, body] of [
     );
 
     assert.ok(sent.length > 2);
-    for (const { isForeign, isSecondName } of sent) {
-      assert.equal(isSecondName, !isForeign);
+    for (const { room, name } of sent) {
+      assert.equal(name, room);
     }
   });
 }

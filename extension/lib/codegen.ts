@@ -95,7 +95,7 @@ const tsRef = (ref: Ref, plan: Plan): string => {
 
 const partValue = (part: Exclude<PlanPart, string>, plan: Plan): string => {
   if (part.isEnding) {
-    return plan.ending;
+    return part.variable ?? plan.ending;
   }
   return part.secret === undefined ? tsRef(part, plan) : part.secret;
 };
@@ -122,7 +122,12 @@ const tsValue = (
   }
   const pieces = body.endings.get(pathKey(path));
   if (pieces) {
-    return `\`${pieces.map(templateText).join(`\${${plan.ending}}`)}\``;
+    const text = pieces.map((piece) =>
+      typeof piece === "string"
+        ? templateText(piece)
+        : `\${${partValue(piece, plan)}}`
+    );
+    return `\`${text.join("")}\``;
   }
   if (Array.isArray(value)) {
     return `[${value.map((item, index) => tsValue(item, [...path, index], body, plan)).join(", ")}]`;

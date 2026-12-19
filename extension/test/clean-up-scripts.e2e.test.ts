@@ -116,6 +116,16 @@ const NEW_TOKENS: Entry[] = [
   renewing(7, "DELETE", `/rooms/${ROOM}`, ROOM),
 ];
 
+const signIn = (second: number, token: string): Entry =>
+  call(second, "POST", "/login", {
+    body: { code: `marker-${second}` },
+    response: { data: { id: token } },
+    status: 201,
+  });
+const as = (token: string) => ({
+  headers: { Authorization: `Bearer ${token}` },
+});
+
 const TEAM = "44444444-4444-4444-8444-444444444444";
 /** The calls that delete send ids of the run also beside their address. */
 const WITH_MORE: Entry[] = [
@@ -396,6 +406,35 @@ for (const language of LANGUAGES) {
       assert.ok(!beside.isPassed);
       assert.equal(beside.left.length, 2);
       assert.match(itemAt(beside.left, 1), /^\/assets\//u);
+    }
+  );
+
+  test(
+    `${language}: the clean-up is sent as the user who sent the recorded DELETE, also when another one signed in later`,
+    { skip },
+    async () => {
+      const entries = [
+        signIn(1, TOKEN),
+        signIn(2, SECOND_TOKEN),
+        call(3, "POST", "/rooms", {
+          ...as(TOKEN),
+          body: { name: "Board room" },
+          status: 201,
+          response: { data: { id: ROOM } },
+        }),
+        call(4, "DELETE", `/rooms/${ROOM}`, as(TOKEN)),
+        call(5, "GET", "/rooms", {
+          ...as(SECOND_TOKEN),
+          response: { data: [] },
+        }),
+      ];
+      const ran = await run(language, entries, [4]);
+      const users = ran.sent.map(
+        ({ headers }) => headers.Authorization ?? headers.authorization
+      );
+      assert.ok(users[2]);
+      assert.equal(users[4], users[2]);
+      assert.notEqual(users[3], users[2]);
     }
   );
 

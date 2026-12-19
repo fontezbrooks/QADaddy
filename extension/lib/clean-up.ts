@@ -9,8 +9,8 @@
 // - The DELETE goes to the place where the POST created the record. POST /rooms/1/assets can add an old asset to a room, so
 //   what it answers does not allow DELETE /assets/2.
 
-import { CREATED } from "./clean-up-plan.ts";
-import { PASSWORD_FIELD, SECRET_FIELD, requestFields } from "./codegen.ts";
+import { CREATED, WRITES, signsIn } from "./clean-up-plan.ts";
+import { SECRET_FIELD, requestFields } from "./codegen.ts";
 import {
   expected,
   formFields,
@@ -54,10 +54,8 @@ const CREATE_WORD = /^(?:create|new|add)$/iu;
 const WRAPPER = /^(?:data|result|item|record|payload|response|entity)$/iu;
 const OWN_ID = /^(?:_?id|uuid|guid|gid|slug)$/iu;
 const SESSION = /^(?:sessions?|auth|log-?in|sign-?in)$/iu;
-const SIGN_IN = /(?:log|sign)[-_]?(?:in|on)\b/iu;
 const NAMING_FIELD =
   /^(?:(?:\w*_)?(?:name|title|label|slug|handle|e-?mail)|\w*(?:Name|Title))$/u;
-const WRITES = new Set(["POST", "PUT", "PATCH"]);
 const FLAG = /^(?:true|false)?$/iu;
 
 /** The parts of the path, decoded, without the empty ones. */
@@ -119,12 +117,6 @@ const signsOut = (step: Step): boolean =>
   SIGN_OUT.test(`${safeDecode(step.url)}\n${step.body ?? ""}`) ||
   (step.method === "DELETE" &&
     partsOf(step).some((part) => SESSION.test(part)));
-const signsIn = (step: Step): boolean =>
-  WRITES.has(step.method) &&
-  (SIGN_IN.test(new URL(step.url).pathname) ||
-    requestFields(step).some(({ keys }) =>
-      keys.some((key) => PASSWORD_FIELD.test(key))
-    ));
 
 const sentCookies = (step: Step): string[] =>
   step.headers

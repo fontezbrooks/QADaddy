@@ -235,6 +235,20 @@ const firstUsersAttempt = (
   );
 };
 
+const hasEnding = ({ body }: SentStep): boolean =>
+  body?.json === undefined
+    ? (body?.parts ?? []).some(
+        (part) => typeof part !== "string" && part.isEnding
+      )
+    : body.endings.size > 0;
+/** True when the records with a ticked name that a step sends the ids of are all the second user's. The name that goes with a record of the first user is the first user's. */
+const isOwnName = (step: SentStep, foreign: number[], plan: Plan): boolean => {
+  const named = stepRefs({ ...step, headers: [] })
+    .map((ref) => ref.step)
+    .filter((at) => hasEnding(sentAt(plan, at)));
+  return named.length > 0 && !named.some((at) => foreign.includes(at));
+};
+
 // { before, after }: what the second user sends before the real call, for records of the first user, and after it, for its own.
 const secondUsersCalls = (
   index: number,
@@ -261,11 +275,10 @@ const secondUsersCalls = (
     ),
   };
   const lines = attempts.flatMap((foreign) => {
-    const mixed = secondPlan(plan, foreign);
-    // The record is the first user's, so its name in the address is too.
-    const url = step.url.map((part) =>
-      typeof part !== "string" && part.isEnding ? { secret: plan.ending } : part
-    );
+    const mixed = {
+      ...secondPlan(plan, foreign),
+      ending: isOwnName(step, foreign, plan) ? SECOND_ENDING : plan.ending,
+    };
     const pairs = [
       ...new Map(
         stepRefs({ ...step, headers: [] })
@@ -284,7 +297,7 @@ const secondUsersCalls = (
       `  of: [${foreign.map((at) => at + 1).join(", ")}], same: [${pairs.join(", ")}], needs: [${ownValues(step, mixed, own).join(", ")}],`,
       ...around(
         "  send: () => ",
-        requestCall({ ...step, url }, mixed, {
+        requestCall(step, mixed, {
           client: "second",
           headerPlan: own,
           more: ONCE,

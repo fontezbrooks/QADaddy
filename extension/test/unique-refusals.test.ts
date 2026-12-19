@@ -111,6 +111,117 @@ test("refusals: the two users make records with two names, each reads its own, a
   assert.equal(ends[1], `${itemAt(ends, 0)}-2`);
 });
 
+// ---------- a record that is asked for by its id and its name in a body ----------
+
+const ASSET = "22222222-2222-4222-8222-222222222222";
+const make = (path: string, body: unknown, id: string, second: number) =>
+  harEntry({
+    method: "POST",
+    url: `${API}${path}`,
+    headers: BEARER,
+    body,
+    ...(typeof body === "string"
+      ? { type: "application/x-www-form-urlencoded" }
+      : {}),
+    status: 201,
+    response: { id },
+    second,
+  });
+const look = (body: unknown, second: number): Entry =>
+  harEntry({
+    method: "POST",
+    url: `${API}/lookup`,
+    headers: BEARER,
+    body,
+    response: { ok: true },
+    second,
+  });
+/** The bodies that the second user sends to /lookup, when every call is allowed. */
+const lookups = async (entries: Entry[], uniqueValues: string[]) => {
+  const { steps, activeLinks } = chainOf({
+    entries,
+    origins: [],
+    untickedLinks: [],
+  });
+  const { text } = generateRefusalTest(steps, activeLinks, {
+    typed: typedOf(entries, [], uniqueValues),
+  });
+  const bodies: unknown[] = [];
+  let count = 0;
+  await runRefusals(
+    text,
+    {
+      answerTo: (call) => {
+        const { pathname } = new URL(call.url);
+        const token = /token-for-(?<user>\w)/u.exec(
+          call.headers.Authorization ?? ""
+        )?.[1];
+        if (pathname === "/login") {
+          return reply(200, {
+            accessToken: `token-for-${get(call.data, "password")}-0000000001`,
+          });
+        }
+        if (token === undefined) {
+          return reply(401);
+        }
+        if (pathname === "/lookup") {
+          if (token === "b") {
+            bodies.push(call.data);
+          }
+          return reply(200, { ok: true });
+        }
+        count += 1;
+        return reply(201, {
+          id: `${token.repeat(8)}-3333-4333-8333-${String(count).padStart(12, "0")}`,
+        });
+      },
+    },
+    { env: ENV }
+  );
+  return bodies.map((body) => ({
+    isForeign: String(get(body, "roomId")).startsWith("a"),
+    isSecondName: String(get(body, "name")).endsWith("-2"),
+  }));
+};
+
+test("refusals: the id of the first user goes with the name of the first user, also in a body", async () => {
+  const sent = await lookups(
+    [
+      SIGN_IN,
+      make("/rooms", { name: NAME }, UUID, 2),
+      look({ roomId: UUID, name: NAME }, 3),
+    ],
+    [NAME]
+  );
+
+  assert.deepEqual(new Set(sent.map(({ isForeign }) => isForeign)).size, 2);
+  for (const { isForeign, isSecondName } of sent) {
+    assert.equal(isSecondName, !isForeign);
+  }
+});
+
+for (const [what, body] of [
+  ["JSON", { name: NAME }],
+  ["a form", "name=Board+room&size=4"],
+] as const) {
+  test(`refusals: the second user's own room keeps its name, when only the other record is the first user's (made with ${what})`, async () => {
+    const sent = await lookups(
+      [
+        SIGN_IN,
+        make("/rooms", body, UUID, 2),
+        make("/assets", { size: 4 }, ASSET, 3),
+        look({ roomId: UUID, assetId: ASSET, name: NAME }, 4),
+      ],
+      [NAME]
+    );
+
+    assert.ok(sent.length > 2);
+    for (const { isForeign, isSecondName } of sent) {
+      assert.equal(isSecondName, !isForeign);
+    }
+  });
+}
+
 test("refusals: without the tick the second user cannot make its record, because the name is taken", async () => {
   const { answerTo } = site();
   const { problems } = await runRefusals(

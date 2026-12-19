@@ -224,28 +224,33 @@ const isFixedHeader =
       );
     });
 
+/** A value with the first step that sends it in its body, and the first one after it was typed. `isKnown`: there was a field with this name whatever was typed. */
+export interface Offer {
+  value: string;
+  first: number;
+  since: number;
+  isKnown: boolean;
+}
 /**
- * True when the value stands from the step `from` on where no ending can be put: in a header, in a body that is neither JSON nor a form,
- * as the name of a field (`isKnown`: there was a field with this name whatever was typed), on the way to a linked value, or at the end of the address of a call that changes the record with that name.
+ * True when the value stands after it was typed where no ending can be put: in a header, in a body that is neither JSON nor a form,
+ * as the name of a field, on the way to a linked value, or at the end of the address of a call that changes the record with that name.
  */
 export const isFixed = (
-  value: string,
-  from: number,
-  isKnown: boolean,
+  { value, first, since, isKnown }: Offer,
   chain: Linked
 ): boolean => {
   const { steps, activeLinks } = chain;
   const isIn = finderOf(value);
   const holds = (text: string): boolean => text === value || isIn(text, "word");
-  const isInHeader = isFixedHeader(chain, from);
+  const isInHeader = isFixedHeader(chain, since);
   const isInStep = (step: Step, index: number): boolean =>
-    index >= from &&
+    index >= since &&
     !step.leftOut &&
     (isInHeader(step, index, holds) ||
       holds(rawBodyOf(step)) ||
       (!isKnown && requestNames(step).has(value)));
   const isChanged = steps
-    .slice(from, from + 1)
+    .slice(first, first + 1)
     .some(
       (step) =>
         step.method !== "POST" &&
@@ -256,7 +261,7 @@ export const isFixed = (
     steps.some(isInStep) ||
     activeLinks.some(
       ({ fromStep, fromPath }) =>
-        !isKnown && fromStep >= from && fromPath.includes(value)
+        !isKnown && fromStep >= since && fromPath.includes(value)
     )
   );
 };

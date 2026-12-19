@@ -250,7 +250,7 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 | `results/` | What Playwright writes about a failure. Playwright empties it at the start of each run |
 | `.gitignore` | Keeps the folder out of git |
 
-With `--browser` the files are the same, and the tests are browser tests. With `--refusals` they are refusal tests. The tests hold no secret, also when the recording does: the values come from the environment. After a failure, `results/` holds what the run printed, so the same rules as above apply: the server's answer to a request it refused is in it as it came.
+With `--browser` the files are the same, and the tests are browser tests. With `--refusals` they are refusal tests. With `--twice` they are the API tests, and after the second run the config names only the ones that ran in it. Which step failed goes into a file in the temporary folder of your computer, with its number, the status and no text of the server. It is removed after each run. The tests hold no secret, also when the recording does: the values come from the environment. After a failure, `results/` holds what the run printed, so the same rules as above apply: the server's answer to a request it refused is in it as it came.
 
 Two things can hold secrets. They are off unless you ask for them after `--`:
 

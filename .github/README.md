@@ -118,6 +118,7 @@ Each recording is one test. Scripts you already have keep working as they are, w
 | **[Playwright test](../docs/outputs.md#as-a-playwright-test)** | Sends the same chain without a browser, and checks the status and the fields of each answer. |
 | **[Browser test](../docs/outputs.md#as-a-browser-test)** | Opens a real browser, repeats your clicks and typing, and checks the calls behind them. |
 | **[Refusal test](../docs/outputs.md#as-a-refusal-test)** | Checks that the API refuses calls without sign-in, without the CSRF token, and from another user. |
+| **[Second-run check](../docs/command-line.md)** | Runs a recording twice on the command line, and names the steps that work only once. |
 | **[Recorded clicks](../docs/outputs.md#see-which-click-made-which-call)** | Shows which click made which call. |
 | **[Saved recordings](../docs/outputs.md#save-it-for-later)** | Saves a recording as a HAR file without the secrets it finds, and opens it again later. |
 | **[Your own site](../docs/outputs.md#on-your-own-site)** | Keeps the calls to the addresses you choose, also when the API is on another one than the page. |

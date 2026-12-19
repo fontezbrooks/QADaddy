@@ -10,7 +10,7 @@ import { get, listOf, parse, recordOf } from "../../extension/test/helpers.ts";
 import { FIXTURES, makeProject, cli, write, saved, clicked } from "./tool.ts";
 
 const USAGE =
-  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\] <file\.\.\.> \[-- <Playwright options>\]\n$/u;
+  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\]\n$/u;
 /** A recording of step 1, when the clicks had no locators yet. */
 const withoutLocators = (): string => {
   const log = recordOf(get(parse(clicked()), "log"), "the log");
@@ -39,7 +39,7 @@ test("the help says what each command sends, and that refusal tests belong on a 
     assert.match(`${stdout.split("\n")[0]}\n`, USAGE);
     assert.match(
       stdout,
-      /--refusals .*must refuse.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2.*test system only, with accounts made for testing/su
+      /--twice .*two times.*test system only.*--refusals .*must refuse.*QADADDY_EMAIL_2 and QADADDY_PASSWORD_2.*test system only, with accounts made for testing/su
     );
   }
 });
@@ -136,6 +136,20 @@ const WRONG: Wrong[] = [
     "run with --browser and --refusals",
     ["run", "--browser", "--refusals", "clicks.har.json"],
     /^qadaddy: Use --browser or --refusals, not both\.\n$/u,
+  ],
+  ...["--browser", "--refusals"].map((other): Wrong => [
+    `run with --twice and ${other}`,
+    ["run", "--twice", other, "clicks.har.json"],
+    new RegExp(
+      `^qadaddy: --twice runs the API test, so it cannot be used with ${other}\\.\\n$`,
+      "u"
+    ),
+  ]),
+  ["run --twice without a file", ["run", "--twice"], USAGE],
+  [
+    "run --twice: a wrong file after a good one",
+    ["run", "--twice", "a.har.json", "not.har.json"],
+    /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/u,
   ],
   [
     "run --browser: a file without clicks after a good one",

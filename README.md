@@ -6,6 +6,8 @@ You give it a recording of what a page asked its API: sign in, create a room, ad
 
 With `--refusals` it also checks that the API **refuses** what it must refuse: calls without sign-in, without the CSRF token, and from another user who asks for your records.
 
+With `--twice` it sends the calls two times, and names the steps that work only once.
+
 With `--browser` it opens a browser, repeats the clicks and the typing of the recording, and checks the API calls behind them. It does not check what the page shows.
 
 ## Install
@@ -14,7 +16,7 @@ With `--browser` it opens a browser, repeats the clicks and the typing of the re
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice` needs a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
 
 ```sh
 npx playwright install chromium
@@ -42,6 +44,25 @@ QADADDY_PASSWORD='...' npx qadaddy run recordings/*.har.json
 - **A certificate that Node does not trust:** on a work computer the company often looks into web traffic and signs it with a certificate of its own. The browser trusts that one and Node does not, so every run fails at its first call. The command then says so. Set `NODE_USE_SYSTEM_CA=1` (Node 22.19, 24.6 or newer): Node then trusts what the computer trusts. Node 22.15 to 22.18 and 23.8 or newer take `NODE_OPTIONS=--use-system-ca`. With every version, `NODE_EXTRA_CA_CERTS=company.pem` trusts the certificate in that file. Leave the check of certificates on: without it a run sends your password to whoever answers.
 - **Options for Playwright** go after `--`, for example `npx qadaddy run recordings/*.har.json -- --reporter=junit`.
 - **Exit code:** 0 when all tests pass, 1 when one fails, 2 when the command itself is wrong. Then nothing is started.
+
+Check that a recording can run again and again:
+
+```sh
+QADADDY_PASSWORD='...' npx qadaddy run --twice recordings/*.har.json
+```
+
+- **What it does:** it runs the API tests, and when that run has ended it runs them once more. The second run starts anew: no cookie, id or token of the first one is in it.
+- **Use a test system only.** Both runs create real records, so you get each of them twice.
+- **A step that works once** passed the first time and failed the second. It is named with what came back: `Step 7, POST /api/invites/*/accept, works once: the second run got 409`. Usually it sends a fixed id or a name that must be new, or it uses something that can be used only once. That is the usual cause, and the command does not know it for sure.
+- **Another failure in the second run** is not called that: no answer, the time limit, a certificate, 408, 429 and 5xx. The command says what happened.
+- **After a failed step** the test stops, so the steps after it are not tried a second time. Repair that step and run the check again: there can be one more.
+- **A recording that fails already the first time** is not run again, and the command says so. A call that works only once can have had its one time while you recorded it. Set the test system back to before the recording, then run the check.
+- **Several files:** all of them run once, and then those that passed run again. A step can then also fail because another file has changed something. Check that file alone to be sure.
+- **Options after `--`** go to both runs. `--repeat-each` is left out, `--shard` is used for the first run only, and the HTML report does not open by itself. A report in a file, from `--reporter=html` for example, is the one of the last run.
+- **Exit code:** 0 only when every recording passed both times. 1 when a step works once or a run fails.
+- It is for the API tests: `--twice` cannot be used with `--browser` or `--refusals`.
+
+Random failures are something else. Use Playwright's retries for those: `-- --retries=2`.
 
 Check that the API refuses what it must refuse:
 

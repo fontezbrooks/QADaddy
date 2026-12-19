@@ -268,6 +268,8 @@ const PLAIN: Record<string, string> = {
   "X-Requested-With": "XMLHttpRequest",
   "X-Tenant-Id": "7d444840-9dc0-41d1-b245-5ffdce74fad2",
   "X-Request-Id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "correlation-id": "5cf92f3577b34da6a3ce929d0e0e4737",
+  "Trace-Id": "6df92f3577b34da6a3ce929d0e0e4738",
   "X-Amz-Date": "20261218T152922Z",
 };
 

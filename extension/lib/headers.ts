@@ -14,7 +14,7 @@ export const SECRET_FIELD =
 const SIGN_IN_HEADER = /^(?:authorization|cookie)$/iu;
 // Sent as recorded, whatever the value. Other headers have the rules below.
 const KEPT_HEADER = /^(?:accept|content-type)$/iu;
-export const X_HEADER = /^x-.+$/iu;
+const X_HEADER = /^x-.+$/iu;
 // More names count for a header than for a field. A header can be nearly anything, and its name is all that a reader sees of it.
 // ":authority" is the host in HTTP/2.
 const SECRET_OTHER_HEADER =
@@ -84,7 +84,7 @@ const NAMED_VALUE =
   /(?<name>[\w.$[\]-]+)\\*["']?\s*[=:]\s*\\*["']?[^\s"'&;,\\]/gu;
 // These hold random numbers that are no secret: what tells one request from another for a tracing tool, and the id of a Server Action of Next.js.
 const KNOWN_RANDOM_HEADER =
-  /^(?:traceparent|tracestate|sentry-trace|baggage|b3|uber-trace-id|(?:x-)?request-id|newrelic|next-action|x-(?:correlation|trace|span|newrelic)-id|x-b3-(?:trace|span|parentspan)id|x-amzn-trace-id|x-cloud-trace-context)$/iu;
+  /^(?:traceparent|tracestate|sentry-trace|baggage|b3|uber-trace-id|(?:x-)?(?:request|correlation|trace|span)-id|newrelic|next-action|x-newrelic-id|x-b3-(?:trace|span|parentspan)id|x-amzn-trace-id|x-cloud-trace-context)$/iu;
 // A text of letters, digits and the signs of base64 without a space: as long as that a key or a token is written in one piece.
 const PIECE = /[\w+/=.~-]+/gu;
 const MIN_RANDOM = 12;

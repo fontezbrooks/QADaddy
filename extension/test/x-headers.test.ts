@@ -138,6 +138,13 @@ const NO_SECRETS: [name: string, value: string][] = [
   ["X-Amzn-Trace-Id", "Root=1-67891233-abcdef012345678912345678"],
   ["X-Cloud-Trace-Context", `${TRACE}/1;o=1`],
   ["X-NewRelic-ID", "VgcGUFZXGwYDVFNXBwQ="],
+  // The same ids without "X-".
+  ["request-id", TRACE],
+  ["correlation-id", TRACE],
+  ["Correlation-ID", TRACE],
+  ["trace-id", TRACE],
+  ["TRACE-ID", TRACE],
+  ["span-id", "a0f067aa0ba902b7"],
 ];
 for (const [name, value] of NO_SECRETS) {
   test(`${name}: ${value} is no secret, so it is sent and saved as it was recorded`, () => {
@@ -158,12 +165,23 @@ test("a plain X- header without a value is written into each script as before, w
   }
 });
 
-test("a trace id with X- that holds a token all the same is a secret", () => {
-  checkSecret(
-    { "X-Request-Id": jwt({ sub: "42" }) },
-    jwt({ sub: "42" }),
-    "QADADDY_X_REQUEST_ID"
-  );
+for (const [name, variable] of [
+  ["X-Request-Id", "QADADDY_X_REQUEST_ID"],
+  ["correlation-id", "QADADDY_CORRELATION_ID"],
+  ["Trace-Id", "QADADDY_TRACE_ID"],
+  ["span-id", "QADADDY_SPAN_ID"],
+] as const) {
+  test(`${name} that holds a token all the same is a secret`, () => {
+    const token = jwt({ sub: "42" });
+
+    checkSecret({ [name]: token }, token, variable);
+    checkSecret({ [name]: "Bearer abcdef" }, "abcdef", variable);
+  });
+}
+
+test("an id that tells no request from another is a secret when its value looks like a key, with X- or without", () => {
+  checkSecret({ "X-Device-Id": HEX }, HEX, "QADADDY_X_DEVICE_ID");
+  checkSecret({ "device-id": HEX }, HEX, "QADADDY_DEVICE_ID");
 });
 
 // ---------- a new key in each run ----------

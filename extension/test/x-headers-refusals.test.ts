@@ -1,4 +1,5 @@
-// What a header with "X-" says in the refusal test: whether it can be the sign-in, and whether it is taken away with it.
+// What a header with "X-" says in the refusal test: whether it can be the sign-in, and whether it is taken away with it. An id says the
+// same without "X-".
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -23,6 +24,10 @@ for (const [name, value] of [
   ["X-Sid", "recorded-7q"],
   ["X-Signature", "recorded-7q"],
   ["X-Ticket", HEX],
+  // named as an id, and all the same a secret by its name
+  ["session-id", "recorded-7q"],
+  ["api-key-id", "recorded-7q"],
+  ["apikey", "recorded-7q"],
 ] as const) {
   test(`${name} can be the sign-in: a call with nothing else is tested without it`, () => {
     assert.deepEqual(callsOf([read({ [name]: value })]), [
@@ -51,9 +56,9 @@ for (const [name, value] of [
     };
 
     assert.ok(
-      refusedRead([signIn, read({ ...BEARER, [name]: value })]).includes(
-        `"${name}": QADADDY_${name.toUpperCase().replaceAll("-", "_")}`
-      )
+      refusedRead([signIn, read({ ...BEARER, [name]: value })])
+        .replaceAll('"', "")
+        .includes(`${name}: QADADDY_${name.toUpperCase().replaceAll("-", "_")}`)
     );
   });
 }
@@ -66,6 +71,11 @@ for (const [name, value] of [
   ["X-Trace-Id", HEX],
   ["X-Device-Id", HEX],
   ["X-ClientId", HEX],
+  ["device-id", HEX],
+  ["Device-ID", HEX],
+  ["clientId", HEX],
+  ["correlation-id", HEX],
+  ["trace-id", HEX],
   ["X-Tenant-Id", "7d444840-9dc0-41d1-b245-5ffdce74fad2"],
   ["X-Idempotency-Key", "key-a"],
   ["X-Requested-With", "XMLHttpRequest"],
@@ -75,15 +85,15 @@ for (const [name, value] of [
   });
 }
 
-test("a device id that is a variable stays in the call without sign-in, so that the site cannot refuse because of that", () => {
-  assert.match(
-    refusedRead([SIGN_IN, read({ ...BEARER, "X-Device-Id": HEX })]),
-    /"X-Device-Id": QADADDY_X_DEVICE_ID/u
-  );
-});
-
-test("an id without X- that is a variable counts as a key, as before", () => {
-  assert.deepEqual(callsOf([read({ "device-id": HEX })]), [
-    "no sign-in: GET /notes",
-  ]);
-});
+for (const [name, variable] of [
+  ["X-Device-Id", "QADADDY_X_DEVICE_ID"],
+  ["device-id", "QADADDY_DEVICE_ID"],
+] as const) {
+  test(`${name} that is a variable stays in the call without sign-in, so that the site cannot refuse because of that`, () => {
+    assert.ok(
+      refusedRead([SIGN_IN, read({ ...BEARER, [name]: HEX })]).includes(
+        `"${name}": ${variable}`
+      )
+    );
+  });
+}

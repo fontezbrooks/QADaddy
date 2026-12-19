@@ -19,6 +19,10 @@ import type { Layer } from "./decoded.ts";
 export interface Hider {
   /** A recorded or a live entry without its secrets. */
   entry: (entry: SavedEntry) => SavedEntry;
+  /** The name of a field. An ordinary word stays, also when it is somebody's password: a gap in a known text would tell it. */
+  name: (text: string) => string;
+  /** A text of this tool with names in it, such as a command: only what is known as a secret is taken out. */
+  known: (text: string) => string;
   /** Any text from outside, such as an error message. */
   text: (text: string) => string;
   /** The code of a step: only what is in quotes and in comments can hold a secret. */
@@ -345,6 +349,7 @@ export const makeHider = (
     ]);
   };
 
+  const hideName = (value: string): string => hideIn(value, { isName: true });
   const secret = (value: string): string =>
     value === "" || STAND_IN.test(value) ? value : learn(value).standIn;
   const toNumber = (value: number): number =>
@@ -358,10 +363,10 @@ export const makeHider = (
     secretNumber: toNumber,
     cookie: secret,
     known: (value) => hideIn(value),
-    name: (value) => hideIn(value, { isName: true }),
+    name: hideName,
     knownNumber: (value) => (isKnownNumber(value) ? toNumber(value) : value),
   };
-  const inCode = (text: string): string =>
+  const hideKnown = (text: string): string =>
     replaceRanges(
       text,
       layersOf(text).flatMap((layer) =>
@@ -374,12 +379,14 @@ export const makeHider = (
   }
   return {
     entry: (entry) => cleanEntry(entry, visit),
+    name: hideName,
+    known: hideKnown,
     text: (text) => cleanText(hideIn(text), visit, ANSWER),
     code: (text) =>
       text.replaceAll(QUOTED, (quoted) =>
         quoted
           .split(INSERTED)
-          .map((part) => (part.startsWith("${") ? part : inCode(part)))
+          .map((part) => (part.startsWith("${") ? part : hideKnown(part)))
           .join("")
       ),
   };

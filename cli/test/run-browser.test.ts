@@ -1,22 +1,13 @@
 // `qadaddy run --browser`, and what a failed run says about a certificate, with a stand-in for Playwright that says how it was started.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { createServer } from "node:https";
 import path from "node:path";
 import { test } from "node:test";
 
-import {
-  get,
-  itemAt,
-  parse,
-  portOf,
-  listening,
-  closeServer,
-  fieldOf,
-} from "../../extension/test/helpers.ts";
+import { get, itemAt, parse, fieldOf } from "../../extension/test/helpers.ts";
+import { ownCertificate } from "./certificate.ts";
 import {
   makeProject,
   cli,
@@ -193,45 +184,6 @@ test("run --browser names a value that is not set before it starts a browser, al
 });
 
 // ---------- a certificate that Node does not trust ----------
-
-/** A server with a certificate of its own, made for this run by openssl. Nobody trusts it unless told to. */
-const ownCertificate = async (folder: string) => {
-  const [key, cert] = [
-    path.join(folder, "key.pem"),
-    path.join(folder, "cert.pem"),
-  ];
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      key,
-      "-out",
-      cert,
-    ],
-    { stdio: "ignore" }
-  );
-  const server = createServer(
-    { key: readFileSync(key), cert: readFileSync(cert) },
-    (_request, response) => response.end("{}")
-  );
-  await listening(server);
-  return {
-    base: `https://localhost:${portOf(server)}`,
-    cert,
-    stop: () => closeServer(server),
-  };
-};
 
 test("a run that failed names an address whose certificate Node does not trust, and the setting that helps", async () => {
   const folder = makeProject();

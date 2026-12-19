@@ -38,6 +38,10 @@ import { shellQuote } from "../extension/lib/shell.ts";
 import type { PlannedBase, Recording } from "../extension/lib/types.ts";
 import { cleanUpNotes } from "./calls.ts";
 import { writeCi } from "./ci.ts";
+import { MADE as MADE_FAILURE } from "./failure-text.ts";
+import { writeFailures } from "./failure.ts";
+import { BOX, makeBox } from "./sealed.ts";
+import type { Box } from "./sealed.ts";
 import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
@@ -60,6 +64,7 @@ const HELP = `${USAGE}
 
 A run ends with 0 when all tests pass, 1 when one fails, and 2 when the command itself is wrong.`;
 // Playwright ends with 1 when a test fails
+const FAILED = 1;
 const WRONG_CALL = 2;
 const FOLDER = ".qadaddy";
 const CONFIG = "playwright.config.mjs";
@@ -387,13 +392,25 @@ const untested = ({
   ];
 };
 
-const isMadeByRun = (path: string): boolean =>
-  readFileSync(path, "utf-8").startsWith(MADE);
+const isMadeByRun = (path: string): boolean => {
+  const text = readFileSync(path, "utf-8");
+  return text.startsWith(MADE) || text.startsWith(MADE_FAILURE);
+};
 
 const inFolder = (name: string): string => nodePath.join(FOLDER, name);
 
+// With it the process of Playwright keeps what the API answers, see watch.ts. Without the variable, or when it cannot be loaded, the tests run all the same.
+const watchLines = (): string =>
+  `if (process.env.${BOX}) {
+  try {
+    const { watch } = await import(${JSON.stringify(new URL("watch.js", import.meta.url).href)});
+    watch(await import("@playwright/test"));
+  } catch {}
+}
+`;
+
 /** Writes the config of a run of the tests with these names, and gives its path. */
-const writeConfig = (names: string[]): string => {
+const writeConfig = (names: string[], isWatched: boolean): string => {
   // The config of the project is not used: its test folder would hide these tests, and a trace would hold the password.
   // One worker, because recordings often share an account.
   const config = {
@@ -405,10 +422,14 @@ const writeConfig = (names: string[]): string => {
   };
   writeFileSync(
     inFolder(CONFIG),
-    `${MADE}, and made again on each run.\nexport default ${JSON.stringify(config, null, 2)};\n`
+    `${MADE}, and made again on each run.\n${isWatched ? watchLines() : ""}export default ${JSON.stringify(config, null, 2)};\n`
   );
   return inFolder(CONFIG);
 };
+
+/** The whole file of a test. */
+const testText = ({ file, text }: Test): string =>
+  `${MADE} from ${file.replaceAll(/\s+/gu, " ")}, and made again on each run.\n${text}`;
 
 /** Writes the tests into FOLDER. Files that `run` did not make are left alone, the config too. */
 const writeTests = (tests: Test[]): void => {
@@ -423,7 +444,10 @@ const writeTests = (tests: Test[]): void => {
 
   mkdirSync(FOLDER, { recursive: true });
   const old = readdirSync(FOLDER, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".spec.ts"))
+    .filter(
+      (entry) =>
+        entry.isFile() && /\.(?:spec\.ts|failure\.md)$/u.test(entry.name)
+    )
     .map(({ name }) => inFolder(name));
   for (const path of old.filter(isMadeByRun)) {
     rmSync(path);
@@ -432,11 +456,8 @@ const writeTests = (tests: Test[]): void => {
   if (!existsSync(inFolder(".gitignore"))) {
     writeFileSync(inFolder(".gitignore"), "*\n");
   }
-  for (const { file, name, text } of tests) {
-    writeFileSync(
-      inFolder(name),
-      `${MADE} from ${file.replaceAll(/\s+/gu, " ")}, and made again on each run.\n${text}`
-    );
+  for (const test of tests) {
+    writeFileSync(inFolder(test.name), testText(test));
   }
 };
 
@@ -553,6 +574,62 @@ const play = async (
   };
 };
 
+// ---------- the files for an AI tool ----------
+
+type PlayTests = (
+  names: string[],
+  options: string[],
+  env: NodeJS.ProcessEnv
+) => Promise<Ended>;
+
+/** Writes a file for each recording that failed, and says where it is. */
+const tellFailures = (tests: Test[], options: string[], box: Box): void => {
+  const played = tests.map((test) => ({
+    ...test,
+    text: testText(test),
+    again: commandOf(test.file, "playwright", options),
+  }));
+  for (const line of writeFailures(played, box.read(), FOLDER)) {
+    console.error(
+      `qadaddy: ${line.replaceAll(/[\p{Cc}\u2028\u2029]+/gu, " ")}`
+    );
+  }
+};
+
+/** Plays the API tests, writes the files for those that failed, and gives the exit code. Nothing that goes wrong with a file changes the code. */
+const playWatched = async (
+  tests: Test[],
+  options: string[],
+  playTests: PlayTests
+): Promise<number> => {
+  const names = tests.map(({ name }) => name);
+  let box: Box | undefined;
+  let fault: unknown;
+  try {
+    box = makeBox();
+  } catch (error) {
+    fault = error;
+  }
+  const { code, wasStopped } = await playTests(names, options, {
+    ...process.env,
+    ...(box === undefined ? {} : { [BOX]: box.address }),
+  });
+  try {
+    if (code === FAILED && !wasStopped && box !== undefined) {
+      tellFailures(tests, options, box);
+    }
+  } catch (error) {
+    fault = error;
+  }
+  box?.remove();
+  if (code === FAILED && fault !== undefined) {
+    console.error(
+      `qadaddy: No file for an AI tool was written: ${codeOf(fault)}. The result of the tests is the same.`
+    );
+  }
+  return code;
+};
+
 const run = async (args: string[]): Promise<void> => {
   const end = args.indexOf("--");
   const [own, options]: [own: string[], options: string[]] =
@@ -604,7 +681,8 @@ const run = async (args: string[]): Promise<void> => {
     more: string[],
     env?: NodeJS.ProcessEnv
   ): Promise<Ended> => {
-    const ended = await play(playwright, writeConfig(names), more, env);
+    const config = writeConfig(names, env !== undefined && BOX in env);
+    const ended = await play(playwright, config, more, env);
     // In the browser test the browser makes the calls, and it has its own list of whom to trust.
     if (ended.code === 1 && !values.browser) {
       await explainCertificate(tests);
@@ -615,11 +693,13 @@ const run = async (args: string[]): Promise<void> => {
     process.exitCode = await runTwice(tests, options, playTests);
     return;
   }
-  const { code } = await playTests(
-    tests.map(({ name }) => name),
-    options
-  );
-  process.exitCode = code;
+  if (format !== "playwright") {
+    const names = tests.map(({ name }) => name);
+    const { code } = await playTests(names, options);
+    process.exitCode = code;
+    return;
+  }
+  process.exitCode = await playWatched(tests, options, playTests);
 };
 
 // ---------- ci ----------

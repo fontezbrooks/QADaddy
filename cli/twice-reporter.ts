@@ -48,10 +48,10 @@ const REFUSED = /^Error: The server answered (?<status>\d{3}): /u;
 const OTHER_STATUS =
   /^Error: expect\(received\)\.toBe\(expected\)[^\n]*\n\nExpected: \d{3}\nReceived: (?<status>\d{3})\b/u;
 const OTHER_FIELDS = /^Error: fields that changed since the recording\n/u;
-const NO_VALUE = /^Error: [^\n]*, which steps? \d[^\n]* sends?\n/u;
-const NO_ANSWER = /^Error: apiRequestContext\.\w+: (?<reason>[^\n]*)/u;
+export const NO_VALUE = /^Error: [^\n]*, which steps? \d[^\n]* sends?\n/u;
+export const NO_ANSWER = /^Error: apiRequestContext\.\w+: (?<reason>[^\n]*)/u;
 // What the clean-up throws when the chain passed, see clean-up-code.ts. The first line is the first call that failed.
-const LEFT =
+export const LEFT =
   /^Error: Not (?:deleted|as recorded): step (?<step>\d+), [^\n]*?(?:, (?<came>got (?:\d{3}|no answer))\.)?(?:\n|$)/u;
 const ERROR_CODE = /\bE[A-Z]{4,}\b/u;
 

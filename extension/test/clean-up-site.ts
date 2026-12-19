@@ -18,6 +18,8 @@ export interface Rules {
   hasCookies?: boolean;
   /** Each write answers with a new token, and then only that one counts. */
   renewsToken?: boolean;
+  /** Each answer sets a new cookie, and then only that one counts. Only the first call needs none. */
+  renewsCookie?: boolean;
   /** The id of the old record in the list, in place of its own. */
   listed?: unknown;
 }
@@ -57,6 +59,7 @@ export const makeSite = (rules: Rules = {}) => {
   const calls: string[] = [];
   const sent: SiteCall[] = [];
   let token = "";
+  let session = "";
 
   const isAllowed = (call: SiteCall): boolean =>
     !rules.needsToken ||
@@ -73,7 +76,7 @@ export const makeSite = (rules: Rules = {}) => {
     return { data, csrfToken: token };
   };
 
-  const reply = (call: SiteCall): SiteReply => {
+  const answerTo = (call: SiteCall): SiteReply => {
     const { method, path, text } = call;
     calls.push(`${method} ${path}`);
     sent.push(call);
@@ -116,6 +119,17 @@ export const makeSite = (rules: Rules = {}) => {
       return { status: 200, body: written(found) };
     }
     return { status: 200, body: { data: found } };
+  };
+  const reply = (call: SiteCall): SiteReply => {
+    if (!rules.renewsCookie) {
+      return answerTo(call);
+    }
+    if (session !== "" && headerOf(call, "cookie") !== session) {
+      calls.push(`${call.method} ${call.path}`);
+      return { status: 403, body: { error: "an old cookie" } };
+    }
+    session = `sid=${randomUUID()}`;
+    return { ...answerTo(call), cookie: `${session}; Path=/; HttpOnly` };
   };
   return { reply, calls, sent, left: () => [...records.keys()] };
 };

@@ -72,6 +72,24 @@ const WITH_TOKEN: Entry[] = [
   }),
 ];
 
+/** The chain on a site that sets a new cookie with every answer. */
+const NEW_COOKIES: Entry[] = CHAIN.map((entry, index) => ({
+  ...entry,
+  request: {
+    ...entry.request,
+    headers: [
+      ...(entry.request.headers ?? []),
+      ...(index === 0
+        ? []
+        : [{ name: "Cookie", value: `sid=marker-${index}` }]),
+    ],
+  },
+  response: {
+    ...entry.response,
+    headers: [{ name: "Set-Cookie", value: `sid=marker-${index + 1}; Path=/` }],
+  },
+}));
+
 const makes = (id: string) => ({ body: {}, status: 201, response: { id } });
 const other = (second: number, method: string, path: string, more = {}) =>
   harEntry({
@@ -115,6 +133,16 @@ const NEW_TOKENS: Entry[] = [
   renewing(6, "DELETE", `/assets/${ASSET}`, ASSET),
   renewing(7, "DELETE", `/rooms/${ROOM}`, ROOM),
 ];
+
+const signIn = (second: number, token: string): Entry =>
+  call(second, "POST", "/login", {
+    body: { code: `marker-${second}` },
+    response: { data: { id: token } },
+    status: 201,
+  });
+const as = (token: string) => ({
+  headers: { Authorization: `Bearer ${token}` },
+});
 
 const TEAM = "44444444-4444-4444-8444-444444444444";
 /** The calls that delete send ids of the run also beside their address. */
@@ -357,6 +385,29 @@ for (const language of LANGUAGES) {
     }
   );
 
+  // The stand-in for Playwright keeps no cookies. The demo tests run the real one on a site that changes its session.
+  if (language !== "playwright") {
+    test(
+      `${language}: several clean-up calls in a row each send the cookie that the answer before them set`,
+      { skip },
+      async () => {
+        const rules = { renewsCookie: true };
+        const passed = await run(language, NEW_COOKIES, [5, 6], rules);
+        assert.ok(passed.isPassed, passed.said);
+        assert.equal(deletesOf(passed).length, 2);
+        assert.deepEqual(passed.left, STARTED_WITH);
+
+        const failed = await run(language, NEW_COOKIES, [5, 6], {
+          ...rules,
+          refuse: { "GET /rooms/": 500 },
+        });
+        assert.ok(!failed.isPassed);
+        assert.equal(deletesOf(failed).length, 2);
+        assert.deepEqual(failed.left, STARTED_WITH);
+      }
+    );
+  }
+
   test(
     `${language}: the token of another address is sent when the chain ends before the recorded one is there`,
     { skip },
@@ -396,6 +447,35 @@ for (const language of LANGUAGES) {
       assert.ok(!beside.isPassed);
       assert.equal(beside.left.length, 2);
       assert.match(itemAt(beside.left, 1), /^\/assets\//u);
+    }
+  );
+
+  test(
+    `${language}: the clean-up is sent as the user who sent the recorded DELETE, also when another one signed in later`,
+    { skip },
+    async () => {
+      const entries = [
+        signIn(1, TOKEN),
+        signIn(2, SECOND_TOKEN),
+        call(3, "POST", "/rooms", {
+          ...as(TOKEN),
+          body: { name: "Board room" },
+          status: 201,
+          response: { data: { id: ROOM } },
+        }),
+        call(4, "DELETE", `/rooms/${ROOM}`, as(TOKEN)),
+        call(5, "GET", "/rooms", {
+          ...as(SECOND_TOKEN),
+          response: { data: [] },
+        }),
+      ];
+      const ran = await run(language, entries, [4]);
+      const users = ran.sent.map(
+        ({ headers }) => headers.Authorization ?? headers.authorization
+      );
+      assert.ok(users[2]);
+      assert.equal(users[4], users[2]);
+      assert.notEqual(users[3], users[2]);
     }
   );
 

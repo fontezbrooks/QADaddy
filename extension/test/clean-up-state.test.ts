@@ -7,6 +7,7 @@ import { cleanUps, fromHar, usedCleanUps } from "../lib/recording.ts";
 import type { Entry } from "../lib/types.ts";
 import { recordingOf, save } from "./action-events.ts";
 import { ASSET, NOTE, ROOM, SECOND_TOKEN, TOKEN } from "./clean-up-shared.ts";
+import { harEntry } from "./helpers.ts";
 import type { EntryMore } from "./helpers.ts";
 import { call } from "./unique-shared.ts";
 
@@ -28,6 +29,10 @@ const makesRoom = (more: EntryMore = {}): Entry =>
   });
 const deletesRoom = (more: EntryMore = {}): Entry =>
   call(5, "DELETE", `/rooms/${ROOM}`, more);
+
+/** A read at another host. */
+const readAt = (host: string, more: EntryMore = {}): Entry =>
+  harEntry({ url: `https://${host}/profile`, second: 7, ...more });
 
 /** For each DELETE why it cannot be used, or null. */
 const reasonsOf = (entries: Entry[], cleanUp: string[] = []) =>
@@ -56,6 +61,16 @@ const handed: [title: string, entries: Entry[], reason: string][] = [
       makesRoom({ headers: OLD_COOKIE }),
       deletesRoom({ headers: OLD_COOKIE, ...sets("sid=marker-2") }),
       call(7, "GET", "/profile", { headers: NEW_COOKIE }),
+    ],
+    SENDS_COOKIE,
+  ],
+  [
+    "a cookie in the place of an older one, at another host of the same site",
+    [
+      session,
+      makesRoom({ headers: OLD_COOKIE }),
+      deletesRoom({ headers: OLD_COOKIE, ...sets("sid=marker-2") }),
+      readAt("accounts.api.test", { headers: NEW_COOKIE }),
     ],
     SENDS_COOKIE,
   ],
@@ -173,6 +188,24 @@ const harmless: [title: string, entries: Entry[]][] = [
       makesRoom({ headers: OLD_COOKIE }),
       deletesRoom({ headers: OLD_COOKIE, ...sets("flash=deleted") }),
       call(7, "GET", "/profile", { headers: OLD_COOKIE }),
+    ],
+  ],
+  [
+    "another site has a cookie with the same name",
+    [
+      session,
+      makesRoom({ headers: OLD_COOKIE }),
+      deletesRoom({ headers: OLD_COOKIE, ...sets("sid=marker-2") }),
+      readAt("unrelated.test", { headers: { Cookie: "sid=marker-9" } }),
+    ],
+  ],
+  [
+    "it goes to another site, which never had the cookie that was taken away",
+    [
+      session,
+      makesRoom({ headers: OLD_COOKIE }),
+      deletesRoom({ headers: OLD_COOKIE, ...sets("draft=; Max-Age=0") }),
+      readAt("unrelated.test"),
     ],
   ],
   [

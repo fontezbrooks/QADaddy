@@ -65,6 +65,17 @@ const partsOf = (step: Step): string[] =>
 const isId = (part: string): boolean => DIGITS.test(part) || isIdLike(part);
 const originOf = (step: Step): string => new URL(step.url).origin;
 
+/**
+ * False when no cookie can go to both: the hosts have not the same two last names.
+ * ponytail: a.co.uk and b.co.uk count as one site, so a mark can be refused there without need.
+ */
+const canShareCookies = (one: Step, other: Step): boolean => {
+  const [site, otherSite] = [one, other].map(({ url }) =>
+    new URL(url).hostname.split(".").slice(-2).join(".")
+  );
+  return site === otherSite;
+};
+
 /** Where a POST creates its records: its path, without a word that says create. */
 const collectionOf = (step: Step): string[] => {
   const parts = partsOf(step);
@@ -406,10 +417,11 @@ export const cleanUpCalls = (
     const step = stepAt(later);
     const name = stepName(later);
     const sent = sentCookies(step);
-    if (setCookies.some((cookie) => sent.includes(cookie))) {
+    const isSameSite = canShareCookies(stepAt(index), step);
+    if (isSameSite && setCookies.some((cookie) => sent.includes(cookie))) {
       return `${name} sends a cookie that its answer set`;
     }
-    if (endedCookies.length > 0) {
+    if (isSameSite && endedCookies.length > 0) {
       return `its answer takes a cookie away, and ${name} comes after it`;
     }
     return sentTokens(step).some((token) => isNewSince(index, later, token))

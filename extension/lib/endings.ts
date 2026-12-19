@@ -1,6 +1,6 @@
 // Pure: where the ending that is new in each run goes in a text. typed-values.ts finds the texts with it, and plan-fields.ts puts the ending there.
 
-import type { Ended, Inside } from "./types.ts";
+import type { Ended, EndedText, Inside } from "./types.ts";
 
 /** One address and nothing else. */
 export const EMAIL_ADDRESS = /^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"()]+$/u;
@@ -48,27 +48,31 @@ const spotOf = (value: string): { at: number; glue: string } => {
   return { at: value.length, glue: isSlug ? "-" : " " };
 };
 
-/** `text` in pieces: between each two of them goes the ending. `values` are those that typed-values.ts found in it. */
-export const piecesAround = (text: string, values: Ended[]): string[] => {
-  const pattern = values
-    // the longest first, so that "Boardroom North" is not taken for "Boardroom"
-    .toSorted((a, b) => b.value.length - a.value.length)
-    .map(patternOf)
-    .join("|");
-  const found = values.some(({ inside }) => inside === undefined)
-    ? [{ index: 0, value: text }]
-    : [...text.matchAll(new RegExp(pattern, "gu"))].map(
-        ({ index, 0: value }) => ({ index, value })
+/** `text` with the places where the ending goes. `values` are those that typed-values.ts found in it. */
+export const withEnding = (text: string, values: Ended[]): EndedText => {
+  // the longest first, so that "Boardroom North" is not taken for "Boardroom"
+  const longest = values.toSorted((a, b) => b.value.length - a.value.length);
+  const whole = values.find(({ inside }) => inside === undefined);
+  const found = whole
+    ? [{ index: 0, written: text, value: whole.value }]
+    : [
+        ...text.matchAll(new RegExp(longest.map(patternOf).join("|"), "gu")),
+      ].flatMap(({ index, 0: written }) =>
+        longest
+          .filter(({ value }) => formsOf(value).includes(written))
+          .slice(0, 1)
+          .map(({ value }) => ({ index, written, value }))
       );
-  const spots = found.map(({ index, value }) => {
-    const { at, glue } = spotOf(value);
-    return { end: index + at, glue };
+  const spots = found.map(({ index, written, value }) => {
+    const { at, glue } = spotOf(written);
+    return { end: index + at, glue, value };
   });
   const startOf = (index: number): number => spots[index - 1]?.end ?? 0;
   return [
-    ...spots.map(
-      ({ end, glue }, index) => `${text.slice(startOf(index), end)}${glue}`
-    ),
+    ...spots.flatMap(({ end, glue, value }, index): EndedText => [
+      `${text.slice(startOf(index), end)}${glue}`,
+      { isEnding: true, value },
+    ]),
     text.slice(startOf(spots.length)),
   ];
 };

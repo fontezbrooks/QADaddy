@@ -56,6 +56,8 @@ import type {
   SignIn,
 } from "./refusals.ts";
 import type {
+  EndedText,
+  EndingPart,
   Choices,
   HowToRun,
   Link,
@@ -235,6 +237,70 @@ const firstUsersAttempt = (
   );
 };
 
+const typedIn = (parts: PlanPart[]): string[] =>
+  parts.flatMap((part) =>
+    typeof part !== "string" && part.isEnding ? [part.value] : []
+  );
+const namesIn = ({ body }: SentStep): string[] =>
+  body?.json === undefined
+    ? typedIn(body?.parts ?? [])
+    : typedIn([...body.endings.values()].flat());
+
+/** Which steps made the records that a step sends the ids of: first the one that its address ends with. */
+const askedAt = (step: SentStep): number[] =>
+  [
+    ...stepRefs({ url: [], headers: [], body: step.body }),
+    ...stepRefs({ url: step.url, headers: [], body: null }),
+  ]
+    .map((ref) => ref.step)
+    .toReversed();
+
+/**
+ * A step as the second user sends it to ask for the records of the first that the steps `foreign` made. Each ticked name goes with its
+ * record: it is the first user's when the record is. A name that no step before has sent is a new one, and the second user's own.
+ */
+const withNamesOf = (
+  step: SentStep,
+  index: number,
+  foreign: number[],
+  plan: Plan
+): SentStep => {
+  const asked = new Set(askedAt(step));
+  const isOwn = (value: string): boolean => {
+    const senders = plan.steps.flatMap((one, at) =>
+      at < index && one.leftOut === undefined && namesIn(one).includes(value)
+        ? [{ one, at }]
+        : []
+    );
+    // The first that sent the name made the record or, when it has an id in its address, gave it the name. A later one only names it.
+    const [record] = senders.flatMap(({ one, at }) =>
+      [at, ...askedAt(one)].filter((maker) => asked.has(maker)).slice(0, 1)
+    );
+    return record === undefined
+      ? senders.length === 0
+      : !foreign.includes(record);
+  };
+  const chosen = (part: EndingPart): EndingPart =>
+    isOwn(part.value) ? part : { ...part, variable: plan.ending };
+  const named = (part: PlanPart): PlanPart =>
+    typeof part !== "string" && part.isEnding ? chosen(part) : part;
+  const namedText = (text: EndedText): EndedText =>
+    text.map((part) => (typeof part === "string" ? part : chosen(part)));
+  const bodyOf = ({ body }: SentStep): SentStep["body"] => {
+    if (body?.parts) {
+      return { ...body, parts: body.parts.map(named) };
+    }
+    if (!body || body.json === undefined) {
+      return body;
+    }
+    const endings = [...body.endings].map(
+      ([key, text]): [key: string, text: EndedText] => [key, namedText(text)]
+    );
+    return { ...body, endings: new Map(endings) };
+  };
+  return { ...step, url: step.url.map(named), body: bodyOf(step) };
+};
+
 // { before, after }: what the second user sends before the real call, for records of the first user, and after it, for its own.
 const secondUsersCalls = (
   index: number,
@@ -262,10 +328,6 @@ const secondUsersCalls = (
   };
   const lines = attempts.flatMap((foreign) => {
     const mixed = secondPlan(plan, foreign);
-    // The record is the first user's, so its name in the address is too.
-    const url = step.url.map((part) =>
-      typeof part !== "string" && part.isEnding ? { secret: plan.ending } : part
-    );
     const pairs = [
       ...new Map(
         stepRefs({ ...step, headers: [] })
@@ -284,7 +346,7 @@ const secondUsersCalls = (
       `  of: [${foreign.map((at) => at + 1).join(", ")}], same: [${pairs.join(", ")}], needs: [${ownValues(step, mixed, own).join(", ")}],`,
       ...around(
         "  send: () => ",
-        requestCall({ ...step, url }, mixed, {
+        requestCall(withNamesOf(step, index, foreign, plan), mixed, {
           client: "second",
           headerPlan: own,
           more: ONCE,

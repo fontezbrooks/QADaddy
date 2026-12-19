@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { piecesAround } from "../lib/endings.ts";
+import { withEnding } from "../lib/endings.ts";
 import type { Ended } from "../lib/types.ts";
 import { click, fill } from "./action-events.ts";
 import {
@@ -18,10 +18,12 @@ import {
 
 /** A text with the ending in it, when `E` is the ending. */
 const ended = (text: string, ...values: (string | Ended)[]): string =>
-  piecesAround(
+  withEnding(
     text,
     values.map((value) => (typeof value === "string" ? { value } : value))
-  ).join("E");
+  )
+    .map((piece) => (typeof piece === "string" ? piece : "E"))
+    .join("");
 const word = (value: string): Ended => ({ value, inside: "word" });
 
 // ---------- where the ending goes ----------

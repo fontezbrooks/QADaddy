@@ -423,6 +423,33 @@ for (const [where, later] of Object.entries(NO_ENDING)) {
   });
 }
 
+for (const [where, more] of [
+  ["in a header", { headers: { "X-Room": "Boardroom" } }],
+  [
+    "in a body that is neither JSON nor a form",
+    { body: "check Boardroom", type: "text/plain" },
+  ],
+] satisfies [string, EntryMore][]) {
+  const check = (second: number): Entry =>
+    call(second, "POST", "/check?name=Boardroom", more);
+  const entriesWith = (second: number): Entry[] => [
+    check(second),
+    post({ name: "Boardroom" }),
+  ];
+
+  test(`not offered: a call between the typing and the first body with the value has it ${where}`, () => {
+    assert.deepEqual(
+      offered(entriesWith(9), [fill(4, "Name", "Boardroom")]),
+      []
+    );
+    assert.deepEqual(offered(entriesWith(9)), []);
+    // sent before anybody typed it, so it is another thing with that name
+    assert.deepEqual(offered(entriesWith(0), [fill(4, "Name", "Boardroom")]), [
+      "Boardroom",
+    ]);
+  });
+}
+
 const made = (response: unknown): Entry =>
   post({ name: "Boardroom" }, { response });
 test("not offered: the way to a linked id goes through a field with that name", () => {
@@ -563,6 +590,35 @@ test("another text that was typed itself is left alone, though the value is in i
     ),
     ['0:body:["name"]']
   );
+});
+
+test("without clicks a longer text is a guess, so the value in it is a place", () => {
+  const entries = [
+    post({ name: "Boardroom" }),
+    call(20, "POST", "/search", { body: { filter: "name eq 'Boardroom'" } }),
+  ];
+
+  assert.deepEqual(placesOf(entries, "Boardroom"), [
+    '0:body:["name"]',
+    '1:body:["filter"]',
+  ]);
+  // and it is not offered itself: with both ticked, the name in it would stay the old one
+  assert.deepEqual(offered(entries), ["Boardroom"]);
+});
+
+test("without clicks a longer name with a page of its own is a name of its own, and not a place of the shorter one", () => {
+  const entries = [
+    post({ name: "Board room" }),
+    call(20, "POST", "/rooms", { body: { name: "Board room North" } }),
+    call(30, "GET", "/rooms/board-room-north"),
+  ];
+
+  assert.deepEqual(offered(entries), ["Board room", "Board room North"]);
+  assert.deepEqual(placesOf(entries, "Board room"), ['0:body:["name"]']);
+  assert.deepEqual(placesOf(entries, "Board room North"), [
+    '1:body:["name"]',
+    "2:path:2",
+  ]);
 });
 
 const query = (text: string): Entry =>

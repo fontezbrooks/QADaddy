@@ -201,6 +201,8 @@ Two hooks do this for you:
 - **When Claude Code edits a file,** `.claude/settings.json` fixes that file at once, and tells Claude what is left to do by hand.
 - **When you commit,** `.githooks/pre-commit` fixes the staged files and commits the fixed ones. When something is left that it cannot fix, it prints that and there is no commit. The hook is on when `core.hooksPath` is set, see [Updating](#updating).
 
+In VS Code, `.vscode/settings.json` formats a file with the same rules when you save it, which needs the Oxc extension (`oxc.oxc-vscode`).
+
 In an emergency, `git commit --no-verify` commits without the hook. GitHub still finds it: the check runs on each pull request too, in the Node 26 job.
 
 Look at what a fix did before you commit it. Some fixes change what the code does: `innerText` becomes `textContent`, for example, which holds hidden text too.

@@ -34,6 +34,7 @@ export const recordingOf = (
   origins: [],
   untickedLinks: [],
   skipFields: [],
+  uniqueValues: [],
   actions: [],
   isCleaned: false,
   refusals,

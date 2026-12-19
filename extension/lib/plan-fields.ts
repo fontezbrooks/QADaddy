@@ -1,7 +1,14 @@
 // The fields of a planned request: what goes into its address and its body, which of them are secret, how their variables are named,
 // and how a value of an earlier answer is written. plan.ts makes the plan of the whole script with them.
 
-import { expected, formFields, leaves, parseJson } from "./correlate.ts";
+import {
+  expected,
+  formFields,
+  leaves,
+  parseJson,
+  safeDecode,
+} from "./correlate.ts";
+import { piecesAround } from "./endings.ts";
 import { SECRET_FIELD } from "./headers.ts";
 import type {
   JsonPath,
@@ -17,6 +24,7 @@ import type {
   SecretField,
   SentStep,
   Step,
+  TypedValue,
 } from "./types.ts";
 
 /**
@@ -77,11 +85,38 @@ export type SecretAt = (
   at: JsonPath | number
 ) => string | undefined;
 
+/** The text at a place of a step in pieces, when a ticked value stands in it. Between each two of them goes the ending. */
+export type PiecesAt = (
+  where: Place["where"],
+  at: JsonPath | number,
+  text: string
+) => string[] | undefined;
+/** Says it for the step `toStep`. `typed` are the ticked values. */
+export const piecesOf =
+  (typed: TypedValue[], toStep: number): PiecesAt =>
+  (where, at, text) => {
+    const key = fieldKey(toStep, where, at);
+    const values = typed.flatMap(({ value, places }) =>
+      places
+        .filter((place) => place.key === key)
+        .map(({ inside }) => ({ value, inside }))
+    );
+    return values.length === 0 ? undefined : piecesAround(text, values);
+  };
+const withEndings = (
+  pieces: string[],
+  encode: (text: string) => string
+): PlanPart[] =>
+  pieces.flatMap((piece, index): PlanPart[] =>
+    index === 0 ? [encode(piece)] : [{ isEnding: true }, encode(piece)]
+  );
+
 // The URL after the origin as a list of literal strings, refs and secrets ({ secret: variable name }).
 export const urlParts = (
   step: Step,
   stepLinks: Link[],
-  secretAt: SecretAt
+  secretAt: SecretAt,
+  piecesAt: PiecesAt
 ): PlanPart[] => {
   const url = new URL(step.url);
   const refAt = (where: "path" | "query", at: number): Ref | null => {
@@ -96,11 +131,21 @@ export const urlParts = (
       ? { ...toRef(link), encoded: true }
       : toRef(link);
   };
-  const segments = url.pathname
-    .split("/")
-    .map((segment, index) => [refAt("path", index) ?? segment]);
+  const segments = url.pathname.split("/").map((segment, index): PlanPart[] => {
+    const pieces = piecesAt("path", index, safeDecode(segment));
+    return pieces
+      ? withEndings(pieces, encodeURIComponent)
+      : [refAt("path", index) ?? segment];
+  });
   const params = [...url.searchParams].map(
     ([name, value], index): PlanPart[] => {
+      const pieces = piecesAt("query", index, value);
+      if (pieces) {
+        return [
+          `${encodeURIComponent(name)}=`,
+          ...withEndings(pieces, encodeURIComponent),
+        ];
+      }
       const ref = refAt("query", index);
       const secret = secretAt("query", index);
       const fixed = secret ? { secret } : encodeURIComponent(value);
@@ -120,14 +165,15 @@ export const urlParts = (
 export const planBody = (
   step: Step,
   stepLinks: Link[],
-  secretAt: SecretAt
+  secretAt: SecretAt,
+  piecesAt: PiecesAt = piecesOf([], 0)
 ): PlannedBody | null => {
   if (step.body === null || step.body === "") {
     return null;
   }
   const json = parseJson(step.body);
   if (json === null || typeof json !== "object") {
-    return planForm(step, step.body, stepLinks, secretAt);
+    return planForm(step, step.body, stepLinks, secretAt, piecesAt);
   }
   const refs = new Map(
     stepLinks
@@ -140,34 +186,53 @@ export const planBody = (
       return secret ? [[pathKey(path), secret]] : [];
     })
   );
-  return { json, refs, secrets };
+  const endings = new Map(
+    leaves(json).flatMap(
+      ({ value, path }): [key: string, pieces: string[]][] => {
+        const pieces =
+          typeof value === "string" ? piecesAt("body", path, value) : undefined;
+        return pieces ? [[pathKey(path), pieces]] : [];
+      }
+    )
+  );
+  return { json, refs, secrets, endings };
 };
 
-// A form or multipart body as literal text, refs and secrets. Text that is not replaced stays as recorded.
+// A form or multipart body as literal text, refs, secrets and endings. Text that is not replaced stays as recorded.
 const planForm = (
   step: Step,
   body: string,
   stepLinks: Link[],
-  secretAt: SecretAt
+  secretAt: SecretAt,
+  piecesAt: PiecesAt
 ): PlannedBody => {
   const form = formFields(step);
-  const replaced = (form?.fields ?? []).flatMap(({ start, end }, at) => {
-    const link = stepLinks.find(
-      (candidate) => candidate.where === "form" && candidate.at === at
-    );
-    const secret = secretAt("form", at);
-    const hidden = secret ? { secret } : null;
-    const value = link ? toRef(link) : hidden;
-    return value === null ? [] : [{ start, end, value }];
-  });
+  const replaced = (form?.fields ?? []).flatMap(
+    ({ start, end, value: text }, at) => {
+      const pieces = piecesAt("form", at, text);
+      if (pieces) {
+        const encode = form?.encoded
+          ? encodeURIComponent
+          : (piece: string): string => piece;
+        return [{ start, end, values: withEndings(pieces, encode) }];
+      }
+      const link = stepLinks.find(
+        (candidate) => candidate.where === "form" && candidate.at === at
+      );
+      const secret = secretAt("form", at);
+      const hidden = secret ? { secret } : null;
+      const value = link ? toRef(link) : hidden;
+      return value === null ? [] : [{ start, end, values: [value] }];
+    }
+  );
   if (form === null || replaced.length === 0) {
     return { raw: body };
   }
   const endOf = (index: number): number =>
     expected(replaced.at(index), "a value that is replaced").end;
-  const parts = replaced.flatMap(({ start, value }, index) => [
+  const parts = replaced.flatMap(({ start, values }, index) => [
     body.slice(index === 0 ? 0 : endOf(index - 1), start),
-    value,
+    ...values,
   ]);
   return {
     parts: mergeStrings([...parts, body.slice(endOf(-1))]),
@@ -320,10 +385,14 @@ export const jsAccess = (path: JsonPath): string =>
     .join("");
 
 export const label = (step: SentStep, plan: Plan): string => {
-  const path = step.url.map((part) =>
-    typeof part === "string"
-      ? part
-      : `{${part.secret ?? `${answerName(plan, part.step)}${jsAccess(part.path)}`}}`
-  );
+  const path = step.url.map((part) => {
+    if (typeof part === "string") {
+      return part;
+    }
+    if (part.isEnding) {
+      return `{${plan.ending}}`;
+    }
+    return `{${part.secret ?? `${answerName(plan, part.step)}${jsAccess(part.path)}`}}`;
+  });
   return `${step.method} ${path.join("")}`;
 };

@@ -15,6 +15,7 @@ import {
   runIntro,
   stepRefs,
   tsBody,
+  tsEnding,
   tsHeaders,
   tsMissing,
   tsNewValues,
@@ -34,6 +35,7 @@ import type {
   SentStep,
   Shape,
   Step,
+  TypedValue,
 } from "./types.ts";
 
 // The methods Playwright's request context has a function for. Any other one goes through request.fetch().
@@ -273,29 +275,37 @@ export const REASON_ONLY = [
   "",
 ];
 
-/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. `again` is the command line that made the test, when one did. */
+// The fields of an answer that are named as a ticked value: they have another name in each run.
+const ownNames = (typed: TypedValue[]): string[] =>
+  typed.flatMap(({ value, isTicked, isFieldName }) =>
+    isTicked && isFieldName ? [value] : []
+  );
+
+/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. `typed` are the typed values: a ticked one gets an ending that is new in each run. `again` is the command line that made the test, when one did. */
 export const generatePlaywright = (
   steps: Step[],
   links: Link[],
   {
     redact = true,
     skipFields = [],
+    typed = [],
     again,
   }: {
     redact?: boolean;
     skipFields?: string[];
+    typed?: TypedValue[];
     again?: string | undefined;
   } = {}
 ): string => {
   if (steps.length === 0) {
     return `// ${EMPTY}\n`;
   }
-  const plan = buildPlan(steps, links, redact);
+  const plan = buildPlan(steps, links, redact, typed);
   if (plan.sent.length === 0) {
     return nothingToReplay(plan, "//");
   }
   const missing = tsMissing(plan, redact);
-  const shapes = responseShapes(steps, skipFields);
+  const shapes = responseShapes(steps, skipFields, ownNames(typed));
   return [
     ...intro(plan).map((line) => `// ${line}`),
     `// ${runIntro("playwright", again)}  ${inComment(runCommand("playwright", plan, redact, null, { again }))}`,
@@ -318,9 +328,11 @@ export const generatePlaywright = (
           "",
         ]
       : []),
-    ...[...tsVariables(plan, redact), ...tsNewValues(plan)].map(
-      (line) => `  ${line}`
-    ),
+    ...[
+      ...tsVariables(plan, redact),
+      ...tsEnding(plan, "console.log"),
+      ...tsNewValues(plan),
+    ].map((line) => `  ${line}`),
     "",
     ...plan.steps
       .flatMap((step, index) =>

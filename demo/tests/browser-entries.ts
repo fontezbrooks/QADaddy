@@ -54,6 +54,7 @@ export const testOf = (entries: Entry[], actions: RecordedAction[]): string =>
     origins: [],
     untickedLinks: [],
     skipFields: [],
+    uniqueValues: [],
     refusals: { statuses: {}, openCalls: [] },
     isCleaned: false,
   }).text;

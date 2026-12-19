@@ -29,6 +29,7 @@ import {
   chainOf,
   fromHar,
   refusalTest,
+  tickedValues,
 } from "../extension/lib/recording.ts";
 import { SAME_ACCOUNT } from "../extension/lib/refusal-test.ts";
 import type { RefusalTest } from "../extension/lib/refusal-test.ts";
@@ -122,6 +123,7 @@ const scriptOf = (
     text: GENERATORS[format](steps, activeLinks, {
       redact: true,
       skipFields: recording.skipFields,
+      typed: tickedValues(recording),
       again,
     }),
     needed: [],

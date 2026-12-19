@@ -3,6 +3,8 @@
 
 import {
   EMPTY,
+  ENDING_COMMENT,
+  ENDING_MESSAGE,
   JS_IDENTIFIER,
   NEW_IN_EACH_RUN,
   answerName,
@@ -31,10 +33,11 @@ import type {
   PlannedBase,
   PlannedBody,
   PlannedStep,
+  PlanPart,
   Ref,
-  SecretPart,
   SentStep,
   Step,
+  TypedValue,
 } from "./types.ts";
 
 export { generateBash } from "./bash.ts";
@@ -64,6 +67,7 @@ export {
   nothingToReplay,
   numbered,
   pathKey,
+  piecesOf,
   planBody,
   renewal,
   requestFields,
@@ -89,8 +93,18 @@ const tsRef = (ref: Ref, plan: Plan): string => {
   return expression;
 };
 
-const partValue = (part: Ref | SecretPart, plan: Plan): string =>
-  part.secret === undefined ? tsRef(part, plan) : part.secret;
+const partValue = (part: Exclude<PlanPart, string>, plan: Plan): string => {
+  if (part.isEnding) {
+    return plan.ending;
+  }
+  return part.secret === undefined ? tsRef(part, plan) : part.secret;
+};
+
+/** A text for a template literal. Line ends are written as \r\n: a real one in a template literal becomes \n. */
+const templateText = (text: string): string =>
+  JSON.stringify(text)
+    .slice(1, -1)
+    .replaceAll(/`|\$\{/gu, "\\$&");
 
 const tsValue = (
   value: Json,
@@ -105,6 +119,10 @@ const tsValue = (
   const secret = body.secrets.get(pathKey(path));
   if (secret !== undefined) {
     return secret;
+  }
+  const pieces = body.endings.get(pathKey(path));
+  if (pieces) {
+    return `\`${pieces.map(templateText).join(`\${${plan.ending}}`)}\``;
   }
   if (Array.isArray(value)) {
     return `[${value.map((item, index) => tsValue(item, [...path, index], body, plan)).join(", ")}]`;
@@ -122,16 +140,14 @@ const tsValue = (
 export const escapeTemplate = (text: string): string =>
   text.replaceAll(/[\\`]|\$\{/gu, "\\$&");
 
-// A form or multipart body as a template literal. Line ends are written as \r\n: a real one in a template literal becomes \n.
+// A form or multipart body as a template literal.
 const tsParts = (body: PartsBody, plan: Plan): string => {
   const text = body.parts.map((part) => {
     if (typeof part === "string") {
-      return JSON.stringify(part)
-        .slice(1, -1)
-        .replaceAll(/`|\$\{/gu, "\\$&");
+      return templateText(part);
     }
     const value = partValue(part, plan);
-    return `\${${body.encoded ? `encodeURIComponent(${value})` : value}}`;
+    return `\${${body.encoded && !part.isEnding ? `encodeURIComponent(${value})` : value}}`;
   });
   return `\`${text.join("")}\``;
 };
@@ -177,6 +193,15 @@ export const tsNewValues = ({ newValues }: Plan): string[] =>
         ...newValues.map(
           (value) => `const ${value.name} = ${tsNewValue(value)};`
         ),
+      ];
+/** A `const` for the ending of this run, and the line that prints it with `print`. It belongs to the same place. */
+export const tsEnding = ({ ending }: Plan, print: string): string[] =>
+  ending === ""
+    ? []
+    : [
+        `// ${ENDING_COMMENT}`,
+        `const ${ending} = \`qadaddy-\${crypto.randomUUID().slice(0, 6)}\`;`,
+        `${print}(\`${ENDING_MESSAGE} \${${ending}}.\`);`,
       ];
 
 /** The body of a step: a string, or a literal of the JSON value. */
@@ -296,12 +321,12 @@ const tsExpiry = (plan: Plan, redact: boolean): string[] => [
 export const generateTypeScript = (
   steps: Step[],
   links: Link[],
-  { redact = true }: { redact?: boolean } = {}
+  { redact = true, typed }: { redact?: boolean; typed?: TypedValue[] } = {}
 ): string => {
   if (steps.length === 0) {
     return `// ${EMPTY}\n`;
   }
-  const plan = buildPlan(steps, links, redact);
+  const plan = buildPlan(steps, links, redact, typed);
   if (plan.sent.length === 0) {
     return nothingToReplay(plan, "//");
   }
@@ -352,7 +377,9 @@ export const generateTypeScript = (
     "}",
     "",
     "export async function runChain() {",
-    ...tsNewValues(plan).map((line) => `  ${line}`),
+    ...[...tsEnding(plan, "console.error"), ...tsNewValues(plan)].map(
+      (line) => `  ${line}`
+    ),
     ...plan.steps.flatMap((step, index) => tsStep(step, index, plan)),
     `  return { ${plan.sent.map(({ name }) => name).join(", ")} };`,
     "}",

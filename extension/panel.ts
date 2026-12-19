@@ -32,8 +32,10 @@ import {
   fromHar,
   refusalTest,
   toHar,
+  typedValues,
 } from "./lib/recording.ts";
 import { DEFAULT_STATUSES, KINDS } from "./lib/refusals.ts";
+import { isGuess } from "./lib/typed-values.ts";
 import type { Entry, RecordedAction, Recording, Step } from "./lib/types.ts";
 import {
   ui,
@@ -48,6 +50,7 @@ import {
   requestText,
   removeButton,
   renderRefusals,
+  renderTyped,
   chosenLanguage,
   generated,
   isChecked,
@@ -69,6 +72,7 @@ interface State {
   entries: Entry[];
   actions: RecordedAction[];
   disabledLinks: Set<string>;
+  uniqueValues: Set<string>;
   isCleaned: boolean;
   session: object;
   saved: Message;
@@ -96,6 +100,7 @@ let state: State = {
   entries: [],
   actions: [],
   disabledLinks: new Set(),
+  uniqueValues: new Set(),
   isCleaned: false,
   session: {},
   saved: NO_MESSAGE,
@@ -255,6 +260,7 @@ const startRecording = (): void => {
     entries: [],
     actions: [],
     disabledLinks: new Set(),
+    uniqueValues: new Set(),
     isCleaned: false,
     session: {},
     saved: NO_MESSAGE,
@@ -281,6 +287,7 @@ const clearRecording = (): void => {
     entries: [],
     actions: [],
     disabledLinks: new Set(),
+    uniqueValues: new Set(),
     isCleaned: false,
     saved: NO_MESSAGE,
     hasRecorded: false,
@@ -298,6 +305,7 @@ const currentRecording = (): Recording => ({
   origins: parseOrigins(ui.origins.value).origins,
   untickedLinks: [...state.disabledLinks],
   skipFields: parseFields(ui.skipFields.value),
+  uniqueValues: [...state.uniqueValues],
   refusals: currentRefusals(),
   actions: state.actions,
   isCleaned: state.isCleaned,
@@ -364,6 +372,7 @@ const openRecording = async (): Promise<void> => {
       origins,
       untickedLinks,
       skipFields,
+      uniqueValues,
       refusals,
       actions,
       isCleaned,
@@ -378,6 +387,7 @@ const openRecording = async (): Promise<void> => {
       entries,
       actions,
       disabledLinks: new Set(untickedLinks),
+      uniqueValues: new Set(uniqueValues),
       isCleaned,
       session: {},
       hasRecorded: true,
@@ -454,6 +464,11 @@ const toggleLink = (key: string, isEnabled: boolean): void => {
     disabledLinks.add(key);
   }
   setState({ disabledLinks });
+};
+
+const toggleTyped = (value: string, isTicked: boolean): void => {
+  const others = [...state.uniqueValues].filter((other) => other !== value);
+  setState({ uniqueValues: new Set(isTicked ? [...others, value] : others) });
 };
 
 const stepItem = (
@@ -637,10 +652,19 @@ const render = (): void => {
         ))
   );
 
+  const typed = typedValues(recording);
+  renderTyped(typed, steps, isGuess(state.actions), toggleTyped);
+  const newInEachRun = new Set(
+    typed.flatMap(({ isTicked, places }) =>
+      isTicked ? places.map(({ key }) => key) : []
+    )
+  );
+
   const language = chosenLanguage();
   const options = {
     redact: ui.redact.checked,
     skipFields: recording.skipFields,
+    typed,
   };
   const isBrowser = language === "browser";
 
@@ -655,14 +679,15 @@ const render = (): void => {
         `Cannot be replayed: ${describeTarget(target, steps)} = ${shorten(target.value)}. ${target.message} The script stops before it sends anything. ${blockerAdvice([target])}`
       )
     ),
-    ...(isBrowser ? [] : hardCoded(unlinked, steps, activeLinks)).map(
-      (target) =>
+    ...(isBrowser ? [] : hardCoded(unlinked, steps, activeLinks))
+      .filter(({ key }) => !newInEachRun.has(key))
+      .map((target) =>
         el(
           "li",
           { className: "error" },
           `Stays hard-coded: ${describeTarget(target, steps)} = ${shorten(target.value)}. No earlier recorded response returned it, so a replay reuses the old record.`
         )
-    )
+      )
   );
 
   const refusals =

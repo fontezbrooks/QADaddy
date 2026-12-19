@@ -45,8 +45,14 @@ const isLookup = (object: Record<string, unknown>): boolean => {
 const below = (path: string, name: string): string =>
   path === "" ? name : `${path}.${name}`;
 
+/** What a test does not look for: the fields at these paths, and those with these names wherever they are. */
+interface Skipped {
+  paths: Set<string>;
+  names: Set<string>;
+}
+
 // The shape of the values recorded at one place: the items of a list, or the answers to one call.
-const shapeOf = (values: Json[], path: string, skipped: Set<string>): Shape => {
+const shapeOf = (values: Json[], path: string, skipped: Skipped): Shape => {
   const kinds = new Set(values.map(kindOf));
   const kind = expected([...kinds][0], "a recorded value");
   if (kinds.size > 1 || kind === "null") {
@@ -54,7 +60,7 @@ const shapeOf = (values: Json[], path: string, skipped: Set<string>): Shape => {
   }
   if (kind === "list") {
     const items = values.flat();
-    return items.length === 0 || skipped.has(`${path}[]`)
+    return items.length === 0 || skipped.paths.has(`${path}[]`)
       ? []
       : [shapeOf(items, `${path}[]`, skipped)];
   }
@@ -68,7 +74,8 @@ const shapeOf = (values: Json[], path: string, skipped: Set<string>): Shape => {
   const names = Object.keys(expected(objects[0], "a recorded object")).filter(
     (name) =>
       objects.every((object) => Object.hasOwn(object, name)) &&
-      !skipped.has(below(path, name))
+      !skipped.names.has(name) &&
+      !skipped.paths.has(below(path, name))
   );
   return Object.fromEntries(
     names.map((name) => [
@@ -102,13 +109,14 @@ const callKey = ({ method, url, body, status }: Step): string =>
 const isRedirect = ({ status }: Step): boolean =>
   status >= 300 && status < 400 && status !== 304;
 
-/** The shape of the answer of each step, without the fields at the paths `skipFields`. Null for a step whose answer is not checked. */
+/** The shape of the answer of each step, without the fields at the paths `skipFields` and those named `names`. Null for a step whose answer is not checked. */
 export const responseShapes = (
   steps: Step[],
-  skipFields: string[] = []
+  skipFields: string[] = [],
+  names: string[] = []
 ): (Shape | null)[] => {
-  const skipped = new Set(skipFields);
-  if (skipped.has(WHOLE)) {
+  const skipped = { paths: new Set(skipFields), names: new Set(names) };
+  if (skipped.paths.has(WHOLE)) {
     return steps.map(() => null);
   }
   // call -> the JSON values it was answered with

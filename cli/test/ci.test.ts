@@ -481,6 +481,22 @@ test("a recording outside the repository, also by a link, and one in another rep
   }
 });
 
+test("two links whose recordings have one name, so that the run on GitHub would refuse them", async () => {
+  const folder = makeRepository({
+    "a/one.har.json": READS,
+    "b/one.har.json": READS,
+  });
+  symlinkSync("a/one.har.json", path.join(folder, "first.har.json"));
+  symlinkSync("b/one.har.json", path.join(folder, "second.har.json"));
+
+  const said = await refused(["first.har.json", "second.har.json"], folder);
+
+  assert.match(
+    said,
+    /a\/one\.har\.json and .*b\/one\.har\.json would both become one\.spec\.ts\. Rename one\.\n$/u
+  );
+});
+
 for (const [what, name] of [
   ["a line end", "a\nrun: id.har.json"],
   ["a carriage return", "a\rb.har.json"],

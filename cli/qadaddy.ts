@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -637,6 +638,8 @@ const ci = (args: string[]): void => {
     file,
     recording: readScript(file, "playwright").recording,
   }));
+  // The workflow has the files that links lead to, and its run names the tests after those.
+  nameTests(files.map((file) => realpathSync.native(file)));
   writeCi(recordings);
   for (const { file, recording } of recordings) {
     sayCleanUp(file, recording, "playwright");

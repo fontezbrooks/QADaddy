@@ -2,6 +2,7 @@
 // Playwright test, from the same plan. What plan.ts and bash.ts give is handed on here, so this file is the one to import from.
 
 import {
+  keepAnswer,
   keptAccess,
   scriptBody,
   scriptHelpers,
@@ -275,13 +276,20 @@ const tsStep = (
   ];
 };
 
-const tsCleanUpCall = (planned: PlannedCleanUp, plan: Plan): CodeCall => {
+const tsCleanUpCall = (
+  planned: PlannedCleanUp,
+  plan: Plan,
+  cleaning: CleanUpPlan
+): CodeCall => {
   const { step, number, title } = planned;
+  const keep = keepAnswer(cleaning, planned);
+  const noBody = keep.length > 0 ? ["undefined"] : [];
   const args = [
     tsWhat(planned, plan),
     tsUrl(step, plan),
     tsHeaders(step, plan),
-    ...(step.body === null ? [] : [tsBody(step.body, plan)]),
+    ...(step.body === null ? noBody : [tsBody(step.body, plan)]),
+    ...keep,
   ];
   return {
     planned,
@@ -458,7 +466,9 @@ export const generateTypeScript = (
     ...(cleans
       ? scriptBody(
           cleaning,
-          cleaning.calls.map((planned) => tsCleanUpCall(planned, plan)),
+          cleaning.calls.map((planned) =>
+            tsCleanUpCall(planned, plan, cleaning)
+          ),
           { steps: chain, result }
         )
       : [...chain, result]),

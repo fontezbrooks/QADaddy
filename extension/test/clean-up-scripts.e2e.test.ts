@@ -80,6 +80,42 @@ const other = (second: number, method: string, path: string, more = {}) =>
     second,
     ...more,
   });
+/** A note is made in a room that was there before. */
+const BELOW_OLD: Entry[] = [
+  itemAt(CHAIN, 0),
+  call(2, "POST", `/rooms/${OLD}/notes`, {
+    body: { text: "x" },
+    status: 201,
+    response: { data: { id: NOTE } },
+  }),
+  call(3, "DELETE", `/rooms/${OLD}/notes/${NOTE}`),
+];
+
+const tokenOf = (number: number): string => `marker-token-${number}23456`;
+/** A write that sends the token of the answer before it, and gets a new one. */
+const renewing = (
+  second: number,
+  method: string,
+  path: string,
+  id: string
+): Entry =>
+  call(second, method, path, {
+    headers: { "X-CSRF-Token": tokenOf(second - 1) },
+    ...(method === "POST" ? { body: { name: "Clock" }, status: 201 } : {}),
+    response: { data: { id }, csrfToken: tokenOf(second) },
+  });
+const NEW_TOKENS: Entry[] = [
+  call(1, "GET", "/csrf", {
+    response: { data: { csrfToken: tokenOf(1) } },
+  }),
+  renewing(2, "POST", "/rooms", ROOM),
+  renewing(3, "POST", "/assets", ASSET),
+  renewing(4, "POST", "/notes", NOTE),
+  renewing(5, "DELETE", `/notes/${NOTE}`, NOTE),
+  renewing(6, "DELETE", `/assets/${ASSET}`, ASSET),
+  renewing(7, "DELETE", `/rooms/${ROOM}`, ROOM),
+];
+
 const TEAM = "44444444-4444-4444-8444-444444444444";
 /** The calls that delete send ids of the run also beside their address. */
 const WITH_MORE: Entry[] = [
@@ -339,6 +375,49 @@ for (const language of LANGUAGES) {
       assert.ok(!ran.isPassed);
       assert.equal(deletesOf(ran).length, 1);
       assert.deepEqual(ran.left, STARTED_WITH, ran.said);
+    }
+  );
+
+  test(
+    `${language}: a token that comes with the answer to a clean-up call is sent by the next one, also when a call between them fails`,
+    { skip },
+    async () => {
+      const rules = { needsToken: true, renewsToken: true };
+      const passed = await run(language, NEW_TOKENS, [5, 6, 7], rules);
+      assert.ok(passed.isPassed, passed.said);
+      assert.equal(deletesOf(passed).length, 3);
+      assert.deepEqual(passed.left, STARTED_WITH);
+
+      const refuse = { "DELETE /assets/": 500 };
+      const beside = await run(language, NEW_TOKENS, [5, 6, 7], {
+        ...rules,
+        refuse,
+      });
+      assert.ok(!beside.isPassed);
+      assert.equal(beside.left.length, 2);
+      assert.match(itemAt(beside.left, 1), /^\/assets\//u);
+    }
+  );
+
+  test(
+    `${language}: a new record below an old one is deleted, and only that one`,
+    { skip },
+    async () => {
+      const ran = await run(language, BELOW_OLD, [3]);
+      assert.ok(ran.isPassed, ran.said);
+      assert.equal(deletesOf(ran).length, 1);
+      assert.deepEqual(ran.left, STARTED_WITH);
+    }
+  );
+
+  test(
+    `${language}: an id of an old record that would lead to another address is not sent`,
+    { skip },
+    async () => {
+      const ran = await run(language, BELOW_OLD, [3], { listed: ".." });
+      assert.ok(!ran.isPassed);
+      assert.deepEqual(deletesOf(ran), []);
+      assert.match(ran.said, /Not deleted: step 3, /u);
     }
   );
 

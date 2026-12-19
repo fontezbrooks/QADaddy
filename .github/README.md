@@ -124,7 +124,8 @@ Each recording is one test. Scripts you already have keep working as they are, w
 | **[Recorded clicks](../docs/outputs.md#see-which-click-made-which-call)** | Shows which click made which call. |
 | **[Saved recordings](../docs/outputs.md#save-it-for-later)** | Saves a recording as a HAR file without the secrets it finds, and opens it again later. |
 | **[Your own site](../docs/outputs.md#on-your-own-site)** | Keeps the calls to the addresses you choose, also when the API is on another one than the page. |
-| **[Command line](../docs/command-line.md)** | Runs saved recordings as tests, in a terminal or on every push, or prints their scripts. |
+| **[Command line](../docs/command-line.md)** | Runs saved recordings as tests in a terminal, or prints their scripts. |
+| **[On every push](../docs/command-line.md#on-every-push)** | Writes the workflow that runs the recordings with GitHub Actions, and names what to set there. |
 | **[Ids and tokens](../docs/what-it-handles.md)** | Takes them from earlier answers of the same run, and puts them into the address, the query, the body or a header. |
 | **[Sign-in](../docs/what-it-handles.md)** | Signs in by itself when the sign-in was recorded, and keeps the cookies. |
 | **[Secrets](../docs/what-it-handles.md)** | Leaves passwords, tokens and keys that it finds by name out of the script, and reads them from the environment. |
@@ -216,7 +217,7 @@ Recordings, recorded hashes and other files that must stay byte for byte are lef
 
 - [An example](../docs/example.md): the script that a recording gives, and the demo site it was made on.
 - [What QADaddy writes](../docs/outputs.md): the scripts and the three tests, recorded clicks, saved recordings, and your own site.
-- [The command line](../docs/command-line.md): how to use `qadaddy`, the files for GitHub Actions, and the install without npm.
+- [The command line](../docs/command-line.md): how to use `qadaddy`, the workflow for GitHub Actions, and the install without npm.
 - [What it handles](../docs/what-it-handles.md): ids, tokens, sign-in, GraphQL, service workers and more than one address.
 - [What it doesn't handle yet](../docs/limits.md): all the limits.
 - [Publishing](../docs/publishing.md): how a version gets on npm.

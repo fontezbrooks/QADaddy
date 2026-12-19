@@ -16,7 +16,7 @@ With `--browser` it opens a browser, repeats the clicks and the typing of the re
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice` and the format `k6` need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice`, the format `k6` and `qadaddy ci` need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
 
 ```sh
 npx playwright install chromium
@@ -115,46 +115,21 @@ Without the first two variables it is 5 users for 30 seconds. The test fails whe
 
 ## On every push
 
-Commit `package.json`, `package-lock.json` and the recordings. For GitHub Actions, save this as `.github/workflows/api-tests.yml`:
+Let the command write the workflow for GitHub Actions, in the repository that holds the recordings:
 
-```yaml
-name: API tests
-on: push
-jobs:
-  api:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - run: npx qadaddy run recordings/*.har.json
-        env:
-          BASE_URL: ${{ vars.BASE_URL }}
-          QADADDY_PASSWORD: ${{ secrets.QADADDY_PASSWORD }}
+```sh
+npx qadaddy ci recordings/*.har.json
 ```
 
-For the browser tests, save this as `.github/workflows/browser-tests.yml`. It installs the browser first:
+It writes `.github/workflows/qadaddy.yml` and prints what to set on GitHub, under **Settings**, **Secrets and variables**, **Actions**: the addresses as variables, the passwords and tokens as secrets. Set them first, then commit the workflow, `package.json`, `package-lock.json` and the recordings. The command sends nothing and changes nothing on GitHub, and it never writes over a file: to write the workflow anew, move the old one away.
 
-```yaml
-name: Browser tests
-on: push
-jobs:
-  browser:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npx qadaddy run --browser recordings/*.har.json
-        env:
-          BASE_URL: ${{ vars.BASE_URL }}
-          QADADDY_PASSWORD: ${{ secrets.QADADDY_PASSWORD }}
-```
-
-Set both values in the repository under **Settings**, **Secrets and variables**, **Actions**. `BASE_URL` has to be an address that GitHub can reach.
+- **When it runs:** on each push, once a day, and by hand with **Run workflow**. The time of day is a line in the file, in UTC. The daily run and the button work only when the file is on the default branch. In a public repository GitHub stops the daily run after 60 days without activity.
+- **Use a test system that GitHub can reach.** Each run creates real records, also the daily one. The command says how many stay behind, as far as the recording shows it. Calls that are marked with "use as clean-up" delete them in the API test, not in the browser test.
+- **Two jobs:** the API test, and the browser test when a recording has clicks in it. When a value is not set, a job names it and sends nothing.
+- **A failure** is named in the summary of the run. The results are also kept for 7 days as a JUnit file. It holds what the run prints, so also what the server answered to a refused call. Everyone who can read the repository can download it: when the repository is public, everyone who is signed in to GitHub.
+- **The HTML report is not uploaded,** because it can hold cookies and tokens. To have it all the same, in a private repository, write `--reporter=list,github,junit,html`, copy the last step of the job, and change two lines in the copy: `name: report` and `path: playwright-report/`.
+- **Not in it:** `--refusals`, `--twice` and the load test, because they send calls that should be refused, or many more calls. For `--twice`, put it behind `npx qadaddy run` in the job `api`. For `--refusals`, copy that job, change `api` in its first line to `refusals` and `api-test` to `refusals-test` in all three places, put `--refusals` behind `npx qadaddy run`, and add `QADADDY_EMAIL_2` and `QADADDY_PASSWORD_2` under `env:`, written like the other secrets. Start the load test by hand.
+- **Workflows you copied from an older version of this page** run the same tests a second time. Remove them.
 
 ## What stays in a saved recording
 

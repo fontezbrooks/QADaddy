@@ -315,7 +315,7 @@ const CALL = [
 
 // The rule of the TypeScript script for a text that is no id, without \p{Cc}: k6 2.0 reads that as the letters p, C and c, and then the
 // clean-up leaves out nearly every record.
-const UNUSABLE = String.raw`/^\.{0,2}$|[\p{Cc}\p{Cs}\uFFFD]/u`;
+const UNUSABLE = String.raw`/^\.{0,2}$|[\x00-\x1f\x7f-\x9f\ud800-\udfff\ufffd]/u`;
 
 const REMOVE = [
   "// Sends one call of the clean-up, and returns what it could not delete.",

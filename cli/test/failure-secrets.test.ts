@@ -1,0 +1,226 @@
+// No secret may stand in the file for an AI tool, wherever the answer, the recording or the error has it. Each run here goes through the tool as a
+// person starts it. The rules one by one are in hide.test.ts. All secrets are made up.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { jwt } from "../../extension/test/helpers.ts";
+import {
+  LIVE_TOKEN,
+  PASSWORD,
+  TOKEN,
+  asRecorded,
+  call,
+  fileOf,
+  harOf,
+  runAgainst,
+  section,
+  thirdIs,
+} from "./failing.ts";
+import type { Answered, Asked } from "./failing.ts";
+
+const NEW = "n3w-T0k3n-kqp456wvu654";
+/** Every sequence of base64 signs of a text, decoded from each place where it can begin. */
+const decoded = (text: string): string[] =>
+  (text.match(/[\w+/=-]{8,}/gu) ?? []).flatMap((piece) =>
+    [0, 1, 2, 3].map((from) =>
+      Buffer.from(piece.slice(from), "base64").toString("latin1")
+    )
+  );
+/** Fails when a middle part of one of `secrets` can be read in `text`, as it is or in base64. */
+const hasNone = (text: string, secrets: string[]): void => {
+  const readings = [text, decodeURIComponent(text.replaceAll("%", "%25"))];
+  for (const secret of secrets) {
+    const part = secret.slice(3, -3);
+    assert.ok(part.length >= 6);
+    for (const reading of [...readings, ...decoded(text)]) {
+      assert.ok(!reading.includes(part), `${part} in ${reading}`);
+    }
+  }
+};
+const ALL = [PASSWORD, TOKEN, LIVE_TOKEN, NEW, "recorded-pass-1"];
+
+test("the search finds a secret that is planted, as it is and in base64", () => {
+  const inBase64 = Buffer.from(`x ${NEW} y`).toString("base64");
+  for (const planted of [NEW, inBase64]) {
+    assert.throws(() => hasNone(`a ${planted} b`, [NEW]));
+  }
+});
+
+const LEAKS: [what: string, answered: Answered][] = [
+  ["in a field", { body: { accessToken: NEW } }],
+  ["in a field with a plain name", { body: { note: NEW } }],
+  [
+    "in a header and again in the answer",
+    { headers: { "X-Auth-Token": NEW }, body: { seen: NEW } },
+  ],
+  [
+    "in a cookie and again in the answer",
+    {
+      headers: { "Set-Cookie": `sid=${NEW}; HttpOnly` },
+      body: { session: `s:${NEW}.abc` },
+    },
+  ],
+  ["inside a longer text", { body: { message: `Use ${NEW} now.` } }],
+  [
+    "in base64",
+    { body: { blob: Buffer.from(`{"t":"${NEW}"}`).toString("base64") } },
+  ],
+  [
+    "in a plain text",
+    { headers: { "Content-Type": "text/plain" }, body: `new key ${NEW}` },
+  ],
+  ["in a link", { body: { next: `https://example.com/join/${NEW}` } }],
+];
+for (const [what, answered] of LEAKS) {
+  test(`a new token of this run is not in the file: ${what}`, async () => {
+    const text = fileOf(
+      await runAgainst(thirdIs({ status: 400, ...answered }))
+    );
+
+    hasNone(text, ALL);
+    assert.match(section(text, 3), /redacted-\d+-/u);
+  });
+}
+
+/** An API that gives back what it was sent. */
+const echo = ({ headers, path: url }: Asked): Answered | undefined =>
+  url.startsWith("/api/rooms/")
+    ? {
+        status: 401,
+        body: {
+          got: headers.authorization,
+          message: `Wrong password ${PASSWORD}`,
+          url: `/retry?p=${encodeURIComponent(PASSWORD)}`,
+          basic: Buffer.from(`demo:${PASSWORD}`).toString("base64"),
+        },
+      }
+    : undefined;
+
+test("an answer that repeats the password, the token of the sign-in and the header it was sent shows none of them", async () => {
+  const text = fileOf(await runAgainst(asRecorded(echo)));
+
+  hasNone(text, ALL);
+  assert.ok(!text.includes(encodeURIComponent(PASSWORD)));
+  assert.match(
+    section(text, 3),
+    /"message": "Wrong password redacted-QADADDY_PASSWORD"/u
+  );
+  assert.match(section(text, 3), /"got": "Bearer redacted-\d+-text"/u);
+});
+
+test("what came in an answer to an earlier step is known as a secret in a later one", async () => {
+  const short = "Xk7pQ2";
+  const text = fileOf(
+    await runAgainst(
+      asRecorded(({ path: url }) => {
+        if (url === "/api/sign-in") {
+          return {
+            headers: { "Set-Cookie": `sid=${short}; Path=/` },
+            body: { token: LIVE_TOKEN, user: { id: 7, name: "Demo" } },
+          };
+        }
+        return url.startsWith("/api/rooms/")
+          ? { status: 403, body: { detail: `session ${short} may not` } }
+          : undefined;
+      })
+    )
+  );
+
+  assert.ok(!text.includes(short));
+  assert.match(section(text, 3), /session redacted-\d+-text may not/u);
+});
+
+test("a recording that was saved with its secrets in it gives none of them away", async () => {
+  const recorded = call(1, "POST", "/api/login?api_key=k3y-in-query-abc123", {
+    headers: { "X-Api-Key": "h3ader-key-abc12345" },
+    body: { password: "recorded-pass-1", name: "Demo" },
+    response: { refreshToken: TOKEN, ok: true },
+    responseHeaders: { "Set-Cookie": "sid=rec0rded-cookie-99" },
+  });
+
+  const text = fileOf(
+    await runAgainst(() => ({ status: 500, body: { seen: TOKEN } }), {
+      recordings: { "a.har.json": harOf([recorded]) },
+      env: {
+        QADADDY_API_KEY: "l1ve-query-key-777",
+        QADADDY_X_API_KEY: "l1ve-header-key-888",
+      },
+    })
+  );
+
+  hasNone(text, [
+    ...ALL,
+    "k3y-in-query-abc123",
+    "h3ader-key-abc12345",
+    "rec0rded-cookie-99",
+    "l1ve-query-key-777",
+    "l1ve-header-key-888",
+  ]);
+  assert.match(section(text, 2), /"name": "Demo"/u);
+});
+
+test("the error of a test is cleaned too: an answer stands in it, and an expired token is named by its variable only", async () => {
+  const old = jwt({ sub: "marker-person", exp: 1_700_000_000 });
+  const chain = [
+    call(1, "GET", "/api/me", {
+      headers: { Authorization: `Bearer ${jwt({ exp: 1_900_000_000 })}` },
+      response: { ok: true },
+    }),
+  ];
+
+  const text = fileOf(
+    await runAgainst(() => ({ status: 401, body: { got: old } }), {
+      recordings: { "a.har.json": harOf(chain) },
+      env: { QADADDY_AUTHORIZATION: `Bearer ${old}` },
+    })
+  );
+
+  hasNone(text, [old]);
+  assert.ok(!text.includes(old.slice(0, 30)));
+  assert.match(
+    section(text, 1),
+    /The token in QADADDY_AUTHORIZATION expired at 2023-11-14T22:13:20Z/u
+  );
+  assert.match(section(text, 5), /the variable QADADDY_AUTHORIZATION/u);
+});
+
+test("a reason that comes with no answer is cleaned", async () => {
+  const text = fileOf(
+    await runAgainst(() => ({}), {
+      env: { BASE_URL: "http://user:pw-in-address-1@127.0.0.1:1" },
+    })
+  );
+
+  hasNone(text, ["pw-in-address-1"]);
+});
+
+test("the address that was given to the run is not in the file", async () => {
+  const text = fileOf(
+    await runAgainst(() => ({}), {
+      env: { BASE_URL: "http://intern.invalid:81" },
+    })
+  );
+
+  assert.doesNotMatch(text, /intern\.invalid/u);
+  assert.match(section(text, 7), /BASE_URL='\.\.\.'/u);
+});
+
+test("a secret that the shortening cuts in two is gone before", async () => {
+  for (let before = 900; before < 1100; before += 20) {
+    const body = {
+      text: `${"a b ".repeat(before / 4)}${NEW}${" c".repeat(9000)}`,
+    };
+    const text = fileOf(await runAgainst(thirdIs({ status: 400, body })));
+    assert.doesNotMatch(text, /n3w-/u);
+  }
+});
+
+test("the lines on the terminal hold nothing of an answer", async () => {
+  const { stderr } = await runAgainst(
+    thirdIs({ status: 400, body: { token: NEW } })
+  );
+
+  hasNone(stderr, ALL);
+  assert.equal(stderr.split("\n").length, 2);
+});

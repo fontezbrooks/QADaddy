@@ -387,11 +387,16 @@ for (const name of ["X-Cross-Site", "X-Trace"]) {
   });
 }
 
-const isHardCoded = (name: string): boolean =>
-  isHardCodedHeader({ name, value: "v17-8f3a9c2e7b1d" });
+const isHardCoded = (name: string, value = "v17-8f3a9c2e7b1d"): boolean =>
+  isHardCodedHeader({ name, value });
 
 test("the panel reports an unlinked header as hard-coded only when the script sends it as recorded", () => {
-  assert.equal(isHardCoded("X-Upload-Id"), true);
+  assert.equal(isHardCoded("X-Upload-Id", "upload-17"), true);
+  assert.equal(
+    isHardCoded("X-Upload-Id"),
+    false,
+    "a long random text is a variable under any name"
+  );
   assert.equal(
     isHardCoded("X-CSRF-Token"),
     false,

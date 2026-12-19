@@ -57,6 +57,7 @@ import type {
   Link,
   Locator,
   NamedRecord,
+  PlannedBase,
   PlanPart,
   Row,
   RowPart,
@@ -532,6 +533,7 @@ export interface BrowserTest {
   checked: number;
   calls: number[];
   needed: string[];
+  addresses: Pick<PlannedBase, "name" | "origin">[];
 }
 const noTest = (text: string): BrowserTest => ({
   text,
@@ -540,6 +542,7 @@ const noTest = (text: string): BrowserTest => ({
   checked: 0,
   calls: [],
   needed: [],
+  addresses: [],
 });
 
 // The session is older than the recording: a cookie or a token was sent that no answer had given, and no password was typed.
@@ -608,7 +611,7 @@ const introLines = (
 /**
  * One @playwright/test test that repeats `actions` (as saved, with their secrets named) in a real browser, as `text`. `kept`
  * are the recorded entries of `steps`. `run` is how to run it, or null when there is no test, `note` what the panel should
- * say about it, `checked` the number of calls it checks, `calls` their places in `steps`, and `needed` the variables it cannot run without. No typed secret is in the test: each is read from the environment. `typedSecrets` are those that the calls can still hold.
+ * say about it, `checked` the number of calls it checks, `calls` their places in `steps`, `needed` the variables it cannot run without, and `addresses` those that can change an address, with the recorded one. No typed secret is in the test: each is read from the environment. `typedSecrets` are those that the calls can still hold.
  * `again` is the command line that made the test, when one did.
  */
 export const generateBrowserTest = ({
@@ -754,5 +757,6 @@ export const generateBrowserTest = ({
     checked: checked.length,
     calls: checked,
     needed: requiredNames(plan, true),
+    addresses: plan.bases.map(({ name, origin }) => ({ name, origin })),
   };
 };

@@ -2,7 +2,7 @@
 // the first one of the browser test. On GitHub each address has one name.
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -120,6 +120,45 @@ test("an address that would need two names, because another recording counts fro
   assert.match(
     stderr,
     /^qadaddy: http:\/\/localhost:3000 is BASE_URL_2 for a\.har\.json and BASE_URL for b\.har\.json, .*\n$/u
+  );
+  assert.equal(existsSync(path.join(folder, FILE)), false);
+});
+
+test("a browser test whose page would get the address of another recording's page: nothing is written, and both files are named", async () => {
+  const other = "http://localhost:4000";
+  const folder = makeRepository({
+    "a.har.json": twoAddresses(),
+    "b.har.json": harOf(
+      recordingOf(
+        [
+          {
+            ...harEntry({ method: "GET", url: `${other}/rooms` }),
+            startedDateTime: at(5),
+          },
+        ],
+        [
+          { ...open(1), page: `${other}/` },
+          { ...click(4.9, "Rooms"), page: `${other}/` },
+        ]
+      )
+    ),
+  });
+
+  const alone = await cli(["ci", "b.har.json"], {
+    cwd: makeRepository({
+      "b.har.json": readFileSync(path.join(folder, "b.har.json"), "utf-8"),
+    }),
+  });
+  const { code, stdout, stderr } = await cli(
+    ["ci", "a.har.json", "b.har.json"],
+    { cwd: folder }
+  );
+
+  assert.match(alone.stdout, /Browser test: b\.har\.json/u);
+  assert.deepEqual([code, stdout], [2, ""]);
+  assert.match(
+    stderr,
+    /^qadaddy: BASE_URL of the browser test is BASE_URL_2 for a\.har\.json and BASE_URL for b\.har\.json, .*\n$/u
   );
   assert.equal(existsSync(path.join(folder, FILE)), false);
 });

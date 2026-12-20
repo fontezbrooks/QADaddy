@@ -65,6 +65,7 @@ const PACKED = [
     "cli/failure",
     "cli/failure-text",
     "cli/hide",
+    "cli/last-run",
     "cli/sealed",
     "cli/shorten",
     "cli/shown",

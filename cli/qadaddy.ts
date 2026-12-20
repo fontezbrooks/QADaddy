@@ -40,6 +40,7 @@ import { cleanUpNotes } from "./calls.ts";
 import { writeCi } from "./ci.ts";
 import { MADE as MADE_FAILURE } from "./failure-text.ts";
 import { writeFailures } from "./failure.ts";
+import { noteRun } from "./last-run.ts";
 import { BOX, makeBox } from "./sealed.ts";
 import type { Box } from "./sealed.ts";
 import { runTwice } from "./twice.ts";
@@ -57,6 +58,7 @@ const HELP = `${USAGE}
                     That last one needs a second account, in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2. A call that is not refused does its work,
                     so use a test system only, with accounts made for testing.
   generate          prints the test or script and runs nothing
+    --build-label   lets the TypeScript script send the number of the build, BUILD_NUMBER, in the header X-Build of each call
     --format k6     prints a load test that you start yourself, with k6 run. In it many users send the recorded calls at the same time
                     and make real records, so use a test system only.
   ci                writes a workflow for GitHub Actions that runs the recordings on each push and once a day. It sends nothing,
@@ -116,7 +118,8 @@ const addressesOf = (recording: Recording): Address[] => {
 const scriptOf = (
   recording: Recording,
   format: Format,
-  again?: string
+  again?: string,
+  buildLabel = false
 ): Script => {
   if (format === "browser" || format === "refusals") {
     const script = (format === "browser" ? browserTest : refusalTest)(
@@ -139,18 +142,24 @@ const scriptOf = (
       typed: tickedValues(recording),
       cleanUp: usedCleanUps(recording),
       again,
+      buildLabel,
     }),
     needed: [],
   };
 };
 
 /** The script of the recording in a file. Throws an Error that names the file. */
-const readScript = (file: string, format: Format, again?: string): Read => {
+const readScript = (
+  file: string,
+  format: Format,
+  again?: string,
+  buildLabel = false
+): Read => {
   try {
     // TextDecoder drops a byte order mark, as the panel does.
     const recording = fromHar(new TextDecoder().decode(readFileSync(file)));
     return {
-      ...scriptOf(recording, format, again),
+      ...scriptOf(recording, format, again, buildLabel),
       addresses: addressesOf(recording),
       recording,
     };
@@ -186,7 +195,10 @@ const generate = (args: string[]): void => {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: { format: { type: "string", default: "playwright" } },
+    options: {
+      format: { type: "string", default: "playwright" },
+      "build-label": { type: "boolean", default: false },
+    },
   });
   const [file] = positionals;
   if (file === undefined || positionals.length !== 1) {
@@ -197,7 +209,18 @@ const generate = (args: string[]): void => {
       `Unknown format "${values.format}". Use playwright, typescript, bash, k6, browser or refusals.`
     );
   }
-  const { text, recording } = readScript(file, values.format);
+  const hasLabel = values["build-label"];
+  if (hasLabel && values.format !== "typescript") {
+    console.error("qadaddy: --build-label needs --format typescript.");
+    process.exitCode = FAILED;
+    return;
+  }
+  const { text, recording } = readScript(
+    file,
+    values.format,
+    undefined,
+    hasLabel
+  );
   sayCleanUp(file, recording, values.format);
   process.stdout.write(text);
 };
@@ -670,6 +693,10 @@ const run = async (args: string[]): Promise<void> => {
     await checkBrowser(options);
   }
   writeTests(tests);
+  const { BUILD_NUMBER } = process.env;
+  if (BUILD_NUMBER) {
+    noteRun(BUILD_NUMBER, files);
+  }
   for (const gap of gaps) {
     console.error(`qadaddy: ${gap}`);
   }

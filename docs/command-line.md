@@ -82,6 +82,14 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
 
   The formats are `playwright`, `typescript`, `bash`, `browser`, `refusals` and `k6`. The last one is a [load test](outputs.md#as-a-load-test), for a test system only. `qadaddy run` does not start it: k6 does, with `k6 run load.ts`.
 
+- **Find the calls of a build:** with `--build-label` the TypeScript script sends the number of the build in the header `X-Build`, so that you can look for it in the log of the server. It reads the number from `BUILD_NUMBER`, which Jenkins and others set by themselves:
+
+  ```sh
+  npx qadaddy generate recordings/rooms.har.json --format typescript --build-label > chain.mts
+  ```
+
+  When `BUILD_NUMBER` is set, `qadaddy run` also writes `qadaddy-last-run.json`, with the number and the recordings it played. A later step of the pipeline can read it.
+
 `run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
 
 ## When a test fails

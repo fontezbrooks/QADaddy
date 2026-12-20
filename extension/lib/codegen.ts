@@ -396,7 +396,7 @@ const tsExpiry = (plan: Plan, redact: boolean): string[] => [
   "",
 ];
 
-/** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. */
+/** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. With `buildLabel` each call says in a header which build it belongs to. */
 export const generateTypeScript = (
   steps: Step[],
   links: Link[],
@@ -404,7 +404,13 @@ export const generateTypeScript = (
     redact = true,
     typed,
     cleanUp = [],
-  }: { redact?: boolean; typed?: TypedValue[]; cleanUp?: number[] } = {}
+    buildLabel = false,
+  }: {
+    redact?: boolean;
+    typed?: TypedValue[];
+    cleanUp?: number[];
+    buildLabel?: boolean;
+  } = {}
 ): string => {
   if (steps.length === 0) {
     return `// ${EMPTY}\n`;
@@ -442,6 +448,9 @@ export const generateTypeScript = (
         ]
       : []),
     ...tsVariables(plan, redact),
+    ...(buildLabel
+      ? ['const BUILD_NUMBER = process.env.BUILD_NUMBER ?? "local";']
+      : []),
     "",
     ...tsMissing(plan, redact),
     ...(jars.length > 0 ? tsJar(jars) : []),
@@ -449,6 +458,9 @@ export const generateTypeScript = (
     "// Sends one request and returns the parsed response. Throws on an HTTP error so the chain stops there.",
     `async function call(method: string, url: string, headers: Record<string, string>, body?: unknown${cleans ? ", seen = { status: 0 }" : ""}): Promise<any> {`,
     "  const payload = body === undefined || typeof body === 'string' ? body : JSON.stringify(body);",
+    ...(buildLabel
+      ? ["  headers = { ...headers, 'X-Build': BUILD_NUMBER };"]
+      : []),
     ...(jars.length > 0
       ? [
           "  const target = new URL(url);",

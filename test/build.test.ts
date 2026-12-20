@@ -100,6 +100,7 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
     "cli/failure",
     "cli/failure-text",
     "cli/hide",
+    "cli/last-run",
     "cli/qadaddy",
     "cli/sealed",
     "cli/shorten",

@@ -39,7 +39,7 @@
 
 **Working.** You build the panel from this repo. The command line tool is on npm.
 
-QADaddy is meant to become an all in one QA tool. Today it does one part of that: it records the API calls of a page and your clicks behind them, and tests the API with them. A browser test can repeat the clicks. It does not check what the page shows.
+QADaddy is meant to become an all in one QA tool. Today it does one part of that: it records the API calls of a page and your clicks behind them, and tests the API with them. A browser test can repeat the clicks, and compare pictures of the pages.
 
 - **On npm:** [`qadaddy`](https://www.npmjs.com/package/qadaddy), the command line tool. The browser test and the refusal test need version 0.2.0 or newer.
 - **Really tried:** on 18 December 2026 the scripts and tests that it writes ran against the demo site, on a Mac.
@@ -117,6 +117,7 @@ Each recording is one test. Scripts you already have keep working as they are, w
 | **[Scripts](../docs/outputs.md#as-a-script-typescript-or-bash)** | Replay the chain with plain `node`, or with `bash`, `curl` and `jq`. |
 | **[Playwright test](../docs/outputs.md#as-a-playwright-test)** | Sends the same chain without a browser, and checks the status and the fields of each answer. |
 | **[Browser test](../docs/outputs.md#as-a-browser-test)** | Opens a real browser, repeats your clicks and typing, and checks the calls behind them. |
+| **[Visual checks](../docs/command-line.md#how-the-pages-look)** | Compares a picture of each page in the browser test with the one of the first run. Ids and passwords are covered. |
 | **[Refusal test](../docs/outputs.md#as-a-refusal-test)** | Checks that the API refuses calls without sign-in, without the CSRF token, and from another user. |
 | **[Second-run check](../docs/command-line.md)** | Runs a recording twice on the command line, and names the steps that work only once. |
 | **[Unique test data](../extension/README.md#unique-test-data)** | Puts an ending that is new in each run behind the names you tick, so that the second run is not refused. |

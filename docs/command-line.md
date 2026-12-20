@@ -3,7 +3,7 @@
 `qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without the panel: as API tests, or as clicks in a browser. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
 > [!IMPORTANT]
-> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, the format `k6`, `qadaddy ci` and the file for an AI tool need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
+> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, `--visual`, the format `k6`, `qadaddy ci` and the file for an AI tool need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
 
 1. Install it with Playwright, in the project that will hold the tests. API tests need no browser:
 
@@ -38,6 +38,8 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   ```
 
   A file without clicks ends it with 2, and so does a value that is not set, such as `QADADDY_PASSWORD`, or a missing browser. Then nothing is started.
+
+- **How the pages look:** `--browser --visual` also compares [pictures of the pages](#how-the-pages-look).
 
 - **What must be refused:** `--refusals` runs the [refusal test](outputs.md#as-a-refusal-test). It sends calls that should be refused, so use a test system only, with accounts made for testing:
 
@@ -82,7 +84,80 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
 
   The formats are `playwright`, `typescript`, `bash`, `browser`, `refusals` and `k6`. The last one is a [load test](outputs.md#as-a-load-test), for a test system only. `qadaddy run` does not start it: k6 does, with `k6 run load.ts`.
 
-`run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
+`run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. Only the pictures of `--visual` lie next to the recording. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
+
+## How the pages look
+
+With `--visual` the browser test takes a picture at the end of each page and one at the end of the test. It compares each with the picture of the first run.
+
+1. Run it once. It makes the pictures, names them and ends with 1, because there was nothing to compare with:
+
+   ```sh
+   QADADDY_PASSWORD='demo-password' npx qadaddy run --browser --visual recordings/rooms.har.json
+   ```
+
+2. Look at each picture in `recordings/rooms.har.json-pictures/`. When they are right, commit the folder.
+3. Run it again. It ends with 0 when all pages look the same, and with 1 when one looks different. Then it names the pictures with the old look, the new look and the difference, in `.qadaddy/results/`.
+4. When the new look is right, take it over, look at the new pictures and commit them:
+
+   ```sh
+   QADADDY_PASSWORD='demo-password' npx qadaddy run --browser --visual recordings/rooms.har.json -- --update-snapshots
+   ```
+
+Without `--update-snapshots` no picture is ever replaced, and none is deleted. A picture that is missing fails the run, also on GitHub.
+
+> [!WARNING]
+> A picture holds what the page shows, so also names and email addresses. Record with a test account, and look at each picture before you commit it. After a failed run, `error-context.md` in `.qadaddy/results/` holds the text of the page too, and there nothing is covered.
+
+**What is covered.** Before each picture these become `xxxx`, in frames too, and the page gets its own text back afterwards:
+
+- password fields, and each place that shows the value of a `QADADDY_` variable
+- ids and tokens: 12 signs or more with letters and digits, 20 or more with large and small letters, 6 digits or more, the first 8 signs of an id, and an id that ends with `…`
+- times as a computer writes them, such as `2026-12-20T02:26:15Z`
+
+**What you cover yourself.** A clock, an advertisement or a list that grows makes each run red. Write a file `cover.css` into the folder of the pictures. It counts only while a picture is taken:
+
+```css
+.clock,
+.advertisement {
+  visibility: hidden;
+}
+.old-rooms {
+  display: none;
+}
+```
+
+Then take the pictures again with `-- --update-snapshots`.
+
+**What stays shaky:**
+
+- **A list with the records of earlier runs** grows each time. Start with an empty test system, delete the records while you record, or hide the list.
+- **Dates and times in words,** such as `3 minutes ago`, short numbers such as `#42`, and ids with fewer signs than above.
+- **Ids in a drawing:** a canvas, a QR code, an image.
+- **A message that goes away by itself** can be in one picture and not in the next.
+- **Another computer.** Linux, Windows and a Mac draw letters differently, and so does another version of the browser. The name of a picture says the page, the browser and the system, such as `02-home-end-chromium-darwin.png`, so each system has its own. With `--headed` pages can look different too.
+- A second tab gets no picture, and a page that differs only behind the `?` in its address is the same page. After a new recording, pictures that no test uses any more stay in the folder. Delete them by hand.
+
+**Pictures for GitHub** have to come from GitHub's Linux. `qadaddy ci` does not write this, so add it to the job `browser` by hand:
+
+1. Put `--visual` behind `npx qadaddy run --browser`, and copy this step to the end of the job:
+
+   ```yaml
+   - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+     if: ${{ !cancelled() }}
+     with:
+       name: pictures
+       path: |
+         recordings/*-pictures/*.png
+         .qadaddy/results/**/*.png
+       include-hidden-files: true
+       retention-days: 7
+   ```
+
+2. Push. The browser test fails, because it has no pictures for Linux yet.
+3. Download **pictures** under **Artifacts** of that run. Look at each, put the folders `*-pictures` into `recordings/` and commit them.
+
+Everyone who can read the repository can download the pictures. These steps were not tried on GitHub yet.
 
 ## When a test fails
 

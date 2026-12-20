@@ -2,7 +2,7 @@
 // printed. The test really runs, with stand-ins for Playwright and axe.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -16,6 +16,7 @@ import {
   violation,
 } from "./accessibility-shared.ts";
 import type { Played } from "./accessibility-shared.ts";
+import { BROKEN_LISTS } from "./broken-problems.ts";
 import { SITE, click, open, recordingOf } from "./browser-recordings.ts";
 import { get, itemAt, listOf, parse } from "./helpers.ts";
 
@@ -536,19 +537,15 @@ test("a test that fails before a scan writes nothing and does not call a problem
   }
 });
 
-test("a file that is broken, empty or no list stops the test before its first step, and nothing is written over it", async () => {
-  for (const text of [
-    "",
-    "{",
-    "[]",
-    "null",
-    '{"problems":{}}',
-    '{"problems":[null]}',
-  ]) {
-    const folder = onePage();
-    writeFileSync(path.join(folder, KNOWN), text);
+test("a file that is no list of known problems stops the test before its first step, and nothing is written over it, also when problems are accepted", async () => {
+  await Promise.all(
+    BROKEN_LISTS.flatMap(([reason, text]) => [
+      { reason, text },
+      { reason, text, env: ACCEPT },
+    ]).map(async ({ reason, text, env }) => {
+      const folder = onePage();
+      writeFileSync(path.join(folder, KNOWN), text);
 
-    for (const env of [{}, ACCEPT]) {
       const { stopped, failed } = await play(
         folder,
         [scanOf([label(FIELD)])],
@@ -556,25 +553,25 @@ test("a file that is broken, empty or no list stops the test before its first st
       );
 
       assert.deepEqual(failed, []);
-      assert.match(String(stopped), /is not a list of known problems/u, text);
+      assert.match(String(stopped), /is not a list of known problems/u, reason);
       assert.equal(readFileSync(path.join(folder, KNOWN), "utf-8"), text);
-    }
-  }
+    })
+  );
 });
 
-test("an entry that says nothing useful makes no problem known", async () => {
-  for (const count of ["null", '"many"', "-1", "{}", '"1x"']) {
-    const folder = await accepted(textOf(["/rooms"]), [scanOf([label(FIELD)])]);
-    const file = path.join(folder, KNOWN);
-    writeFileSync(
-      file,
-      readFileSync(file, "utf-8").replace('"count": 1', `"count": ${count}`)
-    );
-
-    const { failed } = await play(folder, [scanOf([label(FIELD)])]);
-
-    assert.equal(failed.length, 1, count);
+test("a link in the place of the file that leads to a file that is not there: the test does not write there", async (t) => {
+  if (process.platform === "win32") {
+    t.skip("a link needs more rights there");
+    return;
   }
+  const folder = onePage();
+  const elsewhere = path.join(folder, "elsewhere.json");
+  symlinkSync(elsewhere, path.join(folder, KNOWN));
+
+  const { stopped } = await play(folder, [scanOf([label(FIELD)])], ACCEPT);
+
+  assert.match(String(stopped), /EEXIST/u);
+  assert.equal(existsSync(elsewhere), false);
 });
 
 test("a file of another recording makes nothing known, and what it names is gone. Its texts start no line and bring no color", async () => {

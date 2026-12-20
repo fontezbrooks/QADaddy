@@ -12,6 +12,7 @@ import {
 import path from "node:path";
 import { test } from "node:test";
 
+import { BROKEN_LISTS } from "../../extension/test/broken-problems.ts";
 import { get, parse } from "../../extension/test/helpers.ts";
 import { browserTextOf, cli, clicked, makeProject, write } from "./tool.ts";
 
@@ -208,24 +209,11 @@ const problems = (change: object): string =>
       { page: "/", rule: "label", place: "form input", count: 1, ...change },
     ],
   });
-const BROKEN: [reason: string, text: string][] = [
-  ["empty", ""],
-  ["cut off", KNOWN.slice(0, 30)],
-  ["another JSON", "[]"],
-  ["no list", '{"problems":{}}'],
-  ["a problem that is none", '{"problems":[null]}'],
-  ["a problem without a page", problems({ page: undefined })],
-  ["a rule that is no text", problems({ rule: 5 })],
-  ["a place that is no text", problems({ place: ["form"] })],
-  ["a number below one", problems({ count: 0 })],
-  ["half a place", problems({ count: 1.5 })],
-  ["a number as a text", problems({ count: "1" })],
-  ["the recording itself", clicked()],
-];
+const BROKEN = [...BROKEN_LISTS, ["the recording itself", clicked()]];
 
 test("a file of known problems that is broken, empty or another one: one line, code 2, and it stays as it is, also when problems are accepted", async () => {
   const folder = projectWith("rooms.har.json");
-  for (const [reason, text] of BROKEN) {
+  for (const [reason = "", text = ""] of BROKEN) {
     write(folder, "rooms.har.json-accessibility.json", text);
     for (const args of [[], ["--accept-problems"]]) {
       const { code, stdout, stderr } = await run(folder, [

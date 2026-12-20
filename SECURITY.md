@@ -2,7 +2,9 @@
 
 ## Report a vulnerability
 
-This repository is private, so only people with access to it can read its issues. Open an issue here. Say which version you used, how to repeat the problem, and what an attacker gains. Leave out working secrets and recordings of real systems.
+Report it privately: open the **Security and quality** tab of this repository and choose **Report a vulnerability**, or go straight to [the form](https://github.com/fontezbrooks/QADaddy/security/advisories/new). Please do not open a public issue for it.
+
+Say which version you used, how to repeat the problem, and what an attacker gains. Leave out working secrets and recordings of real systems.
 
 Fixes are made for the latest version only.
 
@@ -71,4 +73,4 @@ Worth protecting are the password, cookies and tokens in a recording, and the co
 
 ---
 
-Parts of these rules are reworked from [ECC](https://github.com/affaan-m/ECC), MIT License, Copyright (c) 2026 Affaan Mustafa.
+Parts of these rules are reworked from [ECC](https://github.com/affaan-m/ECC), MIT License, Copyright (c) 2026 Affaan Mustafa. The licence text is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

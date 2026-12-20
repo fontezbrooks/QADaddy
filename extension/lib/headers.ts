@@ -2,7 +2,7 @@
 // those that the browser added by itself, and does not say which is which. redact.ts reads from here which headers a saved file hides.
 
 import { safeDecode } from "./correlate.ts";
-import { standInsIn } from "./stand-ins.ts";
+import { hasStandIn } from "./stand-ins.ts";
 import type { NamedValue } from "./types.ts";
 
 export const CSRF = /csrf|xsrf/iu;
@@ -51,10 +51,6 @@ const HEADER_NAME = /^[\w!#$%&'*+.^`|~-]+$/u;
 const HEADER_TEXT = /^[\u0020-\u007E]+$/u;
 export const isSendable = (value: string): boolean =>
   HEADER_TEXT.test(value) && value.trim() !== "";
-
-/** True for the name of a header that had a secret in it when the recording was saved. The site knows only the name from before. */
-export const isNameLost = (name: string): boolean =>
-  standInsIn(name).length > 0;
 
 const OLD_VERSION =
   "it names a version of the record from the recording, and the site refuses a version that is not the newest";
@@ -161,7 +157,8 @@ export const ruleOf = (header: NamedValue): HeaderRule => {
   if (isBrowsers(header)) {
     return "browser";
   }
-  if (isNameLost(name)) {
+  // The site knows only the name from before the recording was saved.
+  if (hasStandIn(name)) {
     return {
       notSent:
         "its name had a secret in it, which was taken out when the recording was saved",

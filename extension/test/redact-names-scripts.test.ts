@@ -46,6 +46,7 @@ for (const [what, secret, name] of [
   ["a token", TOKEN, `X-${TOKEN}`],
   ["a token, without X- in front", TOKEN, `Trace-${TOKEN}`],
   ["a token of digits", "471147471147", "X-471147471147"],
+  ["a token of digits between others", "471147471147", "X-14711474711472"],
   ["a signed token", SIGNED, `X-${SIGNED}`],
   ["a token that looks like a path", "/marker/abc/1234", "X-/marker/abc/1234"],
 ] as const) {
@@ -65,6 +66,7 @@ for (const [what, secret, name] of [
           assert.match(codeOf(script), /X-Near/u, format);
         }
         assert.deepEqual(standInsIn(codeOf(script)), [], format);
+        assert.doesNotMatch(codeOf(script), /9000000\d{5}/u, format);
         assert.ok(!script.includes(secret), format);
       }
     });

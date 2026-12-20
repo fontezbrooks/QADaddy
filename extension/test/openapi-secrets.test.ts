@@ -263,6 +263,21 @@ test("a long secret is found inside a name too", () => {
   assert.doesNotMatch(text, /marker/iu);
 });
 
+test("a name with a secret of digits between other digits is not in the file, and neither is what stands for it", () => {
+  const { text } = draft(
+    read("/me", { headers: { Authorization: "Bearer 471147471147" } }),
+    read("/rooms?q14711474711472=1", {
+      headers: {
+        "X-14711474711472": "1",
+        Cookie: "sid14711474711472=a",
+      },
+      response: { a14711474711472: 1 },
+    })
+  );
+
+  assert.doesNotMatch(text, /471147|9000000/u);
+});
+
 for (const [where, call] of [
   [
     "a header",

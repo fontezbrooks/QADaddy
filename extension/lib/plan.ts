@@ -8,12 +8,7 @@ import {
   leaves,
   parseJson,
 } from "./correlate.ts";
-import {
-  isNameLost,
-  isSecretWhateverValue,
-  isSendable,
-  ruleOf,
-} from "./headers.ts";
+import { isSecretWhateverValue, isSendable, ruleOf } from "./headers.ts";
 import {
   PREFIX,
   PASSWORD_FIELD,
@@ -29,6 +24,7 @@ import {
 } from "./plan-fields.ts";
 import type { SecretAt } from "./plan-fields.ts";
 import { RUN, runCommand, runIntro, inComment } from "./run-command.ts";
+import { hasStandIn } from "./stand-ins.ts";
 import type {
   Blocked,
   HowToRun,
@@ -456,7 +452,7 @@ type HeaderLink = Extract<Link, { where: "header" }>;
 /** True for a link into a header that is not sent, because its name is not known. */
 const isLinkLost = (link: Link, steps: Step[]): boolean =>
   link.where === "header" &&
-  isNameLost(stepAt(steps, link.toStep).headers[link.at]?.name ?? "");
+  hasStandIn(stepAt(steps, link.toStep).headers[link.at]?.name ?? "");
 
 export const buildPlan = (
   allSteps: Step[],

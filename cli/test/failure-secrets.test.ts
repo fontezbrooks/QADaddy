@@ -190,6 +190,24 @@ test("a short secret that only the recording shows is known in the answer of now
   assert.match(section(text, 3), /redacted-\d+-text was used before/u);
 });
 
+test("the code of the step and the titles do not show a value that a variable has now", async () => {
+  const key = "k3y-in-a-path";
+  const text = fileOf(
+    await runAgainst(() => ({ status: 404 }), {
+      recordings: {
+        "a.har.json": harOf([call(1, "GET", `/api/of/${key}/rooms`)]),
+      },
+      env: { QADADDY_ROOM_KEY: key },
+    })
+  );
+
+  assert.match(
+    section(text, 7),
+    /\/api\/of\/redacted-QADADDY_ROOM_KEY\/rooms/u
+  );
+  assert.ok(!text.includes(key));
+});
+
 test("the error of a test is cleaned too: an answer stands in it, and an expired token is named by its variable only", async () => {
   const old = jwt({ sub: "marker-person", exp: 1_700_000_000 });
   const chain = [

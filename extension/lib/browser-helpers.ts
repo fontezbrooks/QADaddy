@@ -215,7 +215,6 @@ export const typesOf = (parts: Parts): string[] => {
   return [
     ...(isAsked ? ["Dialog"] : []),
     ...(hasSecret ? ["ElementHandle"] : []),
-    ...(hasPictures ? ["Frame"] : []),
     ...(hasSecret || hasRows || isCounted ? ["Locator"] : []),
     ...(hasCalls || isAsked || hasPictures ? ["Page"] : []),
     ...(hasCalls || hasRows || hasPictures ? ["Request"] : []),

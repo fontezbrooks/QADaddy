@@ -119,12 +119,11 @@ const fileOf = ({ code, stdout, stderr, files }: Played): string => {
   return files["session.failure.md"] ?? "";
 };
 
-/** Fails when a long value of an answer of now can be read in the file, or the password of the demo user. */
+/** Fails when a long value of an answer of now can be read in the file, also an id, or the password of the demo user. */
 const hasNoSecretOf = (text: string, { answers }: Proxy): void => {
   const secrets = answers
     .filter((answer) => /csrfToken|token|session_/iu.test(answer))
-    .flatMap((answer) => answer.match(LONG_VALUE) ?? [])
-    .filter((value) => !/^[0-9a-f-]{36}$/u.test(value));
+    .flatMap((answer) => answer.match(LONG_VALUE) ?? []);
   assert.ok(secrets.length >= 2, "nothing to look for");
   for (const secret of [...secrets, DEMO_USER.password]) {
     assert.ok(!text.includes(secret), `a secret is in the file:\n${text}`);
@@ -188,12 +187,12 @@ test("a run that passes writes no file and prints the same as Playwright without
   );
 });
 
-test("another status: the step, both statuses and both answers", async () => {
+test("another status: the step, both statuses and the fields of both answers", async () => {
   const text = await playWith(isLink, json(200, { data: { linked: true } }));
 
   assert.match(text, /5\. POST \/api\/rooms\//u);
   assert.match(text, /It got 200 OK\. The recording has 201 Created\./u);
-  assert.match(text, /"linked": true/u);
+  assert.match(text, /data\.linked: true or false/u);
   assert.match(text, /data\.assetIds: missing now/u);
 });
 
@@ -223,7 +222,7 @@ test("a record that is gone: the site answers 404, and the file says that the id
   );
 
   assert.match(text, /It got 404 Not Found\. The recording has 200 OK\./u);
-  assert.match(text, /fixed in the recording: no earlier answer has it/u);
+  assert.match(text, /uuid, fixed in the recording: no earlier answer has it/u);
 });
 
 test("no answer, an answer that ends in the middle, and one that does not come in time", async () => {
@@ -231,7 +230,7 @@ test("no answer, an answer that ends in the middle, and one that does not come i
     response.socket?.destroy()
   );
   assert.match(none, /It got no answer\./u);
-  assert.match(none, /socket hang up/u);
+  assert.match(none, /The reason: socket hang up\./u);
 
   const half = await playWith(isOneRoom, (response) => {
     response.writeHead(200, { "Content-Length": 100 }).write('{"data":{"na');
@@ -269,10 +268,13 @@ test("a page, a picture and an empty answer are told by their type and size", as
 
   assert.match(
     html,
-    /502 Bad Gateway\nContent-Type: text\/html\n[^]*left out.*: \d+ bytes/u
+    /502 Bad Gateway\nContent-Type: text\/html\n[^]*left out.*less than 1 KB/u
   );
   assert.doesNotMatch(html, /marker-page/u);
-  assert.match(picture, /Content-Type: image\/png\n[^]*left out.*: 8 bytes/u);
+  assert.match(
+    picture,
+    /Content-Type: image\/png\n[^]*left out.*less than 1 KB/u
+  );
   assert.match(empty, /500 Internal Server Error[^]*It has no body\./u);
 });
 
@@ -296,7 +298,8 @@ test("an answer that repeats the cookie, the token and the password shows none o
     assert.ok(secret.length >= 16);
     assert.ok(!text.includes(secret), text);
   }
-  assert.match(text, /Wrong: redacted-QADADDY_PASSWORD/u);
+  assert.match(text, /message: text, \d+ characters/u);
+  assert.doesNotMatch(text, /Wrong/u);
 });
 
 test("a call of the clean-up that fails is named as such", async () => {
@@ -307,7 +310,7 @@ test("a call of the clean-up that fails is named as such", async () => {
 
   assert.match(text, /a part of the clean-up after the test/u);
   assert.match(text, /DELETE \/api\/assets\//u);
-  assert.match(text, /"error": "In use"/u);
+  assert.match(text, /error: text, under 20 characters/u);
 });
 
 test("a variable that is not set and a certificate that is not trusted", async () => {
@@ -315,7 +318,7 @@ test("a variable that is not set and a certificate that is not trusted", async (
     await play(app.base, { env: { QADADDY_PASSWORD: undefined } })
   );
   assert.match(unset, /failed before its first step\. It sent nothing/u);
-  assert.match(unset, /Set the QADADDY_PASSWORD environment variable/u);
+  assert.match(unset, /The variable QADADDY_PASSWORD is not set\./u);
 
   const server = await ownCertificate(dir);
   try {

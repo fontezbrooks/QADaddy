@@ -49,12 +49,12 @@ QADADDY_PASSWORD='...' npx qadaddy run recordings/*.har.json
 When a test fails, the command writes one file for each recording that failed, and prints its path:
 
 ```text
-qadaddy: recordings/rooms.har.json failed. For the AI tool that you use, .qadaddy/rooms.failure.md holds what is known about it. Read it before you pass it on: personal data can be in it.
+qadaddy: recordings/rooms.har.json failed. For the AI tool that you use, .qadaddy/rooms.failure.md holds what is known about it. It shows no values, only names of fields, parts of addresses and kinds. Read it before you pass it on.
 ```
 
 - **What to do with it:** give it to the AI tool you use, such as Claude Code, best in the folder with the code of the API, and ask for the cause: `Read .qadaddy/rooms.failure.md and do what it says under "Your task".` The file asks it to say first whether the API changed on purpose, the API is broken or the recording is out of date, and not to weaken a check. `qadaddy` itself calls no AI and sends the file nowhere.
-- **What is in it:** the step that failed, the recorded request and answer, the answer of now, the fields that differ, where the step got its values from, the steps before it, the code of the step and the command that runs it again. Long answers are shortened, so that it fits into one message.
-- **Read it before you give it to anyone.** The values of your `QADADDY_...` variables, and what looks like a password, cookie, token or key in the recording or in an answer, are replaced by a stand-in such as `redacted-3-text`. Names, email addresses, ids and other personal data are still there: no program can tell them for sure. A short secret under a plain name can be missed too.
+- **What is in it:** the step that failed, the fields of the recorded request, of the recorded answer and of the answer of now, the fields that differ, where the step got its values from, the steps before it, the code of the step and the command that runs it again.
+- **It shows no values.** Where a value stood, the file says what kind it is, such as `uuid` or `text, 42 characters`. So the AI tool does not see the error message of the site. It looks into the code of the API, or asks you: the message is in the output of the run. Names made of ordinary words stay, such as `roomId` and `/api/rooms`, so read the file before you give it to anyone.
 - **The next run removes it.** It is in `.qadaddy/`, which git ignores. A run that passes writes none, and neither do `--browser`, `--refusals` and `--twice`.
 
 Check that a recording can run again and again:

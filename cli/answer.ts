@@ -36,9 +36,10 @@ const KB = 1024;
 export const headerOf = (headers: NamedValue[], name: string): string =>
   headers.find((header) => header.name.toLowerCase() === name)?.value ?? "";
 
+/** A small size is not told: the exact one of a short text would help to guess it. */
 export const sizeOf = (bytes: number): string =>
   bytes < KB
-    ? `${bytes} bytes`
+    ? "less than 1 KB"
     : `${Math.round(bytes / KB).toLocaleString("en-US")} KB`;
 
 const isSentOn = ({ status, headers }: PlayedCall): boolean =>
@@ -75,22 +76,8 @@ const unpack = (bytes: Buffer, encodings: string): Buffer => {
   return unpacked;
 };
 
-const ENDS_WORD = /[\s"]/u;
-/** Where the connection ended can be in the middle of a secret, and half of one is not found. So the last word goes, or what stands after the last quote. */
-const withoutHalf = (text: string): string => {
-  if (parseJson(text) !== undefined) {
-    return text;
-  }
-  // From the end, sign by sign: a pattern would try each place of a long text without a space.
-  let end = text.length;
-  while (end > 0 && !ENDS_WORD.test(text.charAt(end - 1))) {
-    end -= 1;
-  }
-  return `${text.slice(0, end)}…`;
-};
-
 /** The text of an answer, or null when its bytes are none. */
-const textOf = ({ body, headers, isWhole }: PlayedCall): string | null => {
+const textOf = ({ body, headers }: PlayedCall): string | null => {
   if (body === null) {
     return null;
   }
@@ -105,10 +92,7 @@ const textOf = ({ body, headers, isWhole }: PlayedCall): string | null => {
     const text = new TextDecoder(charset ?? "utf-8", { fatal: true }).decode(
       bytes
     );
-    if (text.includes("\0")) {
-      return null;
-    }
-    return isWhole ? text : withoutHalf(text);
+    return text.includes("\0") ? null : text;
   } catch {
     // Not text, cut off, or packed in a way that is not known.
     return null;
@@ -133,6 +117,3 @@ export const bodyOf = (call: PlayedCall): Body => {
     ? { kind: "left out", size }
     : { kind: "text", text };
 };
-
-/** All text of an answer, for the search for secrets: also of one that is left out. */
-export const rawTextOf = (call: PlayedCall): string => textOf(call) ?? "";

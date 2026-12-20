@@ -170,15 +170,17 @@ Everyone who can read the repository can download the pictures. These steps were
 1. Run the recordings. One fails:
 
    ```text
-   qadaddy: recordings/rooms.har.json failed. For the AI tool that you use, .qadaddy/rooms.failure.md holds what is known about it. Read it before you pass it on: personal data can be in it.
+   qadaddy: recordings/rooms.har.json failed. For the AI tool that you use, .qadaddy/rooms.failure.md holds what is known about it. It shows no values, only names of fields, parts of addresses and kinds. Read it before you pass it on.
    ```
 
-2. Read the file. What looks like a secret is replaced by a stand-in, but [personal data stays, and a secret can be missed](../extension/README.md#the-file-for-an-ai-tool).
+2. Read the file. It shows no values, only their kinds, such as `uuid` or `text, 42 characters`. Names made of ordinary words stay, and [such a word can be a real value](../extension/README.md#the-file-for-an-ai-tool).
 3. Give it to your AI tool, best in the folder with the code of the API:
 
    ```text
    Read .qadaddy/rooms.failure.md and do what it says under "Your task".
    ```
+
+**Your AI tool does not see what the site said**, such as `"error": "The name is in use"`. It sees `error: text, under 20 characters`. When the fields and the code of the API are not enough, it asks you. The message is in the output of the run, when the API refused the call. Pass on only the message: next to it, the output can hold personal data and secrets.
 
 The file asks the tool to name the cause before it changes anything. There are three:
 

@@ -580,7 +580,7 @@ const tellFailures = (tests: Test[], options: string[], box: Box): void => {
   const played = tests.map((test) => ({
     ...test,
     text: testText(test),
-    again: commandOf([test.file], [], options),
+    hasOptions: options.length > 0,
   }));
   sayLines(writeFailures(played, box.read(), FOLDER));
 };

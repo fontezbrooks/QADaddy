@@ -356,6 +356,46 @@ test("a call of the clean-up fails: the file names that call and says that it is
   assert.match(section(text, 6), /3\. POST \/assets: 201, as recorded/u);
 });
 
+const makes = (at: number, id: string) =>
+  call(at, "POST", "/api/rooms", {
+    body: { name: `Room ${at}` },
+    status: 201,
+    response: { data: { id } },
+  });
+test("of two calls of the clean-up to one collection, the file shows the answer to the one that failed", async () => {
+  const [first, second] = [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+  ];
+  const recording = harOf(
+    [
+      makes(1, first),
+      makes(2, second),
+      call(3, "DELETE", `/api/rooms/${first}`, { response: { ok: true } }),
+      call(4, "DELETE", `/api/rooms/${second}`, { status: 204, response: "" }),
+    ],
+    { cleanUp: ["2:DELETE", "3:DELETE"] }
+  );
+  let made = 0;
+
+  const text = fileOf(
+    await runAgainst(
+      ({ method, path: url }) => {
+        if (method === "DELETE") {
+          return { status: 200, body: { deleted: url } };
+        }
+        made += 1;
+        return { status: 201, body: { data: { id: `live/room ${made}` } } };
+      },
+      { recordings: { "rooms.har.json": recording } }
+    )
+  );
+
+  assert.match(section(text, 1), /^4\. DELETE/mu);
+  assert.match(section(text, 3), /^DELETE \/api\/rooms\/live%2Froom%202$/mu);
+  assert.match(section(text, 3), /"deleted": "[^"]*room%202"/u);
+});
+
 test("a call that is sent on to another address: the last answer is the one that counts, and the way is told", async () => {
   const text = fileOf(
     await runAgainst(

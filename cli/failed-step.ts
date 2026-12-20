@@ -31,6 +31,7 @@ interface Block {
 
 const STEP = /^ {2}(?:const \w+ = )?await test\.step\("(?<number>\d+)\. /u;
 const STATUS = /\d{3}/u;
+const SENT = /, DELETE (?<path>\S+), got /u;
 const CLEAN_UP = /^\s+left\.push\(\.\.\.await remove\("(?<number>\d+)\. /u;
 
 /** Where each step stands in the written test. */
@@ -60,22 +61,18 @@ const framesOf = (
       return path === file ? [Number(number) - 1] : [];
     });
 
-/** The answer to a call of the clean-up: the one with its method and its path, apart from the ids in it. */
+/** The answer to a call of the clean-up. Its error names the path as it was sent, with a secret in it as {QADADDY_KEY}. */
 const cleanUpAnswer = (
   answers: Answer[],
-  step: PlannedStep,
+  message: string,
   status: string | undefined
 ): Answer | null => {
-  const fixed = step.url
-    .map((part) => (typeof part === "string" ? part : "\0"))
-    .join("")
-    .split("/");
-  const isItsPath = ({ url }: Answer): boolean => {
-    const { pathname, search } = new URL(url);
-    const parts = `${pathname}${search}`.split("/");
+  const path = SENT.exec(message)?.groups?.path?.split("/") ?? [];
+  const isItsPath = ({ url, hops }: Answer): boolean => {
+    const parts = new URL(hops[0]?.url ?? url).pathname.split("/");
     return (
-      parts.length === fixed.length &&
-      fixed.every((part, at) => part.includes("\0") || part === parts[at])
+      parts.length === path.length &&
+      path.every((part, at) => part.includes("{") || part === parts[at])
     );
   };
   const found = answers.filter(isItsPath);
@@ -109,19 +106,17 @@ type Found = Pick<FailedStep, "index" | "answer" | "before" | "isCleanUp">;
 /** A failure of the clean-up, whose error names the call. The steps before it all passed. */
 const inCleanUp = (
   left: Record<string, string | undefined>,
-  steps: PlannedStep[],
+  message: string,
   chain: number[],
   answers: Answer[]
 ): Found => {
   const index = Number(left.step) - 1;
-  const step = steps[index];
   const status = STATUS.exec(left.came ?? "")?.[0];
   return {
     index,
-    answer:
-      step === undefined || left.came?.endsWith("no answer")
-        ? null
-        : cleanUpAnswer(answers.slice(chain.length), step, status),
+    answer: left.came?.endsWith("no answer")
+      ? null
+      : cleanUpAnswer(answers.slice(chain.length), message, status),
     before: firstAnswers(chain, answers, chain.length),
     isCleanUp: true,
   };
@@ -181,7 +176,7 @@ export const failedStepOf = (
   const found =
     left === undefined
       ? inChain(played, { blocks, isLate, isUnanswered }, chain, answers)
-      : inCleanUp(left, steps, chain, answers);
+      : inCleanUp(left, message, chain, answers);
   return {
     ...found,
     message,

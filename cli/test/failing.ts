@@ -127,9 +127,11 @@ export const thirdIs = (answered: Answered): Api =>
     method === "GET" && url.startsWith("/api/rooms/") ? answered : undefined
   );
 
+/** A saved recording. With `redact: false` its secrets are still in it, as in a file that Chrome exports. */
 export const harOf = (
   entries: Entry[],
-  more: Partial<Recording> = {}
+  more: Partial<Recording> = {},
+  { redact = true } = {}
 ): string =>
   toHar(
     {
@@ -144,7 +146,7 @@ export const harOf = (
       isCleaned: false,
       ...more,
     },
-    { version: "0.1.0" }
+    { version: "0.1.0", redact }
   ).text;
 
 export interface Ran {

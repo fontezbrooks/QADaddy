@@ -49,6 +49,7 @@ const hasNone = (text: string, secrets: string[]): void => {
     }
   }
 };
+const RAW = { redact: false };
 const ALL = [PASSWORD, TOKEN, LIVE_TOKEN, NEW, "recorded-pass-1"];
 
 test("the search finds a secret that is planted, as it is and in base64", () => {
@@ -152,7 +153,7 @@ test("a recording that was saved with its secrets in it gives none of them away"
 
   const text = fileOf(
     await runAgainst(() => ({ status: 500, body: { seen: TOKEN } }), {
-      recordings: { "a.har.json": harOf([recorded]) },
+      recordings: { "a.har.json": harOf([recorded], {}, RAW) },
       env: {
         QADADDY_API_KEY: "l1ve-query-key-777",
         QADADDY_X_API_KEY: "l1ve-header-key-888",
@@ -169,6 +170,24 @@ test("a recording that was saved with its secrets in it gives none of them away"
     "l1ve-header-key-888",
   ]);
   assert.match(section(text, 2), /"name": "Demo"/u);
+});
+
+test("a short secret that only the recording shows is known in the answer of now", async () => {
+  const short = "Xk7pQ2";
+  const recorded = call(1, "POST", "/api/login", {
+    body: { password: short, name: "Demo" },
+    response: { ok: true },
+  });
+
+  const text = fileOf(
+    await runAgainst(
+      () => ({ status: 401, body: { detail: `${short} was used before` } }),
+      { recordings: { "a.har.json": harOf([recorded], {}, RAW) } }
+    )
+  );
+
+  assert.ok(!text.includes(short));
+  assert.match(section(text, 3), /redacted-\d+-text was used before/u);
 });
 
 test("the error of a test is cleaned too: an answer stands in it, and an expired token is named by its variable only", async () => {

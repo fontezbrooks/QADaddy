@@ -37,6 +37,12 @@ const siteOf = (pageOf: (url: string) => string): Promise<Listening> =>
   listen((call, response) => html(response, pageOf(call.url)));
 /** A small number of digits or letters that is another one in each run. */
 const aNumber = (): string => String(1e9 + Math.floor(Math.random() * 1e9));
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const aToken = (length: number): string =>
+  Array.from(
+    { length },
+    () => LETTERS[Math.floor(Math.random() * LETTERS.length)]
+  ).join("");
 const STYLE = "<style>body { font: 16px Arial, sans-serif }</style>";
 
 // ---------- covered ----------
@@ -46,6 +52,7 @@ const ids = (): string => {
   return `${STYLE}
     <h1>Room ${id}, short ${id.slice(0, 8)}</h1>
     <p>Number ${aNumber()}, made ${new Date().toISOString()}, key qad_${id.replaceAll("-", "").slice(0, 20)}</p>
+    <p>Token ${aToken(32)}, the same one cut off: ${id.slice(0, 5)}7&hellip; or k9${aToken(4)}...</p>
     <label>Id <input value="${id}"></label>
     <label>Search <input placeholder="like ${id}"></label>
     <label>Old <input type="password" value="${"x".repeat(1 + Math.floor(Math.random() * 12))}"></label>
@@ -55,7 +62,7 @@ const ids = (): string => {
     <div id="shadow"></div>
     <ul>${Array.from({ length: 50 }, () => `<li>${randomUUID()} <b>free</b></li>`).join("")}</ul>
     <button>Save</button>
-    <script>document.querySelector("#shadow").attachShadow({ mode: "open" }).innerHTML = "<i>in a part ${id}</i>";</script>`;
+    <script>document.querySelector("#shadow").attachShadow({ mode: "open" }).innerHTML = "<i>in a part ${id}</i>"; document.querySelector("h1").append(" made of two texts: ", "${id.slice(0, 5)}7", "\\u2026");</script>`;
 };
 
 test(

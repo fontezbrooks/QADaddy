@@ -1,6 +1,6 @@
 # Publishing
 
-`npm publish` makes the command line tool public: `dist/cli/`, `dist/extension/lib/`, `LICENSE`, `package.json` and the `README.md` in the root. It builds `dist/` first. The rest of this repo stays private. A version is permanent: its number can never be used again, and after 72 hours it is hard to take back.
+`npm publish` makes the command line tool public: `dist/cli/`, `dist/extension/lib/`, `LICENSE`, `package.json` and the `README.md` in the root. It builds `dist/` first. The rest of this repo is not in the package. A version is permanent: its number can never be used again, and after 72 hours it is hard to take back.
 
 npm shows the user name and the email address of the account that publishes. Use an account whose address may be public.
 

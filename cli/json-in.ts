@@ -12,7 +12,8 @@ interface Named {
   value: string | number;
 }
 
-const HAS_OPENER = /[[{]/u;
+// PHP writes a list as array('a' => 1), and prints it as Array ( [a] => 1 ).
+const HAS_OPENER = /[[{]|\barray\s*\(/iu;
 // JSON in a text in JSON in a text.
 const MAX_DEPTH = 5;
 // As many names as a rule of redact.ts needs to see.
@@ -32,12 +33,12 @@ const valueOf = (sign: string): string | number => {
   return typeof text === "string" ? text : inside;
 };
 
-// The signs of the JSON in `text`, one after the other. Between two pieces of JSON all is left out.
+// The signs of the JSON in `text`, one after the other, also when Ruby or PHP wrote it, with "=>" for ":". Between two pieces of JSON all is left out.
 const signsIn = function* signsIn(text: string): Generator<string> {
-  // A text in quotes, which may miss its end, a sign of JSON, or a word without quotes.
+  // A text in quotes, which may miss its end, a name in a list that PHP prints, a sign, or a word without quotes.
   const signs =
-    /"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'(?=\s*[,:}\]])|[{}[\],:]|[^\s"{}[\],:]+/gu;
-  const opener = /[[{]/gu;
+    /"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'(?=\s*[,:}\])])|\[[\w-]+\](?=\s*=>)|\barray\s*\(|=>|[{}[\],:]|(?:(?!=>)[^\s"{}[\],:])+/giu;
+  const opener = new RegExp(HAS_OPENER, "giu");
   let depth = 0;
   while (true) {
     if (depth === 0) {
@@ -52,12 +53,14 @@ const signsIn = function* signsIn(text: string): Generator<string> {
     if (sign === undefined) {
       return;
     }
-    if (sign === "{" || sign === "[") {
+    const name = /^\[(?<name>.+)\]$/u.exec(sign)?.[1];
+    const json = /^array\s*\($/iu.test(sign) ? "[" : sign;
+    if (json === "{" || json === "[") {
       depth += 1;
-    } else if (sign === "}" || sign === "]") {
+    } else if (json === "}" || json === "]") {
       depth -= 1;
     }
-    yield sign;
+    yield name ?? (json === "=>" ? ":" : json);
   }
 };
 

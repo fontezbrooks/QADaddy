@@ -117,7 +117,7 @@ Without `--update-snapshots` no picture is ever replaced, and none is deleted. A
 
 For this, no page is given a value: it hands its texts to the test and gets them back covered. It can see which of its texts were covered.
 
-**A frame from another site is left out** (another host or another port), such as a payment form, a chat or an advertisement, and so is a frame in a sandbox that the page cannot read. Its place in the picture is empty, so a change in it is not found. Such a frame learns nothing: no value, and not which of its texts would be covered. A frame from the site itself is compared like the rest of the page.
+**A frame from another site is left out** (another host or another port), such as a payment form, a chat or an advertisement, and so is a frame in a sandbox that the page cannot read. Its place in the picture is empty, so a change in it is not found. Such a frame learns nothing: no value, and not which of its texts would be covered. A frame from the site itself is compared like the rest of the page. One case is not covered: a frame from another site in a closed shadow root, when that shadow root itself lies in a frame of the site. The picture then shows what the frame shows. Hide the frame of the site with `cover.css`.
 
 **What you cover yourself.** A clock, a picture that changes or a list that grows makes each run red. Write a file `cover.css` into the folder of the pictures. It counts only while a picture is taken:
 

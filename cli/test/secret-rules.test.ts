@@ -587,6 +587,20 @@ const HELD: [what: string, value: string, part: string][] = [
   ["cookies on several lines", "a=1; sid=kq&7!zx\nb=2; c=3", "kq&7!zx"],
   ["an encoded path", "https://example.com/hooks/kq%267!zx/x", "kq&7!zx"],
   ["an encoded user", "https://kq%267!zx@example.com/a", "kq&7!zx"],
+  ["a word behind a name and spaces", "token = sesamopen", "sesamopen"],
+  ["a word in XML", "<token>sesamopen</token>", "sesamopen"],
+  ["a word in a nested form", "user[token]=sesamopen", "sesamopen"],
+  ["a word in words", "host=db password=sesamopen user=demo", "sesamopen"],
+  [
+    "a word in an address of two servers",
+    "mongodb://demo:sesamopen@a.example:1,b.example:2/x",
+    "sesamopen",
+  ],
+  ["a word in front of a server", "demo:sesamopen@example.com", "sesamopen"],
+  ["a word between two colons", "demo:sesamopen:x", "sesamopen"],
+  ["a word behind a scheme", 'Token token="sesamopen", x="1"', "sesamopen"],
+  ["a word in a header", "Authorization: Bearer sesamopen", "sesamopen"],
+  ["a word as a user", "https://sesamopen@example.com/x", "sesamopen"],
   ["a token in JSON", '{"token":"dev-token-1"}', "dev-token-1"],
   ["a phrase in JSON", '{"a":[{"b":"open sesame now"}]}', "open sesame now"],
 ];
@@ -728,6 +742,10 @@ const PIECES: [what: string, text: string][] = [
   ["names without quotes", "{ session: { id: 'Xk7pQ2' } }"],
   ["as Python prints it", "{'session': {'id': 'Xk7pQ2', 'a': None}}"],
   ["a list", '{"session":["a",["Xk7pQ2"]]}'],
+  ["a list of Ruby", '{"session"=>{"id"=>"Xk7pQ2"}}'],
+  ["a list of Ruby with symbols", '{:session=>{:id=>"Xk7pQ2"}}'],
+  ["a list of PHP", "array('session' => array('id' => 'Xk7pQ2'))"],
+  ["a list as PHP prints it", "Array\n(\n  [session] => Xk7pQ2\n)\n"],
   ["a number", '{"ok":1} {"session":{"id":"Xk7pQ2","pin":48291}} 48291'],
 ];
 for (const [what, piece] of PIECES) {
@@ -743,6 +761,31 @@ for (const [what, piece] of PIECES) {
     }
   });
 }
+
+test("the names and schemes in a variable are no secrets", async () => {
+  const error = "Bearer, Authorization, password, planner, postgresql";
+  const file = await answered(
+    { body: { error } },
+    {
+      QADADDY_HEADER: "Authorization: Bearer sesamopen",
+      QADADDY_DSN: "host=db password=sesamopen",
+      QADADDY_USER: '{"password":"sesamopen"}',
+      QADADDY_DB: "url=postgresql://demo:sesamopen@a.example:1,b.example:2/x",
+      QADADDY_FORM: "user[password]=sesamopen",
+      QADADDY_SOURCE: "https://planner:sesamopen@example.com/x",
+    }
+  );
+
+  assert.ok(section(file, 3).includes(error));
+});
+
+test("a secret with the signs of a list of Ruby in it goes as a whole", async () => {
+  const error = `${JSON.stringify({ session: { id: "kq=>7z" } })} and kq=>7z`;
+  const file = await answered({ body: { error } }, {});
+
+  hasNot(file, "kq=>7z");
+  hasNot(file, ">7z");
+});
 
 test("a secret in single quotes goes as a whole, also when it holds a comma", async () => {
   const error = "{'session': {'id': 'kq, 7zxw-91'}} and kq, 7zxw-91";

@@ -94,13 +94,18 @@ const BETWEEN_PIECES = ["", ";"]
   .flatMap((set) => [set, `${set}\n`])
   .filter((set) => set !== "")
   .map((set) => new RegExp(`[${set}]\\s*`, "u"));
+// A word behind a sign or a scheme, whatever the rest is: "token = x", "<token>x<", "user:x@host". Not a name or a scheme itself.
+const WORD_BEHIND =
+  /(?<=[=:|>"'[(]\s*|\b(?:basic|bearer|digest|token)\s+)(?!(?:basic|bearer|digest|token)\s)[^\s=:|<>"'()[\]{};&,@]+(?![^\s=:|<>"'()[\]{};&,@]|["'\]]*\s*=|["'\]]+\s*:|:\s|:\/\/)/giu;
 /** What a variable holds behind a name or a scheme, or in JSON. */
 const credentialsIn = (text: string): string[] => {
   const behind = BETWEEN_PIECES.flatMap((between) => text.split(between))
     .filter((piece) => BEFORE_SECRET.test(piece))
     .map((piece) => piece.replace(BEFORE_SECRET, ""));
   const inJson = leaves(parseJson(text)).map(({ value }) => String(value));
-  return longEnough([...new Set([...behind, ...inJson])]);
+  return longEnough([
+    ...new Set([...behind, ...inJson, ...(text.match(WORD_BEHIND) ?? [])]),
+  ]);
 };
 
 const partsOfAddress = (value: string, isVariable: boolean): string[] => {
@@ -108,11 +113,13 @@ const partsOfAddress = (value: string, isVariable: boolean): string[] => {
   const given = [search, hash].flatMap((query) => [
     ...new URLSearchParams(query.replace(/^#/u, "")).values(),
   ]);
-  const others = [username, ...pathname.split("/")];
+  const others = pathname.split("/").filter((part) => !isPlainWord(part));
+  // Without a password, the user is the secret.
+  const isUser = password !== "" && isPlainWord(username);
   return [
     tryTo(() => decodeURIComponent(password), password),
     ...(isVariable
-      ? longEnough([...given, ...others.filter((part) => !isPlainWord(part))])
+      ? longEnough([...given, ...others, ...(isUser ? [] : [username])])
       : longParts(given)),
   ];
 };

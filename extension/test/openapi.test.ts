@@ -374,11 +374,11 @@ test("GraphQL, a Server Action, a call without an answer and a method that OpenA
   assert.deepEqual(
     notes.map((note) => note.replace(/: .*$/su, "")),
     [
+      "A call to /files",
       "GET /live/{liveId}",
       "POST /api/data",
       "POST /graphql",
       "POST /rooms/{roomId}",
-      "PROPFIND /files",
     ]
   );
   assert.match(notes.join("\n"), /GraphQL has one address for all its calls/u);

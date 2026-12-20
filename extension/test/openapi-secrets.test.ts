@@ -239,6 +239,18 @@ test("a server whose name has a found secret is not in the file, and that is sai
   );
 });
 
+test("a method that OpenAPI does not have is told without its text: it can be a secret", () => {
+  const { text, notes } = draft(
+    read("/me", { headers: { Authorization: "Bearer MARKERSECRET" } }),
+    read("/rooms", { method: "MARKERSECRET" })
+  );
+
+  assert.ok(!text.includes("MARKER"));
+  assert.deepEqual(notes, [
+    "A call to /rooms: OpenAPI has no such method. It is not in the file.",
+  ]);
+});
+
 test("a long secret is found inside a name too", () => {
   const { text } = draft(
     read("/me", { headers: { Authorization: "Bearer markerabcdefgh1" } }),

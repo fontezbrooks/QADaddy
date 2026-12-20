@@ -62,7 +62,6 @@ const METHODS = new Set([
   "PUT",
   "TRACE",
 ]);
-const METHOD_NAME = /^[A-Z]{1,20}$/u;
 const ANY_TYPE = "*/*";
 const MEDIA_TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+$/u;
 const JSON_TYPE = /[/+]json$/u;
@@ -272,9 +271,9 @@ const isGraphql = ({ step, segments }: ReadCall): boolean => {
   );
 };
 
-/** The method as it can be said: a file can have any text there. */
+/** The method as it can be said. Only one that OpenAPI has is named: a file can have any text there, also a secret. */
 export const methodName = ({ step }: ReadCall): string =>
-  METHOD_NAME.test(step.method) ? step.method : "A call to";
+  METHODS.has(step.method) ? step.method : "A call to";
 
 /** Why a call is not in the file, or undefined. */
 export const whyLeftOut = (call: ReadCall): string | undefined => {

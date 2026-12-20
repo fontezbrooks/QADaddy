@@ -241,19 +241,28 @@ const planForm = (
 
 const plainName = (text: string): string =>
   text.toUpperCase().replaceAll(/[^A-Z0-9]+/gu, "_");
+// "apiKey" -> API_KEY
+const wordsName = (text: string): string =>
+  plainName(text.replaceAll(/(?<end>[a-z0-9])(?<start>[A-Z])/gu, "$1_$2"));
+const withoutEnds = (name: string): string => name.replaceAll(/^_+|_+$/gu, "");
+/** How a text stands in the name of a variable: first as the name of a field gives it, then as that of a header. */
+export const inVariable = (text: string): [field: string, header: string] => [
+  withoutEnds(wordsName(text)),
+  withoutEnds(plainName(text)),
+];
+/** Stands in front of a name that a variable cannot begin with or must not take. */
+export const SECRET_START = "SECRET_";
 
 // A header must not take the variable of the cookie or of the address either.
 export const secretName = (header: string): string => {
   const name = plainName(header);
-  return `${PREFIX}${TAKEN_VARIABLE.test(name) ? "SECRET_" : ""}${name}`;
+  return `${PREFIX}${TAKEN_VARIABLE.test(name) ? SECRET_START : ""}${name}`;
 };
 
 // ["user", "apiKey"] -> QADADDY_USER_API_KEY. Always a name both bash and TypeScript accept.
 export const fieldVariable = (keys: string[]): string => {
-  const name = plainName(
-    keys.join("_").replaceAll(/(?<end>[a-z0-9])(?<start>[A-Z])/gu, "$1_$2")
-  ).replaceAll(/^_+|_+$/gu, "");
-  return `${PREFIX}${/^[A-Z]/u.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`}`;
+  const [name] = inVariable(keys.join("_"));
+  return `${PREFIX}${/^[A-Z]/u.test(name) && !TAKEN_VARIABLE.test(name) ? name : `${SECRET_START}${name}`}`;
 };
 
 export const fieldKey = (

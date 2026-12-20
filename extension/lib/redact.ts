@@ -2,7 +2,12 @@
 // the same one everywhere, so the engine still finds where a value came from and the file gives the same script.
 // The entries are walked twice by the same code: once to note the secrets, once to replace them.
 
-import { PASSWORD_FIELD, hardCoded, secretFields } from "./codegen.ts";
+import {
+  PASSWORD_FIELD,
+  buildPlan,
+  hardCoded,
+  secretFields,
+} from "./codegen.ts";
 import {
   SCHEME,
   correlate,
@@ -14,6 +19,9 @@ import {
 } from "./correlate.ts";
 import { entryToStep } from "./har.ts";
 import { isSecretHeaderName, ruleOf } from "./headers.ts";
+import { SECRET_START, PREFIX, inVariable } from "./plan-fields.ts";
+import { choiceTexts, cleanChoices } from "./redact-choices.ts";
+import type { SavedChoices } from "./redact-choices.ts";
 import {
   DIGITS,
   standInFor,
@@ -27,6 +35,7 @@ import {
   REQUEST,
   ANSWER,
   cleanText,
+  cleanPath,
 } from "./redact-text.ts";
 import type { Secret, StandIn, Convert, Visit } from "./redact-text.ts";
 import { standInsIn } from "./stand-ins.ts";
@@ -34,6 +43,7 @@ import type {
   Action,
   Json,
   JsonPath,
+  Locator,
   NamedValue,
   SavedEntry,
   Step,
@@ -115,14 +125,6 @@ const cleanUrl = (
   isField: (at: number) => boolean
 ): string => {
   const { origin, pathname, search } = new URL(text);
-  const path = pathname
-    .split("/")
-    .map((segment) =>
-      recode(segment, decodePercent, encodePercent, (value) =>
-        cleanText(value, visit, REQUEST)
-      )
-    )
-    .join("/");
   let at = -1;
   const query = search
     .slice(1)
@@ -137,7 +139,7 @@ const cleanUrl = (
       return `${visit.known(name)}${recode(groupOf(PARAMETER, parameter, 2), decodeQuery, encodePercent, fieldCleaner(name, isField(at), visit))}`;
     })
     .join("&");
-  return `${origin}${path}${search === "" ? "" : `?${query}`}`;
+  return `${origin}${cleanPath(pathname, visit)}${search === "" ? "" : `?${query}`}`;
 };
 
 // "a=1; b=2", or the first part of a Set-Cookie line.
@@ -183,7 +185,7 @@ const cleanHeaderValue = (header: NamedValue, visit: Visit): string => {
   return `${scheme}${visit.secret(token, { isTyped: true })}`;
 };
 const cleanHeader = (header: NamedValue, visit: Visit): NamedValue => ({
-  name: visit.headerName(header.name),
+  name: visit.knownInAnyCase(header.name),
   value: cleanHeaderValue(header, visit),
 });
 
@@ -314,6 +316,17 @@ const cleanEntry = (
   };
 };
 
+// HTML writes the names of tags and attributes in small letters, and a selector has them. No other sign may be in the name of an attribute, see isRowPart().
+const cleanAttribute = (name: string, visit: Visit): string =>
+  visit.knownInAnyCase(name).replaceAll(/[^\w-]/gu, "-");
+const cleanLocator = (locator: Locator, visit: Visit): Locator => {
+  const name = visit.known(locator.name, ANSWER);
+  return {
+    ...locator,
+    name: locator.by === "css" ? visit.knownInAnyCase(name) : name,
+  };
+};
+
 // An action of the page (from actions.ts): its address, what was typed, and the words on the element, which its locator
 // repeats. The words are a text for people, not data: only what is known as a secret from elsewhere is replaced in them.
 const cleanAction = (action: Action, visit: Visit): Action => ({
@@ -331,7 +344,7 @@ const cleanAction = (action: Action, visit: Visit): Action => ({
     ? {}
     : {
         element: {
-          ...action.element,
+          tag: visit.knownInAnyCase(action.element.tag),
           name: visit.known(action.element.name, ANSWER),
         },
       }),
@@ -341,26 +354,17 @@ const cleanAction = (action: Action, visit: Visit): Action => ({
         row: {
           rows: action.row.rows.map((part) => ({
             ...part,
+            in: cleanAttribute(part.in, visit),
             id: visit.known(part.id),
           })),
           ...(action.row.locator === undefined
             ? {}
-            : {
-                locator: {
-                  ...action.row.locator,
-                  name: visit.known(action.row.locator.name, ANSWER),
-                },
-              }),
+            : { locator: cleanLocator(action.row.locator, visit) }),
         },
       }),
   ...(action.locator === undefined
     ? {}
-    : {
-        locator: {
-          ...action.locator,
-          name: visit.known(action.locator.name, ANSWER),
-        },
-      }),
+    : { locator: cleanLocator(action.locator, visit) }),
 });
 
 // ---------- the two visits ----------
@@ -415,7 +419,7 @@ const noting = (
       return value;
     },
     known,
-    headerName: known,
+    knownInAnyCase: known,
     knownNumber: (value) => value,
   };
 };
@@ -448,17 +452,27 @@ export const isLong = (
   value.length >= MIN_LONG &&
   (isTyped || !WORDS.test(value));
 
-/** Finds any of `forms`, the longest first. */
-const patternOf = (forms: string[]): RegExp | null =>
-  forms.length === 0
-    ? null
-    : new RegExp(
-        forms
-          .toSorted((a, b) => b.length - a.length)
-          .map(escapePattern)
-          .join("|"),
-        "gu"
-      );
+/** The ways to write each secret, with the secret and what is written in its place. */
+type Forms = Map<string, { value: string; text: string }>;
+/** Replaces each of `forms` in a text, the longest first. */
+const replacerOf = (forms: Forms, use: (secret: string) => void): Convert => {
+  if (forms.size === 0) {
+    return same;
+  }
+  const pattern = new RegExp(
+    [...forms.keys()]
+      .toSorted((a, b) => b.length - a.length)
+      .map(escapePattern)
+      .join("|"),
+    "gu"
+  );
+  return (text) =>
+    text.replaceAll(pattern, (form) => {
+      const found = expected(forms.get(form), "the secret that was found");
+      use(found.value);
+      return found.text;
+    });
+};
 
 /** The visit that puts a stand-in in the place of each secret. `use` is told each secret it replaced. */
 const replacing = (
@@ -479,7 +493,7 @@ const replacing = (
         : []
     )
   );
-  const pattern = patternOf([...forms.keys()]);
+  const inText = replacerOf(forms, use);
   const textFor = (value: string, { standIn }: StandIn): string => {
     use(keyOf(value));
     return standIn;
@@ -497,38 +511,18 @@ const replacing = (
     if (found && (isLinkable(value) || (isAnswer && found.isTyped))) {
       return textFor(value, found);
     }
-    if (pattern === null) {
-      return value;
-    }
-    return value.replace(pattern, (form) => {
-      const { value: own, text } = expected(
-        forms.get(form),
-        "the secret that was found"
-      );
-      use(own);
-      return text;
-    });
+    return inText(value);
   };
-  const smallForms = new Map(
-    [...forms].map(([form, secret]) => [form.toLowerCase(), secret])
+  const inSmallText = replacerOf(
+    new Map([...forms].map(([form, secret]) => [form.toLowerCase(), secret])),
+    use
   );
-  const smallPattern = patternOf([...smallForms.keys()]);
-  const headerName = (name: string): string => {
+  const knownInAnyCase = (name: string): string => {
     const cleaned = known(name);
-    if (
-      smallPattern === null ||
-      cleaned.toLowerCase().search(smallPattern) === -1
-    ) {
-      return cleaned;
-    }
-    return name.toLowerCase().replace(smallPattern, (form) => {
-      const { value, text } = expected(
-        smallForms.get(form),
-        "the secret that was found"
-      );
-      use(value);
-      return text;
-    });
+    const small = cleaned.toLowerCase();
+    return inSmallText(small) === small
+      ? cleaned
+      : inSmallText(name.toLowerCase());
   };
   const knownNumber = (value: number): number => {
     const found = standIns.get(keyOf(value));
@@ -549,10 +543,59 @@ const replacing = (
     secretNumber,
     cookie: secret,
     known,
-    headerName,
+    knownInAnyCase,
     knownNumber,
   };
 };
+
+/**
+ * Cleans the name of the variable of a typed secret, which is made of the name of its field, in capital letters. That hides the letter case, so a
+ * name that the cleaned calls have (`inCalls`) stays, and a short secret is found only when it is a code of digits and the whole name.
+ */
+const variableCleaner = (
+  standIns: Map<string | number, StandIn>,
+  inCalls: Set<string>,
+  use: (secret: string) => void
+): Convert => {
+  const forms: Forms = new Map(
+    [...standIns].flatMap(([value, { isTyped, standIn }]) =>
+      typeof value === "string" &&
+      (DIGITS.test(value) || isLong(value, isTyped))
+        ? inVariable(value).map(
+            (form): [form: string, secret: { value: string; text: string }] => [
+              form,
+              { value, text: inVariable(standIn)[0] },
+            ]
+          )
+        : []
+    )
+  );
+  const inName = replacerOf(
+    new Map([...forms].filter(([form]) => form.length >= MIN_LONG)),
+    use
+  );
+  return (name) => {
+    if (inCalls.has(name)) {
+      return name;
+    }
+    // The prefix is ours. A name that would begin with a digit has SECRET_ in front, and a secret can begin with that word too.
+    const own = name.slice(PREFIX.length);
+    const start = own.startsWith(SECRET_START) ? SECRET_START : "";
+    const whole = forms.get(own.slice(start.length));
+    if (whole === undefined) {
+      return `${PREFIX}${inName(own)}`;
+    }
+    use(whole.value);
+    return `${PREFIX}${start}${whole.text}`;
+  };
+};
+/** The names of the variables that the scripts of `entries` can read. */
+const variablesOf = (entries: SavedEntry[]): Set<string> =>
+  new Set(
+    buildPlan(entries.map(entryToStep), [], true).secrets.map(
+      ({ name }) => name
+    )
+  );
 
 // The id-like values of an answer that are a part of a secret: the session id inside a signed cookie.
 const partsOfSecrets = (
@@ -577,20 +620,24 @@ const partsOfSecrets = (
 };
 
 /**
- * `entries` (as recording.ts writes them) and `actions` (as actions.ts saves them) with a stand-in for each secret, and
+ * `entries` (as recording.ts writes them), `actions` (as actions.ts saves them) and `choices` with a stand-in for each secret, and
  * `removed`, how many secrets that were. `secrets` are the secrets themselves. `typed` are the secrets that were typed: the actions no longer hold them, but
  * another one can repeat them. What counts as a secret is written in extension/README.md.
  * A file that gives a script (`isForScript`) keeps what that script has to send as it was recorded. One that gives none keeps nothing,
  * and the entries can then be of a file that was cleaned before: its stand-ins stay, and a new one is never one of them.
  */
-export const removeSecrets = (
-  entries: SavedEntry[],
-  actions: Action[] = [],
-  typed: string[] = [],
-  isForScript = true
+export const removeSecrets = <Choices extends SavedChoices>(
+  {
+    entries,
+    actions,
+    choices,
+  }: { entries: SavedEntry[]; actions: Action[]; choices: Choices },
+  typed: string[],
+  isForScript: boolean
 ): {
   entries: SavedEntry[];
   actions: Action[];
+  choices: Choices;
   removed: number;
   secrets: Map<string | number, Secret>;
 } => {
@@ -624,6 +671,15 @@ export const removeSecrets = (
   for (const part of partsOfSecrets(entries, notes)) {
     visit.secret(part, { isWeak: true });
   }
+  // A signed token that only a choice has. Behind one that is known can be the next name of a path.
+  const signed = [...notes.keys()]
+    .map(String)
+    .filter((value) => value.startsWith("eyJ"));
+  for (const [token] of choiceTexts(choices).matchAll(JWTS)) {
+    if (!signed.some((known) => token.startsWith(known))) {
+      visit.known(token);
+    }
+  }
 
   const taken = new Set(isForScript ? [] : standInsIn(JSON.stringify(entries)));
   let number = 0;
@@ -644,12 +700,31 @@ export const removeSecrets = (
     )
   );
   const replaced = new Set<string | number>();
-  const replacer = replacing(standIns, (secret) => replaced.add(secret));
+  const use = (secret: string | number): void => {
+    replaced.add(secret);
+  };
+  const replacer = replacing(standIns, use);
+  const cleanedEntries = entries.map((entry, index) =>
+    cleanEntry(entry, index, fieldKeys, replacer)
+  );
+  const cleanVariable = variableCleaner(
+    standIns,
+    variablesOf(cleanedEntries),
+    use
+  );
   const cleaned = {
-    entries: entries.map((entry, index) =>
-      cleanEntry(entry, index, fieldKeys, replacer)
+    entries: cleanedEntries,
+    actions: actions.map((action) => ({
+      ...cleanAction(action, replacer),
+      ...(action.secret === undefined
+        ? {}
+        : { secret: cleanVariable(action.secret) }),
+    })),
+    choices: cleanChoices(
+      choices,
+      replacer,
+      new Set(entries.map(({ request }) => new URL(request.url).origin))
     ),
-    actions: actions.map((action) => cleanAction(action, replacer)),
   };
   return { ...cleaned, removed: replaced.size, secrets: notes };
 };

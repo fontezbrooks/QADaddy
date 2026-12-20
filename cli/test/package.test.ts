@@ -111,6 +111,7 @@ const PACKED = [
     "extension/lib/run-command",
     "extension/lib/recorder-elements",
     "extension/lib/recorder-locators",
+    "extension/lib/redact-choices",
     "extension/lib/redact-text",
     "extension/lib/refusal-helpers",
     "extension/lib/refusal-steps",

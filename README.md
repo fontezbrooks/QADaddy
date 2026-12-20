@@ -26,7 +26,7 @@ npx playwright install chromium
 
 A recording is a HAR file, the usual format for recorded browser traffic. Put yours into a folder such as `recordings/`. There are two ways to get one:
 
-- **Save** in the QADaddy panel for Chrome DevTools. It takes the secrets out of the file. The panel is not on npm.
+- **Save** in the QADaddy panel for Chrome DevTools. It takes the secrets out of the file. The panel is not on npm: [build it from the repository](https://github.com/fontezbrooks/QADaddy#install).
 - The export of Chrome's Network tab. It has no clicks in it, so it gives no browser test. Every `fetch` and XHR call in it is replayed, also those to other addresses. `qadaddy` does not take secrets out of such a file, so do not commit it as it is.
 
 ## Commands
@@ -157,6 +157,10 @@ This is about files saved by the QADaddy panel with **Redact secrets** on, which
   - one in a header such as `X-Session-Id` or `X-Signature`, in a file saved by version 0.2.0 or an older one. Opening that file and saving it again does not take it out: record again, or take the value out by hand
 
 Look through a file before you commit or share it.
+
+## Security
+
+Report a security problem in private, not in a public issue. The [security policy](https://github.com/fontezbrooks/QADaddy/security/policy) says how.
 
 ## Licence
 

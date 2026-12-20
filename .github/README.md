@@ -41,7 +41,8 @@
 
 QADaddy is meant to become an all in one QA tool. Today it does one part of that: it records the API calls of a page and your clicks behind them, and tests the API with them. A browser test can repeat the clicks, and compare pictures of the pages.
 
-- **On npm:** [`qadaddy`](https://www.npmjs.com/package/qadaddy), the command line tool. The browser test and the refusal test need version 0.2.0 or newer.
+- **On npm:** [`qadaddy`](https://www.npmjs.com/package/qadaddy), the command line tool. The browser test and the refusal test need version 0.2.0 or newer. The load test, the mocks, the OpenAPI draft, the collection for Postman and Bruno, the visual and accessibility checks, the second-run check and `qadaddy ci` need 0.3.0 or newer.
+- **After an update:** the [list of changes](../CHANGELOG.md) says what is new and what to do.
 - **Really tried:** on 18 December 2026 the scripts and tests that it writes ran against the demo site, on a Mac.
 
 ## Install
@@ -232,6 +233,7 @@ Recordings, recorded hashes and other files that must stay byte for byte are lef
 - [The command line](../docs/command-line.md): how to use `qadaddy`, the workflow for GitHub Actions, and the install without npm.
 - [What it handles](../docs/what-it-handles.md): ids, tokens, sign-in, GraphQL, service workers and more than one address.
 - [What it doesn't handle yet](../docs/limits.md): all the limits.
+- [Changes](../CHANGELOG.md): what each version brought, and what to do after an update.
 - [Publishing](../docs/publishing.md): how a version gets on npm.
 - [The extension](../extension/README.md): the full reference, with every panel control, what the script contains, and the rules for finding links.
 - [The demo site](../demo/README.md): its settings, the API tables and its tests.

@@ -41,7 +41,9 @@ const MIN_BASE64 = 6;
 const PLAIN_WORD = /^[\p{L}\s_.:-]{1,15}$/u;
 const VALUE_WORD = /^(?:true|false|null|undefined)$/u;
 const WORD_SIGN = /[\p{L}\p{N}_]/u;
-const BASE64_SIGN = /[\w+/=-]/u;
+// "=" stands only at the end of base64. In front of it, it is the one of "name=value".
+const BASE64_SIGN = /[\w+/-]/u;
+const BASE64_END = /[\w+/=-]/u;
 const WHOLE_UUID = new RegExp(`^${UUID.source}$`, "iu");
 const HEX = /^[0-9a-f]+$/iu;
 const JWT = /^eyJ[\w-]+\.[\w.-]*$/u;
@@ -135,7 +137,7 @@ const widenBase64 = (text: string, range: Range): Range => {
   while (start > 0 && BASE64_SIGN.test(text.charAt(start - 1))) {
     start -= 1;
   }
-  while (end < text.length && BASE64_SIGN.test(text.charAt(end))) {
+  while (end < text.length && BASE64_END.test(text.charAt(end))) {
     end += 1;
   }
   return { ...range, start, end };

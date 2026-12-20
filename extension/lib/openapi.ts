@@ -2,20 +2,19 @@
 // value of a recording. It says only what was seen: the addresses, the calls, the fields and the statuses that came. What does not fit is told.
 
 import { expected, isObject, leaves } from "./correlate.ts";
-import { originOf } from "./har.ts";
 import {
   compare,
   isPagesHeader,
   methodName,
   namedIn,
   payloadSchema,
-  queryNames,
   readCall,
   whyLeftOut,
 } from "./openapi-calls.ts";
 import type { Call, Named, Payload } from "./openapi-calls.ts";
 import { answerKey, apiLinks, schemasOf } from "./openapi-links.ts";
 import type { ApiLink } from "./openapi-links.ts";
+import type { HasSecret } from "./openapi-names.ts";
 import { templatesOf } from "./openapi-paths.ts";
 import { fieldNamesOf, isValueName } from "./openapi-schema.ts";
 import type { Schema } from "./openapi-schema.ts";
@@ -29,6 +28,7 @@ export interface Recorded {
   kept: Entry[];
   steps: Step[];
   activeLinks: Link[];
+  hasSecret: HasSecret;
 }
 /** `count` is the number of operations in `text`. `notes` name by its place what the file does not have, or has only to be safe. */
 export interface ApiDraft {
@@ -117,14 +117,19 @@ const valuesOf = (payloads: Payload[]): Json[] =>
 
 /** Every call with the path that the file has for it. What one recording shows of a path holds for all. */
 const withPaths = (recordings: Recorded[]): Call[] => {
-  const read = recordings.flatMap(({ kept, steps, activeLinks }, recording) =>
-    steps.map((step, index) => ({
-      ...readCall(step, expected(kept[index], "the call of a step"), index),
-      recording,
-      proven: activeLinks.flatMap((link) =>
-        link.toStep === index && link.where === "path" ? [link.at] : []
-      ),
-    }))
+  const read = recordings.flatMap(
+    ({ kept, steps, activeLinks, hasSecret }, recording) =>
+      steps.map((step, index) => {
+        const entry = expected(kept[index], "the call of a step");
+        const call = readCall(step, entry, index, hasSecret);
+        const linked = activeLinks.flatMap((link) =>
+          link.toStep === index && link.where === "path" ? [link.at] : []
+        );
+        const secret = call.segments.flatMap((part, place) =>
+          hasSecret(part) ? [place] : []
+        );
+        return { ...call, recording, proven: [...linked, ...secret] };
+      })
   );
   const bodies = read.flatMap(({ sent, answer }) =>
     [sent, answer].filter((body) => body !== null)
@@ -208,7 +213,7 @@ const parametersOf = (
     (name) => name !== undefined
   );
   const inQuery = namedIn(calls, (call) =>
-    queryNames(call).filter((name) => !isValueName(name))
+    call.query.filter((name) => !isValueName(name))
   );
   const inHeaders = namedIn(calls, ({ step }) => [
     ...new Set(
@@ -282,7 +287,10 @@ const operationOf = (
 // ---------- what is told ----------
 
 const originsOf = (calls: Call[]): string[] =>
-  unique(calls.map(({ step }) => originOf(step.url) ?? ""));
+  unique(present(calls.map(({ origin }) => origin)));
+
+const HIDDEN_SERVER =
+  "The address of a server has a secret in it, so it is not in the file.";
 
 const doubtNotes = ({ template: { path, doubts } }: Call): string[] =>
   doubts.map((place) => {
@@ -316,7 +324,7 @@ const operationNotes = (operation: string, calls: Call[]): string[] => {
     ),
   ];
   return [
-    ...(calls.some((call) => queryNames(call).some(isValueName))
+    ...(calls.some((call) => call.query.some(isValueName))
       ? [
           `${operation}: a name in its query is an id or another value, so it is not in the file.`,
         ]
@@ -392,11 +400,12 @@ export const generateOpenApi = (recordings: Recorded[]): ApiDraft => {
     .toSorted(([a], [b]) => compare(a, b));
 
   const origins = originsOf(calls);
+  const isHidden = calls.some(({ origin }) => origin === null);
   const file = {
     openapi: VERSION,
     info: INFO,
     servers: serversFor(origins),
-    paths: pathsOf(byPath, origins.length > 1, (operation, same) =>
+    paths: pathsOf(byPath, origins.length > 1 || isHidden, (operation, same) =>
       operationOf(same, expected(ids.get(operation), "an id"), {
         links,
         spelling,
@@ -415,6 +424,7 @@ export const generateOpenApi = (recordings: Recorded[]): ApiDraft => {
       ...calls.flatMap(doubtNotes),
       ...[...byName].flatMap(([name, group]) => operationNotes(name, group)),
       ...[...byPath].flatMap(([path, group]) => serverNotes(path, group)),
+      ...(isHidden ? [HIDDEN_SERVER] : []),
       ...all.flatMap(leftOutNotes),
     ]),
   };

@@ -88,6 +88,7 @@ const PACKED = [
     "extension/lib/openapi",
     "extension/lib/openapi-calls",
     "extension/lib/openapi-links",
+    "extension/lib/openapi-names",
     "extension/lib/openapi-paths",
     "extension/lib/openapi-schema",
     "extension/lib/openapi-sign-in",

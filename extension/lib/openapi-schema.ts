@@ -18,7 +18,7 @@ type Fields = Record<string, Json>;
 
 const MAX_DEPTH = 20;
 
-const isFields = (value: Json): value is Fields => isObject(value);
+export const isFields = (value: Json): value is Fields => isObject(value);
 const kindOf = (value: Json): string => {
   if (value === null) {
     return "null";

@@ -2,6 +2,7 @@
 // it cannot be described at all.
 
 import { formFields, isObject, parseJson, safeDecode } from "./correlate.ts";
+import { originOf } from "./har.ts";
 import {
   ASP_NET_TOKEN,
   CSRF,
@@ -9,6 +10,8 @@ import {
   isSecretWhateverValue,
   ruleOf,
 } from "./headers.ts";
+import { maskFields, maskHeader, maskName } from "./openapi-names.ts";
+import type { HasSecret } from "./openapi-names.ts";
 import type { Template } from "./openapi-paths.ts";
 import { isValueName, schemaOf } from "./openapi-schema.ts";
 import type { Schema } from "./openapi-schema.ts";
@@ -23,11 +26,16 @@ export interface Payload {
   files: string[];
   isLost: boolean;
 }
-/** A recorded call. `index` is its place in the recording, and `sent` and `answer` are null when there was no body. */
+/**
+ * A recorded call. `index` is its place in the recording, and `sent` and `answer` are null when there was no body. `query` are the names in its
+ * query. A name with a secret is empty, also in the headers of `step`, and a server with one has no `origin`.
+ */
 export interface ReadCall {
   step: Step;
   index: number;
+  origin: string | null;
   segments: string[];
+  query: string[];
   sent: Payload | null;
   answer: Payload | null;
 }
@@ -55,6 +63,7 @@ const METHODS = new Set([
   "TRACE",
 ]);
 const METHOD_NAME = /^[A-Z]{1,20}$/u;
+const ANY_TYPE = "*/*";
 const MEDIA_TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+$/u;
 const JSON_TYPE = /[/+]json$/u;
 const GRAPHQL_TEXT =
@@ -73,7 +82,7 @@ const headerOf = ({ headers }: Step, wanted: string): string =>
 
 const mediaType = (text: string): string => {
   const [type = ""] = text.toLowerCase().split(";");
-  return MEDIA_TYPE.test(type.trim()) ? type.trim() : "*/*";
+  return MEDIA_TYPE.test(type.trim()) ? type.trim() : ANY_TYPE;
 };
 
 // formFields() leaves the files out. The first line of a multipart body is what stands between its parts.
@@ -142,17 +151,38 @@ const answerTo = (step: Step, entry: Entry): Payload | null => {
   return payload(mimeType, { json });
 };
 
+const masked = (body: Payload | null, hasSecret: HasSecret): Payload | null =>
+  body === null
+    ? null
+    : {
+        ...body,
+        type: hasSecret(body.type) ? ANY_TYPE : body.type,
+        json:
+          body.json === undefined
+            ? undefined
+            : maskFields(body.json, hasSecret),
+      };
+
 export const readCall = (
   step: Step,
   entry: Entry,
-  index: number
-): ReadCall => ({
-  step,
-  index,
-  segments: new URL(step.url).pathname.split("/").map(safeDecode),
-  sent: sentBy(step),
-  answer: answerTo(step, entry),
-});
+  index: number,
+  hasSecret: HasSecret
+): ReadCall => {
+  const { host, pathname, searchParams } = new URL(step.url);
+  return {
+    step: {
+      ...step,
+      headers: step.headers.map((header) => maskHeader(header, hasSecret)),
+    },
+    index,
+    origin: hasSecret(host) ? null : originOf(step.url),
+    segments: pathname.split("/").map(safeDecode),
+    query: [...searchParams.keys()].map((name) => maskName(name, hasSecret)),
+    sent: masked(sentBy(step), hasSecret),
+    answer: masked(answerTo(step, entry), hasSecret),
+  };
+};
 
 /** The schema of `payloads`, which have one type. Undefined when one of them could not be read. */
 export const payloadSchema = (payloads: Payload[]): Schema | undefined => {
@@ -187,9 +217,6 @@ export const payloadSchema = (payloads: Payload[]): Schema | undefined => {
 
 // ---------- parameters ----------
 
-export const queryNames = ({ step }: ReadCall): string[] => [
-  ...new URL(step.url).searchParams.keys(),
-];
 /** True for the name of a token that belongs to a page, and not to a person. */
 export const isCsrf = (name: string): boolean =>
   CSRF.test(name) || ASP_NET_TOKEN.test(name);

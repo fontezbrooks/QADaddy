@@ -7,14 +7,26 @@ import { test } from "node:test";
 import { fromHar, openApiOf, toHar } from "../lib/recording.ts";
 import type { Entry } from "../lib/types.ts";
 import {
+  get,
+  harEntry,
   jwt,
   loadActionEntries,
   loadApiKeyEntries,
   loadCsrfEntries,
   loadShareEntries,
 } from "./helpers.ts";
-import { draft, draftOf, inOrder, read } from "./openapi-shared.ts";
 import {
+  FROM_NETWORK,
+  draft,
+  draftOf,
+  inCall,
+  inOrder,
+  parametersOf,
+  pathsIn,
+  read,
+} from "./openapi-shared.ts";
+import {
+  API,
   FORM,
   MULTIPART,
   multipart,
@@ -122,4 +134,138 @@ test("a file that was cleaned gives the same description as the recording: no st
       /redacted|900000000/iu
     );
   }
+});
+
+// A found secret in each name that gets into the file. The value alone looks like a name: its digits stand in one place.
+const callsWithName = (secret: string, host = "api"): Entry[] => {
+  const url = `https://${host}.test`;
+  return inOrder(
+    read("/me", { headers: { Authorization: `Bearer ${secret}` } }),
+    read("/headers", {
+      headers: {
+        [`X-${secret}`]: "1",
+        [`X-${secret}-Token`]: "2",
+        "X-Near": "3",
+      },
+    }),
+    read("/cookies", { headers: { Cookie: `sid-${secret}=1; sid=2` } }),
+    read(`/query?near=1&by-${secret}=2`),
+    post("/forms", `near=1&a-${secret}=2`, { type: FORM }),
+    post(
+      "/files",
+      multipart([
+        [`name="a-${secret}"`, "x"],
+        [`name="b-${secret}"; filename="x"`, "x"],
+      ]),
+      { type: MULTIPART }
+    ),
+    post(
+      "/fields",
+      { [`a-${secret}`]: 1 },
+      { response: { [secret]: { a: 1 } } }
+    ),
+    read(`/type`, { mimeType: `application/x-${secret}`, text: "a" }),
+    read(`/parts/a-${secret}/near`),
+    // The answer is a list, so this would be the name of a collection.
+    read(`/${secret}`, { response: [] }),
+    harEntry({ url: `${url}/host` })
+  );
+};
+
+for (const [what, secret] of [
+  ["a token with its digits in one place", "markerabcdefgh1"],
+  ["a token with capital letters", "MarkerAbcDefgh1"],
+  ["a token of digits", "471147471147"],
+  ["a short key", "marker7"],
+  ["a word", "markerword"],
+] as const) {
+  for (const [how, written] of [
+    ["as it is", secret],
+    ["in small letters", secret.toLowerCase()],
+  ] as const) {
+    test(`${what} that another call sends as its sign-in is in no name of the file, written ${how}`, () => {
+      const [signIn, ...others] = callsWithName(written, `a-${written}`);
+      assert.ok(signIn);
+      const { text, notes, file } = draft(
+        read("/me", { headers: { Authorization: `Bearer ${secret}` } }),
+        ...others
+      );
+
+      const said = `${text}\n${notes.join("\n")}`.toLowerCase();
+      assert.deepEqual(foundIn(said, [secret.toLowerCase()]), []);
+      assert.doesNotMatch(said, /redacted|9000000/u);
+      // What stands beside it stays.
+      assert.deepEqual(parametersOf(file, "get", "/headers"), [
+        "header X-Near",
+      ]);
+      assert.deepEqual(parametersOf(file, "get", "/query"), ["query near"]);
+      assert.ok(pathsIn(file).includes("/parts/{partId}/near"));
+      assert.ok(pathsIn(file).includes("/host"));
+    });
+  }
+}
+
+test("a server whose name has a found secret is not in the file, and that is said without its name", () => {
+  const { file, notes } = draft(
+    ...callsWithName("markerabcdefgh1", "a-markerabcdefgh1")
+  );
+
+  assert.deepEqual(get(file, "servers"), [{ url: API }]);
+  // Without this the path would seem to be on the other server.
+  assert.deepEqual(get(file, "paths", "/host", "servers"), []);
+  assert.ok(
+    notes.includes(
+      "The address of a server has a secret in it, so it is not in the file."
+    )
+  );
+});
+
+test("a long secret is found inside a name too", () => {
+  const { text } = draft(
+    read("/me", { headers: { Authorization: "Bearer markerabcdefgh1" } }),
+    read("/rooms", {
+      headers: { XmarkerAbcdefgh1x: "1" },
+      response: { amarkerabcdefgh1b: 1 },
+    })
+  );
+
+  assert.doesNotMatch(text, /marker/iu);
+});
+
+for (const [where, call] of [
+  [
+    "a header",
+    read("/rooms", { headers: { ...FROM_NETWORK, "X-marker7": "1" } }),
+  ],
+  ["a query", read("/rooms?marker7=1", { headers: FROM_NETWORK })],
+] as const) {
+  test(`a found secret in the name of ${where} does not make the call an open one`, () => {
+    const { file } = draft(
+      read("/me", { headers: { Authorization: "Bearer marker7" } }),
+      call
+    );
+
+    assert.equal(inCall(file, "get", "/rooms", "security"), undefined);
+  });
+}
+
+test("a found secret that is an ordinary word takes no name out of the file", () => {
+  const { file } = draft(
+    read("/rooms?name=1", {
+      headers: { Cookie: "tab=rooms; by=name", "X-Api-Key": "rooms" },
+      response: { rooms: [{ name: "a" }] },
+    })
+  );
+
+  assert.deepEqual(parametersOf(file, "get", "/rooms"), ["query name"]);
+  assert.deepEqual(
+    get(
+      inCall(file, "get", "/rooms", "responses", "200"),
+      "content",
+      "application/json",
+      "schema",
+      "required"
+    ),
+    ["rooms"]
+  );
 });

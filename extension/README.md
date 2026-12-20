@@ -489,6 +489,7 @@ A JSON file in OpenAPI 3.1. What it is for is in [docs/outputs.md](../docs/outpu
 - **Kinds:** each kind that was seen, so `null` and a text give both. An object whose keys are ids, dates or the names of its records has `additionalProperties`, and the keys are not in the file. Parameters and form fields are texts. Below 20 levels nothing is described.
 - **Links** are the ticked ones into a path, a query parameter or a header. They stand under the status of the answer that gave the value. An id that both addresses have goes along as `$request.path`. A link into a body, or into the sign-in, has no place in OpenAPI and is named.
 - **Sign-in:** an open call has `security: []`. It needs a 2xx without any cookie, token or key, in a recording that shows cookies or tokens elsewhere: Chrome takes them out of a HAR that it exports. A closed one was refused with 401 without a sign-in, and worked with exactly one kind.
+- **A name with a found secret in it** is not in the file, also when it has other capital letters: of a header, a cookie, a parameter, a field, a server or a type. A secret with fewer than 12 signs is found only as a whole word of the name, and not when it is an ordinary word.
 - **Two servers:** each path names its own. A path that both have is described once, and named.
 
 ## How links are found
@@ -546,7 +547,7 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/codegen.ts`, `lib/bash.ts`: write the TypeScript script and the bash script, with `lib/shell.ts` (quoting for bash)
 - `lib/k6.ts`: writes the load test
 - `lib/mocks.ts`: writes the mocks, and says which calls cannot be in them
-- `lib/openapi.ts`: writes the OpenAPI draft, with `lib/openapi-calls.ts` (what is read from each call, and which cannot be described), `lib/openapi-paths.ts` (which parts of a path are parameters), `lib/openapi-schema.ts` (the kinds of the fields), `lib/openapi-links.ts` (the links) and `lib/openapi-sign-in.ts` (what is proven of the sign-in)
+- `lib/openapi.ts`: writes the OpenAPI draft, with `lib/openapi-calls.ts` (what is read from each call, and which cannot be described), `lib/openapi-paths.ts` (which parts of a path are parameters), `lib/openapi-schema.ts` (the kinds of the fields), `lib/openapi-links.ts` (the links), `lib/openapi-names.ts` (which names have a secret in them) and `lib/openapi-sign-in.ts` (what is proven of the sign-in)
 - `lib/words.ts`: the ordinary words of an API. A name that is made of them can be shown
 - `lib/clean-up.ts`: which `DELETE` calls can run as clean-up, and why the others cannot, with `lib/clean-up-plan.ts` (what each needs from the answers of the run), `lib/clean-up-code.ts` (the clean-up of the TypeScript script, the Playwright test and the load test) and `lib/clean-up-bash.ts` (the one of the bash script)
 - `lib/calls.ts`: which recorded calls are equal, and how the browser test tells calls with one name apart

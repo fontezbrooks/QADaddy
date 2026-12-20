@@ -256,6 +256,23 @@ test("the links of the demo site lead from the answer that made a record to the 
 const SESSION = { Cookie: "theme=dark; sid=marker-session-1a2b3c" };
 const BEARER = { Authorization: `Bearer ${jwt({ sub: "1" })}` };
 
+for (const [scheme, token] of [
+  ["Basic", "YWE6YmI="],
+  ["bearer", "markerwithoutdigits"],
+  ["Bearer", "marker7"],
+]) {
+  test(`"${scheme} ${token}" is named as that kind of sign-in, whatever its token looks like`, () => {
+    const { file } = draft(
+      read("/me", { headers: { Authorization: `${scheme} ${token}` } })
+    );
+    const name = String(scheme).toLowerCase();
+
+    assert.deepEqual(get(file, "components", "securitySchemes"), {
+      [name]: { type: "http", scheme: name },
+    });
+  });
+}
+
 test("the kinds of sign-in are named without a value: a cookie, a bearer token, a password and a key in a header", () => {
   const { file, text } = draft(
     read("/a", { headers: SESSION }),

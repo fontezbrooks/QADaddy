@@ -419,7 +419,7 @@ const formEncode = (text: string): string =>
   new URLSearchParams([["", text]]).toString().slice(1);
 
 // The ways a secret can be written inside a longer text.
-const ENCODINGS: Convert[] = [
+export const ENCODINGS: Convert[] = [
   same,
   inQuotes,
   (text) => text.replaceAll("/", "\\/"),
@@ -433,7 +433,10 @@ const ENCODINGS: Convert[] = [
 // A sentence, or a name such as "refresh_token" or "ACCESS_TOKEN": a field with a secret-looking name can hold one.
 const WORDS = /\s|^[a-z_:.-]+$|^[A-Z_:.-]+$/u;
 // A secret that can be told from ordinary words, so that it can be looked for inside a longer text.
-const isLong = (value: string | number, isTyped: boolean): value is string =>
+export const isLong = (
+  value: string | number,
+  isTyped: boolean
+): value is string =>
   typeof value === "string" &&
   value.length >= MIN_LONG &&
   (isTyped || !WORDS.test(value));
@@ -537,7 +540,7 @@ const partsOfSecrets = (
 
 /**
  * `entries` (as recording.ts writes them) and `actions` (as actions.ts saves them) with a stand-in for each secret, and
- * `removed`, how many secrets that were. `typed` are the secrets that were typed: the actions no longer hold them, but
+ * `removed`, how many secrets that were. `secrets` are the secrets themselves. `typed` are the secrets that were typed: the actions no longer hold them, but
  * another one can repeat them. What counts as a secret is written in extension/README.md.
  * A file that gives a script (`isForScript`) keeps what that script has to send as it was recorded. One that gives none keeps nothing,
  * and the entries can then be of a file that was cleaned before: its stand-ins stay, and a new one is never one of them.
@@ -547,7 +550,12 @@ export const removeSecrets = (
   actions: Action[] = [],
   typed: string[] = [],
   isForScript = true
-): { entries: SavedEntry[]; actions: Action[]; removed: number } => {
+): {
+  entries: SavedEntry[];
+  actions: Action[];
+  removed: number;
+  secrets: Map<string | number, Secret>;
+} => {
   const steps = entries.map(entryToStep);
   const { links, unlinked } = correlate(steps);
   const stays = new Set(
@@ -605,5 +613,5 @@ export const removeSecrets = (
     ),
     actions: actions.map((action) => cleanAction(action, replacer)),
   };
-  return { ...cleaned, removed: replaced.size };
+  return { ...cleaned, removed: replaced.size, secrets: notes };
 };

@@ -2,12 +2,7 @@
 // place of the value is a pointer into the answer, so it is only written when each name in it is in the schema of the answer.
 
 import { formFields, isObject } from "./correlate.ts";
-import {
-  compare,
-  isPagesHeader,
-  payloadSchema,
-  queryNames,
-} from "./openapi-calls.ts";
+import { compare, isPagesHeader, payloadSchema } from "./openapi-calls.ts";
 import type { Call, Payload } from "./openapi-calls.ts";
 import { isValueName } from "./openapi-schema.ts";
 import type { Schema } from "./openapi-schema.ts";
@@ -133,7 +128,7 @@ const goalOf = (
     return { key: `path.${name}`, label: `{${name}}` };
   }
   if (link.where === "query") {
-    const name = queryNames(call)[link.at] ?? "";
+    const name = call.query[link.at] ?? "";
     return isValueName(name)
       ? { key: null, label: "a parameter of its query" }
       : { key: `query.${name}`, label: `its query parameter ${name}` };

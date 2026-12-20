@@ -1,14 +1,8 @@
 // Pure: the kinds of sign-in that recorded calls had, and what they prove for the description of an API (openapi.ts). A call that worked without
 // one is open. A call that was refused without one and worked with one needs it. Anything else proves nothing, and is said in words.
 
-import { SCHEME } from "./correlate.ts";
 import { isContentHeader, isSecretHeaderName, ruleOf } from "./headers.ts";
-import {
-  compare,
-  isCsrf,
-  isSignInHeader,
-  queryNames,
-} from "./openapi-calls.ts";
+import { compare, isCsrf, isSignInHeader } from "./openapi-calls.ts";
 import type { Call } from "./openapi-calls.ts";
 import { isValueName } from "./openapi-schema.ts";
 import type { NamedValue, Step } from "./types.ts";
@@ -33,6 +27,8 @@ interface Seen {
 
 const COOKIE = /^cookie$/iu;
 const AUTHORIZATION = /^authorization$/iu;
+// The token is not looked at: what stands in its place can have a space.
+const HTTP_SCHEME = /^(?<scheme>basic|bearer)(?:\s|$)/iu;
 const SIGN_IN_COOKIE = /sess|sid|auth|token|jwt|sign|login/iu;
 // What a name in `components` may have.
 const NOT_IN_NAME = /[^\w.-]/gu;
@@ -61,8 +57,8 @@ const headerSchemes = (
   if (!isSignInHeader(name) || isValueName(name)) {
     return [];
   }
-  const scheme = SCHEME.exec(value)?.[1]?.trim().toLowerCase() ?? "";
-  if (AUTHORIZATION.test(name) && /^(?:basic|bearer)$/u.test(scheme)) {
+  const scheme = HTTP_SCHEME.exec(value)?.groups?.scheme?.toLowerCase();
+  if (AUTHORIZATION.test(name) && scheme !== undefined) {
     return [[scheme, { type: "http", scheme }]];
   }
   const written = spelling.get(name.toLowerCase()) ?? name;
@@ -93,7 +89,7 @@ const isWhole = ({ headers }: Step): boolean =>
 /** True when nothing in the request can say who is calling. */
 const isAnonymous = (call: Call): boolean =>
   isWhole(call.step) &&
-  !queryNames(call).some(isSecretHeaderName) &&
+  !call.query.some((name) => name === "" || isSecretHeaderName(name)) &&
   call.step.headers.every((header) => {
     const rule = ruleOf(header);
     return (

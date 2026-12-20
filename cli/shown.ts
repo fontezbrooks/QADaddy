@@ -105,10 +105,15 @@ export const ofNow = (
     return { head, body: "", note: cut || "It has no body." };
   }
   if (body.kind === "left out") {
+    // The type itself is text from the server, so it stands in the block only.
+    const type =
+      headerOf(response.headers, "content-type") === ""
+        ? "The server gave no type."
+        : "Its type is the Content-Type above.";
     return {
       head,
       body: "",
-      note: `${cut === "" ? "" : `${cut} `}The body is left out, because it is not JSON, a form or plain text: ${body.what}.`,
+      note: `${cut === "" ? "" : `${cut} `}The body is left out, because it is not JSON, a form or plain text: ${body.size}. ${type}`,
     };
   }
   const text = response.content.text ?? "";

@@ -11,7 +11,7 @@ export type Body =
   | { kind: "empty" }
   | { kind: "json"; text: string; json: Json }
   | { kind: "text"; text: string }
-  | { kind: "left out"; what: string };
+  | { kind: "left out"; size: string };
 /** The answer to one call of the test. */
 export interface Answer extends PlayedCall {
   /** What it was sent on from before this answer came. */
@@ -107,26 +107,22 @@ const textOf = ({ body, headers, isWhole }: PlayedCall): string | null => {
   }
 };
 
-/** The type that the server gave, without its options. Only the signs that a type can have. */
-const typeOf = ({ headers }: PlayedCall): string =>
-  /^[\w.+-]+\/[\w.+-]{1,60}/u.exec(headerOf(headers, "content-type"))?.[0] ??
-  "no type";
-
 export const bodyOf = (call: PlayedCall): Body => {
   if (call.size === 0) {
     return { kind: "empty" };
   }
   const text = textOf(call);
-  const what = `${typeOf(call)}, ${sizeOf(call.size)}`;
+  const size = sizeOf(call.size);
   if (text === null) {
-    return { kind: "left out", what };
+    return { kind: "left out", size };
   }
   const json = parseJson(text);
   if (json !== undefined) {
     return { kind: "json", text, json };
   }
-  return MARKUP.test(typeOf(call)) || STARTS_AS_MARKUP.test(text)
-    ? { kind: "left out", what }
+  const [type = ""] = headerOf(call.headers, "content-type").split(";");
+  return MARKUP.test(type) || STARTS_AS_MARKUP.test(text)
+    ? { kind: "left out", size }
     : { kind: "text", text };
 };
 

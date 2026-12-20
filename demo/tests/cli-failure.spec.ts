@@ -267,9 +267,12 @@ test("a page, a picture and an empty answer are told by their type and size", as
     await playWith(isOneRoom, (response) => response.writeHead(500).end()),
   ];
 
-  assert.match(html, /502 Bad Gateway[^]*left out.*: text\/html, \d+ bytes/u);
+  assert.match(
+    html,
+    /502 Bad Gateway\nContent-Type: text\/html\n[^]*left out.*: \d+ bytes/u
+  );
   assert.doesNotMatch(html, /marker-page/u);
-  assert.match(picture, /left out.*: image\/png, 8 bytes/u);
+  assert.match(picture, /Content-Type: image\/png\n[^]*left out.*: 8 bytes/u);
   assert.match(empty, /500 Internal Server Error[^]*It has no body\./u);
 });
 

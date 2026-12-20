@@ -1,6 +1,6 @@
 // Loaded by the config that `qadaddy run` writes, in each process of Playwright. It keeps what the API answers in memory, because the error of a
 // test does not hold it: a wrong success comes without its body, and no error names a header. It only listens: the test, its errors and
-// its output are the same as without it. Nothing is written when all tests of the process pass.
+// its output are the same as without it. Nothing is written for a test that passes.
 
 import { subscribe } from "node:diagnostics_channel";
 import { ClientRequest, IncomingMessage } from "node:http";
@@ -32,8 +32,6 @@ interface Heard {
 
 // For all answers of one try together. Far more than a chain of API calls has, and little enough to keep in memory.
 const MAX_BYTES = 32 * 1024 * 1024;
-// For those of a try that passed. Only its secrets count, which the answer to another try can repeat.
-const MAX_PASSED_BYTES = 256 * 1024;
 
 const pairsOf = (raw: string[]): PlayedCall["headers"] =>
   raw.flatMap((name, index) =>
@@ -90,22 +88,13 @@ const toTry = ({ info, calls }: Heard): PlayedTry => ({
     message,
     stack,
   })),
-  calls: calls.map(({ response, chunks, ...call }) => ({
-    ...call,
-    body: chunks && Buffer.concat(chunks).toString("base64"),
-    isWhole: response.complete,
-  })),
-});
-/** A try that is over. Of one that passed the long answers go, so that a hundred tests do not fill the memory. */
-const ended = ({ info, calls }: Heard): Heard => ({
-  info,
   calls: hasPassed({ info, calls })
-    ? calls.map((call) =>
-        call.size > MAX_PASSED_BYTES / calls.length
-          ? { ...call, chunks: null }
-          : call
-      )
-    : calls,
+    ? []
+    : calls.map(({ response, chunks, ...call }) => ({
+        ...call,
+        body: chunks && Buffer.concat(chunks).toString("base64"),
+        isWhole: response.complete,
+      })),
 });
 
 /** Starts to listen. Playwright makes a request context for each test, and asks for this function to do so: that is where a try begins. */
@@ -119,7 +108,11 @@ export const watch = ({ test, request }: Playwright): void => {
   const begin = (): void => {
     const info = test.info();
     if (heard.at(-1)?.info !== info) {
-      heard = [...heard.map(ended), { info, calls: [] }];
+      // What a test that passed has heard is not needed any more.
+      heard = [
+        ...heard.map((one) => (hasPassed(one) ? { ...one, calls: [] } : one)),
+        { info, calls: [] },
+      ];
     }
   };
   Object.defineProperty(request, "newContext", {
@@ -140,10 +133,11 @@ export const watch = ({ test, request }: Playwright): void => {
     }
   });
   process.on("exit", () => {
-    // A retry that passed says that the test did not fail in the end.
-    if (heard.some((one) => !hasPassed(one) || one.info.retry > 0)) {
+    // A try that passed counts only after one that did not.
+    const tries = heard.filter((one) => !hasPassed(one) || one.info.retry > 0);
+    if (tries.length > 0) {
       try {
-        putInBox(address, heard.map(ended).map(toTry));
+        putInBox(address, tries.map(toTry));
       } catch {
         // The run itself is not hurt. `qadaddy run` sees that there is nothing, and says so.
       }

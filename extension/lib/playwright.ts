@@ -215,7 +215,8 @@ const sendLines = (step: SentStep, plan: Plan, keeps: string[]): string[] =>
         "const response = await sent.catch(reasonOnly);",
       ];
 
-const cleanUpCall = (
+/** A call of the clean-up, as it stands in the test. */
+export const cleanUpCall = (
   planned: PlannedCleanUp,
   plan: Plan,
   cleaning: CleanUpPlan
@@ -236,7 +237,7 @@ const cleanUpCall = (
 
 // An answer that is not JSON reads as null: the error of json() quotes the answer, which can be a token.
 // `shape` is the one of the recorded answer, or null when its fields are not checked.
-const testStep = (
+export const testStep = (
   step: PlannedStep,
   index: number,
   plan: Plan,

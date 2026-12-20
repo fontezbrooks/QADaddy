@@ -1,25 +1,23 @@
-// Pure: the recorded request, its answer and the answer of now as short texts without secrets, for the file that failure-text.ts writes.
+// Pure: the recorded request, its answer and the answer of now as names and kinds, for the file that failure-text.ts writes.
 
-import { parseJson } from "../extension/lib/correlate.ts";
-import { savedEntry } from "../extension/lib/recording.ts";
+import { formFields, parseJson } from "../extension/lib/correlate.ts";
 import type {
+  Entry,
   NamedValue,
   PlannedStep,
-  SavedEntry,
+  Step,
 } from "../extension/lib/types.ts";
-import { bodyOf, headerOf, rawTextOf, sizeOf } from "./answer.ts";
+import { bodyOf, headerOf, sizeOf } from "./answer.ts";
 import type { Answer } from "./answer.ts";
 import type { FieldPath } from "./differences.ts";
 import { statusText } from "./failure-text.ts";
 import type { ShownAnswer } from "./failure-text.ts";
-import type { Hider } from "./hide.ts";
-import type { PlayedCall } from "./sealed.ts";
-import { clip, firstDifference, shortenJson, shortenText } from "./shorten.ts";
+import { addressOf, methodOf, statusOf } from "./masked-plan.ts";
+import { fieldLines, formName, headerKind, kindOf } from "./shapes.ts";
+import type { NameOf } from "./shapes.ts";
 
-// The file is made to be pasted into a chat, so all of it stays at about 25,000 characters. That is 6,000 to 8,000 tokens.
-const MAX_ANSWER = 4000;
-const MAX_REQUEST = 2000;
-const MAX_HEADER = 200;
+// The file is made to be pasted into a chat, so each list in it is short.
+const MAX_LIST = 2500;
 // What an answer says about itself that helps to find a cause.
 const SHOWN_HEADERS = new Set([
   "content-type",
@@ -29,155 +27,145 @@ const SHOWN_HEADERS = new Set([
   "allow",
 ]);
 
-/** An answer of now as an entry, so that the redaction can walk it. */
-export const liveEntry = (call: PlayedCall): SavedEntry => {
-  const saved = savedEntry({
-    request: { method: call.method, url: call.url, headers: [] },
-    response: {
-      status: call.status,
-      headers: call.headers,
-      content: {
-        mimeType: headerOf(call.headers, "content-type"),
-        text: rawTextOf(call),
-      },
-    },
+/** As many of `lines` as fit into `limit`, and how many more there are. */
+export const listed = (lines: string[], limit = MAX_LIST): string[] => {
+  let length = 0;
+  const end = lines.findIndex((line) => {
+    length += line.length + 1;
+    return length > limit;
   });
-  // A recording that is saved has two of the headers. Each of the others can hold a secret too.
-  return { ...saved, response: { ...saved.response, headers: call.headers } };
+  return end === -1
+    ? lines
+    : [...lines.slice(0, end), `… ${lines.length - end} more`];
 };
 
 // ---------- one answer ----------
 
-/** A body without its secrets, as short as `limit` asks. `at` is the place in a text that has to stay. */
-const shownBody = (
+/** What is told of a body: its fields, or its kind. */
+const bodyLines = (
   text: string,
-  limit: number,
-  { keep = [], at = 0 }: { keep?: FieldPath[]; at?: number } = {}
-): Pick<ShownAnswer, "body" | "note"> => {
-  const json = parseJson(text);
-  const whole = json === undefined ? text : JSON.stringify(json, null, 2);
-  const body =
-    json === undefined
-      ? shortenText(text, limit, at)
-      : shortenJson(json, limit, keep);
-  return {
-    body,
-    note:
-      body === whole
-        ? ""
-        : `Shortened: the whole body has ${whole.length.toLocaleString("en-US")} characters. The places with "…" say what is left out.`,
-  };
-};
-
-const pathOf = (url: string): string => {
-  const { pathname, search } = new URL(url);
-  return `${pathname}${search}`;
-};
-const headersOf = (
   headers: NamedValue[],
-  isShown: (name: string) => boolean
-): string[] =>
-  headers
-    .filter(({ name }) => isShown(name.toLowerCase()))
-    .map(({ name, value }) => `${name}: ${clip(value, MAX_HEADER)}`);
+  nameOf: NameOf,
+  keep: FieldPath[] = []
+): string[] => {
+  const json = parseJson(text);
+  if (json !== undefined) {
+    return fieldLines(json, nameOf, keep);
+  }
+  const form = formFields({ headers, body: text });
+  return form === null
+    ? [`the whole answer: ${kindOf(text)}`]
+    : listed(
+        form.fields.map(
+          ({ name, value }) => `${formName(name, nameOf)}: ${kindOf(value)}`
+        )
+      );
+};
 
-/** The headers of an answer. An address in one can hold a session, as a field of the answer can. */
-const answerHeaders = (headers: NamedValue[], hider: Hider): string[] =>
-  headersOf(
-    headers.map(({ name, value }) => ({ name, value: hider.text(value) })),
-    (name) => SHOWN_HEADERS.has(name)
-  );
+/** An address that an answer leads to from the one at `from`. */
+const leadsTo = (location: string, from: string, nameOf: NameOf): string => {
+  if (!URL.canParse(location, from)) {
+    return `{${kindOf(location)}}`;
+  }
+  const to = new URL(location, from);
+  const site = to.origin === new URL(from).origin ? "" : "{another site}";
+  return `${site}${addressOf(to.href, nameOf)}`;
+};
+const answerHeaders = (
+  headers: NamedValue[],
+  url: string,
+  nameOf: NameOf
+): string[] =>
+  headers.flatMap(({ name, value }) => {
+    const known = name.toLowerCase();
+    if (!SHOWN_HEADERS.has(known)) {
+      return [];
+    }
+    const shown =
+      known === "location"
+        ? leadsTo(value, url, nameOf)
+        : headerKind(name, value);
+    return [`${nameOf(name)}: ${shown}`];
+  });
+const leftOut = (size: string): string =>
+  `The body is left out, because it is not JSON, a form or plain text: ${size}.`;
 
 export const ofNow = (
   answer: Answer,
-  hider: Hider,
-  { keep, other }: { keep: FieldPath[]; other: string }
+  nameOf: NameOf,
+  keep: FieldPath[]
 ): ShownAnswer => {
-  const { response } = hider.entry(liveEntry(answer));
+  const called = ({ method, url }: Pick<Answer, "method" | "url">): string =>
+    `${methodOf(method)} ${addressOf(url, nameOf)}`;
   const [first = answer] = answer.hops;
-  const body = bodyOf(answer);
   const head = [
-    `${first.method} ${hider.text(pathOf(first.url))}`,
-    ...answer.hops.map(({ status, headers }) =>
-      hider.text(
-        `${statusText(status)}, sent on to ${headerOf(headers, "location")}`
-      )
+    called(first),
+    ...answer.hops.map(
+      ({ status, headers, url }) =>
+        `${statusText(status)}, sent on to ${leadsTo(headerOf(headers, "location"), url, nameOf)}`
     ),
-    ...(answer.hops.length === 0
-      ? []
-      : [`${answer.method} ${hider.text(pathOf(answer.url))}`]),
+    ...(answer.hops.length === 0 ? [] : [called(answer)]),
     `HTTP ${statusText(answer.status)}`,
-    ...answerHeaders(response.headers, hider),
+    ...answerHeaders(answer.headers, answer.url, nameOf),
   ];
   const cut = answer.isWhole
-    ? ""
-    : "The connection ended in the middle of this answer. Its last word is left out, because it can be a part of a secret.";
+    ? []
+    : ["The connection ended in the middle of this answer."];
+  const body = bodyOf(answer);
   if (body.kind === "empty") {
-    return { head, body: "", note: cut || "It has no body." };
+    return { head, body: [], note: cut[0] ?? "It has no body." };
   }
   if (body.kind === "left out") {
-    // The type itself is text from the server, so it stands in the block only.
-    const type =
-      headerOf(response.headers, "content-type") === ""
-        ? "The server gave no type."
-        : "Its type is the Content-Type above.";
-    return {
-      head,
-      body: "",
-      note: `${cut === "" ? "" : `${cut} `}The body is left out, because it is not JSON, a form or plain text: ${body.size}. ${type}`,
-    };
+    return { head, body: [], note: [...cut, leftOut(body.size)].join(" ") };
   }
-  const text = response.content.text ?? "";
-  const shown = shownBody(text, MAX_ANSWER, {
-    keep,
-    at: firstDifference(text, other),
-  });
   return {
     head,
-    body: shown.body,
-    note: [cut, shown.note].filter(Boolean).join(" "),
+    body: bodyLines(body.text, answer.headers, nameOf, keep),
+    note: cut.join(" "),
   };
 };
 
 const MARKUP = /html|xml|svg|^image|^audio|^video|^font|pdf|octet/iu;
 export const ofRecording = (
-  { response }: SavedEntry,
-  hider: Hider,
-  { keep, other }: { keep: FieldPath[]; other: string }
+  { request, response }: Entry,
+  nameOf: NameOf,
+  keep: FieldPath[]
 ): ShownAnswer => {
-  const { text } = response.content;
+  const status = statusOf(response?.status ?? 0);
+  const headers = response?.headers ?? [];
+  const { text = "", mimeType = "" } = response?.content ?? {};
   const head = [
-    response.status === 0
-      ? "No answer was recorded."
-      : `HTTP ${statusText(response.status)}`,
-    ...answerHeaders(response.headers, hider),
+    status === 0 ? "No answer was recorded." : `HTTP ${statusText(status)}`,
+    ...answerHeaders(headers, request.url, nameOf),
   ];
-  if (text === undefined || text === "") {
-    return { head, body: "", note: "The recording has no body for it." };
+  if (text === "") {
+    return { head, body: [], note: "The recording has no body for it." };
   }
-  if (parseJson(text) === undefined && MARKUP.test(response.content.mimeType)) {
-    return {
-      head,
-      body: "",
-      note: `The body is left out, because it is not JSON, a form or plain text: ${sizeOf(text.length)}.`,
-    };
-  }
-  return {
-    head,
-    ...shownBody(text, MAX_ANSWER, { keep, at: firstDifference(text, other) }),
-  };
+  return parseJson(text) === undefined && MARKUP.test(mimeType)
+    ? { head, body: [], note: leftOut(sizeOf(text.length)) }
+    : { head, body: bodyLines(text, headers, nameOf, keep), note: "" };
 };
 
+/** The recorded request, with those of its headers that the test sends too. */
 export const ofRequest = (
-  { request }: SavedEntry,
-  step: PlannedStep
+  { method, url, headers, body }: Step,
+  planned: PlannedStep,
+  nameOf: NameOf
 ): ShownAnswer => {
-  const sent = new Set(step.headers.map(({ name }) => name.toLowerCase()));
+  const sent = new Set(planned.headers.map(({ name }) => name.toLowerCase()));
+  const lines = body === null ? [] : bodyLines(body, headers, nameOf);
   return {
     head: [
-      `${request.method} ${pathOf(request.url)}`,
-      ...headersOf(request.headers, (name) => sent.has(name)),
+      `${methodOf(method)} ${addressOf(url, nameOf)}`,
+      ...headers
+        .filter(({ name }) => sent.has(name.toLowerCase()))
+        .map(
+          ({ name, value }) => `${nameOf(name)}: ${headerKind(name, value)}`
+        ),
     ],
-    ...shownBody(request.postData?.text ?? "", MAX_REQUEST),
+    body: lines.map((line) =>
+      line.replace(/^the whole answer(?=:)/u, "the whole body")
+    ),
+    note: "",
   };
 };

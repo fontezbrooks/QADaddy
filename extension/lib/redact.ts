@@ -66,7 +66,7 @@ const cleanSecret = (
     ? visit.secretNumber(value, about)
     : visit.secret(value, about);
 
-/** A JSON value with each string and number given to `clean(value, path)`, and each field name to `visit.name`. */
+/** A JSON value with each string and number given to `clean(value, path)`, and each field name to `visit.known`. */
 const mapJson = (
   value: Json,
   visit: Visit,
@@ -81,7 +81,7 @@ const mapJson = (
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
-        visit.name(key),
+        visit.known(key),
         mapJson(item, visit, clean, [...path, key]),
       ])
     );
@@ -133,7 +133,7 @@ const cleanUrl = (
       }
       at += 1;
       const name = groupOf(PARAMETER, parameter, 1);
-      return `${visit.name(name)}${recode(groupOf(PARAMETER, parameter, 2), decodeQuery, encodePercent, fieldCleaner(name, isField(at), visit))}`;
+      return `${visit.known(name)}${recode(groupOf(PARAMETER, parameter, 2), decodeQuery, encodePercent, fieldCleaner(name, isField(at), visit))}`;
     })
     .join("&");
   return `${origin}${path}${search === "" ? "" : `?${query}`}`;
@@ -264,17 +264,15 @@ const cleanAnswer = (text: string, visit: Visit): string => {
 };
 
 /** A saved entry (from recording.ts) with all its text walked by `visit`. */
-export const cleanEntry = (entry: SavedEntry, visit: Visit): SavedEntry => {
+const cleanEntry = (
+  entry: SavedEntry,
+  index: number,
+  fieldKeys: Set<string>,
+  visit: Visit
+): SavedEntry => {
   const { request, response } = entry;
-  const step = entryToStep(entry);
-  // Without the links: a linked password or token is a secret here too. The address of a sign-in (`optional`) is not.
-  const fieldKeys = new Set(
-    secretFields([step], [])
-      .filter(({ optional }) => !optional)
-      .map(({ key }) => key)
-  );
   const isField: IsField = (where, at) =>
-    fieldKeys.has(`0:${where}:${JSON.stringify(at)}`);
+    fieldKeys.has(`${index}:${where}:${JSON.stringify(at)}`);
   const clean = (header: NamedValue): NamedValue => cleanHeader(header, visit);
   return {
     ...entry,
@@ -287,7 +285,7 @@ export const cleanEntry = (entry: SavedEntry, visit: Visit): SavedEntry => {
             postData: {
               ...request.postData,
               text: cleanRequestBody(
-                step,
+                entryToStep(entry),
                 request.postData.text,
                 visit,
                 isField
@@ -362,7 +360,7 @@ const cleanAction = (action: Action, visit: Visit): Action => ({
 // ---------- the two visits ----------
 
 // Digits are one secret whether an answer gives them as a number or as text. A short number is not its text: "1" is no password because 1 is.
-export const keyOf = (value: string | number): string | number =>
+const keyOf = (value: string | number): string | number =>
   DIGITS.test(String(value)) ? String(value) : value;
 
 /**
@@ -388,12 +386,6 @@ const noting = (
     });
     return value;
   };
-  const known = (value: string): string => {
-    for (const [token] of value.matchAll(JWTS)) {
-      note(token);
-    }
-    return value;
-  };
   return {
     secret: note,
     secretNumber: note,
@@ -408,8 +400,12 @@ const noting = (
       }
       return value;
     },
-    known,
-    name: known,
+    known: (value) => {
+      for (const [token] of value.matchAll(JWTS)) {
+        note(token);
+      }
+      return value;
+    },
     knownNumber: (value) => value,
   };
 };
@@ -511,14 +507,7 @@ const replacing = (
     const found = standIns.get(keyOf(value));
     return found === undefined ? knownNumber(value) : numberFor(value, found);
   };
-  return {
-    secret,
-    secretNumber,
-    cookie: secret,
-    known,
-    name: known,
-    knownNumber,
-  };
+  return { secret, secretNumber, cookie: secret, known, knownNumber };
 };
 
 // The id-like values of an answer that are a part of a secret: the session id inside a signed cookie.
@@ -544,38 +533,9 @@ const partsOfSecrets = (
 };
 
 /**
- * The secrets of `entries` and `actions`, and those that were `typed`. A value in `stays` is none when only its name in an answer says so.
- * What counts as a secret is written in extension/README.md.
- */
-export const secretsOf = (
-  entries: SavedEntry[],
-  {
-    stays = new Set(),
-    actions = [],
-    typed = [],
-  }: { stays?: Set<string>; actions?: Action[]; typed?: string[] } = {}
-): Map<string | number, Secret> => {
-  const notes = new Map<string | number, Secret>();
-  const visit = noting(notes, stays);
-  for (const entry of entries) {
-    cleanEntry(entry, visit);
-  }
-  for (const value of typed) {
-    visit.secret(value, { isTyped: true });
-  }
-  for (const action of actions) {
-    cleanAction(action, visit);
-  }
-  for (const part of partsOfSecrets(entries, notes)) {
-    visit.secret(part, { isWeak: true });
-  }
-  return notes;
-};
-
-/**
  * `entries` (as recording.ts writes them) and `actions` (as actions.ts saves them) with a stand-in for each secret, and
  * `removed`, how many secrets that were. `typed` are the secrets that were typed: the actions no longer hold them, but
- * another one can repeat them.
+ * another one can repeat them. What counts as a secret is written in extension/README.md.
  */
 export const removeSecrets = (
   entries: SavedEntry[],
@@ -587,7 +547,28 @@ export const removeSecrets = (
   const stays = new Set(
     hardCoded(unlinked, steps, links).map(({ value }) => value)
   );
-  const notes = secretsOf(entries, { stays, actions, typed });
+  // Without the links: a linked password or token is a secret here too. The address of a sign-in (`optional`) is not.
+  const fieldKeys = new Set(
+    secretFields(steps, [])
+      .filter(({ optional }) => !optional)
+      .map(({ key }) => key)
+  );
+
+  const notes = new Map<string | number, Secret>();
+  const visit = noting(notes, stays);
+  for (const [index, entry] of entries.entries()) {
+    cleanEntry(entry, index, fieldKeys, visit);
+  }
+  for (const value of typed) {
+    visit.secret(value, { isTyped: true });
+  }
+  for (const action of actions) {
+    cleanAction(action, visit);
+  }
+  for (const part of partsOfSecrets(entries, notes)) {
+    visit.secret(part, { isWeak: true });
+  }
+
   const standIns = new Map(
     [...notes].map(
       (
@@ -602,7 +583,9 @@ export const removeSecrets = (
   const replaced = new Set<string | number>();
   const replacer = replacing(standIns, (secret) => replaced.add(secret));
   const cleaned = {
-    entries: entries.map((entry) => cleanEntry(entry, replacer)),
+    entries: entries.map((entry, index) =>
+      cleanEntry(entry, index, fieldKeys, replacer)
+    ),
     actions: actions.map((action) => cleanAction(action, replacer)),
   };
   return { ...cleaned, removed: replaced.size };

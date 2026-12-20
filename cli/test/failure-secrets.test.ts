@@ -9,10 +9,10 @@ import { test } from "node:test";
 import { buildPlan } from "../../extension/lib/codegen.ts";
 import { chainOf, fromHar } from "../../extension/lib/recording.ts";
 import type { Entry } from "../../extension/lib/types.ts";
+import { ORDINARY_WORDS } from "../../extension/lib/words.ts";
 import { harEntry, jwt } from "../../extension/test/helpers.ts";
 import type { EntryMore } from "../../extension/test/helpers.ts";
 import { writeFailures } from "../failure.ts";
-import { ORDINARY_WORDS } from "../words.ts";
 import {
   API,
   CHAIN,

@@ -25,8 +25,6 @@ import {
   GENERATORS,
   browserTest,
   chainOf,
-  fromHar,
-  mocksOf,
   refusalTest,
   tickedValues,
   usedCleanUps,
@@ -44,13 +42,15 @@ import { MADE as MADE_FAILURE } from "./failure-text.ts";
 import { writeFailures } from "./failure.ts";
 import { pictureRun } from "./pictures.ts";
 import type { PictureRun } from "./pictures.ts";
+import { printMocks, printOpenApi } from "./print.ts";
+import { fromFile, sayLines } from "./read.ts";
 import { BOX, makeBox } from "./sealed.ts";
 import type { Box } from "./sealed.ts";
 import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
 const USAGE =
-  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals|mocks] [--visual] [--accessibility], or qadaddy run [--browser [--visual] [--accessibility [--accept-problems]]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
+  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals|mocks] [--visual] [--accessibility], or qadaddy generate <file...> --format openapi, or qadaddy run [--browser [--visual] [--accessibility [--accept-problems]]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
 const HELP = `${USAGE}
 
   run               sends the recorded calls as API tests
@@ -70,6 +70,9 @@ const HELP = `${USAGE}
                     and make real records, so use a test system only.
     --format mocks  prints a file that the routeFromHAR() of Playwright answers calls from, so a test of a page runs without its API.
                     It holds the recorded answers of the kept origins, and never a secret that was found. A call that cannot be in it is named.
+    --format openapi prints a first draft of the OpenAPI description of the API, from one or more recordings of it, with links for the ids
+                    that go from one call into the next. It holds no value that was recorded. The names of fields and the fixed parts of the
+                    addresses are in it.
   ci                writes a workflow for GitHub Actions that runs the recordings on each push and once a day. It sends nothing,
                     and it never writes over a file. Each run makes real records, so use a test system only.
 
@@ -83,11 +86,6 @@ const RESULTS = "results";
 // The first words of each file `run` writes. Only a file that starts with them is removed or written over.
 const MADE = '// Made by "qadaddy run"';
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-const FILE_ERRORS: Record<string, string> = {
-  ENOENT: "There is no such file.",
-  EISDIR: "This is a folder, not a file.",
-  EACCES: "This file may not be read.",
-};
 
 type Format = keyof typeof GENERATORS | "browser" | "refusals";
 const isFormat = (format: string): format is Format =>
@@ -155,22 +153,6 @@ const scriptOf = (
   };
 };
 
-/** What `make` gives for the recording in a file. Throws an Error that names the file. */
-const fromFile = <Made>(
-  file: string,
-  make: (recording: Recording) => Made
-): Made => {
-  try {
-    // TextDecoder drops a byte order mark, as the panel does.
-    return make(fromHar(new TextDecoder().decode(readFileSync(file))));
-  } catch (error) {
-    throw new Error(
-      `${file}: ${FILE_ERRORS[codeOf(error)] ?? messageOf(error)}`,
-      { cause: error }
-    );
-  }
-};
-
 /** The script of the recording in a file. */
 const readScript = (
   file: string,
@@ -183,15 +165,6 @@ const readScript = (
     addresses: addressesOf(recording),
     recording,
   }));
-
-/** Says lines on stderr. A recorded name or the name of a file starts no line of its own. */
-const sayLines = (lines: string[]): void => {
-  for (const line of lines) {
-    console.error(
-      `qadaddy: ${line.replaceAll(/[\p{Cc}\u2028\u2029]+/gu, " ")}`
-    );
-  }
-};
 
 /** Says on stderr which marks for clean-up have no effect, so that nobody counts on them. */
 const sayCleanUp = (
@@ -227,18 +200,6 @@ const checkExtras = (
 
 // ---------- generate ----------
 
-/** Prints the file of mocks of a recording, and names on stderr what is not in it. */
-const printMocks = (file: string): void => {
-  const { text, count, leftOut } = fromFile(file, mocksOf);
-  sayLines(leftOut.map((call) => `${file}: Not in the mocks: ${call}`));
-  if (count === 0) {
-    throw new Error(
-      `${file}: No mocks: there is no call with an answer that Playwright can give.`
-    );
-  }
-  process.stdout.write(text);
-};
-
 const generate = (args: string[]): void => {
   const { values, positionals } = parseArgs({
     args,
@@ -249,25 +210,30 @@ const generate = (args: string[]): void => {
       accessibility: { type: "boolean", default: false },
     },
   });
+  const { format } = values;
   const [file] = positionals;
-  if (file === undefined || positionals.length !== 1) {
+  if (file === undefined || (positionals.length > 1 && format !== "openapi")) {
     throw new Error(USAGE);
   }
-  if (values.format !== "mocks" && !isFormat(values.format)) {
+  if (format !== "mocks" && format !== "openapi" && !isFormat(format)) {
     throw new Error(
-      `Unknown format "${values.format}". Use playwright, typescript, bash, k6, browser, refusals or mocks.`
+      `Unknown format "${format}". Use playwright, typescript, bash, k6, browser, refusals, mocks or openapi.`
     );
   }
-  checkExtras(values, values.format === "browser", "--format browser");
-  if (values.format === "mocks") {
+  checkExtras(values, format === "browser", "--format browser");
+  if (format === "openapi") {
+    printOpenApi(positionals);
+    return;
+  }
+  if (format === "mocks") {
     printMocks(file);
     return;
   }
-  const { text, recording } = readScript(file, values.format, undefined, {
+  const { text, recording } = readScript(file, format, undefined, {
     isVisual: values.visual,
     accessibility: values.accessibility ? {} : undefined,
   });
-  sayCleanUp(file, recording, values.format);
+  sayCleanUp(file, recording, format);
   process.stdout.write(text);
 };
 

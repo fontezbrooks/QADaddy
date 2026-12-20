@@ -1,6 +1,6 @@
 # What QADaddy writes
 
-Choose one of the six above the script in the panel. [Mocks](#as-mocks-for-a-page-test) have a button of their own, beside **Save**. The [steps in the README](../.github/README.md#use) lead there.
+Choose one of the six above the script in the panel. [Mocks](#as-mocks-for-a-page-test) and the [draft of an OpenAPI file](#as-a-draft-of-an-openapi-file) have buttons of their own, beside **Save**. The [steps in the README](../.github/README.md#use) lead there.
 
 ## As a script: TypeScript or bash
 
@@ -256,6 +256,48 @@ test("the page shows the recorded rooms", async ({ page }) => {
 - **Names, email addresses and all else that the API answered stay in the file.** Record with a test account, and look through the file before you commit it. The secrets that QADaddy finds are never in it, also with **Redact secrets** off.
 
 A call that cannot be answered is not in the file. The panel names it under the buttons and the command names it on stderr, each with the reason: a sign-in, because its password is not in the file, a picture, or an answer that Chrome did not deliver. [All the rules](../extension/README.md#the-mocks).
+
+## As a draft of an OpenAPI file
+
+Click **Stop recording**, then **Export OpenAPI**. Chrome downloads `localhost-3000.openapi.json`, a first description of the API in OpenAPI 3.1: the addresses, what each call sends and answers, and the statuses that came. The command line makes one file from several recordings, and their order does not matter:
+
+```sh
+npx qadaddy generate recordings/*.har.json --format openapi > rooms.openapi.json
+```
+
+**When another tool is enough:** if you need only the draft, the free [`mitmproxy2swagger`](https://github.com/alufers/mitmproxy2swagger) makes one from a HAR file too. This one has the **links** as well: which value of which answer goes into which later call.
+
+```json
+"links": {
+  "getApiRoomsByRoomIdInvitesByInviteId": {
+    "operationId": "getApiRoomsByRoomIdInvitesByInviteId",
+    "parameters": {
+      "path.inviteId": "$response.body#/data/id",
+      "path.roomId": "$request.path.roomId"
+    }
+  }
+}
+```
+
+[Schemathesis](https://schemathesis.readthedocs.io/) follows them when it tests the API, so it asks for records that are there. It finds links by itself too when the names fit, such as `id` and `roomId`. The recorded ones help where no name says it: on the demo site no write got through without them, because no name leads from the answer with the CSRF token to the header that needs it.
+
+```sh
+schemathesis run rooms.openapi.json --url http://localhost:3000 --phases stateful -H "Cookie: $MY_TEST_COOKIE"
+```
+
+**Use a test system only.** Schemathesis sends hundreds of calls, also each recorded `DELETE`. Many of its first findings say only that the draft does not have a status yet, such as a 400.
+
+**What is in the file, and what is not:**
+
+- **No recorded value:** no example, no id, no token, no header value and no text of an answer. Only their kinds, such as `string`.
+- **Names are in it:** the addresses of the servers, the fixed parts of the paths, and the names of fields, query parameters, headers and cookies. Read them before you share the file.
+- **A part of a path that is a value becomes a parameter:** `/api/rooms/3f2a…` is `/api/rooms/{roomId}`. A part stays only when it is made of ordinary words, or when the recording shows that it is fixed. When in doubt it becomes a parameter, and the panel and the command name its place. Correct those by hand. More recordings of the same API leave fewer doubts.
+- **An id that is an ordinary word can stay,** such as `grace` in `/users/grace`, when no answer names a record like that. Look for such names.
+- **A field is required** when it was there every time. One recording does not prove that it always is.
+- **Sign-in:** a call is marked as open only when it worked without a sign-in, and as closed only when it was refused without one and worked with it. For the others the description of the call says what was seen.
+- **Not in it, and named with the reason:** GraphQL, the Server Actions of Next.js, and a call that got no answer. An id that a later call sends inside its body is named too: OpenAPI has no link for a field of a body.
+
+[All the rules](../extension/README.md#the-openapi-draft).
 
 ## See which click made which call
 

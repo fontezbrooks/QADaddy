@@ -47,6 +47,7 @@ import {
   withMark,
 } from "./panel-clean-up.ts";
 import { exportMocks } from "./panel-mocks.ts";
+import { exportOpenApi } from "./panel-openapi.ts";
 import {
   ui,
   el,
@@ -567,6 +568,7 @@ const render = (): void => {
   const isBusy = state.isRecording || state.isFinishing;
   ui.save.disabled = isBusy || steps.length + state.actions.length === 0;
   ui.exportMocks.disabled = isBusy || steps.length === 0;
+  ui.exportOpenApi.disabled = ui.exportMocks.disabled;
   ui.open.disabled = state.isRecording;
   ui.saved.textContent = state.saved.text;
   ui.saved.className = state.saved.isError ? "error" : "";
@@ -735,6 +737,9 @@ ui.clear.addEventListener("click", clearRecording);
 ui.save.addEventListener("click", saveRecording);
 ui.exportMocks.addEventListener("click", () =>
   setState({ saved: exportMocks(currentRecording()) })
+);
+ui.exportOpenApi.addEventListener("click", () =>
+  setState({ saved: exportOpenApi(currentRecording()) })
 );
 ui.open.addEventListener("click", () => ui.file.click());
 ui.file.addEventListener("change", openRecording);

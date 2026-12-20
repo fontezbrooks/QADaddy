@@ -23,7 +23,11 @@ import { entryToStep, originOf, selectEntries } from "./har.ts";
 import { generateK6 } from "./k6.ts";
 import { generateMocks } from "./mocks.ts";
 import type { Mocks } from "./mocks.ts";
+import { secretFinder } from "./openapi-names.ts";
+import { generateOpenApi } from "./openapi.ts";
+import type { ApiDraft } from "./openapi.ts";
 import { generatePlaywright } from "./playwright.ts";
+import type { Secret } from "./redact-text.ts";
 import { removeSecrets } from "./redact.ts";
 import { generateRefusalTest } from "./refusal-test.ts";
 import type { RefusalTest } from "./refusal-test.ts";
@@ -244,6 +248,7 @@ const savedParts = (
   actions: Action[];
   removed: number;
   typed: string[];
+  secrets: Map<string | number, Secret>;
 } => {
   const { kept, steps, activeLinks } = chainOf(recording);
   const entries = kept.map(savedEntry);
@@ -252,7 +257,7 @@ const savedParts = (
   // A file that was cleaned before is written as it is. It can still hold what a script needs.
   const typed = typedSecrets(recording.actions ?? [], named);
   if (!redact || (recording.isCleaned && isForScript)) {
-    return { kept, entries, actions, removed: 0, typed };
+    return { kept, entries, actions, removed: 0, typed, secrets: new Map() };
   }
   return {
     kept,
@@ -369,6 +374,25 @@ export const mocksOf = (recording: Recording): Mocks => {
     isForScript: false,
   });
   return generateMocks(kept, entries, recording.origins);
+};
+
+/**
+ * A draft of the OpenAPI description of the API in some recordings, see openapi.ts. It holds no value, and the secrets are taken out before: in a
+ * path or in a name one could look like an ordinary word.
+ */
+export const openApiOf = (recordings: Recording[]): ApiDraft => {
+  const cleaned = recordings.map((recording) => {
+    const { entries, secrets } = savedParts(
+      { ...recording, origins: [] },
+      true,
+      { isForScript: false }
+    );
+    return { chain: chainOf({ ...recording, entries }), secrets: [...secrets] };
+  });
+  return generateOpenApi(
+    cleaned.map(({ chain }) => chain),
+    secretFinder(cleaned.flatMap(({ secrets }) => secrets))
+  );
 };
 
 // ---------- opening ----------

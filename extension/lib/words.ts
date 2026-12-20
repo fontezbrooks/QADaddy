@@ -1,5 +1,5 @@
-// The words that a name may have to be shown in the file for an AI tool, see shapes.ts. Each of them says nothing about a person or a site,
-// because many sites use it: it stands in names of fields, parameters and paths of at least 5 of 701 providers of public APIs (3 letters: 8,
+// The words that a name may have to be shown in the file for an AI tool, see cli/shapes.ts, and that a part of a path has to have to stay
+// in the description of an API, see openapi-paths.ts. Each of them says nothing about a person or a site, because many sites use it: it stands in names of fields, parameters and paths of at least 5 of 701 providers of public APIs (3 letters: 8,
 // 2 letters: 20), or in a registered HTTP header. First names and common passwords that fewer than 10 providers use are left out.
 // Counted in the openapi-directory of APIs.guru (CC0 1.0), commit f04b8d0. Headers: the field name registry of IANA.
 
@@ -249,3 +249,28 @@ xmlhttprequest xsrf yaml year yearly years yield your youtube zero zip zipcode z
 
 /** In small letters, some with a number at their end, such as `line1`. */
 export const ORDINARY_WORDS = new Set(LIST.trim().split(/\s+/u));
+
+const WORD = /[A-Z]+(?![a-z])\d*|[A-Z]?[a-z]+\d*/gu;
+// "assetIDs" is "asset" and "IDs".
+const PLURAL = /(?<first>[A-Z])(?<rest>[A-Z]+)s(?![a-z])/gu;
+// The words of a name, each written as 0, and the signs that can join them.
+const JOINED = /^[$@]?_{0,2}0(?:[-_.]?0)*$/u;
+// Twelve ordinary words can be somebody's passphrase.
+const MAX_WORDS = 6;
+
+/** True for a name that says nothing about a person or a site, because each of its words stands in the names of many of them. */
+export const isOrdinary = (name: string): boolean => {
+  const plain = name
+    .replace(/^x-/iu, "")
+    .replaceAll("OAuth", "Oauth")
+    .replaceAll(
+      PLURAL,
+      (_, first: string, rest: string) => `${first}${rest.toLowerCase()}s`
+    );
+  const words = plain.match(WORD) ?? [];
+  return (
+    words.length <= MAX_WORDS &&
+    JOINED.test(plain.replaceAll(WORD, "0")) &&
+    words.every((word) => ORDINARY_WORDS.has(word.toLowerCase()))
+  );
+};

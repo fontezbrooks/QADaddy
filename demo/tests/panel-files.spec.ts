@@ -161,7 +161,7 @@ test(
     await withPanel([], async (page) => {
       const [saveButton, openButton] = [
         page.getByRole("button", { name: "Save" }),
-        page.getByRole("button", { name: "Open" }),
+        page.getByRole("button", { name: "Open", exact: true }),
       ];
       assert.equal(await saveButton.isDisabled(), true, "an empty list");
       assert.equal(await openButton.isDisabled(), false);

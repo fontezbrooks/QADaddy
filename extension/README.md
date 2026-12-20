@@ -53,6 +53,7 @@ Run it again: you get a second clock and a second room with new ids.
 | Start / Stop recording | Start clears the previous recording. |
 | Save | Downloads the requests in the list as a HAR file, without the secrets while **Redact secrets** is on. Off while recording, when the list is empty, and after Stop until the last click has arrived, which takes a moment when a page is loading. See [Saved recordings](#saved-recordings). |
 | Export mocks | Downloads the answers of the requests in the list, for a Playwright test of a page. Never with the secrets it finds. Off while recording and when the list has no request. See [The mocks](#the-mocks). |
+| Export OpenAPI | Downloads a first description of the API from the requests in the list, without any recorded value. Off while recording and when the list has no request. See [The OpenAPI draft](#the-openapi-draft). |
 | Open | Loads a saved recording, or a HAR of another tool, in place of what is in the panel. Off while recording. |
 | `×` next to a request | Leaves that request out of the script, for example the page's list refreshes. |
 | "Chrome did not deliver its response body" | The page moved on right after the call, so Chrome dropped the answer. The call is replayed, but no later step can take a value from it. |
@@ -478,6 +479,19 @@ A HAR file with the recorded answers, for the `routeFromHAR()` of Playwright 1.5
 - **Secrets** are taken out [as in a saved file](#what-is-removed), also with **Redact secrets** off, also when a script would need them, and also from a file that was cleaned before. A page that gets a stand-in, such as a CSRF token, sends it back, so later calls with it in the address or the body are answered too.
 - **Not in it, and named with the reason:** a call that sent a secret which no earlier answer in the file gives, such as a sign-in. A call without an answer, or whose answer Chrome did not deliver. An answer that is no text: no secret can be looked for in it. A `POST` whose body the recording does not have, or whose JSON is not written as `JSON.stringify` writes it. A redirect whose end is not in the recording. The Server Actions and page fetches of Next.js.
 
+## The OpenAPI draft
+
+A JSON file in OpenAPI 3.1. What it is for is in [docs/outputs.md](../docs/outputs.md#as-a-draft-of-an-openapi-file). The secrets are taken out [as in a saved file](#what-is-removed) before anything is read, so a cleaned file gives the same draft as the recording. The same recordings give the same file, in any order.
+
+- **A part of a path is a value** when a ticked link leads to it, when it looks like an id or is a number, or when an answer or a request has it as the `id`, `key`, `name`, `slug` or user name of a record and a noun stands before it.
+- **It is fixed** when it is made of [ordinary words](lib/words.ts). An unusual word is also fixed when no noun stands before it, and it is in the names of the API's own fields, or an id follows it, or its answer is a list. What one call proves holds for all calls with the same start.
+- **Anything else is in doubt:** a parameter, named by its place. A parameter has the name of the noun before it: `roomId`, and `roomId2` when that one is taken.
+- **Kinds:** each kind that was seen, so `null` and a text give both. An object whose keys are ids, dates or the names of its records has `additionalProperties`, and the keys are not in the file. Parameters and form fields are texts. Below 20 levels nothing is described.
+- **Links** are the ticked ones into a path, a query parameter or a header. They stand under the status of the answer that gave the value. An id that both addresses have goes along as `$request.path`. A link into a body, or into the sign-in, has no place in OpenAPI and is named.
+- **Sign-in:** an open call has `security: []`. It needs a 2xx without any cookie, token or key, in a recording that shows cookies or tokens elsewhere: Chrome takes them out of a HAR that it exports. A closed one was refused with 401 without a sign-in, and worked with exactly one kind.
+- **A name with a found secret in it** is not in the file, also when it has other capital letters: of a header, a cookie, a parameter, a field, a server or a type. It can be a secret of any recording of the file. A secret with fewer than 12 signs is found only as a whole word of the name, and not when it is an ordinary word.
+- **Two servers:** each path names its own. A path that both have is described once, and named.
+
 ## How links are found
 
 For every request, the recorder looks at each URL path segment, each query parameter value, each field of a JSON body, each field of a form-encoded or multipart body, and each request header except `Cookie`, `Origin`, `Referer`, `Host` and `Content-Length`. If an earlier response's JSON holds exactly the same value, that is a link. For a header such as `Authorization: Bearer abc123def456`, the part after the scheme word is compared, and the script puts the word back. When several earlier responses hold it, the earliest one wins, because that is the step that created it.
@@ -520,7 +534,7 @@ The same command runs the panel's own tests (`demo/tests/panel*.spec.ts`) and th
 Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` file for each `.ts` file, with the other three as they are.
 
 - `manifest.json`, `devtools.html`, `devtools.ts`: register the DevTools panel
-- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`. `panel-parts.ts` holds the elements of the page and the small parts of it, `panel-clean-up.ts` the mark on a `DELETE`, and `panel-mocks.ts` the button for the mocks
+- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`. `panel-parts.ts` holds the elements of the page and the small parts of it, `panel-clean-up.ts` the mark on a `DELETE`, `panel-mocks.ts` the button for the mocks, and `panel-openapi.ts` the one for the OpenAPI draft
 - `lib/recording.ts`: from a recording to its steps, links and scripts, and to and from a HAR file
 - `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again (`lib/recorder-locators.ts`) and for what an element is and how it is named (`lib/recorder-elements.ts`). The only code that runs there
 - `lib/actions.ts`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
@@ -533,6 +547,8 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/codegen.ts`, `lib/bash.ts`: write the TypeScript script and the bash script, with `lib/shell.ts` (quoting for bash)
 - `lib/k6.ts`: writes the load test
 - `lib/mocks.ts`: writes the mocks, and says which calls cannot be in them
+- `lib/openapi.ts`: writes the OpenAPI draft, with `lib/openapi-calls.ts` (what is read from each call, and which cannot be described), `lib/openapi-paths.ts` (which parts of a path are parameters), `lib/openapi-schema.ts` (the kinds of the fields), `lib/openapi-links.ts` (the links), `lib/openapi-names.ts` (which names have a secret in them) and `lib/openapi-sign-in.ts` (what is proven of the sign-in)
+- `lib/words.ts`: the ordinary words of an API. A name that is made of them can be shown
 - `lib/clean-up.ts`: which `DELETE` calls can run as clean-up, and why the others cannot, with `lib/clean-up-plan.ts` (what each needs from the answers of the run), `lib/clean-up-code.ts` (the clean-up of the TypeScript script, the Playwright test and the load test) and `lib/clean-up-bash.ts` (the one of the bash script)
 - `lib/calls.ts`: which recorded calls are equal, and how the browser test tells calls with one name apart
 - `lib/records.ts`: the variables of the browser test for records that were there before

@@ -609,6 +609,8 @@ test("the written tests pass a strict type check", { skip }, async () => {
         },
       ]
     ),
+    testOf([], [click(2, "Save")], true),
+    testOf([entry(3, "POST", "/api/r", {})], [typed, click(2.9, "Go")], true),
   ];
   for (const [index, text] of texts.entries()) {
     writeFileSync(path.join(folder, `clicks-${index}.spec.ts`), text);

@@ -10,7 +10,7 @@ import { get, listOf, parse, recordOf } from "../../extension/test/helpers.ts";
 import { FIXTURES, makeProject, cli, write, saved, clicked } from "./tool.ts";
 
 const USAGE =
-  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|k6\|browser\|refusals\], or qadaddy run \[--browser\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\], or qadaddy ci <file\.\.\.>\n$/u;
+  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|k6\|browser\|refusals\] \[--visual\], or qadaddy run \[--browser \[--visual\]\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\], or qadaddy ci <file\.\.\.>\n$/u;
 /** A recording of step 1, when the clicks had no locators yet. */
 const withoutLocators = (): string => {
   const log = recordOf(get(parse(clicked()), "log"), "the log");
@@ -151,6 +151,35 @@ const WRONG: Wrong[] = [
       "u"
     ),
   ]),
+  ...[[], ["--refusals"], ["--twice"]].map((other): Wrong => [
+    `run with --visual and ${other[0] ?? "no --browser"}`,
+    ["run", "--visual", ...other, "clicks.har.json"],
+    /^qadaddy: --visual compares pictures of the pages, so it goes with --browser only\.\n$/u,
+  ]),
+  ...["playwright", "typescript", "bash", "k6", "refusals"].map(
+    (format): Wrong => [
+      `generate with --visual and --format ${format}`,
+      ["generate", "--visual", "--format", format, "clicks.har.json"],
+      /^qadaddy: --visual compares pictures of the pages, so it goes with --format browser only\.\n$/u,
+    ]
+  ),
+  [
+    "generate with --visual and no format",
+    ["generate", "--visual", "clicks.har.json"],
+    /^qadaddy: --visual compares pictures/u,
+  ],
+  ...[["--browser=opera"], ["--browser", "opera"], ["--browser"]].map(
+    (option): Wrong => [
+      `run --visual in a browser that Playwright does not have: ${option.join(" ")}`,
+      ["run", "--browser", "--visual", "clicks.har.json", "--", ...option],
+      /^qadaddy: Use --browser with chromium, firefox, webkit or all\.\n$/u,
+    ]
+  ),
+  [
+    "run --visual: a path with a word that Playwright would fill in",
+    ["run", "--browser", "--visual", "{platform}/clicks.har.json"],
+    /^qadaddy: \{platform\}\/clicks\.har\.json: Playwright would replace \{platform\} in the path of the pictures\. Rename it\.\n$/u,
+  ],
   ["run --twice without a file", ["run", "--twice"], USAGE],
   [
     "run --twice: a wrong file after a good one",
@@ -234,6 +263,7 @@ for (const [reason, args, message] of WRONG) {
       "not.har.json": "hello",
       "clicks.har.json": clicked(),
       "folder/clicks.har.json": clicked(),
+      "{platform}/clicks.har.json": clicked(),
       "old.har.json": withoutLocators(),
       "open.har.json": saved({
         entries: fromHar(saved()).entries.filter(({ request }) =>

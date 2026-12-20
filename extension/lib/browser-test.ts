@@ -11,6 +11,12 @@ import {
 } from "./browser-helpers.ts";
 import type { Parts } from "./browser-helpers.ts";
 import {
+  PICTURE_S,
+  PICTURES_NOTE,
+  pictureLines,
+  picturesOf,
+} from "./browser-pictures.ts";
+import {
   isFrame,
   isOpen,
   itemAt,
@@ -534,6 +540,7 @@ export interface BrowserTest {
   calls: number[];
   needed: string[];
   addresses: Pick<PlannedBase, "name" | "origin">[];
+  pictures: string[];
 }
 const noTest = (text: string): BrowserTest => ({
   text,
@@ -543,6 +550,7 @@ const noTest = (text: string): BrowserTest => ({
   calls: [],
   needed: [],
   addresses: [],
+  pictures: [],
 });
 
 // The session is older than the recording: a cookie or a token was sent that no answer had given, and no password was typed.
@@ -588,7 +596,7 @@ const introLines = (
   done: number,
   checked: number,
   run: HowToRun,
-  note: string,
+  notes: string[],
   notChecked: Reason[]
 ): string[] => {
   const calls =
@@ -604,14 +612,14 @@ const introLines = (
       : [
           `Not checked: ${notChecked.length} of the ${notChecked.length + checked} recorded calls. ${countedReasons(notChecked)}.`,
         ]),
-    ...(note === "" ? [] : [note]),
+    ...notes.filter((note) => note !== ""),
   ].map((line) => `// ${line}`);
 };
 
 /**
  * One @playwright/test test that repeats `actions` (as saved, with their secrets named) in a real browser, as `text`. `kept`
  * are the recorded entries of `steps`. `run` is how to run it, or null when there is no test, `note` what the panel should
- * say about it, `checked` the number of calls it checks, `calls` their places in `steps`, `needed` the variables it cannot run without, and `addresses` those that can change an address, with the recorded one. No typed secret is in the test: each is read from the environment. `typedSecrets` are those that the calls can still hold.
+ * say about it, `checked` the number of calls it checks, `calls` their places in `steps`, `needed` the variables it cannot run without, and `addresses` those that can change an address, with the recorded one, and `pictures` the names of its pictures. No typed secret is in the test: each is read from the environment. `typedSecrets` are those that the calls can still hold.
  * `again` is the command line that made the test, when one did.
  */
 export const generateBrowserTest = ({
@@ -622,9 +630,11 @@ export const generateBrowserTest = ({
   skipFields = [],
   typedSecrets,
   again,
+  isVisual = false,
 }: TestInput & {
   skipFields?: string[];
   again?: string | undefined;
+  isVisual?: boolean;
 }): BrowserTest => {
   const done = recorded.filter((action) => !isOpen(action) && !isFrame(action));
   if (done.length === 0) {
@@ -705,7 +715,11 @@ export const generateBrowserTest = ({
     hasCalls: checked.length > 0,
     hasRecords: plan.records.length > 0,
     hasNewIds: plan.given.size > 0,
+    hasPictures: isVisual,
   };
+  const pictures = isVisual ? picturesOf(actions, plan.leads) : [];
+  // What the test is given, so that no picture shows it.
+  const covered = [...plan.secrets, ...plan.records].map(({ name }) => name);
 
   const note = isSignedInBefore(steps, links, actions) ? SIGNED_OUT : "";
   const run = {
@@ -714,8 +728,14 @@ export const generateBrowserTest = ({
     command: runCommand("browser", plan, true, null, { again }),
   };
   const lines = [
-    ...introLines(done.length, checked.length, run, note, plan.notChecked),
-    `import { ${["test", "expect", ...typesOf(parts).map((name) => `type ${name}`)].filter((name) => name !== "expect" || checked.length > 0).join(", ")} } from '@playwright/test';`,
+    ...introLines(
+      done.length,
+      checked.length,
+      run,
+      [isVisual ? PICTURES_NOTE : "", note],
+      plan.notChecked
+    ),
+    `import { ${["test", "expect", ...typesOf(parts).map((name) => `type ${name}`)].filter((name) => name !== "expect" || checked.length > 0 || isVisual).join(", ")} } from '@playwright/test';`,
     "",
     "declare const process: { env: Record<string, string | undefined> };",
     "",
@@ -723,16 +743,21 @@ export const generateBrowserTest = ({
     "test.use({ actionTimeout: 10_000 });",
     "",
     "test('repeats the recorded clicks', async ({ page }) => {",
-    `  test.setTimeout(${START_S + ACTION_S * actions.length + slowSeconds}_000);`,
+    `  test.setTimeout(${START_S + ACTION_S * actions.length + slowSeconds + PICTURE_S * pictures.length}_000);`,
     ...indent([...tsVariables(plan, true), ...recordVariables(plan.records)]),
     ...(checked.length === 0 ? [] : ["  const calls = watchCalls(page);"]),
     ...(addresses.length === 0
       ? []
       : [`  await keepAnswers(page, [${addresses.join(", ")}]);`]),
+    ...(isVisual
+      ? [`  const pictures = watchPictures(page, [${covered.join(", ")}]);`]
+      : []),
     ...actions.flatMap((_, index) => [
+      ...pictureLines(pictures, index),
       "",
       ...indent(actionStep(context, index)),
     ]),
+    ...pictureLines(pictures, actions.length),
     "});",
     "",
     ...tsMissing(plan, true),
@@ -758,5 +783,6 @@ export const generateBrowserTest = ({
     calls: checked,
     needed: requiredNames(plan, true),
     addresses: plan.bases.map(({ name, origin }) => ({ name, origin })),
+    pictures: pictures.map(({ name }) => name),
   };
 };

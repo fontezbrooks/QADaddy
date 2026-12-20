@@ -298,10 +298,12 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 | `<name>.spec.ts` | One test per recording, named after the file: `my room.har.json` becomes `my-room.spec.ts`. The first line says which recording it comes from |
 | `playwright.config.mjs` | One worker, tracing off, and only the tests of this run |
 | `<name>.failure.md` | Only when the API test of that recording failed: [the file for an AI tool](#the-file-for-an-ai-tool). The next run removes it |
-| `results/` | What Playwright writes about a failure. Playwright empties it at the start of each run |
+| `results/` | What Playwright writes about a failure. With `--visual` also the pictures that look different: old, new and the difference. Playwright empties it at the start of each run |
 | `.gitignore` | Keeps the folder out of git |
 
-With `--browser` the files are the same, and the tests are browser tests. With `--refusals` they are refusal tests. With `--twice` they are the API tests, and after the second run the config names only the ones that ran in it. Which step failed goes into a file in the temporary folder of your computer, with its number, the status and no text of the server. It is removed after each run. The tests hold no secret, also when the recording does: the values come from the environment. After a failure, `results/` holds what the run printed, so the same rules as above apply: the server's answer to a request it refused is in it as it came.
+With `--browser` the files are the same, and the tests are browser tests. With `--refusals` they are refusal tests. With `--twice` they are the API tests, and after the second run the config names only the ones that ran in it. Which step failed goes into a file in the temporary folder of your computer, with its number, the status and no text of the server. It is removed after each run. The tests hold no secret, also when the recording does: the values come from the environment. After a failure, `results/` holds what the run printed, so the same rules as above apply: the server's answer to a request it refused is in it as it came. After a browser test that failed, `error-context.md` also holds the text of the page, and so does the HTML report.
+
+With `--visual` one more folder is written, next to the recording and not in `.qadaddy/`: `rooms.har.json-pictures/` for `rooms.har.json`. It is meant for git. [How the pages look](../docs/command-line.md#how-the-pages-look) says what a picture can hold.
 
 Two things can hold secrets. They are off unless you ask for them after `--`:
 
@@ -434,6 +436,8 @@ A call is recognised by its method, address and path, for GraphQL also by its op
 - The mark **Use as clean-up** does not count: the test presses the delete button where you pressed it, and deletes nothing after a failure.
 - The window has the size that Playwright gives it. A page that hides its menu in a smaller window can lack an element.
 
+**Pictures.** With **Compare pictures of the pages** ticked, or `--visual`, the test calls `look(pictures, "02-rooms.png")` before the action that leads to another page, and at the end. `look` waits until the page has loaded nothing for half a second, 5 seconds at most. Then it covers what is new in each run, and leaves out each frame that the page itself may not read. The page gives its texts to the test and gets them back covered, so that no script of a page can read a value. Playwright compares the whole page with `toHaveScreenshot()` and its own tolerance. A difference does not stop the test. A page that moved on by itself has no picture, because nobody knows when that happens. The name is the number and the path of the page, with `id` in place of an id. [What is covered and what stays shaky](../docs/command-line.md#how-the-pages-look).
+
 **What Playwright stores.** A trace holds everything, the password too. The HTML report shows what was typed, so the test types secrets in a way that does not show there, and empties those fields before Playwright writes down what a failed page shows. If the page itself shows a secret, it can be in `test-results/`.
 
 ## The load test
@@ -507,7 +511,7 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/records.ts`: the variables of the browser test for records that were there before
 - `lib/timers.ts`: which recorded calls came from a timer of the page
 - `lib/playwright.ts`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
-- `lib/browser-test.ts`: writes the browser test from the actions and their calls, with `lib/browser-calls.ts` (which calls each action waits for), `lib/browser-plan.ts` (the plan of the test, and where the ids come from) and `lib/browser-helpers.ts` (the helpers the test brings with it)
+- `lib/browser-test.ts`: writes the browser test from the actions and their calls, with `lib/browser-calls.ts` (which calls each action waits for), `lib/browser-plan.ts` (the plan of the test, and where the ids come from), `lib/browser-pictures.ts` (when a picture is taken, its name and how it is covered) and `lib/browser-helpers.ts` (the helpers the test brings with it)
 - `lib/refusals.ts`: which calls of a chain must be refused when something is missing, what counts as refused, and the choices saved for it, with `lib/refusal-steps.ts` (what each recorded call is and holds)
 - `lib/refusal-test.ts`: writes the refusal test, with `lib/refusal-helpers.ts` (the helpers the test brings with it)
 - `lib/fields.ts`: the names and types of the fields in each response, and the check both Playwright tests make with them

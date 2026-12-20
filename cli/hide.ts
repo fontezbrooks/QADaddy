@@ -15,7 +15,7 @@ import { cleanEntry, keyOf, secretsOf } from "../extension/lib/redact.ts";
 import type { SavedEntry } from "../extension/lib/types.ts";
 import { layersOf } from "./decoded.ts";
 import type { Layer } from "./decoded.ts";
-import { jsonIn } from "./json-in.ts";
+import { secretJsonIn } from "./json-in.ts";
 import {
   JWT,
   MIN_ANYWHERE,
@@ -176,15 +176,17 @@ const halvesOf = (url: string): [origin: string, path: string] => {
 /** `entry`, and the JSON in its two bodies as answers: there the names of fields say more, and those around a field count too. */
 const readingsOf = (entry: SavedEntry): SavedEntry[] => {
   const { request, response } = entry;
-  const texts = [response.content.text ?? "", request.postData?.text ?? ""];
+  const bodies = [response.content.text ?? "", request.postData?.text ?? ""];
+  const contents = bodies.map((body) => ({
+    ...response.content,
+    text: secretJsonIn(body),
+  }));
   return [
     entry,
-    ...texts
-      .flatMap((text) => jsonIn(text))
-      .map((text) => ({
-        ...entry,
-        response: { ...response, content: { ...response.content, text } },
-      })),
+    ...contents.map((content) => ({
+      ...entry,
+      response: { ...response, content },
+    })),
   ];
 };
 

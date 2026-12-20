@@ -78,25 +78,42 @@ const longParts = (parts: string[]): string[] =>
 
 // What stands in front of a secret in a variable: "sid=", "Bearer ", "user:".
 const BEFORE_SECRET = /^(?:[\w.$-]+=|[A-Za-z][\w-]* (?=\S+$)|[^\s:]+:(?!\/))/u;
-/** What a variable holds behind a name or a scheme, or in JSON. It was given as a secret, so an ordinary word is one too. */
+/** Those of `parts` that are long enough, also decoded. What a person gave as a secret is one also when it is an ordinary word. */
+const longEnough = (parts: string[]): string[] =>
+  parts
+    .flatMap((part) => layersOf(part).map(({ text }) => text))
+    .filter(
+      (part) =>
+        part.length >= MIN_PART ||
+        (part.length >= MIN_CREDENTIAL && !isPlainWord(part))
+    );
+// A cookie can hold "&" and ",", and a form ";". So a list is read with each choice of signs between its pieces.
+const BETWEEN_PIECES = ["", ";"]
+  .flatMap((set) => [set, `${set}&`])
+  .flatMap((set) => [set, `${set},`])
+  .flatMap((set) => [set, `${set}\n`])
+  .filter((set) => set !== "")
+  .map((set) => new RegExp(`[${set}]\\s*`, "u"));
+/** What a variable holds behind a name or a scheme, or in JSON. */
 const credentialsIn = (text: string): string[] => {
-  const behind = text
-    .split(/;\s*/u)
+  const behind = BETWEEN_PIECES.flatMap((between) => text.split(between))
     .filter((piece) => BEFORE_SECRET.test(piece))
     .map((piece) => piece.replace(BEFORE_SECRET, ""));
   const inJson = leaves(parseJson(text)).map(({ value }) => String(value));
-  return [...behind, ...inJson].filter(
-    (part) =>
-      part.length >= MIN_PART ||
-      (part.length >= MIN_CREDENTIAL && !isPlainWord(part))
-  );
+  return longEnough([...new Set([...behind, ...inJson])]);
 };
 
-const partsOfAddress = (value: string): string[] => {
-  const { password, searchParams } = new URL(value);
+const partsOfAddress = (value: string, isVariable: boolean): string[] => {
+  const { username, password, pathname, search, hash } = new URL(value);
+  const given = [search, hash].flatMap((query) => [
+    ...new URLSearchParams(query.replace(/^#/u, "")).values(),
+  ]);
+  const others = [username, ...pathname.split("/")];
   return [
     tryTo(() => decodeURIComponent(password), password),
-    ...longParts([...searchParams.values()]),
+    ...(isVariable
+      ? longEnough([...given, ...others.filter((part) => !isPlainWord(part))])
+      : longParts(given)),
   ];
 };
 
@@ -107,7 +124,7 @@ const partsOfAddress = (value: string): string[] => {
 export const partsOf = (value: string, isVariable: boolean): string[] => {
   const parts = layersOf(value).flatMap(({ text }) => {
     if (text.includes("://") && URL.canParse(text)) {
-      return [text, ...partsOfAddress(text)];
+      return [text, ...partsOfAddress(text, isVariable)];
     }
     const words = text.split(/[\s;,"{}]+/u);
     const pieces = words.flatMap((word) =>

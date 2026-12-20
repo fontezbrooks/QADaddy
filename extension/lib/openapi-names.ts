@@ -17,13 +17,14 @@ const MIN_SHORT = 4;
 const NOT_IN_WORD = /[^\p{L}\p{N}]+/u;
 
 /**
- * Looks for `secrets`, as removeSecrets() found them, and for what stands for one. Capital letters make no difference: a browser writes the names of
- * headers and servers in small ones. A long secret is found inside a name too, and a short one only as a whole word of it that is not an ordinary one.
+ * Looks for `secrets`, as removeSecrets() found them in all recordings of the file, and for what stands for one. Capital letters make no
+ * difference: a browser writes the names of headers and servers in small ones. A long secret is found inside a name too, and a short one only as
+ * a whole word of it that is not an ordinary one.
  */
 export const secretFinder = (
-  secrets: Map<string | number, Secret>
+  secrets: [string | number, Secret][]
 ): HasSecret => {
-  const found = [...secrets].map(([value, about]) => ({
+  const found = secrets.map(([value, about]) => ({
     ...about,
     value: String(value),
   }));

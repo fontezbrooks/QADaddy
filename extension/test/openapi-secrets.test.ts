@@ -205,6 +205,25 @@ for (const [what, secret] of [
   }
 }
 
+for (const secret of ["markerabcdefgh1", "marker7", "markerword"]) {
+  test(`a secret that only one recording shows as one is in no name of another recording: ${secret}`, () => {
+    const signIn = inOrder(
+      read("/me", { headers: { Authorization: `Bearer ${secret}` } })
+    );
+    const others = callsWithName(secret, `a-${secret}`).slice(1);
+
+    const made = draftOf([signIn, others]);
+
+    assert.deepEqual(
+      foundIn(`${made.text}\n${made.notes.join("\n")}`.toLowerCase(), [secret]),
+      []
+    );
+    // The same as from one recording with all of these calls, and in any order.
+    assert.equal(made.text, draftOf([[...signIn, ...others]]).text);
+    assert.equal(made.text, draftOf([others, signIn]).text);
+  });
+}
+
 test("a server whose name has a found secret is not in the file, and that is said without its name", () => {
   const { file, notes } = draft(
     ...callsWithName("markerabcdefgh1", "a-markerabcdefgh1")

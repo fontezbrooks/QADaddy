@@ -380,20 +380,20 @@ export const mocksOf = (recording: Recording): Mocks => {
  * A draft of the OpenAPI description of the API in some recordings, see openapi.ts. It holds no value, and the secrets are taken out before: in a
  * path or in a name one could look like an ordinary word.
  */
-export const openApiOf = (recordings: Recording[]): ApiDraft =>
-  generateOpenApi(
-    recordings.map((recording) => {
-      const { entries, secrets } = savedParts(
-        { ...recording, origins: [] },
-        true,
-        { isForScript: false }
-      );
-      return {
-        ...chainOf({ ...recording, entries }),
-        hasSecret: secretFinder(secrets),
-      };
-    })
+export const openApiOf = (recordings: Recording[]): ApiDraft => {
+  const cleaned = recordings.map((recording) => {
+    const { entries, secrets } = savedParts(
+      { ...recording, origins: [] },
+      true,
+      { isForScript: false }
+    );
+    return { chain: chainOf({ ...recording, entries }), secrets: [...secrets] };
+  });
+  return generateOpenApi(
+    cleaned.map(({ chain }) => chain),
+    secretFinder(cleaned.flatMap(({ secrets }) => secrets))
   );
+};
 
 // ---------- opening ----------
 

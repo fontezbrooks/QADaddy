@@ -28,7 +28,6 @@ export interface Recorded {
   kept: Entry[];
   steps: Step[];
   activeLinks: Link[];
-  hasSecret: HasSecret;
 }
 /** `count` is the number of operations in `text`. `notes` name by its place what the file does not have, or has only to be safe. */
 export interface ApiDraft {
@@ -116,20 +115,19 @@ const valuesOf = (payloads: Payload[]): Json[] =>
   payloads.flatMap(({ json }) => (json === undefined ? [] : [json]));
 
 /** Every call with the path that the file has for it. What one recording shows of a path holds for all. */
-const withPaths = (recordings: Recorded[]): Call[] => {
-  const read = recordings.flatMap(
-    ({ kept, steps, activeLinks, hasSecret }, recording) =>
-      steps.map((step, index) => {
-        const entry = expected(kept[index], "the call of a step");
-        const call = readCall(step, entry, index, hasSecret);
-        const linked = activeLinks.flatMap((link) =>
-          link.toStep === index && link.where === "path" ? [link.at] : []
-        );
-        const secret = call.segments.flatMap((part, place) =>
-          hasSecret(part) ? [place] : []
-        );
-        return { ...call, recording, proven: [...linked, ...secret] };
-      })
+const withPaths = (recordings: Recorded[], hasSecret: HasSecret): Call[] => {
+  const read = recordings.flatMap(({ kept, steps, activeLinks }, recording) =>
+    steps.map((step, index) => {
+      const entry = expected(kept[index], "the call of a step");
+      const call = readCall(step, entry, index, hasSecret);
+      const linked = activeLinks.flatMap((link) =>
+        link.toStep === index && link.where === "path" ? [link.at] : []
+      );
+      const secret = call.segments.flatMap((part, place) =>
+        hasSecret(part) ? [place] : []
+      );
+      return { ...call, recording, proven: [...linked, ...secret] };
+    })
   );
   const bodies = read.flatMap(({ sent, answer }) =>
     [sent, answer].filter((body) => body !== null)
@@ -365,10 +363,13 @@ const pathsOf = (
 
 /**
  * The description of the API in `recordings`. The order of the recordings does not matter, and the same ones give the same text: everything in it is
- * sorted, and it has no date.
+ * sorted, and it has no date. `hasSecret` knows the secrets of all of them: what is one in one recording can be a name in another.
  */
-export const generateOpenApi = (recordings: Recorded[]): ApiDraft => {
-  const all = withPaths(recordings);
+export const generateOpenApi = (
+  recordings: Recorded[],
+  hasSecret: HasSecret
+): ApiDraft => {
+  const all = withPaths(recordings, hasSecret);
   const calls = all.filter((call) => whyLeftOut(call) === undefined);
   const byName = groupBy(calls, ({ operation }) => operation);
   const byPath = groupBy(calls, ({ template }) => template.path);

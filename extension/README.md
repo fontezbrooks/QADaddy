@@ -489,7 +489,7 @@ A JSON file in OpenAPI 3.1. What it is for is in [docs/outputs.md](../docs/outpu
 - **Kinds:** each kind that was seen, so `null` and a text give both. An object whose keys are ids, dates or the names of its records has `additionalProperties`, and the keys are not in the file. Parameters and form fields are texts. Below 20 levels nothing is described.
 - **Links** are the ticked ones into a path, a query parameter or a header. They stand under the status of the answer that gave the value. An id that both addresses have goes along as `$request.path`. A link into a body, or into the sign-in, has no place in OpenAPI and is named.
 - **Sign-in:** an open call has `security: []`. It needs a 2xx without any cookie, token or key, in a recording that shows cookies or tokens elsewhere: Chrome takes them out of a HAR that it exports. A closed one was refused with 401 without a sign-in, and worked with exactly one kind.
-- **A name with a found secret in it** is not in the file, also when it has other capital letters: of a header, a cookie, a parameter, a field, a server or a type. A secret with fewer than 12 signs is found only as a whole word of the name, and not when it is an ordinary word.
+- **A name with a found secret in it** is not in the file, also when it has other capital letters: of a header, a cookie, a parameter, a field, a server or a type. It can be a secret of any recording of the file. A secret with fewer than 12 signs is found only as a whole word of the name, and not when it is an ordinary word.
 - **Two servers:** each path names its own. A path that both have is described once, and named.
 
 ## How links are found

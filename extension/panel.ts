@@ -67,6 +67,7 @@ import {
   isChecked,
   isGenerated,
 } from "./panel-parts.ts";
+import { exportPostman } from "./panel-postman.ts";
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
@@ -569,6 +570,7 @@ const render = (): void => {
   ui.save.disabled = isBusy || steps.length + state.actions.length === 0;
   ui.exportMocks.disabled = isBusy || steps.length === 0;
   ui.exportOpenApi.disabled = ui.exportMocks.disabled;
+  ui.exportPostman.disabled = ui.exportMocks.disabled;
   ui.open.disabled = state.isRecording;
   ui.saved.textContent = state.saved.text;
   ui.saved.className = state.saved.isError ? "error" : "";
@@ -740,6 +742,9 @@ ui.exportMocks.addEventListener("click", () =>
 );
 ui.exportOpenApi.addEventListener("click", () =>
   setState({ saved: exportOpenApi(currentRecording()) })
+);
+ui.exportPostman.addEventListener("click", () =>
+  setState({ saved: exportPostman(currentRecording()) })
 );
 ui.open.addEventListener("click", () => ui.file.click());
 ui.file.addEventListener("change", openRecording);

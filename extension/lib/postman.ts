@@ -1,0 +1,388 @@
+// Pure: turns steps + links (from correlate.ts) into a Postman collection v2.1, which Bruno imports too. The calls, their order and their
+// secrets are those of the TypeScript script: the plan is the same. postman-text.ts writes the requests, and postman-scripts.ts their scripts.
+
+import { cleanUpIntro, planCleanUp, withoutQuery } from "./clean-up-plan.ts";
+import type { CleanUpPlan } from "./clean-up-plan.ts";
+import { parseJson } from "./correlate.ts";
+import {
+  ENDING_MESSAGE,
+  buildPlan,
+  inComment,
+  intro,
+  optionalAccess,
+  requiredNames,
+} from "./plan.ts";
+import { neededText, neededValues, title } from "./playwright.ts";
+import {
+  OPEN,
+  afterCleanUp,
+  afterScript,
+  beforeCleanUp,
+  beforeScript,
+} from "./postman-scripts.ts";
+import type { Before, RunStart, Wanted } from "./postman-scripts.ts";
+import { BRACE, namesOf, requestText } from "./postman-text.ts";
+import type { Names, RequestText } from "./postman-text.ts";
+import { calledBases } from "./run-command.ts";
+import { standInsIn } from "./stand-ins.ts";
+import type {
+  KeptValue,
+  Link,
+  Plan,
+  PlannedBase,
+  Ref,
+  SentStep,
+  Step,
+  TypedValue,
+} from "./types.ts";
+
+/** `text` is the file, `count` the number of requests in it, and `notes` are lines about what is not in it and what it needs. */
+export interface Collection {
+  text: string;
+  count: number;
+  notes: string[];
+}
+
+/** The plan of the chain and of its clean-up, with the names of the variables. */
+interface Whole {
+  plan: Plan;
+  cleaning: CleanUpPlan;
+  names: Names;
+}
+
+const SCHEMA =
+  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
+const NOTHING = "There are no requests to replay in this recording.";
+
+// ---------- what cannot be in a collection ----------
+
+const AS_VARIABLE =
+  "it sends a text in double braces that has the name of a variable";
+const NOT_JSON =
+  "its body says that it is JSON and is not, and Bruno changes such a body";
+const BRACES_IN_NAME =
+  "its method or the name of a header has double braces, and Postman and Bruno read a variable there";
+/** The names that a collection uses itself, and the one under which Bruno gives the environment of the computer. */
+const OWN_NAME =
+  /\bprocess\b|BASE_URL|QADADDY_|qadaddy_|(?:json|number|url)_of_|newest_/u;
+const JSON_TYPE = /application\/json/iu;
+
+const saysJson = ({ headers }: Pick<Step, "headers">): boolean =>
+  headers.some(
+    ({ name, value }) => /^content-type$/iu.test(name) && JSON_TYPE.test(value)
+  );
+
+/** What a script of the collection makes itself at the start of a run. */
+const madeNames = ({ newValues, ending }: Plan): string[] => [
+  ...newValues.map(({ name }) => name),
+  ...(ending === "" ? [] : [ending]),
+];
+
+const wholeOf = (
+  steps: Step[],
+  links: Link[],
+  typed: TypedValue[],
+  cleanUp: number[]
+): Whole => {
+  const plan = buildPlan(steps, links, true, typed);
+  if (plan.sent.length === 0) {
+    const leftOut = plan.steps.flatMap((step) => step.leftOut ?? []);
+    throw new Error([NOTHING, ...leftOut].join("\n"));
+  }
+  if (plan.blocked.length > 0) {
+    throw new Error(plan.blocked.join("\n"));
+  }
+  // The id of a clean-up call can come from a step that is left out only here.
+  const hasId = (index: number): boolean =>
+    links.some(
+      ({ toStep, fromStep, where }) =>
+        toStep === index && where === "path" && !steps[fromStep]?.leftOut
+    );
+  const cleaning = planCleanUp(plan, steps, links, cleanUp.filter(hasId));
+  return { plan, cleaning, names: namesOf(plan, cleaning) };
+};
+
+/** The steps with a reason at each one that a collection cannot send as it was recorded. */
+const withReasons = (steps: Step[], { plan, names }: Whole): Step[] => {
+  const own = [...names.all, ...madeNames(plan)];
+  return steps.map((step, index) => {
+    const planned = plan.steps[index];
+    if (planned === undefined || planned.leftOut !== undefined) {
+      return step;
+    }
+    if (
+      step.body !== null &&
+      step.body !== "" &&
+      saysJson(step) &&
+      parseJson(step.body) === undefined
+    ) {
+      return { ...step, leftOut: NOT_JSON };
+    }
+    const asNames = [step.method, ...planned.headers.map(({ name }) => name)];
+    if (asNames.some((name) => name.includes("{{"))) {
+      return { ...step, leftOut: BRACES_IN_NAME };
+    }
+    const isRead = requestText(planned, plan, names).tokens.some(
+      (token) =>
+        OWN_NAME.test(token) || own.some((name) => token.includes(name))
+    );
+    return isRead ? { ...step, leftOut: AS_VARIABLE } : step;
+  });
+};
+
+// ---------- what is said about it ----------
+
+const inList = (names: string[]): string =>
+  names.length === 1
+    ? String(names[0])
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+const hostOf = ({ origin }: Pick<PlannedBase, "origin">): string =>
+  new URL(origin).hostname;
+/** The addresses on one host, when one of them keeps a session there. The cookies of both tools know no port. */
+const sharedHosts = (plan: Plan): string[] => {
+  const bases = calledBases(plan);
+  return [...new Set(bases.map(hostOf))].flatMap((host) => {
+    const same = bases.filter((base) => hostOf(base) === host);
+    return same.length > 1 && same.some(({ jar }) => jar !== null)
+      ? [
+          `${inList(same.map(({ name }) => name))} are on one host, and Postman and Bruno send the cookies of one to the other.`,
+        ]
+      : [];
+  });
+};
+
+/** A secret that stands where no variable can: in a path or in a name. The recording was cleaned, so only its stand-in is left. */
+const standInNote = (number: number, text: RequestText): string[] => {
+  const found = standInsIn(
+    [text.url, text.body ?? "", ...text.headers.map(({ value }) => value)].join(
+      "\n"
+    )
+  );
+  return found.length === 0
+    ? []
+    : [
+        `Step ${number} sends a stand-in for a secret that was taken out: ${found.join(", ")}. Put the right value into the request before a run.`,
+      ];
+};
+
+// ---------- the file ----------
+
+const MAX_NAME = 120;
+/** The name of a request. Bruno makes a file of it, so it is short. It begins with the number, so there is none twice. */
+const nameOf = (step: SentStep, index: number, plan: Plan): string =>
+  [...inComment(title({ ...step, url: withoutQuery(step.url) }, index, plan))]
+    .slice(0, MAX_NAME)
+    .join("")
+    .trim();
+
+const event = (listen: "prerequest" | "test", exec: string[]) => ({
+  listen,
+  script: { type: "text/javascript", exec },
+});
+
+const requestOf = (
+  { name, text }: Before,
+  step: SentStep,
+  scripts: { before: string[]; after: string[] }
+) => ({
+  name,
+  // The address is written as it goes out. A redirect is not followed: its target is the next request.
+  protocolProfileBehavior: {
+    followRedirects: false,
+    disableUrlEncoding: true,
+    ...(step.jar === null ? { disableCookies: true } : {}),
+  },
+  event: [event("prerequest", scripts.before), event("test", scripts.after)],
+  request: {
+    method: step.method,
+    header: text.headers,
+    ...(text.body === null
+      ? {}
+      : {
+          body: {
+            mode: "raw",
+            raw: text.body,
+            options: {
+              raw: {
+                // Both tools take comments out of what is called JSON.
+                language: step.body?.json === undefined ? "text" : "json",
+              },
+            },
+          },
+        }),
+    url: text.url,
+    ...(step.notSent.length === 0
+      ? {}
+      : { description: step.notSent.map(inComment).join("\n") }),
+  },
+});
+
+/** A request of the chain, or a call of the clean-up, with its texts. */
+interface Ready {
+  step: SentStep;
+  index: number;
+  before: Before;
+  /** The values without which a call of the clean-up is not sent. Undefined for a request of the chain. */
+  ids?: string[];
+}
+
+const refTo = (
+  { step, path }: KeptValue["sources"][number],
+  kept: KeptValue
+): Ref => ({ step, path, cast: null, asNumber: false, kept });
+
+const wantedAt = (index: number, { plan, names }: Whole): Wanted[] =>
+  neededValues(index, plan).map((value) => ({
+    name: names.at(index, value.path),
+    access: `answer${optionalAccess(value.path)}`,
+    what: neededText(value),
+  }));
+const newestAt = (index: number, { cleaning, names }: Whole): Wanted[] =>
+  cleaning
+    .keptAt(index)
+    .map(({ value, path }) => ({
+      name: names.of(refTo({ step: index, path }, value)),
+      access: `answer${optionalAccess(path)}`,
+      what: "",
+    }))
+    .filter(({ name }) => names.newest.includes(name));
+
+/** The requests in the order in which they are sent: the chain, and then the clean-up. */
+const readyOf = ({ plan, cleaning, names }: Whole): Ready[] => {
+  const bases = calledBases(plan);
+  const hostsWithJar = new Set(
+    bases.filter(({ jar }) => jar !== null).map(hostOf)
+  );
+  const beforeOf = (step: SentStep, index: number): Before => {
+    const base = bases.find(({ name }) => name === step.base);
+    const keepsJar = base !== undefined && hostsWithJar.has(hostOf(base));
+    return {
+      name: nameOf(step, index, plan),
+      text: requestText(step, plan, names),
+      forgets: keepsJar ? null : step.base,
+    };
+  };
+  const chain = plan.steps.flatMap((step, index) =>
+    step.leftOut !== undefined || cleaning.isMoved(index)
+      ? []
+      : [{ step, index, before: beforeOf(step, index) }]
+  );
+  const cleans = cleaning.calls.map(({ step, number, needs }) => ({
+    step,
+    index: number - 1,
+    before: beforeOf(step, number - 1),
+    ids: needs.flatMap((value) =>
+      value.sources.map((source) => names.of(refTo(source, value)))
+    ),
+  }));
+  return [...chain, ...cleans];
+};
+
+const itemsOf = (ready: Ready[], whole: Whole) => {
+  const { plan, names } = whole;
+  const start: RunStart = {
+    needed: requiredNames(plan, true),
+    jars: calledBases(plan).flatMap(({ name, jar }) =>
+      jar === null ? [] : [name]
+    ),
+    ids: names.all,
+    newValues: plan.newValues,
+    ending: plan.ending,
+    endingMessage: ENDING_MESSAGE,
+  };
+  const next = ready.find(({ ids }) => ids !== undefined)?.before.name ?? null;
+  return ready.map(({ step, index, before, ids }, at) => {
+    const wanted = wantedAt(index, whole);
+    const newest = newestAt(index, whole);
+    if (ids !== undefined) {
+      return requestOf(before, step, {
+        before: beforeCleanUp(before, ids),
+        after: afterCleanUp([...newest, ...wanted]),
+      });
+    }
+    return requestOf(before, step, {
+      before: beforeScript(before, {
+        next,
+        own: wanted.map(({ name }) => name),
+        start: at === 0 ? start : undefined,
+      }),
+      after: afterScript({ status: step.status, wanted, newest }, next),
+    });
+  });
+};
+
+const notesOf = (ready: Ready[], plan: Plan): string[] => {
+  const needed = requiredNames(plan, true);
+  return [
+    ...(needed.length === 0
+      ? []
+      : [`Give ${inList(needed)} a value before a run.`]),
+    ...plan.steps.flatMap((step) => step.leftOut ?? []),
+    ...plan.steps.flatMap((step, index) =>
+      step.leftOut === undefined
+        ? step.notSent.map((line) => `Step ${index + 1}: ${line}`)
+        : []
+    ),
+    ...ready.flatMap(({ index, before }) =>
+      standInNote(index + 1, before.text)
+    ),
+    ...sharedHosts(plan),
+  ].map(inComment);
+};
+
+/** The variables with their values. Only an address and what is no secret have one. */
+const variablesOf = (
+  { plan, names }: Whole,
+  hasBrace: boolean
+): { key: string; value: string }[] => [
+  ...plan.bases.map(({ name, origin }) => ({ key: name, value: origin })),
+  ...plan.secrets.map(({ name, value, optional }) => ({
+    key: name,
+    value: optional ? value : "",
+  })),
+  ...[...madeNames(plan), ...names.all, OPEN].map((key) => ({
+    key,
+    value: "",
+  })),
+  ...(hasBrace ? [{ key: BRACE, value: "{" }] : []),
+];
+
+/**
+ * The collection of a chain. `typed` are the typed values: a ticked one gets an ending that is new in each run. `cleanUp` are the indexes of
+ * the steps that run as clean-up, see clean-up.ts. Throws an Error with the reason when there is nothing that a collection can send.
+ */
+export const generatePostman = (
+  recorded: Step[],
+  links: Link[],
+  { typed, cleanUp }: { typed: TypedValue[]; cleanUp: number[] }
+): Collection => {
+  const steps = withReasons(recorded, wholeOf(recorded, links, typed, cleanUp));
+  const whole = wholeOf(steps, links, typed, cleanUp);
+  const { plan, cleaning } = whole;
+  const ready = readyOf(whole);
+  const items = itemsOf(ready, whole);
+  const notes = notesOf(ready, plan);
+  const hasBrace = JSON.stringify(items).includes(`{{${BRACE}}}`);
+  const [first] = plan.bases;
+  const collection = {
+    info: {
+      name: `QADaddy ${first === undefined ? "" : new URL(first.origin).host}`,
+      description: [
+        ...intro(plan),
+        ...cleanUpIntro(cleaning),
+        "Run the whole collection, from its first request on.",
+        "json_of_, number_of_ and url_of_ in front of the name of a variable mean the same value, written for a JSON text or for an address.",
+        ...notes,
+      ].join("\n\n"),
+      schema: SCHEMA,
+    },
+    item: items,
+    variable: variablesOf(whole, hasBrace),
+  };
+  return {
+    text: `${JSON.stringify(collection, null, 2)}\n`,
+    count: items.length,
+    notes,
+  };
+};

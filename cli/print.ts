@@ -1,7 +1,13 @@
-// The formats of `qadaddy generate` that are no script: the file of mocks and the description of the API. The file goes to stdout, and what is
-// not in it to stderr.
+// The formats of `qadaddy generate` that are no script: the file of mocks, the description of the API and the collection for Postman and Bruno.
+// The file goes to stdout, and what is not in it to stderr.
 
-import { chainOf, mocksOf, openApiOf } from "../extension/lib/recording.ts";
+import {
+  chainOf,
+  mocksOf,
+  openApiOf,
+  postmanOf,
+} from "../extension/lib/recording.ts";
+import { cleanUpNotes } from "./calls.ts";
 import { fromFile, sayLines } from "./read.ts";
 
 /** Prints the file of mocks of a recording, and names on stderr what is not in it. */
@@ -37,5 +43,18 @@ export const printOpenApi = (files: string[]): void => {
       .filter(({ isEmpty }) => isEmpty)
       .map(({ file }) => `${file}: There is no call in it.`)
   );
+  process.stdout.write(text);
+};
+
+/** Prints the collection of a recording for Postman and Bruno, and says on stderr what it needs and what is not in it. */
+export const printPostman = (file: string): void => {
+  const { text, notes } = fromFile(file, (recording) => {
+    const made = postmanOf(recording);
+    return {
+      text: made.text,
+      notes: [...cleanUpNotes(recording), ...made.notes],
+    };
+  });
+  sayLines(notes.map((note) => `${file}: ${note}`));
   process.stdout.write(text);
 };

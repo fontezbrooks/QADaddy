@@ -42,7 +42,7 @@ import { MADE as MADE_FAILURE } from "./failure-text.ts";
 import { writeFailures } from "./failure.ts";
 import { pictureRun } from "./pictures.ts";
 import type { PictureRun } from "./pictures.ts";
-import { printMocks, printOpenApi } from "./print.ts";
+import { printMocks, printOpenApi, printPostman } from "./print.ts";
 import { fromFile, sayLines } from "./read.ts";
 import { BOX, makeBox } from "./sealed.ts";
 import type { Box } from "./sealed.ts";
@@ -50,7 +50,7 @@ import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
 const USAGE =
-  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals|mocks] [--visual] [--accessibility], or qadaddy generate <file...> --format openapi, or qadaddy run [--browser [--visual] [--accessibility [--accept-problems]]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
+  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals|mocks|postman] [--visual] [--accessibility], or qadaddy generate <file...> --format openapi, or qadaddy run [--browser [--visual] [--accessibility [--accept-problems]]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
 const HELP = `${USAGE}
 
   run               sends the recorded calls as API tests
@@ -73,6 +73,8 @@ const HELP = `${USAGE}
     --format openapi prints a first draft of the OpenAPI description of the API, from one or more recordings of it, with links for the ids
                     that go from one call into the next. It holds no value that was recorded. The names of fields and the fixed parts of the
                     addresses are in it.
+    --format postman prints a collection that Postman and Bruno import, in which the ids go from one request into the next. Each secret is
+                    an empty variable that you fill in. Other recorded values are in it, so read it before you share it.
   ci                writes a workflow for GitHub Actions that runs the recordings on each push and once a day. It sends nothing,
                     and it never writes over a file. Each run makes real records, so use a test system only.
 
@@ -215,9 +217,14 @@ const generate = (args: string[]): void => {
   if (file === undefined || (positionals.length > 1 && format !== "openapi")) {
     throw new Error(USAGE);
   }
-  if (format !== "mocks" && format !== "openapi" && !isFormat(format)) {
+  if (
+    format !== "mocks" &&
+    format !== "openapi" &&
+    format !== "postman" &&
+    !isFormat(format)
+  ) {
     throw new Error(
-      `Unknown format "${format}". Use playwright, typescript, bash, k6, browser, refusals, mocks or openapi.`
+      `Unknown format "${format}". Use playwright, typescript, bash, k6, browser, refusals, mocks, openapi or postman.`
     );
   }
   checkExtras(values, format === "browser", "--format browser");
@@ -227,6 +234,10 @@ const generate = (args: string[]): void => {
   }
   if (format === "mocks") {
     printMocks(file);
+    return;
+  }
+  if (format === "postman") {
+    printPostman(file);
     return;
   }
   const { text, recording } = readScript(file, format, undefined, {

@@ -3,7 +3,7 @@
 `qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without the panel: as API tests, or as clicks in a browser. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
 > [!IMPORTANT]
-> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, `--visual`, `--accessibility`, the formats `k6`, `mocks` and `openapi`, `qadaddy ci` and the file for an AI tool need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
+> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, `--visual`, `--accessibility`, the formats `k6`, `mocks`, `openapi` and `postman`, `qadaddy ci` and the file for an AI tool need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
 
 1. Install it with Playwright, in the project that will hold the tests. API tests need no browser:
 
@@ -83,9 +83,10 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   npx qadaddy generate recordings/rooms.har.json --format k6 > load.ts
   npx qadaddy generate recordings/rooms.har.json --format mocks > rooms.mocks.har
   npx qadaddy generate recordings/*.har.json --format openapi > rooms.openapi.json
+  npx qadaddy generate recordings/rooms.har.json --format postman > rooms.postman_collection.json
   ```
 
-  The formats are `playwright`, `typescript`, `bash`, `browser`, `refusals`, `k6`, `mocks` and `openapi`. `k6` is a [load test](outputs.md#as-a-load-test), for a test system only. `qadaddy run` does not start it: k6 does, with `k6 run load.ts`. `mocks` is no script but a file of recorded answers, for [page tests of your own](outputs.md#as-mocks-for-a-page-test). What cannot be in it is named on stderr, and a recording in which no call can be answered ends with 2. `openapi` is a [draft of the description of the API](outputs.md#as-a-draft-of-an-openapi-file), and the only format that takes several recordings. What it leaves out, and each part of a path that is in doubt, is named on stderr. When no call can be described, it ends with 2.
+  The formats are `playwright`, `typescript`, `bash`, `browser`, `refusals`, `k6`, `mocks`, `openapi` and `postman`. `k6` is a [load test](outputs.md#as-a-load-test), for a test system only. `qadaddy run` does not start it: k6 does, with `k6 run load.ts`. `mocks` is no script but a file of recorded answers, for [page tests of your own](outputs.md#as-mocks-for-a-page-test). What cannot be in it is named on stderr, and a recording in which no call can be answered ends with 2. `openapi` is a [draft of the description of the API](outputs.md#as-a-draft-of-an-openapi-file), and the only format that takes several recordings. What it leaves out, and each part of a path that is in doubt, is named on stderr. When no call can be described, it ends with 2. `postman` is a [collection for Postman and Bruno](outputs.md#as-a-collection-for-postman-and-bruno). The variables that need a value and what is not in it are named on stderr. When no call can be sent, or one needs a value that nothing gives, it ends with 2.
 
 `run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. Only the pictures of `--visual` and the known problems of `--accessibility` lie next to the recording. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
 

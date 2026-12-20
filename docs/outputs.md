@@ -1,6 +1,6 @@
 # What QADaddy writes
 
-Choose one of the six above the script in the panel. [Mocks](#as-mocks-for-a-page-test) and the [draft of an OpenAPI file](#as-a-draft-of-an-openapi-file) have buttons of their own, beside **Save**. The [steps in the README](../.github/README.md#use) lead there.
+Choose one of the six above the script in the panel. [Mocks](#as-mocks-for-a-page-test), the [draft of an OpenAPI file](#as-a-draft-of-an-openapi-file) and the [collection for Postman and Bruno](#as-a-collection-for-postman-and-bruno) have buttons of their own, beside **Save**. The [steps in the README](../.github/README.md#use) lead there.
 
 ## As a script: TypeScript or bash
 
@@ -298,6 +298,43 @@ schemathesis run rooms.openapi.json --url http://localhost:3000 --phases statefu
 - **Not in it, and named with the reason:** GraphQL, the Server Actions of Next.js, and a call that got no answer. An id that a later call sends inside its body is named too: OpenAPI has no link for a field of a body.
 
 [All the rules](../extension/README.md#the-openapi-draft).
+
+## As a collection for Postman and Bruno
+
+Click **Stop recording**, then **Export Postman**. Chrome downloads `localhost-3000.postman_collection.json`, one file that both tools import. On the command line:
+
+```sh
+npx qadaddy generate recordings/rooms.har.json --format postman > rooms.postman_collection.json
+```
+
+It has the calls of the [TypeScript script](#as-a-script-typescript-or-bash) in the same order. The id in each answer is saved to a variable, and the next request uses it: `POST /api/rooms` saves `rooms10_data_id`, and a later request goes to `{{BASE_URL}}/api/rooms/{{rooms10_data_id}}/assets`.
+
+**In Postman:**
+
+1. Choose **Import** and the file.
+2. Open the collection and its **Variables**. Give each one that begins with `QADADDY_` its value. Postman keeps a value on your computer until you share it, so do not choose **Share** for a password.
+3. Choose **Run** on the collection. Run all requests from the first one on, not a single one: a request without its id is not sent and says so.
+4. When a second run fails because the first one left you signed in, open **Cookies** and add the domain to the allowlist. The collection may then delete the old cookies itself.
+
+**In Bruno:**
+
+1. Choose **Import collection** and the file. Bruno turns the scripts into its own.
+2. Open the settings of the collection, then **Vars**, and fill in the same values. Bruno writes them into the files of the collection. When these go into git, use an environment with a secret variable of the same name instead.
+3. Choose **Run** on the collection. When Bruno asks for a mode, **Safe Mode** is enough.
+
+**In a terminal,** with the password from the environment:
+
+```sh
+npx newman run rooms.postman_collection.json --env-var "QADADDY_PASSWORD=$QADADDY_PASSWORD"
+```
+
+**What it checks:** the recorded status of each answer, and each value that a later request sends. When one is missing, that request fails with the name of the field, and nothing after it is sent. It does not check the other fields. Use the [Playwright test](#as-a-playwright-test) for that.
+
+**When the TypeScript script or a test is the better choice:** for a run on every push, for a check of the fields, for two sites on one host, and when nobody on the team uses Postman or Bruno.
+
+**Before you share the file:** the secrets that QADaddy finds are never in it, also with **Redact secrets** off. Everything else that was sent is: names, email addresses, texts, ids and the address of the site. A signed-in Postman also uploads what you import to its own servers. Record with a test account, and read the file first.
+
+**What it cannot do** is in [docs/limits.md](limits.md). [All the rules](../extension/README.md#the-collection).
 
 ## See which click made which call
 

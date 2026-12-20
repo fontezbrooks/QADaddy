@@ -141,6 +141,31 @@ test("a test that passes when it is tried again leaves no file, and one that nev
   assert.match(section(text, 3), /"try": 1/u);
 });
 
+test("a recording that passes when it is tried again has no file either when another one fails for good", async () => {
+  let tries = 0;
+  const { code, files } = await runAgainst(
+    asRecorded(({ path: url }) => {
+      if (url === "/api/other") {
+        return { status: 500 };
+      }
+      tries += url === "/api/sign-in" ? 1 : 0;
+      return url.startsWith("/api/rooms/") && tries === 1
+        ? { status: 500 }
+        : undefined;
+    }),
+    {
+      recordings: {
+        "flaky.har.json": harOf(CHAIN),
+        "bad.har.json": harOf([call(1, "GET", "/api/other")]),
+      },
+      args: ["--", "--retries=1"],
+    }
+  );
+
+  assert.equal(code, 1);
+  assert.deepEqual(Object.keys(files), ["bad.failure.md"]);
+});
+
 test("with --repeat-each the file tells of a repetition that failed, not of one that passed", async () => {
   let rooms = 0;
   const second = asRecorded(({ path: url }) => {

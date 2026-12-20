@@ -322,9 +322,15 @@ const fieldsOf = (
     isFieldName ? [value] : []
   );
   const shape = responseShapes(steps, skipFields, names)[index] ?? null;
+  // also what is new inside a field that is not checked
+  const isSkipped = ({ path }: Difference): boolean =>
+    path.some(
+      (name, at) =>
+        names.includes(name) ||
+        skipFields.includes(pathText(path.slice(0, at + 1)))
+    );
   const found = differencesOf(now.json, [recorded], shape).filter(
-    ({ path }) =>
-      !skipFields.includes(pathText(path)) && !names.includes(path.at(-1) ?? "")
+    (difference) => !isSkipped(difference)
   );
   return {
     found,

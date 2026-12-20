@@ -184,6 +184,25 @@ test("the fields that a person said not to check are not among those that differ
   assert.doesNotMatch(section(text, 4), /seats/u);
 });
 
+test("a new field inside one that a person said not to check is not among them either", async () => {
+  const recorded = call(1, "GET", "/api/a", {
+    response: { id: 1, meta: { page: 1 } },
+  });
+  const text = fileOf(
+    await runAgainst(
+      () => ({ status: 500, body: { note: "", meta: { page: 1, next: 2 } } }),
+      {
+        recordings: {
+          "a.har.json": harOf([recorded], { skipFields: ["meta"] }),
+        },
+      }
+    )
+  );
+
+  assert.match(section(text, 4), /^note: new/mu);
+  assert.doesNotMatch(section(text, 4), /meta/u);
+});
+
 // ---------- an answer cannot leave its place ----------
 
 const ORDERS =

@@ -18,7 +18,6 @@ import {
   DIGITS,
   standInFor,
   standInsIn,
-  lastStandIn,
   decodePercent,
   encodePercent,
   same,
@@ -541,7 +540,7 @@ const partsOfSecrets = (
  * `removed`, how many secrets that were. `typed` are the secrets that were typed: the actions no longer hold them, but
  * another one can repeat them. What counts as a secret is written in extension/README.md.
  * A file that gives a script (`isForScript`) keeps what that script has to send as it was recorded. One that gives none keeps nothing,
- * and the entries can then be of a file that was cleaned before: its stand-ins stay, and the new ones get other numbers.
+ * and the entries can then be of a file that was cleaned before: its stand-ins stay, and a new one is never one of them.
  */
 export const removeSecrets = (
   entries: SavedEntry[],
@@ -556,7 +555,6 @@ export const removeSecrets = (
       ? hardCoded(unlinked, steps, links).map(({ value }) => value)
       : []
   );
-  const before = isForScript ? 0 : lastStandIn(JSON.stringify(entries));
   const isDone = (value: string | number): boolean =>
     !isForScript && standInsIn(String(value))[0] === String(value);
   // Without the links: a linked password or token is a secret here too. The address of a sign-in (`optional`) is not.
@@ -581,14 +579,21 @@ export const removeSecrets = (
     visit.secret(part, { isWeak: true });
   }
 
+  const taken = new Set(isForScript ? [] : standInsIn(JSON.stringify(entries)));
+  let number = 0;
+  const newStandIn = (value: string | number): string => {
+    let standIn: string;
+    do {
+      number += 1;
+      standIn = standInFor(value, number);
+    } while (taken.has(standIn));
+    return standIn;
+  };
   const standIns = new Map(
     [...notes].map(
-      (
-        [value, { isTyped }],
-        index
-      ): [secret: string | number, standIn: StandIn] => [
+      ([value, { isTyped }]): [secret: string | number, standIn: StandIn] => [
         value,
-        { isTyped, standIn: standInFor(value, before + index + 1) },
+        { isTyped, standIn: newStandIn(value) },
       ]
     )
   );

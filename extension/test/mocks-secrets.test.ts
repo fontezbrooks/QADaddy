@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { fromHar, mocksOf, toHar } from "../lib/recording.ts";
 import type { Entry, RecordedAction } from "../lib/types.ts";
-import { get, harEntry, jwt, parse, stringOf } from "./helpers.ts";
+import { get, harEntry, jwt, parse, recordOf, stringOf } from "./helpers.ts";
 import type { EntryMore } from "./helpers.ts";
 import { answerTo, jsonTo, mocks } from "./mocks-shared.ts";
 import { API, FORM, post, recordingOf } from "./redact-shared.ts";
@@ -253,6 +253,84 @@ test("a file that an older version cleaned can hold a session in a header: it is
   const answer = jsonTo(made.text, "GET", `${API}/me`);
   assert.equal(tokenIn(answer), "qadaddy-redacted-1");
   assert.notEqual(get(answer, "trace"), "qadaddy-redacted-1", "another secret");
+});
+
+// Two secrets of each kind that has a stand-in of its own.
+const KINDS: [kind: string, removed: string, kept: string][] = [
+  ["number", "481516234201", "481516234202"],
+  [
+    "JWT",
+    jwt({ sub: "marker-one", exp: 1_900_000_000 }),
+    jwt({ sub: "marker-two", exp: 1_900_000_000 }),
+  ],
+  ["id", "7f3a9c1e5b2d8046aa01", "7f3a9c1e5b2d8046aa02"],
+  ["token in base64", "bWFya2VyLW9uZS0xMjM0NQ==", "bWFya2VyLXR3by0xMjM0NQ=="],
+  ["short word", "pineapple", "blueberry"],
+  ["token with ~", "marker~one~12345", "marker~two~12345"],
+  ["token with :", "marker:one:12345", "marker:two:12345"],
+];
+for (const [kind, removed, kept] of KINDS) {
+  test(`a secret that a cleaned file still holds gets another stand-in than the one that is in it: ${kind}`, () => {
+    const first = read("/me", { response: { token: removed } });
+    const { log } = JSON.parse(
+      toHar(recordingOf([first]), { version: "0.1.0" }).text
+    );
+    const second = read("/other", { response: { token: kept }, second: 1 });
+    const file = JSON.stringify({
+      log: { ...log, entries: [...log.entries, second] },
+    });
+    assert.ok(!file.includes(removed), "one is taken out");
+
+    const { text } = mocksOf(fromHar(file));
+
+    const standIn = tokenIn(jsonTo(text, "GET", `${API}/me`));
+    assert.ok(!text.includes(kept));
+    assert.ok(file.includes(standIn), "it stays as it was");
+    assert.notEqual(tokenIn(jsonTo(text, "GET", `${API}/other`)), standIn);
+  });
+}
+
+test("a cleaned file with thousands of stand-ins gives new ones in a moment", () => {
+  const tokens = Array.from({ length: 20_000 }, (_, index) => ({
+    token: `qadaddy-redacted-${index + 1}`,
+  }));
+  const { text } = mocks([
+    read("/many", { response: { tokens } }),
+    read("/one", { response: { token: TOKEN }, second: 1 }),
+  ]);
+
+  assert.equal(
+    tokenIn(jsonTo(text, "GET", `${API}/one`)),
+    "qadaddy-redacted-20001"
+  );
+});
+
+test("a number that a script needs is not mixed up with one that was taken out of the saved file", () => {
+  const [code, session] = ["481516234201", "481516234202"];
+  const { text } = toHar(
+    recordingOf([
+      read(`/lookup/${session}`, { second: 1 }),
+      read("/me", { response: { otp: code, sessionId: session }, second: 2 }),
+      read(`/lookup/${code}`, { response: { name: "the code" }, second: 3 }),
+    ]),
+    { version: "0.1.0" }
+  );
+  assert.ok(!text.includes(code) && text.includes(session));
+
+  const made = mocksOf(fromHar(text));
+
+  const { otp, sessionId } = recordOf(
+    jsonTo(made.text, "GET", `${API}/me`),
+    "the answer"
+  );
+  assert.notEqual(otp, sessionId);
+  assert.deepEqual(jsonTo(made.text, "GET", `${API}/lookup/${String(otp)}`), {
+    name: "the code",
+  });
+  assert.equal(
+    answerTo(made.text, "GET", `${API}/lookup/${String(sessionId)}`),
+    null
+  );
 });
 
 test("a token that only a call to another origin shows as one is taken out of the calls that are kept", () => {

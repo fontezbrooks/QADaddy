@@ -162,7 +162,7 @@ const savedResponseHeaders = (
 
 // One entry with every field HAR 1.2 asks for and nothing else Chrome recorded. Field by field on purpose:
 // a field that is not named here cannot carry a secret into the file.
-const savedEntry = (entry: Entry): SavedEntry => {
+export const savedEntry = (entry: Entry): SavedEntry => {
   const { request, response } = entry;
   const step = entryToStep(entry);
   const { origin, pathname, search } = new URL(request.url);

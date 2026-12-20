@@ -36,19 +36,24 @@ export const readYaml = (text: string): Record<string, unknown> =>
     "the workflow"
   );
 
-// Set ACTIONLINT to the program, or have it on the PATH.
+// Set ACTIONLINT to the program, or have it on the PATH. On GitHub, where test.yml gets it, the tests that need it are never skipped: without it
+// they fail.
 const ACTIONLINT = process.env.ACTIONLINT ?? "actionlint";
+const isOnGitHub = process.env.GITHUB_ACTIONS === "true";
 export const NO_ACTIONLINT =
-  spawnSync(ACTIONLINT, ["-version"]).status === 0
+  isOnGitHub || spawnSync(ACTIONLINT, ["-version"]).status === 0
     ? false
     : "actionlint is not installed, or not named in ACTIONLINT";
 /** What actionlint finds wrong with the workflow. Empty when all is well. `options` are more options for it. */
 export const lint = (text: string, options: string[] = []): string => {
-  const { stdout, stderr } = spawnSync(
+  const { stdout, stderr, error } = spawnSync(
     ACTIONLINT,
     ["-no-color", ...options, "-"],
     { input: text, encoding: "utf-8" }
   );
+  if (error !== undefined) {
+    throw error;
+  }
   return stdout + stderr;
 };
 

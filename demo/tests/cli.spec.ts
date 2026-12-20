@@ -47,6 +47,7 @@ const CHAINS = ["csrf", "api-key", "share", "action"];
 // The seeded user's password. Local test credentials, printed in the README; not a secret.
 const PASSWORD = "demo-password";
 const ID_OR_TOKEN = /[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32,}/gu;
+const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/u;
 const POLL_MS = 100;
 const START_MS = 15_000;
 // Nothing of the caller's shell may stand in for a value the test should ask for, or change what Playwright prints.
@@ -135,8 +136,13 @@ const runTool = (
 ): Promise<Ended> => startRun(folder, args, env).ended;
 
 const ALL = CHAINS.map((chain) => `recordings/${chain}.har.json`);
-const writtenIn = (folder: string): string =>
+const isForAi = (file: string): boolean => file.endsWith(".failure.md");
+const writtenIn = (
+  folder: string,
+  isWanted: (file: string) => boolean = () => true
+): string =>
   filesUnder(path.join(folder, ".qadaddy"))
+    .filter(isWanted)
     .map((file) => readFileSync(file, "utf-8"))
     .join("\n");
 
@@ -157,7 +163,7 @@ test("four cleaned recordings run twice with only QADADDY_PASSWORD and BASE_URL 
   assert.doesNotMatch(written, /[0-9a-f]{64}|session_token/u);
 });
 
-test("a changed answer ends with code 1, names the recording, the step and the field, and no id or secret is printed or written", async () => {
+test("a changed answer ends with code 1, names the recording, the step and the field, and no secret is printed or written, and ids only in the file for an AI tool", async () => {
   const folder = makeProject();
   const proxy = await changedSite(app, (call, json) =>
     call.method === "POST" && call.url === "/api/rooms"
@@ -181,9 +187,16 @@ test("a changed answer ends with code 1, names the recording, the step and the f
     assert.match(printed, /"data\.assetIds is string, recorded as list"/u);
     const given = new Set(proxy.answers.join("\n").match(ID_OR_TOKEN));
     assert.ok(given.size >= 4);
-    const all = printed + writtenIn(folder);
+    const all = printed + writtenIn(folder, (file) => !isForAi(file));
     for (const value of [...given, PASSWORD]) {
       assert.ok(!all.includes(value), `${value} is printed or written`);
+    }
+    // This one shows the answer, and the ids in it tell which record is meant.
+    const forAi = writtenIn(folder, isForAi);
+    const secrets = [...given].filter((value) => !UUID.test(value));
+    assert.ok(forAi !== "" && secrets.length > 0);
+    for (const value of [...secrets, PASSWORD]) {
+      assert.ok(!forAi.includes(value), `${value} is in the file`);
     }
   } finally {
     await proxy.stop();

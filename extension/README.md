@@ -297,6 +297,7 @@ The test file holds no secret while **Redact secrets** is on, but Playwright can
 | --- | --- |
 | `<name>.spec.ts` | One test per recording, named after the file: `my room.har.json` becomes `my-room.spec.ts`. The first line says which recording it comes from |
 | `playwright.config.mjs` | One worker, tracing off, and only the tests of this run |
+| `<name>.failure.md` | Only when the API test of that recording failed: [the file for an AI tool](#the-file-for-an-ai-tool). The next run removes it |
 | `results/` | What Playwright writes about a failure. Playwright empties it at the start of each run |
 | `.gitignore` | Keeps the folder out of git |
 
@@ -307,7 +308,18 @@ Two things can hold secrets. They are off unless you ask for them after `--`:
 - **A trace** (`--trace on`), and in a browser a screenshot or a video too, hold what was typed and shown. A trace holds the password and every token. It is written into `results/`.
 - **The HTML report** (`--reporter=html`) can hold the headers of a request that got no answer. Playwright writes it into `playwright-report/` next to `.qadaddy/`, so add that folder to your `.gitignore`. After a failure Playwright opens the report and waits until you press Ctrl+C. Set `PLAYWRIGHT_HTML_OPEN=never` to prevent that.
 
-`run` removes and writes over only tests and configs that it made itself. When a file of yours is in the way, it says so and starts nothing. Do not start two runs in one folder at the same time.
+`run` removes and writes over only tests, configs and files for an AI tool that it made itself. When a file of yours is in the way, it says so and starts nothing. Do not start two runs in one folder at the same time.
+
+### The file for an AI tool
+
+When an API test fails, `qadaddy run` writes `<name>.failure.md` next to it. [How to use it](../docs/command-line.md#when-a-test-fails). It tells, in this order: a task in plain words, the step and what happened, the recorded request and answer, the answer of now, the fields that differ, where the step got its values from, the steps before it, and the code of the step with the command that runs it again.
+
+- **Where the answer comes from.** Playwright's error does not hold a wrong answer with a 2xx status, nor any header. So the config has a line that listens to the answers in the process of the test. The test, its output and its result are the same without it. Only a test that failed hands its answers over, through a file in the temporary folder of your computer, encrypted with a key that only this run has. It is removed after the run.
+- **What is taken out.** The values of the `QADADDY_...` variables and the address in `BASE_URL`. What [a saved recording](#what-is-removed) loses, in the recording and in all answers of the run. Each of these also as a part of a longer text, in base64, and percent-encoded or escaped as JSON or HTML. Any long random text, whatever the field is called. In its place stands `redacted-QADADDY_PASSWORD`, or a number and the kind, such as `redacted-3-jwt`: the same value has the same one everywhere.
+- **What can stay.** Names, email addresses, texts, ids, and other personal data. A short secret under a plain name, such as a `pin`. A variable with fewer than 3 characters. A secret in another encoding. So read the file before you give it to anyone.
+- **What is left out.** A body that is not JSON, a form or plain text, such as a page or a picture: the file has its type and size. Long answers are shortened around the places that differ, with a note at each place. The whole file stays at about 25,000 characters, so that it fits into one message.
+- **Text from outside** stands in blocks marked as data, which it cannot end, and the task says not to follow it. Signs that nobody sees are written out, as `<U+202E>`. An AI tool can still be misled by what it reads, so look at what it wants to change.
+- **When it cannot be written,** one line says why. The result of the run does not change.
 
 ## The refusal test
 

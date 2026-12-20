@@ -128,6 +128,19 @@ test("a short value is replaced as a word of its own, also as a number, and not 
   assert.notEqual(get(left, "c"), 4711);
 });
 
+test("a value too short to be looked for inside other base64 is found when it stands there alone", () => {
+  const hider = hiderWith({ QADADDY_PIN: "4?71" });
+
+  assert.equal(
+    hider.text(`pin ${base64("4?71")}!`),
+    "pin redacted-QADADDY_PIN!"
+  );
+  assert.equal(
+    hider.text(`pin=${base64url("4?71")}`),
+    "pin=redacted-QADADDY_PIN"
+  );
+});
+
 test("every variable whose name begins with QADADDY_ counts, and others do not", () => {
   const hider = hiderWith({
     QADADDY_EMAIL: "jane@example.com",

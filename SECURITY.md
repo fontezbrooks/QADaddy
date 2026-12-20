@@ -14,7 +14,7 @@ These must stay true after every change. People and automatic reviews check agai
 
 - Everything from outside is untrusted: recordings and their file names, the pages that are recorded, and the answers of servers.
 - Commands get their arguments as a list, not as one line for a shell.
-- `qadaddy run` writes its tests and their settings only into `.qadaddy/`, and `qadaddy ci` writes only `.github/workflows/qadaddy.yml`. The name of a recording never leads out of there, and a file that the tool did not make is never removed or written over.
+- `qadaddy run` writes its tests, their settings and the file for an AI tool only into `.qadaddy/`, and `qadaddy ci` writes only `.github/workflows/qadaddy.yml`. The name of a recording never leads out of there, and a file that the tool did not make is never removed or written over.
 - The panel shows recorded text as text, never as HTML.
 
 ### Data
@@ -65,8 +65,8 @@ Finding nothing is a valid result.
 
 Worth protecting are the password, cookies and tokens in a recording, and the computer and workflow of the person who runs the scripts. An attacker can be the recorded site, a server that answers, or anyone who hands over a recording.
 
-- **Recorded text is never code.** It goes into scripts, comments and test titles that the user runs, and the file name of a recording goes into a workflow. Safe way: the helper for that place, such as `JSON.stringify`, `shellQuote` or `inComment`, and a test with quotes, `${` and line ends.
-- **A secret that QADaddy finds is not in what it writes.** With **Redact secrets** on, from the command line, and in the load test for k6, a script reads it from the environment. In a saved file a stand-in takes its place. The messages of the tool do not show it either. A password field is never read, also with **Redact secrets** off. Safe way: the same rules for all outputs, in `headers.ts`, `redact.ts` and `redact-text.ts` of `extension/lib/`, and a test that looks for the value in the whole output.
+- **Text from outside is never code, and never an instruction.** It goes into scripts, comments and test titles that the user runs, and the file name of a recording goes into a workflow. After a failed run it also goes into a file for an AI tool, together with the answers of the server. There it stands in a block that is marked as data and that it cannot end. Safe way: the helper for that place, such as `JSON.stringify`, `shellQuote`, `inComment` or `data` in `cli/failure-text.ts`, and a test with quotes, backticks, `${` and line ends.
+- **A secret that QADaddy finds is not in what it writes.** With **Redact secrets** on, from the command line, and in the load test for k6, a script reads it from the environment. In a saved file a stand-in takes its place. The messages of the tool do not show it either. A password field is never read, also with **Redact secrets** off. Safe way: the same rules for all outputs, in `headers.ts`, `redact.ts` and `redact-text.ts` of `extension/lib/`, the stricter ones of `cli/hide.ts` for the file for an AI tool, and a test that looks for the value in the whole output.
 - **A script sends only variables that were meant for it.** Field names in a recording become names of variables, and the computer or workflow also holds others, such as `GITHUB_TOKEN`. Safe way: each name begins with `QADADDY_`. Only `BASE_URL` and its numbered ones do not.
 
 ---

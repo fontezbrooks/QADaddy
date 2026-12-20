@@ -109,10 +109,6 @@ const KEPT_COOKIES =
 const startLines = (start: RunStart): string[] => [
   "// A new run: nothing of an older one is sent.",
   `for (const name of ${json([...start.ids, OPEN])}) { keep(name, ""); }`,
-  ...start.jars.map(
-    (base) =>
-      `pm.cookies.jar().clear(read(${json(base)}), (error) => { if (error) { console.log(${json(KEPT_COOKIES)}); } });`
-  ),
   ...(start.newValues.length > 0 || start.ending !== ""
     ? ['const { v4 } = require("uuid");']
     : []),
@@ -127,6 +123,13 @@ const startLines = (start: RunStart): string[] => [
         `console.log(${json(`${start.endingMessage} `)} + read(${json(start.ending)}) + ".");`,
       ]),
 ];
+
+/** Deletes the cookies of an older run. It comes after the guard, which says when there is no address. */
+const withoutOlderCookies = (jars: string[]): string[] =>
+  jars.map(
+    (base) =>
+      `pm.cookies.jar().clear(read(${json(base)}), (error) => { if (error) { console.log(${json(KEPT_COOKIES)}); } });`
+  );
 
 export interface Before {
   name: string;
@@ -162,6 +165,7 @@ export const beforeScript = (
     ...recordedBraces(text),
     ...withoutCookies(forgets),
     `keep(${json(OPEN)}, ${json(name)});`,
+    ...withoutOlderCookies(start?.jars ?? []),
   ]);
 
 /** A value of an answer. `access` is the code that reads it, and `what` says in words what it is and who sends it. */
@@ -171,17 +175,19 @@ export interface Wanted {
   what: string;
 }
 
-// What cannot be an id or a token: nothing, one or two dots, a control character, half of a character, and what a tool would take for a variable.
-const UNUSABLE = String.raw`/^\.{0,2}$|\{\{|[\x00-\x1f\x7f-\x9f\ud800-\udfff\ufffd]/u`;
+// What no request can send: nothing, one or two dots, a control character, half of a character, and what a tool would take for a variable.
+const UNUSABLE = String.raw`/^\.{0,2}$|\{\{|[\x00-\x1f\x7f-\x9f\ud800-\udfff]/u`;
+// What the clean-up does not delete, as in clean-up-code.ts: a number that counts no record, and a text that was read wrongly.
+const UNSAFE = String.raw`/^(?:0|-\d+|-?\d+\.\d+)$|\ufffd/u`;
 const STATUS =
   'const status = typeof bru === "undefined" && !pm.response ? 0 : pm.response.code;';
 const ANSWER = [
   "let answer = null;",
   "try { answer = pm.response.json(); } catch (error) { answer = null; }",
-  "// A text or a whole number that can be sent again. Anything else is empty.",
+  "// A text or a number that can be sent again. Anything else is empty, also a number that JSON has rounded.",
   "const usable = (value) => {",
   `  const isText = typeof value === "string" && !${UNUSABLE}.test(value);`,
-  '  return isText || (Number.isSafeInteger(value) && value > 0) ? String(value) : "";',
+  '  return isText || (typeof value === "number" && Math.abs(value) <= Number.MAX_SAFE_INTEGER) ? String(value) : "";',
   "};",
 ];
 const statusTest = (title: string): string =>
@@ -245,7 +251,7 @@ export const afterScript = (
 
 // ---------- a call of the clean-up ----------
 
-/** The script before a call of the clean-up. Without one of its `ids` this run made no such record, and nothing is sent or told as a failure. */
+/** The script before a call of the clean-up. Without one of its `ids`, or when one is not safe, nothing is sent or told as a failure. */
 export const beforeCleanUp = (
   { text, forgets }: Before,
   ids: string[]
@@ -253,8 +259,8 @@ export const beforeCleanUp = (
   asLines([
     ...READ,
     ...refuse(undefined),
-    `if (${json(ids)}.some(isEmpty)) {`,
-    '  console.log("Not sent: this run made no such record.");',
+    `if (${json(ids)}.some((name) => isEmpty(name) || ${UNSAFE}.test(read(name)))) {`,
+    '  console.log("Not sent: this run has no safe id of such a record.");',
     "  pm.execution.skipRequest();",
     "} else {",
     ...[

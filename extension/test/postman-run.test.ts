@@ -446,6 +446,68 @@ for (const tool of TOOLS) {
     assert.match(refused.said.join(","), /cookies of an older run/u);
   });
 
+  test(`${tool}: a run without an address says so, also when the site keeps a session`, async () => {
+    const { text } = collectionOf([
+      post("/login", { a: 1 }, { responseHeaders: SESSION }),
+    ]);
+
+    const { sent, failures } = await ran(text, tool, [], {
+      set: { BASE_URL: "" },
+    });
+
+    assert.equal(sent.length, 0);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0] ?? "", /no value for BASE_URL\./u);
+  });
+
+  // ---------- which ids can be sent ----------
+
+  test(`${tool}: a later request sends each id that the scripts send too, also 0, and the clean-up deletes none that is no safe id`, async () => {
+    const recorded = 4_711_234_567;
+    const { text } = collectionOf(
+      [
+        post("/rooms", {}, { status: 201, response: { id: recorded } }),
+        call(2, "POST", `/rooms/${recorded}`, { body: { room: recorded } }),
+        call(3, "DELETE", `/rooms/${recorded}`),
+      ],
+      { cleanUp: ["2:DELETE"] }
+    );
+    const sentWith = async (id: unknown): Promise<string[]> => {
+      const { sent, failures } = await ran(text, tool, [
+        { status: 201, body: { id } },
+        { status: 200, body: {} },
+        { status: 200, body: {} },
+      ]);
+      assert.deepEqual(failures, [], String(id));
+      return sent
+        .slice(1)
+        .map((one) => `${one.method} ${pathOf(one)} ${one.body ?? ""}`.trim());
+    };
+
+    assert.deepEqual(await sentWith(0), ['POST /rooms/0 {"room":0}']);
+    assert.deepEqual(await sentWith(-7), ['POST /rooms/-7 {"room":-7}']);
+    assert.deepEqual(await sentWith(1.5), ['POST /rooms/1.5 {"room":1.5}']);
+    assert.deepEqual(await sentWith(7), [
+      'POST /rooms/7 {"room":7}',
+      "DELETE /rooms/7",
+    ]);
+  });
+
+  test(`${tool}: an answer whose id is nothing, no id at all or one that JSON has rounded ends the chain`, async () => {
+    const { text } = collectionOf([
+      call(1, "GET", "/rooms", { response: { id: ROOM } }),
+      call(2, "GET", `/rooms/${ROOM}`),
+    ]);
+
+    for (const id of [null, "", {}, [], "..", "{{$guid}}", 2 ** 60, "\uD800"]) {
+      const { sent, isPassed } = await ran(text, tool, [
+        { status: 200, body: { id } },
+      ]);
+
+      assert.deepEqual([sent.length, isPassed], [1, false], String(id));
+    }
+  });
+
   // ---------- new in each run ----------
 
   test(`${tool}: a ticked value has an ending that is new in each run and the same in each request`, async () => {

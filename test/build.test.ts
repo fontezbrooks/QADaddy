@@ -121,6 +121,7 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
     "extension/panel-mocks",
     "extension/panel-openapi",
     "extension/panel-parts",
+    "extension/panel-postman",
     ...lib.map((name) => `extension/lib/${name}`),
   ];
   const pages = [

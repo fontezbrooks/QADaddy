@@ -27,6 +27,8 @@ import { secretFinder } from "./openapi-names.ts";
 import { generateOpenApi } from "./openapi.ts";
 import type { ApiDraft } from "./openapi.ts";
 import { generatePlaywright } from "./playwright.ts";
+import { generatePostman } from "./postman.ts";
+import type { Collection } from "./postman.ts";
 import type { Secret } from "./redact-text.ts";
 import { removeSecrets } from "./redact.ts";
 import { generateRefusalTest } from "./refusal-test.ts";
@@ -394,6 +396,29 @@ export const openApiOf = (recordings: Recording[]): ApiDraft => {
     cleaned.map(({ chain }) => chain),
     secretFinder(cleaned.flatMap(({ secrets }) => secrets))
   );
+};
+
+/**
+ * A collection for Postman and Bruno, see postman.ts. It is a file to share, so it is made from the cleaned recording, also when this one has its
+ * secrets. The calls that are not kept are searched too, because one of them can show that a value is a secret.
+ */
+export const postmanOf = (recording: Recording): Collection => {
+  const { entries, actions, choices } = savedParts(
+    { ...recording, origins: [] },
+    true,
+    { isForScript: false }
+  );
+  const cleaned = {
+    ...choices,
+    origins: recording.origins,
+    entries,
+    actions,
+  };
+  const { steps, activeLinks } = chainOf(cleaned);
+  return generatePostman(steps, activeLinks, {
+    typed: tickedValues(cleaned),
+    cleanUp: usedCleanUps(cleaned),
+  });
 };
 
 // ---------- opening ----------

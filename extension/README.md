@@ -54,6 +54,7 @@ Run it again: you get a second clock and a second room with new ids.
 | Save | Downloads the requests in the list as a HAR file, without the secrets while **Redact secrets** is on. Off while recording, when the list is empty, and after Stop until the last click has arrived, which takes a moment when a page is loading. See [Saved recordings](#saved-recordings). |
 | Export mocks | Downloads the answers of the requests in the list, for a Playwright test of a page. Never with the secrets it finds. Off while recording and when the list has no request. See [The mocks](#the-mocks). |
 | Export OpenAPI | Downloads a first description of the API from the requests in the list, without any recorded value. Off while recording and when the list has no request. See [The OpenAPI draft](#the-openapi-draft). |
+| Export Postman | Downloads the requests in the list as a collection that Postman and Bruno import. Never with the secrets it finds. Off while recording and when the list has no request. See [The collection](#the-collection). |
 | Open | Loads a saved recording, or a HAR of another tool, in place of what is in the panel. Off while recording. |
 | `×` next to a request | Leaves that request out of the script, for example the page's list refreshes. |
 | "Chrome did not deliver its response body" | The page moved on right after the call, so Chrome dropped the answer. The call is replayed, but no later step can take a value from it. |
@@ -494,6 +495,18 @@ A JSON file in OpenAPI 3.1. What it is for is in [docs/outputs.md](../docs/outpu
 - **A name with a found secret in it** is not in the file, also when it has other capital letters: of a header, a cookie, a parameter, a field, a server or a type. It can be a secret of any recording of the file. A secret with fewer than 12 signs is found only as a whole word of the name, and not when it is an ordinary word.
 - **Two servers:** each path names its own. A path that both have is described once, and named.
 
+## The collection
+
+A Postman collection v2.1, for Postman and for Bruno, which turns the scripts in it into its own. How to use it is in [docs/outputs.md](../docs/outputs.md#as-a-collection-for-postman-and-bruno). The secrets are taken out [as in a saved file](#what-is-removed) first, so a cleaned file gives the same collection. The same recording gives the same file, byte for byte.
+
+- **The requests** are those of the TypeScript script: the same order, headers, ticked links, [unique values](#unique-test-data) and [clean-up](#clean-up-after-a-run). A step that cannot be sent is not in it and is named.
+- **Variables:** `BASE_URL` has the recorded address, with numbered ones for more addresses. A secret has the name that the scripts use, without a value. A user name or address of a sign-in has its recorded value, as in the scripts. `rooms10_data_id` is the field `data.id` in the answer to step 10. `json_of_`, `number_of_` and `url_of_` before a name are the same value, written for a JSON text or an address.
+- **Before a request** a script looks whether each variable in it has a value, and the first one looks for all secrets of the run. When one is missing, the request is not sent, and the run fails with its name.
+- **After a request** a script checks the recorded status and saves what later requests send. When the status is another one, or such a field is missing, nothing else of the chain is sent. Only the clean-up still runs, for the records that this run made. After a recorded redirect, a 304 or a call without an answer, a success will do too.
+- **Cookies** are kept by the tools themselves. The first request deletes those of an older run, so each run starts without a session, as the scripts do. The Postman app allows that only for a domain that is in the allowlist under **Cookies**. Otherwise its console says that they are still there. When the session cookie is a variable (`QADADDY_COOKIE`), the cookies of the tool are not used for that request. A CSRF token that the page read from an answer is a variable. One that it read from a cookie is a secret that you give, as in the scripts.
+- **A recorded text in double braces,** such as `{{name}}` or `{{$guid}}`, arrives as it was recorded. In JSON its first brace is written as `\u007b`. Elsewhere the variable `qadaddy_brace` stands for it.
+- **In Bruno** the ids of a run are runtime variables, because Bruno writes a changed variable of the collection into its files.
+
 ## How links are found
 
 For every request, the recorder looks at each URL path segment, each query parameter value, each field of a JSON body, each field of a form-encoded or multipart body, and each request header except `Cookie`, `Origin`, `Referer`, `Host` and `Content-Length`. If an earlier response's JSON holds exactly the same value, that is a link. For a header such as `Authorization: Bearer abc123def456`, the part after the scheme word is compared, and the script puts the word back. When several earlier responses hold it, the earliest one wins, because that is the step that created it.
@@ -536,7 +549,7 @@ The same command runs the panel's own tests (`demo/tests/panel*.spec.ts`) and th
 Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` file for each `.ts` file, with the other three as they are.
 
 - `manifest.json`, `devtools.html`, `devtools.ts`: register the DevTools panel
-- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`. `panel-parts.ts` holds the elements of the page and the small parts of it, `panel-clean-up.ts` the mark on a `DELETE`, `panel-mocks.ts` the button for the mocks, and `panel-openapi.ts` the one for the OpenAPI draft
+- `panel.html`, `panel.ts`: the panel. The only code that calls `chrome.*`. `panel-parts.ts` holds the elements of the page and the small parts of it, `panel-clean-up.ts` the mark on a `DELETE`, `panel-mocks.ts` the button for the mocks, `panel-openapi.ts` the one for the OpenAPI draft, and `panel-postman.ts` the one for the collection
 - `lib/recording.ts`: from a recording to its steps, links and scripts, and to and from a HAR file
 - `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again (`lib/recorder-locators.ts`) and for what an element is and how it is named (`lib/recorder-elements.ts`). The only code that runs there
 - `lib/actions.ts`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
@@ -552,6 +565,7 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/k6.ts`: writes the load test
 - `lib/mocks.ts`: writes the mocks, and says which calls cannot be in them
 - `lib/openapi.ts`: writes the OpenAPI draft, with `lib/openapi-calls.ts` (what is read from each call, and which cannot be described), `lib/openapi-paths.ts` (which parts of a path are parameters), `lib/openapi-schema.ts` (the kinds of the fields), `lib/openapi-links.ts` (the links), `lib/openapi-names.ts` (which names have a secret in them) and `lib/openapi-sign-in.ts` (what is proven of the sign-in)
+- `lib/postman.ts`: writes the collection for Postman and Bruno, with `lib/postman-text.ts` (the requests and the names of the variables) and `lib/postman-scripts.ts` (the scripts of a request)
 - `lib/words.ts`: the ordinary words of an API. A name that is made of them can be shown
 - `lib/clean-up.ts`: which `DELETE` calls can run as clean-up, and why the others cannot, with `lib/clean-up-plan.ts` (what each needs from the answers of the run), `lib/clean-up-code.ts` (the clean-up of the TypeScript script, the Playwright test and the load test) and `lib/clean-up-bash.ts` (the one of the bash script)
 - `lib/calls.ts`: which recorded calls are equal, and how the browser test tells calls with one name apart

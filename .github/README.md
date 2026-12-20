@@ -129,6 +129,7 @@ Each recording is one test. Scripts you already have keep working as they are, w
 | **[Refusal test](../docs/outputs.md#as-a-refusal-test)** | Checks that the API refuses calls without sign-in, without the CSRF token, and from another user. |
 | **[Mocks](../docs/outputs.md#as-mocks-for-a-page-test)** | Saves the recorded answers without the secrets it finds, so that a Playwright test of a page runs without the API. |
 | **[OpenAPI draft](../docs/outputs.md#as-a-draft-of-an-openapi-file)** | Writes a first description of the API from one or more recordings, without any recorded value, and with links for the ids that go from one call into the next. |
+| **[Postman and Bruno](../docs/outputs.md#as-a-collection-for-postman-and-bruno)** | Writes the chain as one collection that both tools import. Each id goes from its answer into the next request, and each secret it finds is an empty variable. |
 | **[Second-run check](../docs/command-line.md)** | Runs a recording twice on the command line, and names the steps that work only once. |
 | **[Unique test data](../extension/README.md#unique-test-data)** | Puts an ending that is new in each run behind the names you tick, so that the second run is not refused. |
 | **[Clean-up after a run](../extension/README.md#clean-up-after-a-run)** | Sends the `DELETE` calls that you mark after the last step, also when a step failed, and only for records that the run made. |

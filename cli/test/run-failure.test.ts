@@ -2,7 +2,13 @@
 // file is tested in failure-text.test.ts and failure-secrets.test.ts, and the real Playwright in demo/tests/cli-failure.spec.ts.
 
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -410,6 +416,29 @@ test(
     assert.match(stderr, /was not written: EACCES\. The result/u);
   }
 );
+
+test("answers that cannot be read back change nothing but one line", async () => {
+  const folder = playerProject();
+  const tmp = path.join(folder, "tmp");
+  const spoiling = thirdIs({ status: 404 });
+  const ran = await runAgainst(
+    (asked) => {
+      for (const name of readdirSync(tmp)) {
+        writeFileSync(path.join(tmp, name, "spoiled"), "not a sealed text");
+      }
+      return spoiling(asked);
+    },
+    { folder }
+  );
+
+  assert.equal(ran.code, 1);
+  assert.match(ran.stdout, /^failed rooms\.spec\.ts$/mu);
+  assert.deepEqual([ran.files, ran.left], [{}, []]);
+  assert.match(
+    ran.stderr,
+    /^qadaddy: No file for an AI tool was written: [^\n]+\. The result of the tests is the same\.\n$/u
+  );
+});
 
 test("without a temporary folder the tests run as always, and a failed one says what is missing", async () => {
   for (const [api, expected] of [

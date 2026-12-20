@@ -3,7 +3,7 @@
 import { SECRET_FIELD, SECRET_HEADER } from "../extension/lib/plan.ts";
 import { shellQuote } from "../extension/lib/shell.ts";
 
-const shellWord = (text: string): string =>
+export const shellWord = (text: string): string =>
   /^[\w./-][\w./:=@%+,-]*$/u.test(text) ? text : shellQuote(text);
 const isSecretName = (name: string): boolean =>
   SECRET_FIELD.test(name) || SECRET_HEADER.test(name);

@@ -10,7 +10,8 @@ import path from "node:path";
 import { after, before } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { toHar } from "../../extension/lib/recording.ts";
+import { expected } from "../../extension/lib/correlate.ts";
+import { fromHar, toHar } from "../../extension/lib/recording.ts";
 import type { Entry, Recording } from "../../extension/lib/types.ts";
 import {
   closeServer,
@@ -19,6 +20,7 @@ import {
   portOf,
 } from "../../extension/test/helpers.ts";
 import type { EntryMore } from "../../extension/test/helpers.ts";
+import { describeFailure } from "../failure.ts";
 import { cli, makeProject, write } from "./tool.ts";
 
 const PLAYER = fileURLToPath(new URL("player", import.meta.url));
@@ -226,6 +228,62 @@ export const runAgainst = async (
     files: filesIn(folder),
     left: readdirSync(path.join(folder, "tmp")),
   };
+};
+
+interface Known {
+  /** The file of the recording. */
+  file?: string;
+  /** What Playwright says of the test. */
+  error?: string;
+  hasOptions?: boolean;
+  more?: Partial<Recording>;
+}
+/**
+ * The file for a test that failed so, made without a run: for the tests that need hundreds of them. `answers` are those to the first calls, and
+ * the last one is of the step that failed. One more than there are calls comes after a redirect.
+ */
+export const textOfFailure = (
+  entries: Entry[],
+  answers: Answered[],
+  { file = "a.har.json", error = "", hasOptions = false, more = {} }: Known = {}
+): string => {
+  const calls = answers.map(({ status = 200, headers = {}, body, end }, at) => {
+    const isRaw = typeof body === "string" || Buffer.isBuffer(body);
+    const bytes = Buffer.from(isRaw ? body : JSON.stringify(body ?? {}));
+    const { method, url } = expected(
+      entries[at] ?? entries.at(-1),
+      "a call"
+    ).request;
+    return {
+      method,
+      url,
+      status,
+      headers: Object.entries({
+        "Content-Type": "application/json",
+        ...headers,
+      }).map(([name, value]) => ({ name, value: String(value) })),
+      body: bytes.toString("base64"),
+      size: bytes.length,
+      isWhole: end !== "cut",
+    };
+  });
+  return describeFailure(
+    {
+      file,
+      name: `${path.basename(file, ".har.json")}.spec.ts`,
+      text: "",
+      recording: fromHar(harOf(entries, more, { redact: false })),
+      hasOptions,
+    },
+    {
+      file: "/a/x.spec.ts",
+      retry: 0,
+      repeat: 0,
+      status: "failed",
+      errors: [{ message: error, stack: error }],
+      calls,
+    }
+  );
 };
 
 /** The one file of a run that failed. */

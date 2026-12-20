@@ -314,13 +314,25 @@ Two things can hold secrets. They are off unless you ask for them after `--`:
 
 ### The file for an AI tool
 
-When an API test fails, `qadaddy run` writes `<name>.failure.md` next to it. [How to use it](../docs/command-line.md#when-a-test-fails). It tells, in this order: a task in plain words, the step and what happened, the recorded request and answer, the answer of now, the fields that differ, where the step got its values from, the steps before it, and the code of the step with the command that runs it again.
+When an API test fails, `qadaddy run` writes `<name>.failure.md` next to it. [How to use it](../docs/command-line.md#when-a-test-fails). It tells, in this order: a task in plain words, the step and what happened, the fields of the recorded request and answer, those of the answer of now, the fields that differ, where the step got its values from, the steps before it, and the code of the step with the command that runs it again.
 
-- **Where the answer comes from.** Playwright's error does not hold a wrong answer with a 2xx status, nor any header. So the config has a line that listens to the answers in the process of the test. The test, its output and its result are the same without it. Only a test that failed hands its answers over, through a file in the temporary folder of your computer, encrypted with a key that only this run has. It is removed after the run.
-- **What is taken out.** The values of the `QADADDY_...` variables and the address in `BASE_URL`. What [a saved recording](#what-is-removed) loses, in the recording and in all answers of the run. Each of these also as a part of a longer text, in base64, and percent-encoded or escaped as JSON or HTML. Any long random text, whatever the field is called. In its place stands `redacted-QADADDY_PASSWORD`, or a number and the kind, such as `redacted-3-jwt`: the same value has the same one everywhere.
-- **What can stay.** Names, email addresses, texts, ids, and other personal data. A short secret under a plain name, such as a `pin`. A variable with fewer than 3 characters. A secret in another encoding. So read the file before you give it to anyone.
-- **What is left out.** A body that is not JSON, a form or plain text, such as a page or a picture: the file has its type and size. Long answers are shortened around the places that differ, with a note at each place. The whole file stays at about 25,000 characters, so that it fits into one message.
-- **Text from outside** stands in blocks marked as data, which it cannot end, and the task says not to follow it. Signs that nobody sees are written out, as `<U+202E>`. An AI tool can still be misled by what it reads, so look at what it wants to change.
+**It shows no values.** Nothing looks for secrets in it. A text gets in only when it is known to be harmless, and all else is told by its kind:
+
+| In the recording or the answer | In the file |
+| --- | --- |
+| `{"id": "7f3a...", "error": "The name is in use"}` | `id: uuid` and `error: text, under 20 characters` |
+| `/api/rooms/7f3a.../guests?page=2` | `/api/rooms/{uuid}/guests?page={text, under 20 characters}` |
+| `Authorization: Bearer eyJ...` | `Authorization: text, 212 characters` |
+| A field called `x7Kq2` | `{hidden 1}`, and the same number wherever that name comes again |
+
+- **What is shown.** The method and the status. The kind of a value: `text`, `uuid`, `number`, `true or false`, `null`, `empty`, or a list and how many items it has. The length of a text, from 20 characters on: below that, the length would help to guess a password or a PIN. The usual types of a body, such as `application/json`. The day of the recording.
+- **Which names are shown.** Names of fields, headers, cookies, variables, recordings and GraphQL operations, and the parts of a path. Each only when all its words are on a fixed list and there are at most six. The list in `cli/words.ts` holds about 4,000 words that many public APIs use in their names. Any other name becomes `{hidden 1}`.
+- **What the error says.** The file tells in its own words what happened, such as a status, a missing variable or `ECONNREFUSED`. Messages of the site, the test and Playwright are not in it. Options that you gave behind `--` are not in it either, only that there were some.
+- **What can stay.** A name that is made of ordinary words and still is a real value: the user `admin` in `/users/admin`, or a password such as `password` when an object uses it as the name of a field. How many items and fields there are. So read the file before you give it to anyone.
+- **What the AI tool cannot see.** The message of the site, and which value is wrong. It can look for a message of that length in the code of the API, or ask you. The output of the run in your terminal shows what the API answered to a call that it refused, as it came.
+- **What is left out.** The fields of a body that is not JSON or a form: the file has its type and size. Of a long answer it has the places that differ first, and says how many are missing.
+- **Where the answer comes from.** Playwright's error does not hold a wrong answer with a 2xx status, nor any header. So the config has a line that listens to the answers in the process of the test. The test, its output and its result are the same without it. Only the answers of a test that failed are handed over. They go through a file in the temporary folder of your computer, encrypted with a key that only this run has. It is removed after the run.
+- **Text from outside.** The names stand in blocks marked as data, which they cannot end, and the task says not to follow them. Up to six ordinary words in a row can still read like an order, so look at what the tool wants to change.
 - **When it cannot be written,** one line says why. The result of the run does not change.
 
 ## The refusal test

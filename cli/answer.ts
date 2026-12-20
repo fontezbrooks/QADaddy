@@ -11,7 +11,7 @@ export type Body =
   | { kind: "empty" }
   | { kind: "json"; text: string; json: Json }
   | { kind: "text"; text: string }
-  | { kind: "left out"; what: string };
+  | { kind: "left out"; size: string };
 /** The answer to one call of the test. */
 export interface Answer extends PlayedCall {
   /** What it was sent on from before this answer came. */
@@ -36,9 +36,10 @@ const KB = 1024;
 export const headerOf = (headers: NamedValue[], name: string): string =>
   headers.find((header) => header.name.toLowerCase() === name)?.value ?? "";
 
+/** A small size is not told: the exact one of a short text would help to guess it. */
 export const sizeOf = (bytes: number): string =>
   bytes < KB
-    ? `${bytes} bytes`
+    ? "less than 1 KB"
     : `${Math.round(bytes / KB).toLocaleString("en-US")} KB`;
 
 const isSentOn = ({ status, headers }: PlayedCall): boolean =>
@@ -75,14 +76,8 @@ const unpack = (bytes: Buffer, encodings: string): Buffer => {
   return unpacked;
 };
 
-// The last word of a text, or what stands after its last quote.
-const LAST_PIECE = /[^\s"]+$/u;
-/** Where the connection ended can be in the middle of a secret, and half of one is not found. So the last piece goes. */
-const withoutHalf = (text: string): string =>
-  parseJson(text) === undefined ? text.replace(LAST_PIECE, "…") : text;
-
 /** The text of an answer, or null when its bytes are none. */
-const textOf = ({ body, headers, isWhole }: PlayedCall): string | null => {
+const textOf = ({ body, headers }: PlayedCall): string | null => {
   if (body === null) {
     return null;
   }
@@ -97,38 +92,28 @@ const textOf = ({ body, headers, isWhole }: PlayedCall): string | null => {
     const text = new TextDecoder(charset ?? "utf-8", { fatal: true }).decode(
       bytes
     );
-    if (text.includes("\0")) {
-      return null;
-    }
-    return isWhole ? text : withoutHalf(text);
+    return text.includes("\0") ? null : text;
   } catch {
     // Not text, cut off, or packed in a way that is not known.
     return null;
   }
 };
 
-/** The type that the server gave, without its options. Only the signs that a type can have. */
-const typeOf = ({ headers }: PlayedCall): string =>
-  /^[\w.+-]+\/[\w.+-]{1,60}/u.exec(headerOf(headers, "content-type"))?.[0] ??
-  "no type";
-
 export const bodyOf = (call: PlayedCall): Body => {
   if (call.size === 0) {
     return { kind: "empty" };
   }
   const text = textOf(call);
-  const what = `${typeOf(call)}, ${sizeOf(call.size)}`;
+  const size = sizeOf(call.size);
   if (text === null) {
-    return { kind: "left out", what };
+    return { kind: "left out", size };
   }
   const json = parseJson(text);
   if (json !== undefined) {
     return { kind: "json", text, json };
   }
-  return MARKUP.test(typeOf(call)) || STARTS_AS_MARKUP.test(text)
-    ? { kind: "left out", what }
+  const [type = ""] = headerOf(call.headers, "content-type").split(";");
+  return MARKUP.test(type) || STARTS_AS_MARKUP.test(text)
+    ? { kind: "left out", size }
     : { kind: "text", text };
 };
-
-/** All text of an answer, for the search for secrets: also of one that is left out. */
-export const rawTextOf = (call: PlayedCall): string => textOf(call) ?? "";

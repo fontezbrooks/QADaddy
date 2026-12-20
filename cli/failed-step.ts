@@ -20,8 +20,6 @@ export interface FailedStep {
   message: string;
   isLate: boolean;
   isCleanUp: boolean;
-  /** Where the code of the step stands in the test: the first line and the one behind the last, from 0. */
-  lines: [start: number, end: number];
 }
 
 interface Block {
@@ -177,10 +175,5 @@ export const failedStepOf = (
     left === undefined
       ? inChain(played, { blocks, isLate, isUnanswered }, chain, answers)
       : inCleanUp(left, message, chain, answers);
-  return {
-    ...found,
-    message,
-    isLate,
-    lines: blocks.find(({ index }) => index === found.index)?.lines ?? [0, 0],
-  };
+  return { ...found, message, isLate };
 };

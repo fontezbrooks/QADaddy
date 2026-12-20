@@ -45,7 +45,7 @@ test("a recording whose test fails gets one file next to its test, and one line 
   assert.match(files[FILE] ?? "", /404 Not Found/u);
   assert.equal(
     stderr,
-    `qadaddy: rooms.har.json failed. For the AI tool that you use, ${path.join(".qadaddy", FILE)} holds what is known about it. Read it before you pass it on: personal data can be in it.\n`
+    `qadaddy: rooms.har.json failed. For the AI tool that you use, ${path.join(".qadaddy", FILE)} holds what is known about it. It shows no values, only names of fields, parts of addresses and kinds. Read it before you pass it on.\n`
   );
   assert.deepEqual(left, []);
 });
@@ -78,12 +78,24 @@ test("of two recordings only the one that fails gets a file", async () => {
 
 test("each of two recordings that fail gets its own file and its own line", async () => {
   const { stderr, files } = await runAgainst(GONE, {
-    recordings: { "a.har.json": harOf(CHAIN), "b.har.json": harOf(CHAIN) },
+    recordings: {
+      "rooms.har.json": harOf(CHAIN),
+      "users.har.json": harOf(CHAIN),
+    },
   });
 
-  assert.deepEqual(Object.keys(files), ["a.failure.md", "b.failure.md"]);
-  assert.match(files["a.failure.md"] ?? "", /qadaddy run a\.har\.json/u);
-  assert.match(files["b.failure.md"] ?? "", /qadaddy run b\.har\.json/u);
+  assert.deepEqual(Object.keys(files), [
+    "rooms.failure.md",
+    "users.failure.md",
+  ]);
+  assert.match(
+    files["rooms.failure.md"] ?? "",
+    /qadaddy run rooms\.har\.json/u
+  );
+  assert.match(
+    files["users.failure.md"] ?? "",
+    /qadaddy run users\.har\.json/u
+  );
   assert.equal(stderr.match(/Read it before you pass it on/gu)?.length, 2);
 });
 
@@ -138,13 +150,10 @@ test("a test that passes when it is tried again leaves no file, and one that nev
   tries = 0;
   const never = asRecorded(({ path: url }) => {
     tries += url === "/api/sign-in" ? 1 : 0;
-    return url.startsWith("/api/rooms/")
-      ? { status: 500 + tries, body: { try: tries } }
-      : undefined;
+    return url.startsWith("/api/rooms/") ? { status: 500 + tries } : undefined;
   });
   const text = fileOf(await runAgainst(never, { args: ["--", "--retries=2"] }));
   assert.match(section(text, 3), /HTTP 501/u);
-  assert.match(section(text, 3), /"try": 1/u);
 });
 
 test("a recording that passes when it is tried again has no file either when another one fails for good", async () => {
@@ -188,6 +197,13 @@ test("with --repeat-each the file tells of a repetition that failed, not of one 
 
 // ---------- each kind of failure ----------
 
+const makes = (at: number, id: string) =>
+  call(at, "POST", "/api/rooms", {
+    body: { name: `Room ${at}` },
+    status: 201,
+    response: { data: { id } },
+  });
+
 test("another status than the recorded one: the file has both, and both answers", async () => {
   const text = fileOf(
     await runAgainst(
@@ -204,8 +220,11 @@ test("another status than the recorded one: the file has both, and both answers"
     section(text, 1),
     /It got 200 OK\. The recording has 201 Created\./u
   );
-  assert.match(section(text, 2), /HTTP 201 Created[^]*"seats": 4/u);
-  assert.match(section(text, 3), /HTTP 200 OK[^]*"already": true/u);
+  assert.match(section(text, 2), /HTTP 201 Created[^]*data\.seats: number/u);
+  assert.match(
+    section(text, 3),
+    /HTTP 200 OK[^]*data\.already: true or false/u
+  );
   assert.match(section(text, 4), /data\.seats: missing now/u);
   assert.match(section(text, 4), /data\.already: new/u);
 });
@@ -224,7 +243,7 @@ test("a field that is gone and one of another type: the status is as recorded, a
     section(text, 4),
     /data\.seats: string now, recorded as number/u
   );
-  assert.match(section(text, 3), /"seats": "4"/u);
+  assert.match(section(text, 3), /data\.seats: text, under 20 characters/u);
 });
 
 test("a value that a later step sends is not in the answer", async () => {
@@ -240,14 +259,14 @@ test("a value that a later step sends is not in the answer", async () => {
     section(text, 1),
     /It got 201 Created, as recorded, but a value that a later step sends is not in the answer/u
   );
-  assert.match(section(text, 1), /data\.id, which step 3 sends/u);
+  assert.match(section(text, 1), /^It is data\.id, which step 3 sends\.$/mu);
   assert.match(section(text, 4), /data\.id: missing now/u);
 });
 
 test("no answer at all: the file says so, with the reason, and does not take another answer for it", async () => {
   const ended = fileOf(await runAgainst(thirdIs({ end: "none" })));
   assert.match(section(ended, 1), /It got no answer\./u);
-  assert.match(section(ended, 1), /socket hang up/u);
+  assert.match(section(ended, 1), /^The reason: socket hang up\.$/mu);
   assert.match(section(ended, 3), /There is none\./u);
   assert.match(section(ended, 6), /2\. POST \/api\/rooms: 201, as recorded/u);
 
@@ -255,23 +274,23 @@ test("no answer at all: the file says so, with the reason, and does not take ano
     env: { BASE_URL: "http://127.0.0.1:1" },
   });
   assert.match(section(fileOf(off), 1), /1\. POST \/api\/sign-in/u);
-  assert.match(section(fileOf(off), 1), /ECONNREFUSED/u);
+  assert.match(section(fileOf(off), 1), /^The reason: ECONNREFUSED\.$/mu);
 });
 
-test("an answer that ends in the middle is shown as far as it came", async () => {
+test("an answer that ends in the middle is told as such", async () => {
   const text = fileOf(
     await runAgainst(
       thirdIs({
         end: "cut",
         headers: { "Content-Type": "text/plain" },
-        body: "the first half of i",
+        body: "the first half of it",
       })
     )
   );
 
   assert.match(section(text, 1), /the connection ended in the middle/u);
-  assert.match(section(text, 3), /the first half of …/u);
-  assert.match(section(text, 3), /Its last word is left out/u);
+  assert.match(section(text, 3), /the whole answer: text, 20 characters/u);
+  assert.match(section(text, 3), /ended in the middle of this answer\./u);
 });
 
 test("the time limit is over while a step waits for its answer", async () => {
@@ -320,8 +339,48 @@ test("a variable that is not set: the test failed before its first step, and not
   assert.match(section(text, 1), /failed before its first step/u);
   assert.match(
     section(text, 1),
-    /Set the QADADDY_PASSWORD environment variable/u
+    /^The variable QADADDY_PASSWORD is not set\.$/mu
   );
+  assert.match(section(text, 3), /There is none\./u);
+});
+
+test("a chain that cannot be played because a step of it is left out: the file says what to do", async () => {
+  const id = "Xk7pQ2aa11bb22";
+  const recording = harOf([
+    call(1, "GET", "/api/rooms?_rsc=x", {
+      response: { id },
+      mimeType: "text/x-component",
+    }),
+    call(2, "GET", `/api/rooms/${id}`),
+  ]);
+  const text = fileOf(
+    await runAgainst(asRecorded(), {
+      recordings: { "rooms.har.json": recording },
+    })
+  );
+
+  assert.match(
+    section(text, 1),
+    /^This chain cannot be replayed as recorded\. Remove step 2 in the panel to get a script that runs the rest\.$/mu
+  );
+  assert.ok(!text.includes(id));
+});
+
+test("a call of the clean-up is not sent because it is not sure who made the record: the file says so", async () => {
+  const recording = harOf(
+    [
+      makes(1, "11111111-1111-4111-8111-111111111111"),
+      call(2, "DELETE", "/api/rooms/11111111-1111-4111-8111-111111111111"),
+    ],
+    { cleanUp: ["1:DELETE"] }
+  );
+  const text = fileOf(
+    await runAgainst(() => ({ status: 201, body: { data: { id: ".." } } }), {
+      recordings: { "rooms.har.json": recording },
+    })
+  );
+
+  assert.match(section(text, 1), /^It was not sent: it is not sure that/mu);
   assert.match(section(text, 3), /There is none\./u);
 });
 
@@ -354,17 +413,11 @@ test("a call of the clean-up fails: the file names that call and says that it is
     section(text, 1),
     /It got 409 Conflict\. The recording has 200/u
   );
-  assert.match(section(text, 3), /The asset is in use/u);
+  assert.match(section(text, 3), /^error: text, under 20 characters$/mu);
   assert.match(section(text, 7), /remove\("5\. DELETE/u);
   assert.match(section(text, 6), /3\. POST \/assets: 201, as recorded/u);
 });
 
-const makes = (at: number, id: string) =>
-  call(at, "POST", "/api/rooms", {
-    body: { name: `Room ${at}` },
-    status: 201,
-    response: { data: { id } },
-  });
 test("of two calls of the clean-up to one collection, the file shows the answer to the one that failed", async () => {
   const [first, second] = [
     "11111111-1111-4111-8111-111111111111",
@@ -385,7 +438,8 @@ test("of two calls of the clean-up to one collection, the file shows the answer 
     await runAgainst(
       ({ method, path: url }) => {
         if (method === "DELETE") {
-          return { status: 200, body: { deleted: url } };
+          const name = url.endsWith("2") ? "second" : "first";
+          return { status: 200, body: { [name]: true } };
         }
         made += 1;
         return { status: 201, body: { data: { id: `live/room ${made}` } } };
@@ -395,8 +449,8 @@ test("of two calls of the clean-up to one collection, the file shows the answer 
   );
 
   assert.match(section(text, 1), /^4\. DELETE/mu);
-  assert.match(section(text, 3), /^DELETE \/api\/rooms\/live%2Froom%202$/mu);
-  assert.match(section(text, 3), /"deleted": "[^"]*room%202"/u);
+  assert.match(section(text, 3), /^DELETE \/api\/rooms\/\{hidden \d\}$/mu);
+  assert.match(section(text, 3), /^second: true or false$/mu);
 });
 
 test("a call that is sent on to another address: the last answer is the one that counts, and the way is told", async () => {
@@ -413,8 +467,11 @@ test("a call that is sent on to another address: the last answer is the one that
     )
   );
 
-  assert.match(section(text, 3), /302 Found, sent on to \/login\?next=rooms/u);
-  assert.match(section(text, 3), /Please sign in/u);
+  assert.match(
+    section(text, 3),
+    /302 Found, sent on to \/login\?next=\{text, under 20 characters\}/u
+  );
+  assert.match(section(text, 3), /^error: text, under 20 characters$/mu);
   assert.match(section(text, 1), /It got 200 OK, as recorded, but/u);
 });
 

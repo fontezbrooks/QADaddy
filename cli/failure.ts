@@ -1,20 +1,19 @@
 // After a run that failed: writes one file for each recording whose test failed, next to the test. A person gives it to an AI tool, which then has
-// what it needs to find the cause. failure-text.ts has the words, hide.ts takes the secrets out.
+// what it needs to find the cause. No value of the recording or of an answer gets into it: each text goes through shapes.ts, the plan of the
+// test through masked-plan.ts, and the error is told in the words of happened.ts. failure-text.ts has all other words.
 
 import { writeFileSync } from "node:fs";
 import nodePath from "node:path";
 
 import { planCleanUp } from "../extension/lib/clean-up-plan.ts";
-import type { CleanUpPlan } from "../extension/lib/clean-up-plan.ts";
 import { buildPlan } from "../extension/lib/codegen.ts";
 import { correlate, isObject, parseJson } from "../extension/lib/correlate.ts";
 import { responseShapes } from "../extension/lib/fields.ts";
 import { jsAccess } from "../extension/lib/plan-fields.ts";
 import { hardCoded } from "../extension/lib/plan.ts";
-import { title } from "../extension/lib/playwright.ts";
+import { cleanUpCall, testStep, title } from "../extension/lib/playwright.ts";
 import {
   chainOf,
-  savedEntry,
   tickedValues,
   usedCleanUps,
 } from "../extension/lib/recording.ts";
@@ -23,210 +22,107 @@ import type {
   Entry,
   Plan,
   Recording,
+  Shape,
   Step,
   Target,
 } from "../extension/lib/types.ts";
 import { bodyOf } from "./answer.ts";
+import { shellWord } from "./command.ts";
 import { ANY, differencesOf, pathText } from "./differences.ts";
 import type { Difference } from "./differences.ts";
 import { failedStepOf } from "./failed-step.ts";
 import type { FailedStep } from "./failed-step.ts";
-import { failureText, statusText } from "./failure-text.ts";
+import { failureText } from "./failure-text.ts";
 import type { Failure, Origin } from "./failure-text.ts";
-import { makeHider } from "./hide.ts";
-import type { Hider } from "./hide.ts";
+import { LATE, errorWords, whatHappened } from "./happened.ts";
+import { maskPlan, maskShape, pathOf, statusOf } from "./masked-plan.ts";
+import type { Masked } from "./masked-plan.ts";
 import type { PlayedTry } from "./sealed.ts";
-import { clip, shortenText } from "./shorten.ts";
-import { liveEntry, ofNow, ofRecording, ofRequest } from "./shown.ts";
-import { NO_ANSWER, NO_VALUE } from "./twice-reporter.ts";
+import { kindOf, makeNames } from "./shapes.ts";
+import type { NameOf } from "./shapes.ts";
+import { listed, ofNow, ofRecording, ofRequest } from "./shown.ts";
 
-/** A recording of a run: its file, the name and the text of its test, and the command that plays it again. */
+/** A recording of a run: its file, and the name and the text of its test. */
 export interface PlayedTest {
   file: string;
   name: string;
   text: string;
   recording: Recording;
-  again: string;
+  /** The run was started with options for Playwright. */
+  hasOptions: boolean;
 }
 
-// See shown.ts for why the file is short.
+// The file is made to be pasted into a chat.
+const MAX_CODE_LINE = 1500;
 const MAX_CODE = 4000;
-const MAX_LIST = 2500;
-const MAX_ERROR = 600;
-const MAX_TITLE = 160;
-const EXPIRED = /^The token in QADADDY_\w+ expired at [\dT:.-]+Z\.[^\n]*$/mu;
 
-/** What is known of one failure, with its secrets still in it. */
+/** What is known of one failure, as it was recorded and answered, and `masked`, the plan as it may be shown. */
 interface Facts {
   test: PlayedTest;
   entries: Entry[];
   steps: Step[];
   plan: Plan;
-  cleaning: CleanUpPlan;
+  masked: Masked;
   failed: FailedStep;
+  nameOf: NameOf;
 }
-
-// ---------- what failed ----------
-
-/** The status of now in words, next to the recorded one. Any success will do where the recorded one is a redirect, a 304 or none. */
-const statusWords = (now: number, recorded: number): string => {
-  if (now === recorded) {
-    return `It got ${statusText(now)}, as recorded`;
-  }
-  if (recorded === 0) {
-    return `It got ${statusText(now)}. The recording has no answer for it`;
-  }
-  return `It got ${statusText(now)}. The recording has ${statusText(recorded)}`;
-};
-const isRightStatus = (now: number, recorded: number): boolean =>
-  recorded < 200 || (recorded >= 300 && recorded < 400)
-    ? now >= 200 && now < 300
-    : now === recorded;
 
 /** The day of a call, or "" when the recording does not say it. */
 const dayOf = (time: string | undefined): string => {
   const date = new Date(time ?? "");
-  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
-};
-
-const LATE = "The time limit of the test was over";
-const whatHappened = (
-  { answer, message, isLate }: FailedStep,
-  recorded: number,
-  hasChanged: boolean
-): string => {
-  if (answer === null) {
-    if (isLate) {
-      return `${LATE}, and this step had no answer yet.`;
-    }
-    return message.includes("certificate")
-      ? "It got no answer: the certificate of the server was refused."
-      : "It got no answer.";
-  }
-  const status = statusWords(answer.status, recorded);
-  if (!answer.isWhole) {
-    return `${status}, but the connection ended in the middle of the answer.`;
-  }
-  if (!isRightStatus(answer.status, recorded)) {
-    return `${status}.`;
-  }
-  if (isLate) {
-    return `${status}. ${LATE} after that.`;
-  }
-  if (NO_VALUE.test(message)) {
-    return `${status}, but a value that a later step sends is not in the answer.`;
-  }
-  return hasChanged
-    ? `${status}, but the answer has other fields, see section 4.`
-    : `${status}.`;
-};
-
-/** What the error says beyond what is told in words of our own. The answer, which can stand in it too, has a section of its own. */
-const errorOf = (
-  { index, answer, message, isCleanUp }: FailedStep,
-  recorded: number,
-  hasChanged: boolean
-): string => {
-  const text = message.replace(/^Error: /u, "");
-  const expired = EXPIRED.exec(text)?.[0];
-  if (expired !== undefined) {
-    return expired;
-  }
-  if (NO_ANSWER.test(message) || NO_VALUE.test(message)) {
-    return text.split("\n")[0] ?? "";
-  }
-  const isTold =
-    index !== null &&
-    !isCleanUp &&
-    answer !== null &&
-    (hasChanged || !isRightStatus(answer.status, recorded));
-  return isTold ? "" : text;
-};
-
-/** Shortened only after the secrets are out: the first half of one would not be found. */
-const shownError = (error: string, hider: Hider): string =>
-  clip(hider.text(error), MAX_ERROR);
-
-const differenceText = (
-  { path, kind, now, recorded }: Difference,
-  hider: Hider
-): string => {
-  const place = pathText(
-    path.map((name) => (name === ANY ? ANY : hider.name(name)))
-  );
-  if (kind === "missing") {
-    return `${place}: missing now`;
-  }
-  return kind === "new"
-    ? `${place}: new, the recording does not have it`
-    : `${place}: ${now} now, recorded as ${recorded}`;
-};
-
-/** As many of `lines` as fit into `limit`, the first ones or the last ones. */
-const fitting = (lines: string[], limit: number): string[] => {
-  let length = 0;
-  const end = lines.findIndex((line) => {
-    length += line.length + 1;
-    return length > limit;
-  });
-  return end === -1 ? lines : lines.slice(0, end);
-};
-const listed = (lines: string[]): string[] => {
-  const kept = fitting(lines, MAX_LIST);
-  return kept.length === lines.length
-    ? lines
-    : [...kept, `… ${lines.length - kept.length} more`];
+  const day = Number.isNaN(date.getTime()) ? "" : date.toISOString();
+  return /^\d{4}-\d\d-\d\d/u.exec(day)?.[0] ?? "";
 };
 
 // ---------- where the values came from ----------
 
-const placeOf = (target: Target, step: Step): string => {
+const titleOf = ({ plan }: Masked, index: number): string => {
+  const step = plan.steps[index];
+  return step === undefined
+    ? String(index + 1)
+    : (step.leftOut ?? title(step, index, plan));
+};
+
+const placeOf = (target: Target, step: Step, nameOf: NameOf): string => {
   const { where, at } = target;
   if (where === "path") {
     return "in the address";
   }
   if (where === "header") {
-    return `in the header ${step.headers[at]?.name ?? ""}`;
+    return `in the header ${nameOf(step.headers[at]?.name ?? "")}`;
   }
   if (where === "body") {
-    return `in the body, ${jsAccess(at).replace(/^\./u, "")}`;
+    return `in the body, ${jsAccess(pathOf(at, nameOf)).replace(/^\./u, "")}`;
   }
   return where === "query" ? "in the query of the address" : "in the form";
 };
 
 const originsOf = (
-  { test, steps, plan }: Facts,
+  { test, steps, masked, nameOf }: Facts,
   index: number,
-  hider: Hider
+  step: Step
 ): Origin[] => {
-  const step = steps[index];
-  const planned = plan.steps[index];
-  if (step === undefined || planned === undefined) {
-    return [];
-  }
   const { links, activeLinks } = chainOf(test.recording);
   const { unlinked } = correlate(steps);
-  const nameOf = (at: number): string => titleOf(plan, at, hider);
+  const isHere = ({ toStep }: Target): boolean => toStep === index;
   return [
-    ...activeLinks
-      .filter(({ toStep }) => toStep === index)
-      .map((link) => ({
-        place: hider.known(placeOf(link, step)),
-        from: `from the answer of step ${nameOf(link.fromStep)}, field ${hider.known(jsAccess(link.fromPath).replace(/^\./u, "")) || "the whole answer"}`,
-      })),
+    ...activeLinks.filter(isHere).map((link) => ({
+      place: placeOf(link, step, nameOf),
+      from: `from the answer of step ${titleOf(masked, link.fromStep)}, field ${jsAccess(pathOf(link.fromPath, nameOf)).replace(/^\./u, "") || "the whole answer"}`,
+    })),
     ...links
-      .filter((link) => link.toStep === index && !activeLinks.includes(link))
+      .filter((link) => isHere(link) && !activeLinks.includes(link))
       .map((link) => ({
-        place: hider.known(placeOf(link, step)),
-        from: `${hider.text(link.value)}, fixed in the recording. Step ${nameOf(link.fromStep)} answered it too, but a person has switched that link off`,
+        place: placeOf(link, step, nameOf),
+        from: `${kindOf(link.value)}, fixed in the recording. Step ${titleOf(masked, link.fromStep)} answered it too, but a person has switched that link off`,
       })),
     ...hardCoded(unlinked, steps, activeLinks)
-      .filter(({ toStep }) => toStep === index)
+      .filter(isHere)
       .map((target) => ({
-        place: hider.known(placeOf(target, step)),
-        from: `${hider.text(target.value)}, fixed in the recording: no earlier answer has it`,
+        place: placeOf(target, step, nameOf),
+        from: `${kindOf(target.value)}, fixed in the recording: no earlier answer has it`,
       })),
-    ...planned.headers.flatMap(({ name, secret }) =>
+    ...(masked.plan.steps[index]?.headers ?? []).flatMap(({ name, secret }) =>
       secret === undefined
         ? []
         : [{ place: `in the header ${name}`, from: `the variable ${secret}` }]
@@ -234,12 +130,29 @@ const originsOf = (
   ];
 };
 
-const titleOf = (plan: Plan, index: number, hider: Hider): string => {
-  const step = plan.steps[index];
-  if (step === undefined) {
-    return String(index + 1);
-  }
-  return clip(hider.text(step.leftOut ?? title(step, index, plan)), MAX_TITLE);
+// ---------- what a person chose ----------
+
+const EXTENSION = /(?:\.har)?\.json$|\.har$|\.spec\.ts$/u;
+const NO_NAME = /^(?:[\\/]|\.{0,2})$/u;
+/** The name of a file, with the folders in front of it. */
+const fileOf = (file: string, nameOf: NameOf): string => {
+  const extension = EXTENSION.exec(file)?.[0] ?? "";
+  const parts = file
+    .slice(0, file.length - extension.length)
+    .split(/(?<sign>[\\/])/u);
+  return `${parts.map((part) => (NO_NAME.test(part) ? part : nameOf(part))).join("")}${extension}`;
+};
+
+/** The command that makes and plays this one test again. The addresses that the run was given are named, and the options are not shown. */
+const commandOf = ({ plan }: Masked, file: string): string => {
+  const given = plan.bases.filter(({ name }) =>
+    Object.hasOwn(process.env, name)
+  );
+  const again = [
+    ...given.map(({ name }) => `${name}='...'`),
+    `npx qadaddy run ${shellWord(file)}`,
+  ].join(" ");
+  return runCommand("playwright", plan, true, null, { again });
 };
 
 // ---------- the file ----------
@@ -254,57 +167,102 @@ const factsOf = (test: PlayedTest, played: PlayedTry): Facts => {
     activeLinks,
     usedCleanUps(recording)
   );
+  const nameOf = makeNames();
   return {
     test,
     entries: kept,
     steps,
     plan,
-    cleaning,
+    masked: maskPlan(plan, cleaning, steps, nameOf),
     failed: failedStepOf(played, text, plan.steps, cleaning),
+    nameOf,
   };
 };
 
-const codeOf = ({ test, failed }: Facts, hider: Hider): string => {
-  const [start, end] = failed.lines;
-  const code = test.text
-    .split("\n")
-    .slice(start, end)
-    .map((line) => line.replace(/^ {2}/u, ""))
-    .join("\n");
-  return shortenText(hider.code(code), MAX_CODE);
+/** The fields that are named as a typed value. They have another name in each run. */
+const typedNames = (recording: Recording): string[] =>
+  tickedValues(recording).flatMap(({ value, isFieldName }) =>
+    isFieldName ? [value] : []
+  );
+/** The shape of the recorded answer, without what a person said not to check. */
+const shapeAt = (
+  { test: { recording }, steps }: Facts,
+  index: number
+): Shape | null =>
+  responseShapes(steps, recording.skipFields, typedNames(recording))[index] ??
+  null;
+
+/** The code of the step, written as that of the test is, from the plan that may be shown. */
+const codeOf = (facts: Facts, index: number): string[] => {
+  const { plan, cleaning } = facts.masked;
+  const step = plan.steps[index];
+  const call = cleaning.calls.find(({ number }) => number === index + 1);
+  if (step === undefined) {
+    return [];
+  }
+  const shape = shapeAt(facts, index);
+  const lines =
+    call === undefined
+      ? testStep(step, index, plan, {
+          shape: shape === null ? null : maskShape(shape, facts.nameOf),
+          cleaning,
+        }).map((line) => line.replace(/^ {2}/u, ""))
+      : cleanUpCall(call, plan, cleaning).lines;
+  return listed(
+    lines
+      .filter((line) => line !== "")
+      .map((line) =>
+        line.length > MAX_CODE_LINE ? `${line.slice(0, MAX_CODE_LINE)} …` : line
+      ),
+    MAX_CODE
+  );
 };
 
-const earlierOf = (
-  { plan, steps, failed, cleaning }: Facts,
-  hider: Hider
-): Pick<Failure, "earlier" | "hidden"> => {
+const earlierOf = ({
+  masked,
+  steps,
+  failed,
+}: Facts): Pick<Failure, "earlier" | "hidden"> => {
   const { index, before, isCleanUp } = failed;
   const all = steps.flatMap((step, at) => {
     const isEarlier = isCleanUp || (index !== null && at < index);
-    if (!isEarlier || cleaning.isMoved(at)) {
+    if (!isEarlier || masked.cleaning.isMoved(at)) {
       return [];
     }
     const answer = before.get(at);
+    const recorded = statusOf(step.status);
     const now =
       answer === undefined
         ? "not sent"
-        : `${answer.status}${answer.status === step.status ? ", as recorded" : `, recorded ${step.status}`}`;
-    return [{ title: titleOf(plan, at, hider), now }];
+        : `${answer.status}${answer.status === recorded ? ", as recorded" : `, recorded ${recorded}`}`;
+    return [{ title: titleOf(masked, at), now }];
   });
-  const kept = fitting(
-    all.toReversed().map((step) => `${step.title}${step.now}`),
-    MAX_LIST
-  ).length;
-  return {
-    earlier: all.slice(all.length - kept),
-    hidden: all.length - kept,
-  };
+  const lines = all.map((step) => `${step.title}${step.now}`).toReversed();
+  const kept = listed(lines);
+  const hidden = kept === lines ? 0 : lines.length - kept.length + 1;
+  return { earlier: all.slice(hidden), hidden };
+};
+
+const differenceText = (
+  { path, kind, now, recorded }: Difference,
+  nameOf: NameOf
+): string => {
+  const place = pathText(
+    path.map((name) => (name === ANY ? ANY : nameOf(name)))
+  );
+  if (kind === "missing") {
+    return `${place}: missing now`;
+  }
+  return kind === "new"
+    ? `${place}: new, the recording does not have it`
+    : `${place}: ${now} now, recorded as ${recorded}`;
 };
 
 const fieldsOf = (
-  { test, steps, entries, failed }: Facts,
+  facts: Facts,
   index: number
 ): { found: Difference[]; note: string } => {
+  const { test, steps, failed } = facts;
   const { answer } = failed;
   const { skipFields } = test.recording;
   const recorded = parseJson(steps[index]?.responseBody ?? undefined);
@@ -318,10 +276,7 @@ const fieldsOf = (
       note: "Not compared: one of the two answers is not JSON.",
     };
   }
-  const names = tickedValues(test.recording).flatMap(({ value, isFieldName }) =>
-    isFieldName ? [value] : []
-  );
-  const shape = responseShapes(steps, skipFields, names)[index] ?? null;
+  const names = typedNames(test.recording);
   // also what is new inside a field that is not checked
   const isSkipped = ({ path }: Difference): boolean =>
     path.some(
@@ -329,30 +284,30 @@ const fieldsOf = (
         names.includes(name) ||
         skipFields.includes(pathText(path.slice(0, at + 1)))
     );
-  const found = differencesOf(now.json, [recorded], shape).filter(
-    (difference) => !isSkipped(difference)
-  );
   return {
-    found,
-    note: `None: both answers have the same fields with the same types.${entries.length > 0 && skipFields.length > 0 ? " Fields that the recording says not to check are not compared." : ""}`,
+    found: differencesOf(now.json, [recorded], shapeAt(facts, index)).filter(
+      (difference) => !isSkipped(difference)
+    ),
+    note: `None: both answers have the same fields with the same types.${skipFields.length > 0 ? " Fields that the recording says not to check are not compared." : ""}`,
   };
 };
 
-const describe = (facts: Facts, hider: Hider): Failure => {
-  const { test, entries, plan, steps, failed } = facts;
+const describe = (facts: Facts): Failure => {
+  const { test, entries, plan, masked, steps, failed, nameOf } = facts;
   const { index, answer, isCleanUp, isLate } = failed;
+  const file = fileOf(test.file, nameOf);
+  const plans = { plan, masked: masked.plan };
   const common = {
-    file: hider.known(test.file),
-    test: hider.known(`.qadaddy/${test.name}`),
+    file,
+    test: `.qadaddy/${fileOf(test.name, nameOf)}`,
     isCleanUp,
-    command: hider.known(
-      runCommand("playwright", plan, true, null, { again: test.again })
-    ),
-    ...earlierOf(facts, hider),
+    command: commandOf(masked, file),
+    hasOptions: test.hasOptions,
+    ...earlierOf(facts),
   };
-  const entry = index === null ? undefined : entries[index];
-  const step = index === null ? undefined : steps[index];
-  const planned = index === null ? undefined : plan.steps[index];
+  const entry = entries[index ?? -1];
+  const step = steps[index ?? -1];
+  const planned = plan.steps[index ?? -1];
   if (
     index === null ||
     entry === undefined ||
@@ -364,64 +319,45 @@ const describe = (facts: Facts, hider: Hider): Failure => {
       title: null,
       recordedOn: "",
       what: isLate ? `${LATE}.` : "",
-      error: shownError(failed.message.replace(/^Error: /u, ""), hider),
+      error: errorWords({ ...failed, index: null }, plans, {
+        recorded: 0,
+        hasChanged: false,
+      }),
       request: null,
       recorded: null,
       now: null,
       differences: [],
       differenceNote: "There is no answer of now to compare.",
       origins: [],
-      code: "",
+      code: [],
     };
   }
   const { found, note } = fieldsOf(facts, index);
+  const recorded = statusOf(step.status);
   const hasChanged = found.some(({ kind }) => kind !== "new");
-  const clean = hider.entry(savedEntry(entry));
-  const keep = found.map(({ path }) =>
-    path.map((name) => (name === ANY ? ANY : hider.name(name)))
-  );
-  const nowText =
-    answer === null
-      ? ""
-      : (hider.entry(liveEntry(answer)).response.content.text ?? "");
-  const recordedText = clean.response.content.text ?? "";
+  const keep = found.map(({ path }) => path);
+  const differences = found.map((one) => differenceText(one, nameOf));
   return {
     ...common,
-    title: titleOf(plan, index, hider),
-    what: whatHappened(failed, step.status, hasChanged),
+    title: titleOf(masked, index),
+    what: whatHappened(failed, recorded, hasChanged),
     recordedOn: dayOf(entry.startedDateTime),
-    error: shownError(errorOf(failed, step.status, hasChanged), hider),
-    request: ofRequest(clean, planned),
-    recorded: ofRecording(clean, keep, nowText),
-    now:
-      answer === null
-        ? null
-        : ofNow(answer, hider, { keep, other: recordedText }),
-    differences: listed(found.map((one) => differenceText(one, hider))),
+    error: errorWords(failed, plans, { recorded, hasChanged }),
+    request: ofRequest(step, planned, nameOf),
+    recorded: ofRecording(entry, nameOf, keep),
+    now: answer === null ? null : ofNow(answer, nameOf, keep),
+    differences: listed([...new Set(differences)]),
     differenceNote: note,
-    origins: originsOf(facts, index, hider),
-    code: codeOf(facts, hider),
+    origins: originsOf(facts, index, step),
+    code: codeOf(facts, index),
   };
 };
 
-/** The text of the file for a test that failed so. `env` are the variables of the run. */
-export const describeFailure = (
-  test: PlayedTest,
-  played: PlayedTry,
-  env: Record<string, string | undefined>
-): string => {
-  const { recording } = test;
-  // A file of another tool can have calls to addresses that are none, such as data:.
-  const recorded = recording.entries.filter(({ request }) =>
-    /^https?:/iu.test(request.url)
-  );
-  const hider = makeHider(
-    [...recorded.map(savedEntry), ...played.calls.map(liveEntry)],
-    env
-  );
-  return failureText(describe(factsOf(test, played), hider));
-};
+/** The text of the file for a test that failed so. */
+export const describeFailure = (test: PlayedTest, played: PlayedTry): string =>
+  failureText(describe(factsOf(test, played)));
 
+const NOT_FAILED = new Set(["passed", "skipped", "interrupted"]);
 /** The try that counts: the first one of a test that did not pass in the end. */
 const failedTry = (tries: PlayedTry[]): PlayedTry | undefined => {
   const repeats = [...new Set(tries.map(({ repeat }) => repeat))].toSorted(
@@ -429,9 +365,7 @@ const failedTry = (tries: PlayedTry[]): PlayedTry | undefined => {
   );
   for (const repeat of repeats) {
     const own = tries.filter((one) => one.repeat === repeat);
-    const isBroken = own.some(
-      ({ status }) => status === "passed" || status === "interrupted"
-    );
+    const isBroken = own.some(({ status }) => NOT_FAILED.has(status));
     if (!isBroken) {
       return own.toSorted((a, b) => a.retry - b.retry)[0];
     }
@@ -461,11 +395,11 @@ export const writeFailures = (
     }
     const path = nodePath.join(folder, nameOfFile(test.name));
     try {
-      const text = describeFailure(test, played, process.env);
+      const text = describeFailure(test, played);
       // "wx": a file that is there is a person's, because those of an earlier run are gone by now.
       writeFileSync(path, text, { flag: "wx" });
       return [
-        `${test.file} failed. For the AI tool that you use, ${path} holds what is known about it. Read it before you pass it on: personal data can be in it.`,
+        `${test.file} failed. For the AI tool that you use, ${path} holds what is known about it. It shows no values, only names of fields, parts of addresses and kinds. Read it before you pass it on.`,
       ];
     } catch (error) {
       // Not the message: what could not be read can stand in it.

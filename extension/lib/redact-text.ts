@@ -27,8 +27,6 @@ export interface Visit {
   secretNumber: (value: number, about?: Partial<Secret>) => number;
   cookie: Convert;
   known: (value: string, place?: { isAnswer?: boolean }) => string;
-  /** The name of a field or a parameter. */
-  name: Convert;
   knownNumber: (value: number) => number;
 }
 

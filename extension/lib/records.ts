@@ -14,7 +14,7 @@ import type { NamedRecord, Step } from "./types.ts";
 // how long a row may take, when its list was not slow: it can have to be scrolled through
 export const ROW_S = 20;
 // Words of an address or an answer that do not say what a record is.
-const SAYS_NOTHING =
+export const SAYS_NOTHING =
   /^(?:api|rest|graphql|query|search|find|list|lists?ing|index|all|app|data|items?|results?|records?|rows?|nodes?|edges|entries|entities|content|contents|value|values|payload|response|body|page|v\d+)$/iu;
 // "id", "roomId", "room_id"
 const OWN_ID = /^(?<owner>.*?)[_-]?(?:id|uuid|guid)$/iu;
@@ -26,7 +26,7 @@ const isWord = (text: unknown): text is string =>
   !SAYS_NOTHING.test(text);
 
 // "categories" -> "category". Only the usual endings: a name that is a little odd still works.
-const singular = (word: string): string => {
+export const singular = (word: string): string => {
   if (/ies$/iu.test(word)) {
     return word.replace(/ies$/iu, "y");
   }

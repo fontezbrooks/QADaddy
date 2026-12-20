@@ -4,39 +4,14 @@
 
 import { safeDecode } from "../extension/lib/correlate.ts";
 import type { Json } from "../extension/lib/types.ts";
+import { isOrdinary } from "../extension/lib/words.ts";
 import { ANY, pathText } from "./differences.ts";
 import type { FieldPath } from "./differences.ts";
-import { ORDINARY_WORDS } from "./words.ts";
 
 /** Gives a name as it may be shown: itself, or `{hidden 3}`. The same name has the same number in one file. */
 export type NameOf = (name: string) => string;
 
 // ---------- names ----------
-
-const WORD = /[A-Z]+(?![a-z])\d*|[A-Z]?[a-z]+\d*/gu;
-// "assetIDs" is "asset" and "IDs".
-const PLURAL = /(?<first>[A-Z])(?<rest>[A-Z]+)s(?![a-z])/gu;
-// The words of a name, each written as 0, and the signs that can join them.
-const JOINED = /^[$@]?_{0,2}0(?:[-_.]?0)*$/u;
-// Twelve ordinary words can be somebody's passphrase.
-const MAX_WORDS = 6;
-
-/** True for a name that says nothing about a person or a site, because each of its words stands in the names of many of them. */
-export const isOrdinary = (name: string): boolean => {
-  const plain = name
-    .replace(/^x-/iu, "")
-    .replaceAll("OAuth", "Oauth")
-    .replaceAll(
-      PLURAL,
-      (_, first: string, rest: string) => `${first}${rest.toLowerCase()}s`
-    );
-  const words = plain.match(WORD) ?? [];
-  return (
-    words.length <= MAX_WORDS &&
-    JOINED.test(plain.replaceAll(WORD, "0")) &&
-    words.every((word) => ORDINARY_WORDS.has(word.toLowerCase()))
-  );
-};
 
 /** The names of one file. */
 export const makeNames = (): NameOf => {

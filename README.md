@@ -16,7 +16,7 @@ With `--browser` it opens a browser, repeats the clicks and the typing of the re
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice`, the formats `k6` and `mocks`, `qadaddy ci`, `--visual`, `--accessibility` and the file for an AI tool need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice`, the formats `k6`, `mocks` and `openapi`, `qadaddy ci`, `--visual`, `--accessibility` and the file for an AI tool need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
 
 ```sh
 npx playwright install chromium
@@ -115,9 +115,10 @@ npx qadaddy generate recordings/rooms.har.json --format browser > clicks.spec.ts
 npx qadaddy generate recordings/rooms.har.json --format refusals > refusals.spec.ts
 npx qadaddy generate recordings/rooms.har.json --format k6 > load.ts
 npx qadaddy generate recordings/rooms.har.json --format mocks > rooms.mocks.har
+npx qadaddy generate recordings/*.har.json --format openapi > rooms.openapi.json
 ```
 
-The formats are `playwright` (the default), `typescript`, `bash`, `browser`, `refusals`, `k6` and `mocks`.
+The formats are `playwright` (the default), `typescript`, `bash`, `browser`, `refusals`, `k6`, `mocks` and `openapi`.
 
 `k6` is a load test: many users repeat the recorded chain at the same time, each with records of its own. Start it with [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) 2.0 or newer, which is not part of `qadaddy`:
 

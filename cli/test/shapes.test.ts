@@ -4,15 +4,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Json } from "../../extension/lib/types.ts";
+import { ORDINARY_WORDS, isOrdinary } from "../../extension/lib/words.ts";
 import {
   fieldLines,
   headerKind,
-  isOrdinary,
   kindOf,
   makeAddress,
   makeNames,
 } from "../shapes.ts";
-import { ORDINARY_WORDS } from "../words.ts";
 
 const UUID = "3f0c2a5e-8d41-4b7a-9c66-1e2d3c4b5a69";
 

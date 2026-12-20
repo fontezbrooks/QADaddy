@@ -23,6 +23,8 @@ import { entryToStep, originOf, selectEntries } from "./har.ts";
 import { generateK6 } from "./k6.ts";
 import { generateMocks } from "./mocks.ts";
 import type { Mocks } from "./mocks.ts";
+import { generateOpenApi } from "./openapi.ts";
+import type { ApiDraft } from "./openapi.ts";
 import { generatePlaywright } from "./playwright.ts";
 import { removeSecrets } from "./redact.ts";
 import { generateRefusalTest } from "./refusal-test.ts";
@@ -370,6 +372,20 @@ export const mocksOf = (recording: Recording): Mocks => {
   });
   return generateMocks(kept, entries, recording.origins);
 };
+
+/**
+ * A draft of the OpenAPI description of the API in some recordings, see openapi.ts. It holds no value, and the secrets are taken out before: in a
+ * path or in the name of a field one could look like an ordinary word.
+ */
+export const openApiOf = (recordings: Recording[]): ApiDraft =>
+  generateOpenApi(
+    recordings.map((recording) => {
+      const { entries } = savedParts({ ...recording, origins: [] }, true, {
+        isForScript: false,
+      });
+      return chainOf({ ...recording, entries });
+    })
+  );
 
 // ---------- opening ----------
 

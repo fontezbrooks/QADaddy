@@ -25,7 +25,8 @@ import type {
   Shape,
   Step,
 } from "../extension/lib/types.ts";
-import { headerKind, isOrdinary, kindOf, makeAddress } from "./shapes.ts";
+import { isOrdinary } from "../extension/lib/words.ts";
+import { headerKind, kindOf, makeAddress } from "./shapes.ts";
 import type { NameOf } from "./shapes.ts";
 
 /** The copies of a plan and of its clean-up. */

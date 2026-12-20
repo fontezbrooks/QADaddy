@@ -30,7 +30,7 @@ export const isIdName = (name: string): boolean =>
   !FIELD_NAME.test(name) ||
   (isIdLike(name) && (STAND_IN.test(name) || name.split(/\d+/u).length !== 2));
 
-const isUnderOwnName = ([name, value]: [string, unknown]): boolean =>
+export const isUnderOwnName = ([name, value]: [string, unknown]): boolean =>
   isObject(value) && NAMING_FIELDS.some((field) => value[field] === name);
 
 /** True for an object that is used as a lookup: { [id]: record }. Another run has other names in it. */

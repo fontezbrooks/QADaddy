@@ -4,7 +4,7 @@ Records the API calls a page makes while you use it, then writes a script that r
 
 Example: on the demo site, create a clock, create a room, add the clock to the room. The generated script creates a new clock and a new room each time and puts that clock in that room.
 
-Version 0.2.0. It is a DevTools panel, so DevTools must be open while you record.
+Version 0.3.0. It is a DevTools panel, so DevTools must be open while you record.
 
 ## Load it in Chrome
 

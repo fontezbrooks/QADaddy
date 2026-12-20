@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "QADaddy",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Records a chain of API calls in DevTools and generates a replayable script that passes ids from earlier responses to later requests.",
   "minimum_chrome_version": "110",
   "devtools_page": "devtools.html"

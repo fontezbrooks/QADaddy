@@ -16,7 +16,7 @@ With `--browser` it opens a browser, repeats the clicks and the typing of the re
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice`, the formats `k6`, `mocks` and `openapi`, `qadaddy ci`, `--visual`, `--accessibility` and the file for an AI tool need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer. `--twice`, `--visual`, `--accessibility`, `qadaddy ci`, the formats `k6`, `mocks`, `openapi` and `postman`, and the file for an AI tool need 0.3.0 or newer. `npm install -D qadaddy@latest` updates an older one, and the [list of changes](https://github.com/fontezbrooks/QADaddy/blob/main/CHANGELOG.md) says what to do after that. Only `--browser` needs a browser:
 
 ```sh
 npx playwright install chromium
@@ -116,9 +116,10 @@ npx qadaddy generate recordings/rooms.har.json --format refusals > refusals.spec
 npx qadaddy generate recordings/rooms.har.json --format k6 > load.ts
 npx qadaddy generate recordings/rooms.har.json --format mocks > rooms.mocks.har
 npx qadaddy generate recordings/*.har.json --format openapi > rooms.openapi.json
+npx qadaddy generate recordings/rooms.har.json --format postman > rooms.postman_collection.json
 ```
 
-The formats are `playwright` (the default), `typescript`, `bash`, `browser`, `refusals`, `k6`, `mocks` and `openapi`.
+The formats are `playwright` (the default), `typescript`, `bash`, `browser`, `refusals`, `k6`, `mocks`, `openapi` and `postman`.
 
 `k6` is a load test: many users repeat the recorded chain at the same time, each with records of its own. Start it with [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) 2.0 or newer, which is not part of `qadaddy`:
 
@@ -138,6 +139,8 @@ await page.routeFromHAR("rooms.mocks.har", {
 ```
 
 With `"abort"` a call that is not in the file fails, and does not go to the real API. The answers are as old as the recording, and a `POST` is answered only when its body is exactly the same. Secrets that were found are never in the file. Names, email addresses and all else that the API answered are. A call that cannot be answered is named on stderr. [The whole test, and the limits](https://github.com/fontezbrooks/QADaddy/blob/main/docs/outputs.md#as-mocks-for-a-page-test).
+
+`postman` is a collection that Postman and Bruno import. Each secret that was found is an empty variable in it, and other recorded values stay, so read the file before you share it. [How to run it](https://github.com/fontezbrooks/QADaddy/blob/main/docs/outputs.md#as-a-collection-for-postman-and-bruno).
 
 ## On every push
 

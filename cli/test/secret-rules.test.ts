@@ -400,7 +400,11 @@ test("in NDJSON and in a stream of events a name says what is a secret, as in JS
 
 test("a session in the recorded request goes, also from the code", async () => {
   const path = "/api/jobs?session=Xk7pQ2&page=2";
-  const body = { sessionId: "recSes1", note: "for recSes1" };
+  const body = {
+    sessionId: "recSes1",
+    note: "for recSes1 and recSes2",
+    session: { id: "recSes2" },
+  };
   const text = fileOf(
     await runAgainst(() => ({ status: 500 }), {
       recordings: { "a.har.json": harOf([call(1, "POST", path, { body })]) },
@@ -409,6 +413,7 @@ test("a session in the recorded request goes, also from the code", async () => {
 
   hasNot(text, "Xk7pQ2");
   hasNot(text, "recSes1");
+  hasNot(text, "recSes2");
   assert.match(section(text, 7), /page=2/u);
 });
 
@@ -467,6 +472,12 @@ const WRITTEN: [what: string, secret: string, body: unknown, part: string][] = [
     '{"account":12345678901234567890}',
     "1234567890123456",
   ],
+  [
+    "as a name",
+    "open the sesame",
+    { error: "no field open_the_sesame" },
+    "the_sesame",
+  ],
   ["after a low line", "Xk7pQ2", { error: "no key sess_Xk7pQ2" }, "Xk7pQ2"],
   [
     "with its accents as signs of their own",
@@ -489,4 +500,186 @@ test("of two secrets that share some signs both go", async () => {
 
   hasNot(text, "acme");
   hasNot(text, "xyz789");
+});
+
+// ---------- known before the first word is written ----------
+
+test("a session that only a header of the answer names goes from its body too", async () => {
+  for (const id of ["Xk7pQ2", "48291"]) {
+    const headers = { Location: `/welcome?session=${id}` };
+    const body = { error: `Open: ${id}` };
+
+    hasNot(await answered({ headers, body }, {}), id);
+  }
+});
+
+const CUT: [what: string, body: string, parts: string[]][] = [
+  ["in a field", '{"password":"Pa55 phrase batt', ["Pa55", "phrase"]],
+  [
+    "in an object with such a name",
+    '{"a":[1,{"session":{"id":"Xk7pQ2"},"note":"open Xk7pQ2 and more',
+    ["Xk7pQ2"],
+  ],
+  [
+    "in JSON inside of JSON",
+    JSON.stringify({ log: '{"password":"Pa55 phrase battery"}' }).slice(0, -8),
+    ["Pa55", "phrase"],
+  ],
+  [
+    "in front of a name that is cut",
+    '{"session":{"id":"Xk7pQ2","note":"is Xk7pQ2","oth',
+    ["Xk7pQ2"],
+  ],
+];
+for (const [what, body, parts] of CUT) {
+  test(`when the connection ends, a secret that only this answer has goes: ${what}`, async () => {
+    const text = await answered({ body, end: "cut" }, {});
+
+    for (const part of parts) {
+      hasNot(text, part);
+    }
+    assert.match(section(text, 3), /\{/u);
+  });
+}
+
+test("JSON inside of a text is read with the names around a field", async () => {
+  const inner = JSON.stringify({ session: { id: "Xk7pQ2" } });
+  for (const body of [
+    { log: inner, error: "Open: Xk7pQ2" },
+    { error: `Refused ${inner}, because Xk7pQ2 is open` },
+  ]) {
+    hasNot(await answered({ body }, {}), "Xk7pQ2");
+  }
+  const headers = { "Content-Type": "text/javascript" };
+  hasNot(await answered({ headers, body: `cb(${inner})` }, {}), "Xk7pQ2");
+});
+
+// ---------- what a variable holds ----------
+
+const HELD: [what: string, value: string, part: string][] = [
+  [
+    "the id in a signed cookie",
+    "sid=s%3AXk7pQ2.a8fj3kd9; theme=dark",
+    "Xk7pQ2",
+  ],
+  ["a cookie of letters", "sid=sesamopen; theme=dark", "sesamopen"],
+  ["a cookie in quotes", 'theme=dark; sid="sesamopen"', "sesamopen"],
+  ["a token of letters", "Bearer sesamopen", "sesamopen"],
+  ["a password of letters after a user", "demo:sesamopen", "sesamopen"],
+  ["a token in JSON", '{"token":"dev-token-1"}', "dev-token-1"],
+  ["a phrase in JSON", '{"a":[{"b":"open sesame now"}]}', "open sesame now"],
+];
+for (const [what, value, part] of HELD) {
+  test(`what a variable holds is a secret, also a word: ${what}`, async () => {
+    const body = { error: `Open: ${part}` };
+
+    hasNot(await answered({ body }, { QADADDY_KEY: value }), part);
+  });
+}
+
+// ---------- every place in the file ----------
+
+test("a password that is a word goes from the name of the recording and from an option, and the command stays one", async () => {
+  const ran = await runAgainst(() => ({ status: 500 }), {
+    recordings: {
+      "sesamopen.har.json": harOf([
+        call(1, "GET", "/api/a", { response: { ok: true } }),
+      ]),
+    },
+    args: ["--", "--grep=sesamopen"],
+    env: { QADADDY_PASSWORD: "sesamopen" },
+  });
+  const text = fileOf(ran);
+
+  hasNot(text, "sesamopen");
+  assert.match(
+    section(text, 7),
+    /npx qadaddy run redacted-QADADDY_PASSWORD\.har\.json -- --grep=redacted-QADADDY_PASSWORD/u
+  );
+});
+
+test("a password goes from the name of the test, which has no signs of its own", async () => {
+  const entry = call(1, "GET", "/api/a", { response: { ok: true } });
+  for (const [password, left] of [
+    ["Summer2024!", "Summer2024"],
+    ["open the sesame", "open-the-sesame"],
+  ] as const) {
+    const text = fileOf(
+      await runAgainst(() => ({ status: 500 }), {
+        recordings: { [`${password}.har.json`]: harOf([entry]) },
+        env: { QADADDY_PASSWORD: password },
+      })
+    );
+
+    hasNot(text, password);
+    hasNot(text, left);
+  }
+});
+
+test("a password that is a word of the command leaves no gap in it", async () => {
+  for (const password of ["qadaddy", "json", "grep"]) {
+    const text = fileOf(
+      await runAgainst(thirdIs({ status: 404 }), {
+        args: ["--", "--grep=rooms"],
+        env: { QADADDY_PASSWORD: password },
+      })
+    );
+
+    assert.match(
+      section(text, 7),
+      /npx qadaddy run rooms\.har\.json -- --grep=rooms/u
+    );
+  }
+});
+
+test("a secret in the name of a header goes", async () => {
+  const headers = { "X-Xk7pQ2": "yes", "X-Key-Xk7pQ2": "a1b2" };
+  const recorded = call(1, "GET", "/api/a", { headers, response: { ok: 1 } });
+  const text = fileOf(
+    await runAgainst(() => ({ status: 500 }), {
+      recordings: { "a.har.json": harOf([recorded]) },
+      env: { QADADDY_TOKEN: "Xk7pQ2", QADADDY_X_KEY_XK7PQ2: "a1b2" },
+    })
+  );
+
+  hasNot(text, "Xk7pQ2");
+  hasNot(text, "XK7PQ2");
+});
+
+test("a password in an address does not stay as the name of a variable in the code", async () => {
+  for (const [password, name] of [
+    ["open-sesame", "openSesame"],
+    ["sesame", "sesame"],
+  ] as const) {
+    const recording = harOf(
+      [
+        call(1, "POST", `/api/${password}`, { response: { id: TOKEN } }),
+        call(2, "GET", `/api/x/${TOKEN}`, { response: { ok: true } }),
+      ],
+      {},
+      { redact: false }
+    );
+    const text = fileOf(
+      await runAgainst(
+        ({ method }) =>
+          method === "GET" ? { status: 500 } : { body: { id: LIVE_TOKEN } },
+        {
+          recordings: { "a.har.json": recording },
+          env: { QADADDY_PASSWORD: password },
+        }
+      )
+    );
+
+    hasNot(text, password);
+    hasNot(text, name);
+    assert.match(section(text, 7), /\$\{step1\.id\}/u);
+  }
+});
+
+test("a secret that is a number leaves no gap in what the tool says about the status", async () => {
+  const env = { QADADDY_PIN: "404" };
+  const text = await answered({ status: 404, body: { got: 404 } }, env);
+
+  assert.match(section(text, 1), /^It got 404 Not Found\./mu);
+  assert.match(section(text, 3), /"got": 900000000\d+/u);
 });

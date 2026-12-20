@@ -1,6 +1,8 @@
 // Pure: the ways in which a secret can be written in a text, and where they stand in it. hide.ts says what is a secret.
 
+import { leaves, parseJson } from "../extension/lib/correlate.ts";
 import { DIGITS } from "../extension/lib/redact-text.ts";
+import { layersOf } from "./decoded.ts";
 
 // "1" and "on" are in every text, and say nothing about a variable.
 const MIN_SECRET = 3;
@@ -8,6 +10,7 @@ const MIN_SECRET = 3;
 export const MIN_ANYWHERE = 8;
 const MIN_BASE64 = 6;
 const MIN_PART = 6;
+const MIN_CREDENTIAL = 4;
 // What a field such as "tokenType" or "session" often holds: an ordinary word.
 const LETTERS = /^[\p{L}\s_.:-]{1,15}$/u;
 // Nobody can say these: "kqzvwxjh", "kqzv-wxjh".
@@ -73,25 +76,51 @@ const passwordIn = (word: string): string[] => {
 const longParts = (parts: string[]): string[] =>
   parts.filter((part) => part.length >= MIN_PART && !isPlainWord(part));
 
+// What stands in front of a secret in a variable: "sid=", "Bearer ", "user:".
+const BEFORE_SECRET = /^(?:[\w.$-]+=|[A-Za-z][\w-]* (?=\S+$)|[^\s:]+:(?!\/))/u;
+/** What a variable holds behind a name or a scheme, or in JSON. It was given as a secret, so an ordinary word is one too. */
+const credentialsIn = (text: string): string[] => {
+  const behind = text
+    .split(/;\s*/u)
+    .filter((piece) => BEFORE_SECRET.test(piece))
+    .map((piece) => piece.replace(BEFORE_SECRET, ""));
+  const inJson = leaves(parseJson(text)).map(({ value }) => String(value));
+  return [...behind, ...inJson].filter(
+    (part) =>
+      part.length >= MIN_PART ||
+      (part.length >= MIN_CREDENTIAL && !isPlainWord(part))
+  );
+};
+
+const partsOfAddress = (value: string): string[] => {
+  const { password, searchParams } = new URL(value);
+  return [
+    tryTo(() => decodeURIComponent(password), password),
+    ...longParts([...searchParams.values()]),
+  ];
+};
+
 /**
  * What is a secret of its own in `value`: the token behind "Bearer", the id in a signed cookie, each of several cookies, the password in an
- * address. Not the parts of a JWT: the first one is the same in many.
+ * address. Not the parts of a JWT: the first one is the same in many. `isVariable`: a person has said that it is a secret.
  */
-export const partsOf = (value: string): string[] => {
-  if (value.includes("://") && URL.canParse(value)) {
-    const { password, searchParams } = new URL(value);
+export const partsOf = (value: string, isVariable: boolean): string[] => {
+  const parts = layersOf(value).flatMap(({ text }) => {
+    if (text.includes("://") && URL.canParse(text)) {
+      return [text, ...partsOfAddress(text)];
+    }
+    const words = text.split(/[\s;,"{}]+/u);
+    const pieces = words.flatMap((word) =>
+      JWT.test(word) ? [word] : [word, ...word.split(/[:.=&|]+/u)]
+    );
     return [
-      ...new Set([password, tryTo(() => decodeURIComponent(password), "")]),
-      ...longParts([...searchParams.values()]),
-    ].filter((part) => part !== "");
-  }
-  const words = value.split(/[\s;,]+/u);
-  const pieces = words.flatMap((word) =>
-    JWT.test(word) ? [word] : [word, ...word.split(/[:.=&|]+/u)]
-  );
-  return [
-    ...new Set([...words.flatMap(passwordIn), ...longParts(pieces)]),
-  ].filter((part) => part !== value);
+      text,
+      ...words.flatMap(passwordIn),
+      ...longParts(pieces),
+      ...(isVariable ? credentialsIn(text) : []),
+    ];
+  });
+  return [...new Set(parts)].filter((part) => part !== "" && part !== value);
 };
 
 // ---------- the ways to write it ----------
@@ -127,9 +156,12 @@ export const formsOf = (value: string, standIn: string): Form[] => {
     // as JSON gives it back: without a zero in front, and only as exact as a number can be
     ...(DIGITS.test(value) ? [String(Number(value))] : []),
   ];
+  // as a name of a file, a part of an address or a variable: "open-sesame", "openSesame"
+  const words = value.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const joined = ["-", "_", ""].map((sign) => words.join(sign));
   const whole = Buffer.from(value).toString("base64");
   return [
-    ...[...new Set(raw)].map((form) => ({
+    ...[...new Set([...raw, ...joined])].map((form) => ({
       ...about,
       form,
       isAnywhere,

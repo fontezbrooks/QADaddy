@@ -242,6 +242,40 @@ const titleOf = (plan: Plan, index: number, hider: Hider): string => {
   return clip(hider.text(step.leftOut ?? title(step, index, plan)), MAX_TITLE);
 };
 
+// ---------- what a person chose ----------
+
+// The words of this tool in a command and in the name of a file, and the names of options.
+const OWN_WORDS =
+  /(?<own>^.*?npx qadaddy run |^\.qadaddy\/|(?<![\w-])--[\w-]+|(?:\.har)?\.json\b|\.har\b|\.spec\.ts$)/u;
+/** A command or the name of a file without secrets. In the words of this tool, a gap would tell one. */
+const cleanArguments = (text: string, hider: Hider): string =>
+  hider
+    .known(text)
+    .split(OWN_WORDS)
+    .map((part, at) => (at % 2 === 0 ? hider.argument(part) : part))
+    .join("");
+
+const IDENTIFIER = /[\p{ID_Start}$_][\p{ID_Continue}$]*/gu;
+/** `hider` for the texts that name the variable of a step. The address of the step gave it its name, so a secret can stand in it. */
+const withStepNames = (plan: Plan, hider: Hider): Hider => {
+  const renamed = new Map(
+    plan.steps.flatMap(({ name }, index): [string, string][] => {
+      const number = String(index + 1);
+      const words = name.endsWith(number)
+        ? name.slice(0, -number.length)
+        : name;
+      return hider.argument(words) === words ? [] : [[name, `step${number}`]];
+    })
+  );
+  const rename = (text: string): string =>
+    text.replaceAll(IDENTIFIER, (word) => renamed.get(word) ?? word);
+  return {
+    ...hider,
+    text: (text) => hider.text(rename(text)),
+    code: (code) => hider.code(rename(code)),
+  };
+};
+
 // ---------- the file ----------
 
 const factsOf = (test: PlayedTest, played: PlayedTry): Facts => {
@@ -342,11 +376,12 @@ const describe = (facts: Facts, hider: Hider): Failure => {
   const { test, entries, plan, steps, failed } = facts;
   const { index, answer, isCleanUp, isLate } = failed;
   const common = {
-    file: hider.known(test.file),
-    test: hider.known(`.qadaddy/${test.name}`),
+    file: cleanArguments(test.file, hider),
+    test: cleanArguments(`.qadaddy/${test.name}`, hider),
     isCleanUp,
-    command: hider.known(
-      runCommand("playwright", plan, true, null, { again: test.again })
+    command: cleanArguments(
+      runCommand("playwright", plan, true, null, { again: test.again }),
+      hider
     ),
     ...earlierOf(facts, hider),
   };
@@ -426,7 +461,12 @@ export const describeFailure = (
   test: PlayedTest,
   played: PlayedTry,
   hider: Hider
-): string => failureText(describe(factsOf(test, played), hider));
+): string => {
+  const facts = factsOf(test, played);
+  return hider.file(
+    failureText(describe(facts, withStepNames(facts.plan, hider)))
+  );
+};
 
 const NOT_FAILED = new Set(["passed", "skipped", "interrupted"]);
 /** The try that counts: the first one of a test that did not pass in the end. */

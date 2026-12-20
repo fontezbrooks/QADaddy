@@ -10,8 +10,16 @@
     "record-replay",
     "test-generator"
   ],
+  "homepage": "https://github.com/fontezbrooks/QADaddy#readme",
+  "bugs": {
+    "url": "https://github.com/fontezbrooks/QADaddy/issues"
+  },
   "license": "MIT",
   "author": "appDaddy Studios",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fontezbrooks/QADaddy.git"
+  },
   "bin": {
     "qadaddy": "dist/cli/qadaddy.js"
   },

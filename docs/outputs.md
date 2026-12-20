@@ -122,6 +122,8 @@ When someone breaks `POST /api/rooms`, the test fails at `Click "Create room"` a
 - **Rows without an id.** Every room on the demo has its own **Add** button. The test finds the right one by the id of the room, so the chain runs again and again. Where a row holds no id, the test takes the same number in the list and the report warns when the number of rows has changed.
 - **Files saved before this version** hold clicks but not how to find the elements. For those the output is a comment that says so. Record again.
 
+**How the pages look.** Tick **Compare pictures of the pages** under the output, and the test also compares a picture of each page with the one of its first run. That first run makes the pictures and fails. In a project of your own, Playwright puts them into `clicks.spec.ts-snapshots/`, next to the test. `qadaddy run --browser --visual` does the same from the command line. How to use it, what is covered and what a picture can hold: [How the pages look](command-line.md#how-the-pages-look).
+
 How elements are found, which calls are checked and what Playwright stores is in [extension/README.md](../extension/README.md#the-browser-test).
 
 ## As a refusal test

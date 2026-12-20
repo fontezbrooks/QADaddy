@@ -698,7 +698,9 @@ const render = (): void => {
     refusals === null
       ? generated(language, steps, activeLinks, options)
       : { ...refusals, note: cookieNote(steps) };
-  const script = isBrowser ? browserTest(recording, options) : apiScript();
+  const script = isBrowser
+    ? browserTest(recording, { ...options, isVisual: ui.visual.checked })
+    : apiScript();
   const { run } = script;
   renderRefusals(refusals);
   ui.note.textContent = script.note;
@@ -706,6 +708,7 @@ const render = (): void => {
     run === null ? "" : (OUTPUT_NOTES.get(language) ?? "");
   // the outputs that check fields
   ui.skipFieldsRow.hidden = !["playwright", "browser"].includes(language);
+  ui.visualRow.hidden = !isBrowser;
   ui.output.value = script.text;
   ui.run.replaceChildren(
     ...(run === null ? [] : [`${run.intro} `, el("code", {}, run.command)])
@@ -730,6 +733,7 @@ ui.file.addEventListener("change", openRecording);
 ui.copy.addEventListener("click", copyOutput);
 ui.origins.addEventListener("input", render);
 ui.redact.addEventListener("change", render);
+ui.visual.addEventListener("change", render);
 for (const box of [
   ui.skipFields,
   ui.openCalls,

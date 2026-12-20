@@ -22,7 +22,6 @@ import { parseArgs } from "node:util";
 import type { BrowserTest } from "../extension/lib/browser-test.ts";
 import { buildPlan } from "../extension/lib/codegen.ts";
 import { expected, isObject } from "../extension/lib/correlate.ts";
-import { SECRET_FIELD, SECRET_HEADER } from "../extension/lib/plan.ts";
 import {
   GENERATORS,
   browserTest,
@@ -34,29 +33,33 @@ import {
 } from "../extension/lib/recording.ts";
 import { SAME_ACCOUNT } from "../extension/lib/refusal-test.ts";
 import type { RefusalTest } from "../extension/lib/refusal-test.ts";
-import { shellQuote } from "../extension/lib/shell.ts";
 import type { PlannedBase, Recording } from "../extension/lib/types.ts";
 import { cleanUpNotes } from "./calls.ts";
 import { writeCi } from "./ci.ts";
+import { commandOf } from "./command.ts";
 import { MADE as MADE_FAILURE } from "./failure-text.ts";
 import { writeFailures } from "./failure.ts";
+import { pictureRun } from "./pictures.ts";
+import type { PictureRun } from "./pictures.ts";
 import { BOX, makeBox } from "./sealed.ts";
 import type { Box } from "./sealed.ts";
 import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
 const USAGE =
-  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals], or qadaddy run [--browser|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
+  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals] [--visual], or qadaddy run [--browser [--visual]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
 const HELP = `${USAGE}
 
   run               sends the recorded calls as API tests
   run --browser     repeats the recorded clicks in a browser
+    --visual        also compares a picture of each page with the one of the first run, which lies beside the recording.
+                    The first run makes the pictures and is not green. Look at them before you commit them: personal data can be in them.
   run --twice       sends the recorded calls two times, one run after the other, and names each step that works only once.
                     Both runs create their records, so use a test system only. The calls that are marked as clean-up delete theirs again.
   run --refusals    also sends calls that the API must refuse: without sign-in, without the CSRF token, and as another user.
                     That last one needs a second account, in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2. A call that is not refused does its work,
                     so use a test system only, with accounts made for testing.
-  generate          prints the test or script and runs nothing
+  generate          prints the test or script and runs nothing. --visual goes with --format browser
     --format k6     prints a load test that you start yourself, with k6 run. In it many users send the recorded calls at the same time
                     and make real records, so use a test system only.
   ci                writes a workflow for GitHub Actions that runs the recordings on each push and once a day. It sends nothing,
@@ -68,6 +71,7 @@ const FAILED = 1;
 const WRONG_CALL = 2;
 const FOLDER = ".qadaddy";
 const CONFIG = "playwright.config.mjs";
+const RESULTS = "results";
 // The first words of each file `run` writes. Only a file that starts with them is removed or written over.
 const MADE = '// Made by "qadaddy run"';
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
@@ -116,13 +120,14 @@ const addressesOf = (recording: Recording): Address[] => {
 const scriptOf = (
   recording: Recording,
   format: Format,
-  again?: string
+  again?: string,
+  isVisual = false
 ): Script => {
   if (format === "browser" || format === "refusals") {
-    const script = (format === "browser" ? browserTest : refusalTest)(
-      recording,
-      { again }
-    );
+    const script =
+      format === "browser"
+        ? browserTest(recording, { again, isVisual })
+        : refusalTest(recording, { again });
     if (script.run === null) {
       throw new Error(script.text.replace("// ", "").trim());
     }
@@ -145,12 +150,17 @@ const scriptOf = (
 };
 
 /** The script of the recording in a file. Throws an Error that names the file. */
-const readScript = (file: string, format: Format, again?: string): Read => {
+const readScript = (
+  file: string,
+  format: Format,
+  again?: string,
+  isVisual?: boolean
+): Read => {
   try {
     // TextDecoder drops a byte order mark, as the panel does.
     const recording = fromHar(new TextDecoder().decode(readFileSync(file)));
     return {
-      ...scriptOf(recording, format, again),
+      ...scriptOf(recording, format, again, isVisual),
       addresses: addressesOf(recording),
       recording,
     };
@@ -162,7 +172,16 @@ const readScript = (file: string, format: Format, again?: string): Read => {
   }
 };
 
-/** Says on stderr which marks for clean-up have no effect, so that nobody counts on them. A recorded name starts no line of its own. */
+/** Says lines on stderr. A recorded name or the name of a file starts no line of its own. */
+const sayLines = (lines: string[]): void => {
+  for (const line of lines) {
+    console.error(
+      `qadaddy: ${line.replaceAll(/[\p{Cc}\u2028\u2029]+/gu, " ")}`
+    );
+  }
+};
+
+/** Says on stderr which marks for clean-up have no effect, so that nobody counts on them. */
 const sayCleanUp = (
   file: string,
   recording: Recording,
@@ -173,9 +192,14 @@ const sayCleanUp = (
     recording,
     Object.hasOwn(GENERATORS, format) ? undefined : other
   );
-  for (const note of notes) {
-    console.error(
-      `qadaddy: ${file}: ${note.replaceAll(/[\p{Cc}\u2028\u2029]+/gu, " ")}`
+  sayLines(notes.map((note) => `${file}: ${note}`));
+};
+
+/** Throws when pictures are asked for together with a test that opens no page. */
+const checkVisual = (isBrowser: boolean, option: string): void => {
+  if (!isBrowser) {
+    throw new Error(
+      `--visual compares pictures of the pages, so it goes with ${option} only.`
     );
   }
 };
@@ -186,7 +210,10 @@ const generate = (args: string[]): void => {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: { format: { type: "string", default: "playwright" } },
+    options: {
+      format: { type: "string", default: "playwright" },
+      visual: { type: "boolean", default: false },
+    },
   });
   const [file] = positionals;
   if (file === undefined || positionals.length !== 1) {
@@ -197,7 +224,15 @@ const generate = (args: string[]): void => {
       `Unknown format "${values.format}". Use playwright, typescript, bash, k6, browser or refusals.`
     );
   }
-  const { text, recording } = readScript(file, values.format);
+  if (values.visual) {
+    checkVisual(values.format === "browser", "--format browser");
+  }
+  const { text, recording } = readScript(
+    file,
+    values.format,
+    undefined,
+    values.visual
+  );
   sayCleanUp(file, recording, values.format);
   process.stdout.write(text);
 };
@@ -231,53 +266,6 @@ const nameTests = (files: string[]): NamedFile[] =>
     }
     return { file, name };
   });
-
-const shellWord = (text: string): string =>
-  /^[\w./-][\w./:=@%+,-]*$/u.test(text) ? text : shellQuote(text);
-const isSecretName = (name: string): boolean =>
-  SECRET_FIELD.test(name) || SECRET_HEADER.test(name);
-const HIDDEN = "'...'";
-
-/** The options for Playwright as the command in a test shows them, without the value of one whose name says that it is a secret. */
-const shownOptions = (options: string[]): string[] =>
-  options.flatMap((option, index) => {
-    const before = options[index - 1] ?? "";
-    // It shares out the recordings of a run, and the command has only one: each part but the first would be empty.
-    if (/^--shard(?:=|$)/u.test(option) || before === "--shard") {
-      return [];
-    }
-    if (
-      /^--?[\w-]+$/u.test(before) &&
-      isSecretName(before.replace(/^-+/u, ""))
-    ) {
-      return [HIDDEN];
-    }
-    const [, dashes = "", name = ""] =
-      /^(?<dashes>-*)(?<name>[\w-]+)\s*[=:]/u.exec(option) ?? [];
-    return [
-      isSecretName(name) ? `${dashes}${name}=${HIDDEN}` : shellWord(option),
-    ];
-  });
-
-// The addresses that this run was given, BASE_URL, BASE_URL_2 and so on, without their values: one can name an internal system. An empty
-// one is among them, because the test does not take the recorded address for it either.
-const givenAddresses = (): string[] =>
-  Object.keys(process.env)
-    .filter((name) => /^BASE_URL(?:_\d+)?$/u.test(name))
-    .toSorted()
-    .map((name) => `${name}=${HIDDEN}`);
-
-/** The command that makes and starts the test of one recording again, as a person types it. */
-const commandOf = (file: string, format: Format, options: string[]): string => {
-  const shown = shownOptions(options);
-  return [
-    ...givenAddresses(),
-    "npx qadaddy run",
-    ...(format === "playwright" ? [] : [`--${format}`]),
-    shellWord(file),
-    ...(shown.length === 0 ? [] : ["--", ...shown]),
-  ].join(" ");
-};
 
 const projectRequire = createRequire(
   nodePath.join(process.cwd(), "package.json")
@@ -410,15 +398,20 @@ const watchLines = (): string =>
 `;
 
 /** Writes the config of a run of the tests with these names, and gives its path. */
-const writeConfig = (names: string[], isWatched: boolean): string => {
+const writeConfig = (
+  names: string[],
+  isWatched: boolean,
+  projects?: PictureRun["projects"]
+): string => {
   // The config of the project is not used: its test folder would hide these tests, and a trace would hold the password.
   // One worker, because recordings often share an account.
   const config = {
     testDir: ".",
     testMatch: names,
     workers: 1,
-    outputDir: "./results",
+    outputDir: `./${RESULTS}`,
     use: { trace: "off" },
+    projects,
   };
   writeFileSync(
     inFolder(CONFIG),
@@ -587,13 +580,9 @@ const tellFailures = (tests: Test[], options: string[], box: Box): void => {
   const played = tests.map((test) => ({
     ...test,
     text: testText(test),
-    again: commandOf(test.file, "playwright", options),
+    again: commandOf([test.file], [], options),
   }));
-  for (const line of writeFailures(played, box.read(), FOLDER)) {
-    console.error(
-      `qadaddy: ${line.replaceAll(/[\p{Cc}\u2028\u2029]+/gu, " ")}`
-    );
-  }
+  sayLines(writeFailures(played, box.read(), FOLDER));
 };
 
 /** Plays the API tests, writes the files for those that failed, and gives the exit code. Nothing that goes wrong with a file changes the code. */
@@ -630,6 +619,29 @@ const playWatched = async (
   return code;
 };
 
+/** The kind of test that the options of a run ask for. Throws when they do not go together. */
+const testFormat = (chosen: {
+  browser: boolean;
+  refusals: boolean;
+  twice: boolean;
+  visual: boolean;
+}): Format => {
+  const { browser, refusals, twice, visual } = chosen;
+  if (browser && refusals) {
+    throw new Error("Use --browser or --refusals, not both.");
+  }
+  if (twice && (browser || refusals)) {
+    throw new Error(
+      `--twice runs the API test, so it cannot be used with --${browser ? "browser" : "refusals"}.`
+    );
+  }
+  if (visual) {
+    checkVisual(browser, "--browser");
+  }
+  const apiFormat = refusals ? "refusals" : "playwright";
+  return browser ? "browser" : apiFormat;
+};
+
 const run = async (args: string[]): Promise<void> => {
   const end = args.indexOf("--");
   const [own, options]: [own: string[], options: string[]] =
@@ -638,29 +650,37 @@ const run = async (args: string[]): Promise<void> => {
     args: own,
     allowPositionals: true,
     options: {
-      browser: { type: "boolean" },
-      refusals: { type: "boolean" },
-      twice: { type: "boolean" },
+      browser: { type: "boolean", default: false },
+      refusals: { type: "boolean", default: false },
+      twice: { type: "boolean", default: false },
+      visual: { type: "boolean", default: false },
     },
   });
   if (files.length === 0) {
     throw new Error(USAGE);
   }
-  if (values.browser && values.refusals) {
-    throw new Error("Use --browser or --refusals, not both.");
-  }
-  if (values.twice && (values.browser || values.refusals)) {
-    throw new Error(
-      `--twice runs the API test, so it cannot be used with --${values.browser ? "browser" : "refusals"}.`
-    );
-  }
-  const apiFormat = values.refusals ? "refusals" : "playwright";
-  const format = values.browser ? "browser" : apiFormat;
+  const format = testFormat(values);
+  const kind = [
+    ...(format === "playwright" ? [] : [`--${format}`]),
+    ...(values.visual ? ["--visual"] : []),
+  ];
   // All of it is checked before anything is written or started.
   const tests = nameTests(files).map((test) => ({
     ...test,
-    ...readScript(test.file, format, commandOf(test.file, format, options)),
+    ...readScript(
+      test.file,
+      format,
+      commandOf([test.file], kind, options),
+      values.visual
+    ),
   }));
+  const visual = values.visual
+    ? pictureRun(
+        tests.map((test) => ({ pictures: [], ...test })),
+        options,
+        { home: FOLDER, results: inFolder(RESULTS) }
+      )
+    : undefined;
   checkVariables(tests);
   const gaps = tests.flatMap((test) =>
     "noSignIn" in test ? untested(test) : []
@@ -679,7 +699,7 @@ const run = async (args: string[]): Promise<void> => {
   const playOnly: PlayTests = (names, more, env) =>
     play(
       playwright,
-      writeConfig(names, env !== undefined && BOX in env),
+      writeConfig(names, env !== undefined && BOX in env, visual?.projects),
       more,
       env
     );
@@ -697,8 +717,10 @@ const run = async (args: string[]): Promise<void> => {
   }
   if (format !== "playwright") {
     const names = tests.map(({ name }) => name);
-    const { code } = await playTests(names, options);
+    const { code } = await playTests(names, visual?.options ?? options);
     process.exitCode = code;
+    const accept = [...options, "--update-snapshots"];
+    sayLines(visual?.tell(commandOf(files, kind, accept)) ?? []);
     return;
   }
   process.exitCode = await playWatched(tests, options, playOnly);

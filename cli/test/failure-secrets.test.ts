@@ -239,6 +239,34 @@ test("a secret that is a number is in no part of the file", async () => {
   );
 });
 
+test("a secret that the server names as the type of its answer is not in the file", async () => {
+  for (const type of [PASSWORD, `image/${LIVE_TOKEN}`]) {
+    const text = fileOf(
+      await runAgainst(
+        thirdIs({
+          status: 502,
+          headers: { "Content-Type": type },
+          body: "<html></html>",
+        })
+      )
+    );
+
+    assert.match(section(text, 3), /The body is left out/u);
+    hasNone(text, ALL);
+  }
+});
+
+test("an address that is none does not stop the file, and is not shown", async () => {
+  const text = fileOf(
+    await runAgainst(asRecorded(), {
+      env: { BASE_URL: "marker-host.example/api" },
+    })
+  );
+
+  assert.match(section(text, 1), /It got no answer\./u);
+  assert.ok(!text.includes("marker-host"));
+});
+
 test("the error of a test is cleaned too: an answer stands in it, and an expired token is named by its variable only", async () => {
   const old = jwt({ sub: "marker-person", exp: 1_700_000_000 });
   const chain = [

@@ -263,8 +263,10 @@ const addressForms = (value: string): [form: string, standIn: string][] => {
 
 // "..." and '...' and `...` and // ... in the code of a step.
 const QUOTED =
-  /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|\/\/.*/gu;
-const INSERTED = /(?<inserted>\$\{[^}]*\})/u;
+  /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:\$\{(?:"(?:[^"\\\n]|\\.)*"|[^"}])*\}|[^`\\$]|\\.|\$(?!\{))*`|(?:["'`]|\/\/).*/gu;
+// The pieces of a template: what it inserts, and the text between. An escaped \${ is text.
+const TEMPLATE_PART =
+  /\$\{(?:"(?:[^"\\\n]|\\.)*"|[^"}])*\}|(?:[^\\$]|\\.|\$(?!\{))+/gu;
 
 /**
  * What hides the secrets of this run: the values of the QADADDY_ variables in `env`, the secrets of `entries` (the recorded ones and those of
@@ -379,6 +381,15 @@ export const makeHider = (
         index.rangesIn(layer.text, true).map((range) => inSource(layer, range))
       )
     );
+  // Only what a text holds, also one inside an insertion: a name of the code can be an ordinary word that is a password too.
+  const hideInCode = (code: string): string =>
+    code.replaceAll(QUOTED, (quoted) =>
+      quoted.startsWith("`")
+        ? quoted.replaceAll(TEMPLATE_PART, (piece) =>
+            piece.startsWith("${") ? hideInCode(piece) : hideKnown(piece)
+          )
+        : hideKnown(quoted)
+    );
   // Once for all, so that what is random is known before the code is cleaned.
   for (const entry of entries) {
     cleanEntry(entry, visit);
@@ -388,12 +399,6 @@ export const makeHider = (
     name: hideName,
     known: hideKnown,
     text: (text) => cleanText(hideIn(text), visit, ANSWER),
-    code: (text) =>
-      text.replaceAll(QUOTED, (quoted) =>
-        quoted
-          .split(INSERTED)
-          .map((part) => (part.startsWith("${") ? part : hideKnown(part)))
-          .join("")
-      ),
+    code: hideInCode,
   };
 };

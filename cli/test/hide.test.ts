@@ -325,6 +325,43 @@ test("in code only the texts are cleaned: the names of the variables stay", () =
   );
 });
 
+// Values that look like what a template inserts, or that hold the sign that ends a text.
+const ODD_VALUES = [
+  `marker-\${Secret}-7Qx2`,
+  `\${markerSecret7Qx2}`,
+  "marker-`Secret`-7Qx2",
+  "marker-//Secret-\"7Q'x2",
+];
+
+for (const value of ODD_VALUES) {
+  const inTemplate = value.replaceAll(/[\\`]|\$\{/gu, "\\$&");
+  const places: [where: string, before: string, after: string][] = [
+    ["a text", "data: { note: ", ", size: 2 }"],
+    ["the name of a field", "data: { ", ": 2 }"],
+    ["a name inside a template", `\`\${BASE_URL}/\${made.data[`, "]}/end`"],
+  ];
+  for (const [where, before, after] of places) {
+    test(`in code the value ${value} does not stay as ${where}`, () => {
+      const code = hiderWith({ QADADDY_KEY: value }).code(
+        `${before}${JSON.stringify(value)}${after}`
+      );
+
+      assert.equal(code, `${before}"redacted-QADADDY_KEY"${after}`);
+    });
+  }
+
+  test(`in code the value ${value} does not stay in a template or a comment`, () => {
+    const hider = hiderWith({ QADADDY_KEY: value });
+
+    assert.equal(
+      hider.code(
+        `get(\`\${BASE_URL}/${inTemplate}/\${made.id}\`); // ${value}`
+      ),
+      `get(\`\${BASE_URL}/redacted-QADADDY_KEY/\${made.id}\`); // redacted-QADADDY_KEY`
+    );
+  });
+}
+
 test("the recorded request is cleaned too: its headers, its address and its body", () => {
   const entry = entryOf({
     method: "POST",

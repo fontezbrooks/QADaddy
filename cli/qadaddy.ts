@@ -579,7 +579,7 @@ const play = async (
 type PlayTests = (
   names: string[],
   options: string[],
-  env: NodeJS.ProcessEnv
+  env?: NodeJS.ProcessEnv
 ) => Promise<Ended>;
 
 /** Writes a file for each recording that failed, and says where it is. */
@@ -676,15 +676,17 @@ const run = async (args: string[]): Promise<void> => {
   for (const { file, recording } of tests) {
     sayCleanUp(file, recording, format);
   }
-  const playTests = async (
-    names: string[],
-    more: string[],
-    env?: NodeJS.ProcessEnv
-  ): Promise<Ended> => {
-    const config = writeConfig(names, env !== undefined && BOX in env);
-    const ended = await play(playwright, config, more, env);
+  const playOnly: PlayTests = (names, more, env) =>
+    play(
+      playwright,
+      writeConfig(names, env !== undefined && BOX in env),
+      more,
+      env
+    );
+  const playTests: PlayTests = async (names, more, env) => {
+    const ended = await playOnly(names, more, env);
     // In the browser test the browser makes the calls, and it has its own list of whom to trust.
-    if (ended.code === 1 && !values.browser) {
+    if (ended.code === FAILED && !values.browser) {
       await explainCertificate(tests);
     }
     return ended;
@@ -699,7 +701,11 @@ const run = async (args: string[]): Promise<void> => {
     process.exitCode = code;
     return;
   }
-  process.exitCode = await playWatched(tests, options, playTests);
+  process.exitCode = await playWatched(tests, options, playOnly);
+  // After the lines on the files: it is the one that tells how to repair this.
+  if (process.exitCode === FAILED) {
+    await explainCertificate(tests);
+  }
 };
 
 // ---------- ci ----------

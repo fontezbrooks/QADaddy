@@ -302,8 +302,11 @@ test("a certificate that is not trusted: the file says that the call did not get
       section(fileOf(ran), 1),
       /no answer: the certificate of the server was refused/u
     );
-    // what the tool said before, it still says
-    assert.match(ran.stderr, /Node does not trust the certificate/u);
+    // what the tool said before, it still says, and it is the last line: it tells how to repair this
+    assert.match(
+      ran.stderr,
+      /rooms\.failure\.md holds .*\nqadaddy: Node does not trust the certificate .*\n$/u
+    );
   } finally {
     await site.stop();
   }

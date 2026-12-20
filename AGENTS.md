@@ -1,3 +1,66 @@
+## Code Review Rules
+
+These rules are for reviewing a pull request. They do not change how code is written here.
+
+Reworked from the review agents of [ECC](https://github.com/affaan-m/ECC), MIT License, Copyright (c) 2026 Affaan Mustafa.
+
+### Before you report a finding
+
+- Report it only when you are sure it is a real problem. Name the file and line, the input or state that triggers it, and the bad result.
+- Read the code around the change first: callers, types, tests, and what the framework already does. Drop the finding when one of them handles the case.
+- For P0 and P1, also say why the existing types, checks and tests do not stop it. If you cannot, lower the priority or drop the finding.
+- Report one cause once, with all the places it affects.
+- Leave unchanged code alone, unless the change makes it fail or it holds a P0 security problem.
+- No finding is a valid result. Do not add small remarks to have something to say.
+
+### What counts as serious
+
+- **P0**: anyone can use it to get in, read private data or run code; or it loses or corrupts data in normal use.
+- **P1**: a wrong result, crash, broken promise to existing users, or security hole that a realistic case reaches.
+- **P2**: a real fault with a small effect or a rare trigger. Name the trigger.
+- Do not report anything below P2.
+
+### What to check
+
+- **Behavior**: something that worked before and now does not, also for saved data, command line options, exit codes and public functions. Check empty, missing, repeated and very large input.
+- **Errors**: a failure that is hidden, reported as success, or leaves work half done. A call to another service without a time limit.
+- **Order and timing**: two runs at once, a retry that does the work twice, an old answer that overwrites a newer one.
+- **Data**: a query or list that grows without limit, one query per row, a migration that loses data or breaks the running version.
+- **Interface**: a state that shows old data, or a load or save that fails without telling the user.
+- **Tests**: new behavior or a fixed bug without a test that would fail without the change. A test that passes whatever the code does.
+- **Automatic fixes**: a change by the linter or formatter that also changes what the code does.
+- **Cost**: a new call to a paid service or a larger AI model that the task does not need.
+
+### Security in every review
+
+Also follow `SECURITY.md` when the repository has one. Always check for:
+
+- Secrets in code, logs, error messages or files made for sharing. Give the place and the kind of secret, never its value.
+- Outside input that reaches a query, a shell command, a file path, HTML, or the address of a request.
+- A route or action without a check of who is asking and whether this record is theirs.
+- A state change that another website can trigger through the user's cookies.
+
+### Known false alarms
+
+Do not report these without proof from this repository:
+
+- Formatting, naming, length, complexity, import order, and anything else the linter or formatter decides.
+- "Add error handling" or "validate input" when a caller or the framework already does it.
+- A possible null value that a type or an earlier check rules out.
+- A missing `await` on a call that is detached on purpose.
+- One query per item over a short, fixed list.
+- Fixed values, fake passwords and sample keys in tests, examples and `.env.example`.
+- `Math.random()`, MD5 or SHA-1 where nothing depends on them for security.
+- A different language, library or structure than the one the project uses.
+
+### This project
+
+QADaddy turns recorded API calls and clicks into scripts and tests that people run on their own computer and in GitHub Actions.
+
+- **Recorded text must not become code.** The recorded site chooses the addresses, methods, field names, GraphQL operation names and page texts, and whoever hands over a recording chooses its file name. Flag one that goes unescaped into a generated script, a comment, a test title or the workflow of `qadaddy ci`: it would run on the user's computer. Safe way: `JSON.stringify`, or `templateText` and `escapeTemplate` in a template literal; `shellQuote` in bash; `inComment` in a comment; `pathWord` in the workflow. In the file for an AI tool (`cli/failure-text.ts`) it stays in a block that is marked as data and that it cannot end. A test sends quotes, a backtick, `${` and line ends, also U+2028, through each output that the change touches.
+- **A replay keeps users, sites and records apart, in every output.** Flag a generated script that sends an id, name, cookie or token of one user, site or record in place of another's, or an old one after the server gave a new one. The run then fails without a reason, or passes without a proof. Check each output that has the same step: TypeScript, bash, Playwright, refusal test and k6. Safe way: take the value from the step that made it, and give each address its own cookies (`step.jar`). What `docs/limits.md` names, such as Playwright's own cookie store, is known.
+- **What the commands print and how they end is a promise.** Workflows of users depend on it. `qadaddy run` ends with 0 only when all tests pass, 1 when one fails, and 2 when the command itself is wrong. `generate` prints only the script on stdout, and notes go to stderr. Flag a changed exit code, option or variable name without its docs and tests, a recording that was broken off and counts as passed, and a check that comes after the first file is written or the first test is started.
+
 # Ultracite Code Standards
 
 This project uses **Ultracite**, a zero-config preset that enforces strict code quality standards through automated formatting and linting.

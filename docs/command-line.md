@@ -187,7 +187,7 @@ use: { trace: "off" },
 
 Workflows that you copied from an older version of this page (`api-tests.yml`, `browser-tests.yml`) run the same tests a second time. Remove them.
 
-The written workflow has not run on GitHub yet. Its commands were tried one after the other in a new project on a Mac, except `--with-deps`, which is for Linux.
+The written workflow ran on GitHub on 19 and 20 December 2026, with the [demo site](../demo/README.md) started in each job: on a push, by hand and once by its schedule, 19 minutes late.
 
 ## Without npm
 

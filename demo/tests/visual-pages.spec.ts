@@ -194,14 +194,57 @@ test(
   }
 );
 
+test(
+  "a text that a person can edit is not changed, because the page could save it: an id in it is covered by a box",
+  { skip },
+  async () => {
+    const site = await listen((call, response) => {
+      if (call.url.startsWith("/api/")) {
+        json(response, { ok: true });
+        return;
+      }
+      html(
+        response,
+        `${STYLE}<div id="note" contenteditable><b>See ${randomUUID()}</b></div><button>Save</button>
+        <script>new MutationObserver(() => fetch("/api/save", { method: "POST", body: note.textContent })).observe(note, { characterData: true, childList: true, subtree: true });</script>`
+      );
+    });
+    const folder = projectWith(dir, { a: recordingOf([click(2, "Save")]) });
+    try {
+      const codes: unknown[] = [];
+      for (let run = 1; run <= 2; run += 1) {
+        const { code } = await runVisual(folder, ["a.har.json"], {
+          BASE_URL: site.base,
+        });
+        codes.push(code);
+      }
+
+      assert.deepEqual(codes, [1, 0]);
+      assert.deepEqual(
+        site.received.filter(({ url }) => url === "/api/save"),
+        []
+      );
+    } finally {
+      await site.stop();
+    }
+  }
+);
+
 // ---------- a difference ----------
 
-const page = ({ color = "#0a5", gap = 0, button = "Delete", rows = 1 } = {}) =>
+const page = ({
+  color = "#0a5",
+  gap = 0,
+  button = "Delete",
+  rows = 1,
+  tick = "",
+} = {}) =>
   `${STYLE}<h1>Rooms</h1><p style="color: ${color}; margin-left: ${gap}px">Boardroom</p>
+  <input type="checkbox" value="${randomUUID()}" ${tick}>
   ${button === "" ? "" : `<button>${button}</button>`}<button>Save</button>${"<p>Row</p>".repeat(rows)}`;
 
 test(
-  "a changed color, a missing button, a moved box and a page of another size are red, and only --update-snapshots takes the new look over",
+  "a changed color, a missing button, a changed tick, a moved box and a page of another size are red, and only --update-snapshots takes the new look over",
   { skip },
   async () => {
     let shown = page();
@@ -215,6 +258,7 @@ test(
       for (const changed of [
         page({ color: "#05a" }),
         page({ button: "" }),
+        page({ tick: "checked" }),
         page({ gap: 6 }),
         page({ rows: 60 }),
       ]) {

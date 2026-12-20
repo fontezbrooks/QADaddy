@@ -275,6 +275,7 @@ export const makeHider = (
   env: Record<string, string | undefined>
 ): Hider => {
   const known = new Map<string | number, Known>();
+  const standIns = new Set<string>();
   const index = makeIndex();
   const learn = (value: string | number, name?: string): Known => {
     const key = keyOf(value);
@@ -285,6 +286,7 @@ export const makeHider = (
     const number = known.size + 1;
     const standIn = name ?? `redacted-${number}-${kindOf(String(value))}`;
     known.set(key, { number, standIn });
+    standIns.add(standIn);
     return { number, standIn };
   };
 
@@ -353,7 +355,9 @@ export const makeHider = (
 
   const hideName = (value: string): string => hideIn(value, { isName: true });
   const secret = (value: string): string =>
-    value === "" || STAND_IN.test(value) ? value : learn(value).standIn;
+    value === "" || STAND_IN.test(value) || standIns.has(value)
+      ? value
+      : learn(value).standIn;
   const toNumber = (value: number): number =>
     Number(standInFor(value, learn(value).number));
   const isKnownNumber = (value: number): boolean =>

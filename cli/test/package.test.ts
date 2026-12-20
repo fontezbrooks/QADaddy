@@ -66,6 +66,7 @@ const PACKED = [
     "cli/failure-text",
     "cli/hide",
     "cli/sealed",
+    "cli/secret-forms",
     "cli/shorten",
     "cli/shown",
     "cli/watch",

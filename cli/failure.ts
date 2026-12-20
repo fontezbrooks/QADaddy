@@ -392,7 +392,7 @@ const describe = (facts: Facts, hider: Hider): Failure => {
     recordedOn: dayOf(entry.startedDateTime),
     error: shownError(errorOf(failed, step.status, hasChanged), hider),
     request: ofRequest(clean, planned),
-    recorded: ofRecording(clean, keep, nowText),
+    recorded: ofRecording(clean, hider, { keep, other: nowText }),
     now:
       answer === null
         ? null
@@ -404,24 +404,31 @@ const describe = (facts: Facts, hider: Hider): Failure => {
   };
 };
 
-/** The text of the file for a test that failed so. `env` are the variables of the run. */
+/**
+ * What hides the secrets of a whole run. An answer can repeat one of another recording or of another try, so all of them count. `env` are the
+ * variables of the run.
+ */
+export const hiderOf = (
+  tests: PlayedTest[],
+  tries: PlayedTry[],
+  env: Record<string, string | undefined>
+): Hider => {
+  // A file of another tool can have calls to addresses that are none, such as data:.
+  const recorded = tests
+    .flatMap(({ recording }) => recording.entries)
+    .filter(({ request }) => /^https?:/iu.test(request.url));
+  const calls = tries.flatMap((one) => one.calls);
+  return makeHider([...recorded.map(savedEntry), ...calls.map(liveEntry)], env);
+};
+
+/** The text of the file for a test that failed so. */
 export const describeFailure = (
   test: PlayedTest,
   played: PlayedTry,
-  env: Record<string, string | undefined>
-): string => {
-  const { recording } = test;
-  // A file of another tool can have calls to addresses that are none, such as data:.
-  const recorded = recording.entries.filter(({ request }) =>
-    /^https?:/iu.test(request.url)
-  );
-  const hider = makeHider(
-    [...recorded.map(savedEntry), ...played.calls.map(liveEntry)],
-    env
-  );
-  return failureText(describe(factsOf(test, played), hider));
-};
+  hider: Hider
+): string => failureText(describe(factsOf(test, played), hider));
 
+const NOT_FAILED = new Set(["passed", "skipped", "interrupted"]);
 /** The try that counts: the first one of a test that did not pass in the end. */
 const failedTry = (tries: PlayedTry[]): PlayedTry | undefined => {
   const repeats = [...new Set(tries.map(({ repeat }) => repeat))].toSorted(
@@ -429,9 +436,7 @@ const failedTry = (tries: PlayedTry[]): PlayedTry | undefined => {
   );
   for (const repeat of repeats) {
     const own = tries.filter((one) => one.repeat === repeat);
-    const isBroken = own.some(
-      ({ status }) => status === "passed" || status === "interrupted"
-    );
+    const isBroken = own.some(({ status }) => NOT_FAILED.has(status));
     if (!isBroken) {
       return own.toSorted((a, b) => a.retry - b.retry)[0];
     }
@@ -450,8 +455,10 @@ export const writeFailures = (
   tests: PlayedTest[],
   tries: PlayedTry[],
   folder: string
-): string[] =>
-  tests.flatMap((test) => {
+): string[] => {
+  // Made for the first file, in its try block, and then the same one for all: what is the same value has the same stand-in in each.
+  let hider: Hider | undefined;
+  return tests.flatMap((test) => {
     const own = tries.filter(
       ({ file }) => nodePath.basename(file).normalize("NFC") === test.name
     );
@@ -461,7 +468,8 @@ export const writeFailures = (
     }
     const path = nodePath.join(folder, nameOfFile(test.name));
     try {
-      const text = describeFailure(test, played, process.env);
+      hider ??= hiderOf(tests, tries, process.env);
+      const text = describeFailure(test, played, hider);
       // "wx": a file that is there is a person's, because those of an earlier run are gone by now.
       writeFileSync(path, text, { flag: "wx" });
       return [
@@ -479,3 +487,4 @@ export const writeFailures = (
       ];
     }
   });
+};

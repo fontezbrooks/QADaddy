@@ -265,6 +265,30 @@ test("a stand-in says which kind of value it was, and the same value has the sam
   assert.notEqual(get(left, "apiKey"), 1_234_567);
 });
 
+test("a part of one variable that is another variable has the name of that one", () => {
+  const hider = hiderWith({
+    QADADDY_AUTHORIZATION: "Bearer dev-token-1",
+    QADADDY_TOKEN: "dev-token-1",
+  });
+
+  assert.equal(
+    hider.text("no dev-token-1 here"),
+    "no redacted-QADADDY_TOKEN here"
+  );
+});
+
+test("two tokens that begin with the same signs have two stand-ins", () => {
+  const [mine, other] = ["somebody", "another"].map((sub) =>
+    jwt({ sub, exp: 1_900_000_000 })
+  );
+  const hider = hiderWith({ QADADDY_AUTHORIZATION: `Bearer ${mine}` });
+
+  assert.match(
+    hider.text(`${mine} is not ${other}`),
+    /^redacted-QADADDY_AUTHORIZATION is not redacted-\d+-jwt$/u
+  );
+});
+
 // ---------- what has to stay ----------
 
 test("what is needed to find the fault stays: words, ids, times, numbers and the names of fields", () => {

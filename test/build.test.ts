@@ -102,6 +102,7 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
     "cli/hide",
     "cli/qadaddy",
     "cli/sealed",
+    "cli/secret-forms",
     "cli/shorten",
     "cli/shown",
     "cli/twice",

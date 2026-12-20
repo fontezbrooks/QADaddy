@@ -2,6 +2,7 @@
 // saved, with the same rules for names, and is stricter: nobody has seen the answer of this run, and no script needs its values. So a secret is
 // also found in base64, when it is short, and when it has an ordinary name but is long and random.
 
+import { parseJson } from "../extension/lib/correlate.ts";
 import { isIdName } from "../extension/lib/fields.ts";
 import { PIECE, UUID, isRandom } from "../extension/lib/headers.ts";
 import {
@@ -15,6 +16,15 @@ import { cleanEntry, keyOf, secretsOf } from "../extension/lib/redact.ts";
 import type { SavedEntry } from "../extension/lib/types.ts";
 import { layersOf } from "./decoded.ts";
 import type { Layer } from "./decoded.ts";
+import {
+  JWT,
+  MIN_ANYWHERE,
+  formsOf,
+  isPlainWord,
+  makeIndex,
+  partsOf,
+} from "./secret-forms.ts";
+import type { Form, Range } from "./secret-forms.ts";
 
 export interface Hider {
   /** A recorded or a live entry without its secrets. */
@@ -32,41 +42,18 @@ export interface Hider {
 const VARIABLE = /^QADADDY_/u;
 const BASE_URL = /^BASE_URL(?:_\d+)?$/u;
 const LOCAL_HOST = /^(?:localhost|127\.[\d.]+|\[::1\])$/u;
-// "1" and "on" are in every text, and say nothing about a variable.
-const MIN_SECRET = 3;
-// As short as this, a value is looked for as a word of its own: "cat" is no secret in "concatenate".
-const MIN_ANYWHERE = 8;
-const MIN_BASE64 = 6;
-// What a field such as "tokenType" or "session" often holds: an ordinary word.
-const PLAIN_WORD = /^[\p{L}\s_.:-]{1,15}$/u;
 const VALUE_WORD = /^(?:true|false|null|undefined)$/u;
-const WORD_SIGN = /[\p{L}\p{N}_]/u;
-// "=" stands only at the end of base64. In front of it, it is the one of "name=value".
-const BASE64_SIGN = /[\w+/-]/u;
-const BASE64_END = /[\w+/=-]/u;
 const WHOLE_UUID = new RegExp(`^${UUID.source}$`, "iu");
 const HEX = /^[0-9a-f]+$/iu;
-const JWT = /^eyJ[\w-]+\.[\w.-]*$/u;
 // What redact.ts wrote into a recording that was saved.
 const STAND_IN = /^(?:qadaddy[-~:]redacted-\d+=?|\(redacted \d+\))$/u;
+// What can stand around a stand-in: "(redacted-QADADDY_PASSWORD)."
+const EDGES = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
 // A segment of a path: a word, words, or a number.
 const PLAIN_SEGMENT = /^(?:[A-Za-z]?[a-z]*(?:[_.-][a-z]+)*|v?\d+)$/u;
 
 interface Known {
   number: number;
-  standIn: string;
-}
-/** A way to write a secret. `isPlain`: it is an ordinary word too. */
-interface Form {
-  form: string;
-  standIn: string;
-  isPlain: boolean;
-  isAnywhere: boolean;
-  isBase64: boolean;
-}
-interface Range {
-  start: number;
-  end: number;
   standIn: string;
 }
 
@@ -81,125 +68,6 @@ const kindOf = (value: string): string => {
     return "digits";
   }
   return HEX.test(value) && value.length >= MIN_ANYWHERE ? "hex" : "text";
-};
-
-/** What of the base64 of a longer text is the same whatever stands around `value` there: it can begin at three places. */
-const base64Cores = (value: string): string[] => {
-  const bytes = Buffer.from(value);
-  return [0, 1, 2].map((before) => {
-    const text = Buffer.concat([Buffer.alloc(before), bytes])
-      .toString("base64")
-      .replace(/[=]+$/u, "");
-    const isCut = (before + bytes.length) % 3 !== 0;
-    return text.slice(before === 0 ? 0 : before + 1, isCut ? -1 : text.length);
-  });
-};
-
-/** Base64 as it is, and as it is written in an address. */
-const bothAlphabets = (text: string): string[] => [
-  text,
-  text.replaceAll("+", "-").replaceAll("/", "_"),
-];
-
-const formsOf = (value: string, standIn: string): Form[] => {
-  const isPlain = PLAIN_WORD.test(value);
-  const about = { standIn, isPlain };
-  const isAnywhere = value.length >= MIN_ANYWHERE;
-  const raw = [value, value.replaceAll(" ", "+"), value.trim()];
-  const whole = Buffer.from(value).toString("base64");
-  return [
-    ...[...new Set(raw)].map((form) => ({
-      ...about,
-      form,
-      isAnywhere,
-      isBase64: false,
-    })),
-    ...bothAlphabets(whole.replace(/[=]+$/u, "")).map((form) => ({
-      ...about,
-      form,
-      isAnywhere: false,
-      isBase64: true,
-    })),
-    ...base64Cores(value)
-      .filter((core) => core.length >= MIN_BASE64)
-      .flatMap(bothAlphabets)
-      .map((form) => ({ ...about, form, isAnywhere: true, isBase64: true })),
-  ].filter(({ form }) => form.length >= MIN_SECRET);
-};
-
-const isWord = (text: string, at: number, length: number): boolean =>
-  !WORD_SIGN.test(text.charAt(at - 1)) &&
-  !WORD_SIGN.test(text.charAt(at + length));
-
-// What stands next to a secret in base64 holds its first and its last sign.
-const widenBase64 = (text: string, range: Range): Range => {
-  let { start, end } = range;
-  while (start > 0 && BASE64_SIGN.test(text.charAt(start - 1))) {
-    start -= 1;
-  }
-  while (end < text.length && BASE64_END.test(text.charAt(end))) {
-    end += 1;
-  }
-  return { ...range, start, end };
-};
-
-/** Finds the ways to write a secret in a text. Looked up by their first signs and their length, so that thousands cost no more than one. */
-const makeIndex = (): {
-  add: (forms: Form[]) => void;
-  rangesIn: (text: string, isName: boolean) => Range[];
-} => {
-  const byText = new Map<string, Form>();
-  const lengths = new Map<string, number[]>();
-  const formAt = (
-    text: string,
-    at: number,
-    isName: boolean
-  ): Form | undefined => {
-    for (const length of lengths.get(text.slice(at, at + MIN_SECRET)) ?? []) {
-      const form = byText.get(text.slice(at, at + length));
-      if (
-        form !== undefined &&
-        !(isName && form.isPlain) &&
-        (form.isAnywhere || isWord(text, at, length))
-      ) {
-        return form;
-      }
-    }
-    return undefined;
-  };
-  return {
-    add: (forms) => {
-      for (const form of forms) {
-        const before = byText.get(form.form);
-        byText.set(form.form, {
-          ...form,
-          ...before,
-          isAnywhere: form.isAnywhere || before?.isAnywhere === true,
-        });
-        const key = form.form.slice(0, MIN_SECRET);
-        const all = new Set([...(lengths.get(key) ?? []), form.form.length]);
-        // the longest first
-        lengths.set(
-          key,
-          [...all].toSorted((a, b) => b - a)
-        );
-      }
-    },
-    rangesIn: (text, isName) => {
-      const ranges: Range[] = [];
-      for (let at = 0; at + MIN_SECRET <= text.length; at += 1) {
-        const found = formAt(text, at, isName);
-        if (found !== undefined) {
-          const { form, standIn, isBase64 } = found;
-          const exact = { start: at, end: at + form.length, standIn };
-          const range = isBase64 ? widenBase64(text, exact) : exact;
-          ranges.push(range);
-          at = range.end - 1;
-        }
-      }
-      return ranges;
-    },
-  };
 };
 
 /** The parts of `text` that are long and random, whatever they are called. Of a path only such segments. */
@@ -245,13 +113,14 @@ const replaceRanges = (text: string, ranges: Range[]): string => {
   return [...pieces, text.slice(done)].join("");
 };
 
-const addressForms = (value: string): [form: string, standIn: string][] => {
+/** The address of a run says where a person works: itself, its host, and the password in it. */
+const addressForms = (value: string): Form[] => {
   if (!URL.canParse(value)) {
     return [];
   }
   const { origin, host, hostname, password } = new URL(value);
   const hosts = LOCAL_HOST.test(hostname) ? [] : [host, hostname];
-  return [
+  const pairs: [form: string, standIn: string][] = [
     [value.replace(/\/+$/u, ""), "{BASE_URL}"],
     [origin, "{BASE_URL}"],
     ...hosts.map((name): [string, string] => [name, "{BASE_URL host}"]),
@@ -259,14 +128,66 @@ const addressForms = (value: string): [form: string, standIn: string][] => {
       (text): [string, string] => [text, "redacted-password-of-BASE_URL"]
     ),
   ];
+  return pairs.map(([form, standIn]) => ({
+    form,
+    standIn,
+    isPlain: false,
+    isAnywhere: form.length >= MIN_ANYWHERE,
+    isBase64: false,
+  }));
 };
+
+// ---------- the code of a step ----------
 
 // The status that a step checks. It is the only number in the code that no recorded body or address brings.
 const CHECKED_STATUS = /(?<check>\.toBe\(\d{3}\);)$/mu;
+// First a line with sentences of this tool and names of fields, which has no recorded value. Then a text, a template, which can go over several
+// lines, and a comment. A text in front of ":" is the name of a field.
+const OWN_OR_TEXT =
+  /^\s*(?:expect\(|if \().*$|"(?:[^"\\]|\\.)*":?|`(?:\$\{(?:"(?:[^"\\]|\\.)*"|[^"}])*\}|[^`\\$]|\\.|\$(?!\{))*`|\/\/.*/gmu;
+const IS_TEXT = /^(?:"[^]*"|\/\/.*)$/u;
+// The pieces of a template: what it inserts, and the text between. An escaped \${ is text.
+const TEMPLATE_PART =
+  /\$\{(?:"(?:[^"\\]|\\.)*"|[^"}])*\}|(?:[^\\$]|\\.|\$(?!\{))+/gu;
+
+/** `code` with each recorded text in it given to `clean`, and no name. */
+const cleanTexts = (code: string, clean: (text: string) => string): string =>
+  code.replaceAll(OWN_OR_TEXT, (found) => {
+    if (found.startsWith("`")) {
+      return found.replaceAll(TEMPLATE_PART, (part) =>
+        part.startsWith("${") ? part : clean(part)
+      );
+    }
+    return IS_TEXT.test(found) ? clean(found) : found;
+  });
+
+// ---------- the secrets of a run ----------
+
+/** The address of a server, and what is asked of it. */
+const halvesOf = (url: string): [origin: string, path: string] => {
+  const { origin, pathname, search } = new URL(url);
+  return [origin, `${pathname}${search}`];
+};
+
+const LINE_NAME = /^\w+:\s*/u;
+/** `entry`, and one more with the lines of its answer that are JSON, as in NDJSON and in a stream of events: names count there as in any JSON. */
+const withLines = (entry: SavedEntry): SavedEntry[] => {
+  const { response } = entry;
+  const { text = "" } = response.content;
+  if (parseJson(text) !== undefined) {
+    return [entry];
+  }
+  const lines = text
+    .split("\n")
+    .map((line) => line.replace(LINE_NAME, "").trim())
+    .filter((line) => /^[[{]/u.test(line) && parseJson(line) !== undefined);
+  const content = { ...response.content, text: `[${lines.join(",")}]` };
+  return [entry, { ...entry, response: { ...response, content } }];
+};
 
 /**
  * What hides the secrets of this run: the values of the QADADDY_ variables in `env`, the secrets of `entries` (the recorded ones and those of
- * now), and what is long and random in them. The same secret has the same stand-in everywhere.
+ * now), the parts of both, and what is long and random. The same secret has the same stand-in everywhere.
  */
 export const makeHider = (
   entries: SavedEntry[],
@@ -284,52 +205,73 @@ export const makeHider = (
     const number = known.size + 1;
     const standIn = name ?? `redacted-${number}-${kindOf(String(value))}`;
     known.set(key, { number, standIn });
-    standIns.add(standIn);
-    return { number, standIn };
-  };
-
-  for (const [name, value = ""] of Object.entries(env)) {
-    if (VARIABLE.test(name) && value !== "" && !VALUE_WORD.test(value)) {
-      index.add(formsOf(value, learn(value, `redacted-${name}`).standIn));
-    }
-    for (const [form, standIn] of BASE_URL.test(name)
-      ? addressForms(value)
-      : []) {
+    if (!standIns.has(standIn)) {
+      standIns.add(standIn);
+      // So that no other secret is looked for inside of it.
       index.add([
         {
-          form,
+          form: standIn,
           standIn,
           isPlain: false,
-          isAnywhere: form.length >= MIN_ANYWHERE,
+          isAnywhere: true,
           isBase64: false,
         },
       ]);
     }
-  }
-  for (const [value, { isTyped }] of secretsOf(entries)) {
+    return { number, standIn };
+  };
+  const searchWhole = (value: string | number, name?: string): string => {
+    const { standIn } = learn(value, name);
+    index.add(formsOf(String(value), standIn));
+    return standIn;
+  };
+  const searchParts = (value: string | number): void => {
     const { standIn } = learn(value);
+    for (const part of partsOf(String(value))) {
+      if (!part.includes("redacted") && !VALUE_WORD.test(part)) {
+        searchWhole(part, standIn);
+      }
+    }
+  };
+  /** From now on `value` is found in every text, and so are its parts. */
+  const search = (value: string | number): string => {
+    const standIn = searchWhole(value);
+    searchParts(value);
+    return standIn;
+  };
+
+  const variables = Object.entries(env).flatMap(([name, value = ""]) =>
+    VARIABLE.test(name) && value !== "" && !VALUE_WORD.test(value)
+      ? [{ name, value }]
+      : []
+  );
+  for (const { name, value } of variables) {
+    searchWhole(value, `redacted-${name}`);
+  }
+  for (const { value } of variables) {
+    searchParts(value);
+  }
+  for (const [name, value = ""] of Object.entries(env)) {
+    if (BASE_URL.test(name)) {
+      index.add(addressForms(value));
+    }
+  }
+  for (const [value, { isTyped }] of secretsOf(entries.flatMap(withLines))) {
     const text = String(value);
-    const isFound =
-      !STAND_IN.test(text) &&
-      !VALUE_WORD.test(text) &&
-      (isTyped || !PLAIN_WORD.test(text));
-    if (isFound) {
-      index.add(formsOf(text, standIn));
+    const isWord = VALUE_WORD.test(text) || (!isTyped && isPlainWord(text));
+    if (STAND_IN.test(text) || isWord) {
+      learn(value);
+    } else {
+      search(value);
     }
   }
 
-  const standInOfRandom = (value: string): string => {
-    const isNew = !known.has(keyOf(value));
-    const { standIn } = learn(value);
-    if (isNew) {
-      index.add(formsOf(value, standIn));
-    }
-    return standIn;
-  };
   const hideIn = (text: string, { isName = false } = {}): string => {
     const layers = layersOf(text);
     const ranges = layers.flatMap((layer) =>
-      index.rangesIn(layer.text, isName).map((range) => inSource(layer, range))
+      [...index.rangesIn(layer.text, isName), ...index.cutIn(layer.text)].map(
+        (range) => inSource(layer, range)
+      )
     );
     const last = layers.at(-1);
     const random =
@@ -346,29 +288,53 @@ export const makeHider = (
         end,
         standIn:
           ranges.find((range) => range.end > start && range.start < end)
-            ?.standIn ?? standInOfRandom(value),
+            ?.standIn ?? search(value),
       })),
     ]);
   };
 
   const hideName = (value: string): string => hideIn(value, { isName: true });
-  const secret = (value: string): string =>
-    value === "" || STAND_IN.test(value) || standIns.has(value)
-      ? value
-      : learn(value).standIn;
+  const secret = (value: string): string => {
+    const isHidden =
+      value === "" ||
+      STAND_IN.test(value) ||
+      standIns.has(value.replaceAll(EDGES, ""));
+    if (isHidden) {
+      return value;
+    }
+    return known.has(keyOf(value)) || isPlainWord(value)
+      ? learn(value).standIn
+      : search(value);
+  };
   const toNumber = (value: number): number =>
     Number(standInFor(value, learn(value).number));
-  const isKnownNumber = (value: number): boolean =>
-    index
-      .rangesIn(String(value), false)
-      .some(({ end, start }) => end - start === String(value).length);
+  const isKnownNumber = (value: number): boolean => {
+    const text = String(value);
+    return index
+      .rangesIn(text, false)
+      .some(({ end, start }) => end - start === text.length);
+  };
+  // The sign in front of a number can be a part of the secret, or not.
+  const knownNumber = (value: number): number => {
+    const found = [value, Math.abs(value)].find(isKnownNumber);
+    return found === undefined ? value : toNumber(found);
+  };
   const visit: Visit = {
     secret,
     secretNumber: toNumber,
     cookie: secret,
+    whole: (value) => hideIn(value),
     known: (value) => hideIn(value),
     name: hideName,
-    knownNumber: (value) => (isKnownNumber(value) ? toNumber(value) : value),
+    knownNumber,
+  };
+  const hideText = (text: string): string => cleanText(text, visit, ANSWER);
+  // The address as a whole first: a secret with a "/" in it is not found in the pieces between.
+  const cleaned = (entry: SavedEntry): SavedEntry => {
+    const { request } = entry;
+    const [origin, path] = halvesOf(request.url);
+    const url = `${origin}${hideName(path)}`;
+    return cleanEntry({ ...entry, request: { ...request, url } }, visit);
   };
   const hideKnown = (text: string): string =>
     replaceRanges(
@@ -377,19 +343,25 @@ export const makeHider = (
         index.rangesIn(layer.text, true).map((range) => inSource(layer, range))
       )
     );
-  // Once for all, so that what is random is known before the code is cleaned.
+  // Once for all, so that what is random is known before the code is cleaned. A request is read with the names that hold a secret in an
+  // answer too: no script is made of this file, so "session" is one in both.
   for (const entry of entries) {
-    cleanEntry(entry, visit);
+    cleaned(entry);
+    hideText(halvesOf(entry.request.url)[1]);
+    hideText(entry.request.postData?.text ?? "");
   }
   return {
-    entry: (entry) => cleanEntry(entry, visit),
+    entry: cleaned,
     name: hideName,
     known: hideKnown,
-    text: (text) => cleanText(hideIn(text), visit, ANSWER),
+    text: hideText,
     code: (text) =>
-      text
-        .split(CHECKED_STATUS)
-        .map((part, at) => (at % 2 === 0 ? hideKnown(part) : part))
-        .join(""),
+      cleanTexts(
+        text
+          .split(CHECKED_STATUS)
+          .map((part, at) => (at % 2 === 0 ? hideKnown(part) : part))
+          .join(""),
+        hideText
+      ),
   };
 };

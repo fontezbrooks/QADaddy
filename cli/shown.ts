@@ -2,7 +2,11 @@
 
 import { parseJson } from "../extension/lib/correlate.ts";
 import { savedEntry } from "../extension/lib/recording.ts";
-import type { PlannedStep, SavedEntry } from "../extension/lib/types.ts";
+import type {
+  NamedValue,
+  PlannedStep,
+  SavedEntry,
+} from "../extension/lib/types.ts";
 import { bodyOf, headerOf, rawTextOf, sizeOf } from "./answer.ts";
 import type { Answer } from "./answer.ts";
 import type { FieldPath } from "./differences.ts";
@@ -70,19 +74,26 @@ const pathOf = (url: string): string => {
   return `${pathname}${search}`;
 };
 const headersOf = (
-  headers: SavedEntry["response"]["headers"],
+  headers: NamedValue[],
   isShown: (name: string) => boolean
 ): string[] =>
   headers
     .filter(({ name }) => isShown(name.toLowerCase()))
     .map(({ name, value }) => `${name}: ${clip(value, MAX_HEADER)}`);
 
+/** The headers of an answer. An address in one can hold a session, as a field of the answer can. */
+const answerHeaders = (headers: NamedValue[], hider: Hider): string[] =>
+  headersOf(
+    headers.map(({ name, value }) => ({ name, value: hider.text(value) })),
+    (name) => SHOWN_HEADERS.has(name)
+  );
+
 export const ofNow = (
   answer: Answer,
   hider: Hider,
   { keep, other }: { keep: FieldPath[]; other: string }
 ): ShownAnswer => {
-  const { request, response } = hider.entry(liveEntry(answer));
+  const { response } = hider.entry(liveEntry(answer));
   const [first = answer] = answer.hops;
   const body = bodyOf(answer);
   const head = [
@@ -94,9 +105,9 @@ export const ofNow = (
     ),
     ...(answer.hops.length === 0
       ? []
-      : [`${request.method} ${pathOf(request.url)}`]),
+      : [`${answer.method} ${hider.text(pathOf(answer.url))}`]),
     `HTTP ${statusText(answer.status)}`,
-    ...headersOf(response.headers, (name) => SHOWN_HEADERS.has(name)),
+    ...answerHeaders(response.headers, hider),
   ];
   const cut = answer.isWhole
     ? ""
@@ -131,15 +142,15 @@ export const ofNow = (
 const MARKUP = /html|xml|svg|^image|^audio|^video|^font|pdf|octet/iu;
 export const ofRecording = (
   { response }: SavedEntry,
-  keep: FieldPath[],
-  other: string
+  hider: Hider,
+  { keep, other }: { keep: FieldPath[]; other: string }
 ): ShownAnswer => {
   const { text } = response.content;
   const head = [
     response.status === 0
       ? "No answer was recorded."
       : `HTTP ${statusText(response.status)}`,
-    ...headersOf(response.headers, (name) => SHOWN_HEADERS.has(name)),
+    ...answerHeaders(response.headers, hider),
   ];
   if (text === undefined || text === "") {
     return { head, body: "", note: "The recording has no body for it." };

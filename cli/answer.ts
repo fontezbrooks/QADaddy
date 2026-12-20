@@ -75,11 +75,19 @@ const unpack = (bytes: Buffer, encodings: string): Buffer => {
   return unpacked;
 };
 
-// The last word of a text, or what stands after its last quote.
-const LAST_PIECE = /[^\s"]+$/u;
-/** Where the connection ended can be in the middle of a secret, and half of one is not found. So the last piece goes. */
-const withoutHalf = (text: string): string =>
-  parseJson(text) === undefined ? text.replace(LAST_PIECE, "…") : text;
+const ENDS_WORD = /[\s"]/u;
+/** Where the connection ended can be in the middle of a secret, and half of one is not found. So the last word goes, or what stands after the last quote. */
+const withoutHalf = (text: string): string => {
+  if (parseJson(text) !== undefined) {
+    return text;
+  }
+  // From the end, sign by sign: a pattern would try each place of a long text without a space.
+  let end = text.length;
+  while (end > 0 && !ENDS_WORD.test(text.charAt(end - 1))) {
+    end -= 1;
+  }
+  return `${text.slice(0, end)}…`;
+};
 
 /** The text of an answer, or null when its bytes are none. */
 const textOf = ({ body, headers, isWhole }: PlayedCall): string | null => {

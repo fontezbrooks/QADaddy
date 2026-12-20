@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { fromHar } from "../../extension/lib/recording.ts";
 import { jwt } from "../../extension/test/helpers.ts";
-import { describeFailure } from "../failure.ts";
+import { describeFailure, hiderOf, writeFailures } from "../failure.ts";
 import {
   CHAIN,
   LIVE_TOKEN,
@@ -324,25 +324,48 @@ test("a secret that the shortening cuts in two is gone before", async () => {
 });
 
 test("a secret that the end of a long error cuts in two is gone before", () => {
-  const recording = fromHar(harOf(CHAIN));
-  const played = { file: "a.har.json", name: "a.spec.ts", text: "", again: "" };
+  const own = {
+    file: "a.har.json",
+    name: "a.spec.ts",
+    text: "",
+    again: "",
+    recording: fromHar(harOf(CHAIN)),
+  };
   for (let before = 580; before <= 600; before += 1) {
     const message = `Error: ${"-".repeat(before)} ${PASSWORD} end`;
-    const text = describeFailure(
-      { ...played, recording },
-      {
-        file: "/a.spec.ts",
-        retry: 0,
-        repeat: 0,
-        status: "failed",
-        errors: [{ message, stack: message }],
-        calls: [],
-      },
-      { QADADDY_PASSWORD: PASSWORD }
-    );
+    const played = {
+      file: "/a.spec.ts",
+      retry: 0,
+      repeat: 0,
+      status: "failed",
+      errors: [{ message, stack: message }],
+      calls: [],
+    };
+    const hider = hiderOf([own], [played], { QADADDY_PASSWORD: PASSWORD });
+    const text = describeFailure(own, played, hider);
     assert.match(section(text, 1), /-{580}/u);
     assert.doesNotMatch(text, /mark/u, String(before));
   }
+});
+
+test("a test that was skipped gets no file", () => {
+  const own = {
+    file: "a.har.json",
+    name: "a.spec.ts",
+    text: "",
+    again: "",
+    recording: fromHar(harOf(CHAIN)),
+  };
+  const skipped = {
+    file: "/a.spec.ts",
+    retry: 0,
+    repeat: 0,
+    status: "skipped",
+    errors: [],
+    calls: [],
+  };
+
+  assert.deepEqual(writeFailures([own], [skipped], "/no-such-folder"), []);
 });
 
 test("a secret in the middle of which the connection ended is gone, also its first half", async () => {

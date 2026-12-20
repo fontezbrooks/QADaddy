@@ -26,6 +26,8 @@ export interface Visit {
   secret: (value: string, about?: Partial<Secret>) => string;
   secretNumber: (value: number, about?: Partial<Secret>) => number;
   cookie: Convert;
+  /** What is done with a text before it is cut at the names in it. */
+  whole?: Convert;
   known: (value: string, place?: { isAnswer?: boolean }) => string;
   /** The name of a field or a parameter. */
   name: Convert;
@@ -261,12 +263,13 @@ export const isAnswerSecretName = (name: string): boolean =>
 export const REQUEST = { isSecretName: isRequestSecretName, isAnswer: false };
 export const ANSWER = { isSecretName: isAnswerSecretName, isAnswer: true };
 
-/** `text` with the secrets in it given to `visit`, those with a name and those known from elsewhere. `place` is REQUEST or ANSWER. */
+/** `raw` with the secrets in it given to `visit`, those with a name and those known from elsewhere. `place` is REQUEST or ANSWER. */
 export const cleanText = (
-  text: string,
+  raw: string,
   visit: Visit,
   place: TextPlace
 ): string => {
+  const text = visit.whole?.(raw) ?? raw;
   if (ENCODED_JSON.test(text)) {
     return recode(text, decodePercent, encodePercent, (json) =>
       visit.known(cleanNamed(json, visit, place), place)

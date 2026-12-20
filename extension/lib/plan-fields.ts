@@ -250,19 +250,19 @@ export const inVariable = (text: string): [field: string, header: string] => [
   withoutEnds(wordsName(text)),
   withoutEnds(plainName(text)),
 ];
-/** What stands in front of the name of a field or a header in a variable. */
-export const VARIABLE_START = new RegExp(`^${PREFIX}(?:SECRET_)?`, "u");
+/** Stands in front of a name that a variable cannot begin with or must not take. */
+export const SECRET_START = "SECRET_";
 
 // A header must not take the variable of the cookie or of the address either.
 export const secretName = (header: string): string => {
   const name = plainName(header);
-  return `${PREFIX}${TAKEN_VARIABLE.test(name) ? "SECRET_" : ""}${name}`;
+  return `${PREFIX}${TAKEN_VARIABLE.test(name) ? SECRET_START : ""}${name}`;
 };
 
 // ["user", "apiKey"] -> QADADDY_USER_API_KEY. Always a name both bash and TypeScript accept.
 export const fieldVariable = (keys: string[]): string => {
   const [name] = inVariable(keys.join("_"));
-  return `${PREFIX}${/^[A-Z]/u.test(name) && !TAKEN_VARIABLE.test(name) ? name : `SECRET_${name}`}`;
+  return `${PREFIX}${/^[A-Z]/u.test(name) && !TAKEN_VARIABLE.test(name) ? name : `${SECRET_START}${name}`}`;
 };
 
 export const fieldKey = (

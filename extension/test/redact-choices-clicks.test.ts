@@ -144,6 +144,23 @@ test("a password that is written as its field, but for the letter case, does not
   }
 });
 
+test("a password that overlaps what stands in front of each variable keeps the click", () => {
+  for (const [value, field, name] of [
+    ["QADADDY_PASSWORD", "password", /^QADADDY_PASSWORD$/u],
+    ["my-qadaddy-password", "password", /^QADADDY_PASSWORD$/u],
+    ["QADADDY_SECRET_", "4711", /^QADADDY_SECRET_4711$/u],
+    ["secret-marker-4711", "secret-marker-4711", /^QADADDY_\w*REDACTED_1$/u],
+    ["secret-marker-4711", "secret-marker-4711-b", /^QADADDY_\w+_B$/u],
+  ] as const) {
+    const recording = withClicks([], typed(value, field));
+    const { text } = save(recording);
+
+    assert.equal(fromHar(text).actions.length, 2, value);
+    assert.match(String(typedIn(fromHar(text))), name);
+    assert.doesNotMatch(text, /marker/iu);
+  }
+});
+
 // ---------- the element and its row ----------
 
 for (const [what, secret] of [

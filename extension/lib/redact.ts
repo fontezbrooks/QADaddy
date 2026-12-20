@@ -19,7 +19,7 @@ import {
 } from "./correlate.ts";
 import { entryToStep } from "./har.ts";
 import { isSecretHeaderName, ruleOf } from "./headers.ts";
-import { VARIABLE_START, inVariable } from "./plan-fields.ts";
+import { SECRET_START, PREFIX, inVariable } from "./plan-fields.ts";
 import { choiceTexts, cleanChoices } from "./redact-choices.ts";
 import type { SavedChoices } from "./redact-choices.ts";
 import {
@@ -578,13 +578,15 @@ const variableCleaner = (
     if (inCalls.has(name)) {
       return name;
     }
-    const own = name.replace(VARIABLE_START, "");
-    const whole = forms.get(own);
+    // The prefix is ours. A name that would begin with a digit has SECRET_ in front, and a secret can begin with that word too.
+    const own = name.slice(PREFIX.length);
+    const start = own.startsWith(SECRET_START) ? SECRET_START : "";
+    const whole = forms.get(own.slice(start.length));
     if (whole === undefined) {
-      return inName(name);
+      return `${PREFIX}${inName(own)}`;
     }
     use(whole.value);
-    return `${name.slice(0, name.length - own.length)}${whole.text}`;
+    return `${PREFIX}${start}${whole.text}`;
   };
 };
 /** The names of the variables that the scripts of `entries` can read. */

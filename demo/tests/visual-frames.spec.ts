@@ -343,3 +343,41 @@ test(
     }
   }
 );
+
+test(
+  "what changes while the picture is taken without a new text in the page is covered too: the value of a field, its placeholder, a password that is shown, and a part that comes later",
+  { skip },
+  async () => {
+    const received: string[] = [];
+    const changes = [
+      "first.value = secret",
+      "area.value = secret",
+      "first.placeholder = secret",
+      "shown.type = 'text'",
+      "part.attachShadow({ mode: 'open' }).innerHTML = '<i></i>', part.shadowRoot.firstChild.textContent = secret",
+    ];
+    for (const change of changes) {
+      const { codes, printed } = await codesOf((url, password) => {
+        received.push(url);
+        return `${STYLE}${PASSWORD}<input id="first"><textarea id="area"></textarea><input id="shown" type="password"><p id="part"></p>${SAVE}
+        <script>{
+          const secret = ${JSON.stringify(password)};
+          shown.value = secret;
+          let isChanged = false;
+          new MutationObserver((changes) => {
+            if (isChanged || !changes.some(({ addedNodes }) => [...addedNodes].some(({ localName }) => localName === "x-pw-glass"))) return;
+            isChanged = true;
+            setTimeout(() => { ${change}; fetch("/changed"); }, 0);
+          }).observe(document.documentElement, { childList: true });
+        }</script>`;
+      }, PASSWORDS);
+
+      assert.deepEqual(codes, [1, 0, 0], `${change}\n${printed}`);
+    }
+    assert.equal(
+      received.filter((url) => url === "/changed").length,
+      changes.length * PASSWORDS.length,
+      "each change came while the picture was taken"
+    );
+  }
+);

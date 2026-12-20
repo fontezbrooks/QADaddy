@@ -137,7 +137,7 @@ Then take the pictures again with `-- --update-snapshots`.
 
 - **A list with the records of earlier runs** grows each time. Start with an empty test system, delete the records while you record, or hide the list.
 - **Dates and times in words,** such as `3 minutes ago`, short numbers such as `#42`, and ids with fewer signs than above.
-- **Ids in a drawing:** a canvas, a QR code, an image.
+- **Ids and values that are no text of the page:** in a canvas, a QR code or an image, or in a text that CSS adds. A value that the page shows in several pieces, such as one letter at a time, is not found either.
 - **A message that goes away by itself** can be in one picture and not in the next.
 - **Another computer.** Linux, Windows and a Mac draw letters differently, and so does another version of the browser. The name of a picture says the page, the browser and the system, such as `02-home-end-chromium-darwin.png`, so each system has its own. With `--headed` pages can look different too.
 - A second tab gets no picture, and a page that differs only behind the `?` in its address is the same page. After a new recording, pictures that no test uses any more stay in the folder. Delete them by hand.

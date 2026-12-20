@@ -26,7 +26,7 @@ const kindOf = (value: Json): string => {
 const STAND_IN = /qadaddy-redacted-\d/u;
 
 // "addressLine1" is id-like too, but its digits are in one place. In an id they are not.
-const isIdName = (name: string): boolean =>
+export const isIdName = (name: string): boolean =>
   !FIELD_NAME.test(name) ||
   (isIdLike(name) && (STAND_IN.test(name) || name.split(/\d+/u).length !== 2));
 

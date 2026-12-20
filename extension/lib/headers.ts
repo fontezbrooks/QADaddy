@@ -75,7 +75,7 @@ const whyNotAgain = ({ name, value }: NamedValue): string | undefined => {
 
 // ---------- a secret by its value ----------
 
-const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu;
+export const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/giu;
 const TOKENS: RegExp[] = [
   // a JWT
   /(?<![\w-])eyJ[\w-]{6,}(?:\.[\w-]*){2,4}/u,
@@ -92,7 +92,7 @@ const NAMED_VALUE =
 const KNOWN_RANDOM_HEADER =
   /^(?:traceparent|tracestate|sentry-trace|baggage|b3|uber-trace-id|(?:x-)?(?:request|correlation|trace|span)-id|newrelic|next-action|x-newrelic-id|x-b3-(?:trace|span|parentspan)id|x-amzn-trace-id|x-cloud-trace-context)$/iu;
 // A text of letters, digits and the signs of base64 without a space: as long as that a key or a token is written in one piece.
-const PIECE = /[\w+/=.~-]+/gu;
+export const PIECE = /[\w+/=.~-]+/gu;
 const MIN_RANDOM = 12;
 const MIN_MIXED = 5;
 const MAX_WORD = 23;
@@ -111,7 +111,7 @@ const isMixed = (part: string): boolean => {
   );
 };
 /** True for a long random text, such as "sk-live-abc123def456". A date, a version, words and a UUID are none. */
-const isRandom = (value: string): boolean =>
+export const isRandom = (value: string): boolean =>
   (value.replaceAll(UUID, " ").match(PIECE) ?? []).some(
     (piece) =>
       piece

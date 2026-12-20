@@ -127,6 +127,7 @@ Each recording is one test. Scripts you already have keep working as they are, w
 | **[Visual checks](../docs/command-line.md#how-the-pages-look)** | Compares a picture of each page in the browser test with the one of the first run. Ids and passwords are covered. |
 | **[Accessibility checks](../docs/command-line.md#accessibility-problems)** | Looks for accessibility problems on each page of the browser test, and fails on new ones. It finds only a part of them: a green run does not mean that the site is accessible. |
 | **[Refusal test](../docs/outputs.md#as-a-refusal-test)** | Checks that the API refuses calls without sign-in, without the CSRF token, and from another user. |
+| **[Mocks](../docs/outputs.md#as-mocks-for-a-page-test)** | Saves the recorded answers without the secrets it finds, so that a Playwright test of a page runs without the API. |
 | **[Second-run check](../docs/command-line.md)** | Runs a recording twice on the command line, and names the steps that work only once. |
 | **[Unique test data](../extension/README.md#unique-test-data)** | Puts an ending that is new in each run behind the names you tick, so that the second run is not refused. |
 | **[Clean-up after a run](../extension/README.md#clean-up-after-a-run)** | Sends the `DELETE` calls that you mark after the last step, also when a step failed, and only for records that the run made. |

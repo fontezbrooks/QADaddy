@@ -10,7 +10,7 @@ import { get, listOf, parse, recordOf } from "../../extension/test/helpers.ts";
 import { FIXTURES, makeProject, cli, write, saved, clicked } from "./tool.ts";
 
 const USAGE =
-  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|k6\|browser\|refusals\] \[--visual\] \[--accessibility\], or qadaddy run \[--browser \[--visual\] \[--accessibility \[--accept-problems\]\]\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\], or qadaddy ci <file\.\.\.>\n$/u;
+  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|k6\|browser\|refusals\|mocks\] \[--visual\] \[--accessibility\], or qadaddy run \[--browser \[--visual\] \[--accessibility \[--accept-problems\]\]\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\], or qadaddy ci <file\.\.\.>\n$/u;
 /** A recording of step 1, when the clicks had no locators yet. */
 const withoutLocators = (): string => {
   const log = recordOf(get(parse(clicked()), "log"), "the log");
@@ -66,7 +66,7 @@ const WRONG: Wrong[] = [
   [
     "an unknown format",
     ["generate", "a.har.json", "--format", "python"],
-    /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash, k6, browser or refusals\.\n$/u,
+    /^qadaddy: Unknown format "python"\. Use playwright, typescript, bash, k6, browser, refusals or mocks\.\n$/u,
   ],
   [
     "a format without a value",
@@ -133,6 +133,26 @@ const WRONG: Wrong[] = [
       /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/u,
     ],
   ]),
+  [
+    "generate --format mocks: a file with no calls",
+    ["generate", "--format", "mocks", "none.har.json"],
+    /^qadaddy: none\.har\.json: No mocks: there is no call with an answer that Playwright can give\.\n$/u,
+  ],
+  [
+    "generate --format mocks: a file that is not a HAR",
+    ["generate", "--format", "mocks", "not.har.json"],
+    /^qadaddy: not\.har\.json: This is not a HAR file\.\n$/u,
+  ],
+  [
+    "generate --format mocks: a file that is not there",
+    ["generate", "--format", "mocks", "nowhere.har.json"],
+    /^qadaddy: nowhere\.har\.json: There is no such file\.\n$/u,
+  ],
+  [
+    "generate --format mocks with --visual, which needs a page",
+    ["generate", "--format", "mocks", "--visual", "a.har.json"],
+    /^qadaddy: --visual .*--format browser only\.\n$/u,
+  ],
   [
     "run --refusals: a file without a refusal test after a good one",
     ["run", "--refusals", "a.har.json", "open.har.json"],

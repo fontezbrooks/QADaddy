@@ -17,6 +17,8 @@ import { isSecretHeaderName, ruleOf } from "./headers.ts";
 import {
   DIGITS,
   standInFor,
+  standInsIn,
+  lastStandIn,
   decodePercent,
   encodePercent,
   same,
@@ -366,17 +368,19 @@ const keyOf = (value: string | number): string | number =>
 /**
  * The visit that changes nothing and notes each secret in `notes`: value -> { isTyped, isWeak }.
  * `isTyped`: a password or a header, so an answer that repeats it is cleaned too. `isWeak`: only its name in an answer
- * says that it is a secret, so it is none when a script has to send it as it was recorded (`stays`).
+ * says that it is a secret, so it is none when a script has to send it as it was recorded (`stays`). `isDone` says that a value is
+ * a stand-in from before.
  */
 const noting = (
   notes: Map<string | number, Secret>,
-  stays: Set<string>
+  stays: Set<string>,
+  isDone: (value: string | number) => boolean
 ): Visit => {
   const note = <V extends string | number>(
     value: V,
     { isTyped = false, isWeak = false }: Partial<Secret> = {}
   ): V => {
-    if (value === "" || (isWeak && stays.has(String(value)))) {
+    if (value === "" || (isWeak && stays.has(String(value))) || isDone(value)) {
       return value;
     }
     const before = notes.get(keyOf(value)) ?? { isTyped: false, isWeak: true };
@@ -536,17 +540,25 @@ const partsOfSecrets = (
  * `entries` (as recording.ts writes them) and `actions` (as actions.ts saves them) with a stand-in for each secret, and
  * `removed`, how many secrets that were. `typed` are the secrets that were typed: the actions no longer hold them, but
  * another one can repeat them. What counts as a secret is written in extension/README.md.
+ * A file that gives a script (`isForScript`) keeps what that script has to send as it was recorded. One that gives none keeps nothing,
+ * and the entries can then be of a file that was cleaned before: its stand-ins stay, and the new ones get other numbers.
  */
 export const removeSecrets = (
   entries: SavedEntry[],
   actions: Action[] = [],
-  typed: string[] = []
+  typed: string[] = [],
+  isForScript = true
 ): { entries: SavedEntry[]; actions: Action[]; removed: number } => {
   const steps = entries.map(entryToStep);
   const { links, unlinked } = correlate(steps);
   const stays = new Set(
-    hardCoded(unlinked, steps, links).map(({ value }) => value)
+    isForScript
+      ? hardCoded(unlinked, steps, links).map(({ value }) => value)
+      : []
   );
+  const before = isForScript ? 0 : lastStandIn(JSON.stringify(entries));
+  const isDone = (value: string | number): boolean =>
+    !isForScript && standInsIn(String(value))[0] === String(value);
   // Without the links: a linked password or token is a secret here too. The address of a sign-in (`optional`) is not.
   const fieldKeys = new Set(
     secretFields(steps, [])
@@ -555,7 +567,7 @@ export const removeSecrets = (
   );
 
   const notes = new Map<string | number, Secret>();
-  const visit = noting(notes, stays);
+  const visit = noting(notes, stays, isDone);
   for (const [index, entry] of entries.entries()) {
     cleanEntry(entry, index, fieldKeys, visit);
   }
@@ -576,7 +588,7 @@ export const removeSecrets = (
         index
       ): [secret: string | number, standIn: StandIn] => [
         value,
-        { isTyped, standIn: standInFor(value, index + 1) },
+        { isTyped, standIn: standInFor(value, before + index + 1) },
       ]
     )
   );

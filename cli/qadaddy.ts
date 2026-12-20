@@ -26,6 +26,7 @@ import {
   browserTest,
   chainOf,
   fromHar,
+  mocksOf,
   refusalTest,
   tickedValues,
   usedCleanUps,
@@ -49,7 +50,7 @@ import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
 const USAGE =
-  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals] [--visual] [--accessibility], or qadaddy run [--browser [--visual] [--accessibility [--accept-problems]]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
+  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals|mocks] [--visual] [--accessibility], or qadaddy run [--browser [--visual] [--accessibility [--accept-problems]]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
 const HELP = `${USAGE}
 
   run               sends the recorded calls as API tests
@@ -67,6 +68,8 @@ const HELP = `${USAGE}
   generate          prints the test or script and runs nothing. --visual and --accessibility go with --format browser
     --format k6     prints a load test that you start yourself, with k6 run. In it many users send the recorded calls at the same time
                     and make real records, so use a test system only.
+    --format mocks  prints a file that the routeFromHAR() of Playwright answers calls from, so a test of a page runs without its API.
+                    It holds the recorded answers of the kept origins, and never a secret that was found. A call that cannot be in it is named.
   ci                writes a workflow for GitHub Actions that runs the recordings on each push and once a day. It sends nothing,
                     and it never writes over a file. Each run makes real records, so use a test system only.
 
@@ -152,21 +155,14 @@ const scriptOf = (
   };
 };
 
-/** The script of the recording in a file. Throws an Error that names the file. */
-const readScript = (
+/** What `make` gives for the recording in a file. Throws an Error that names the file. */
+const fromFile = <Made>(
   file: string,
-  format: Format,
-  again?: string,
-  extras?: Extras
-): Read => {
+  make: (recording: Recording) => Made
+): Made => {
   try {
     // TextDecoder drops a byte order mark, as the panel does.
-    const recording = fromHar(new TextDecoder().decode(readFileSync(file)));
-    return {
-      ...scriptOf(recording, format, again, extras),
-      addresses: addressesOf(recording),
-      recording,
-    };
+    return make(fromHar(new TextDecoder().decode(readFileSync(file))));
   } catch (error) {
     throw new Error(
       `${file}: ${FILE_ERRORS[codeOf(error)] ?? messageOf(error)}`,
@@ -174,6 +170,19 @@ const readScript = (
     );
   }
 };
+
+/** The script of the recording in a file. */
+const readScript = (
+  file: string,
+  format: Format,
+  again?: string,
+  extras?: Extras
+): Read =>
+  fromFile(file, (recording) => ({
+    ...scriptOf(recording, format, again, extras),
+    addresses: addressesOf(recording),
+    recording,
+  }));
 
 /** Says lines on stderr. A recorded name or the name of a file starts no line of its own. */
 const sayLines = (lines: string[]): void => {
@@ -218,6 +227,18 @@ const checkExtras = (
 
 // ---------- generate ----------
 
+/** Prints the file of mocks of a recording, and names on stderr what is not in it. */
+const printMocks = (file: string): void => {
+  const { text, count, leftOut } = fromFile(file, mocksOf);
+  sayLines(leftOut.map((call) => `${file}: Not in the mocks: ${call}`));
+  if (count === 0) {
+    throw new Error(
+      `${file}: No mocks: there is no call with an answer that Playwright can give.`
+    );
+  }
+  process.stdout.write(text);
+};
+
 const generate = (args: string[]): void => {
   const { values, positionals } = parseArgs({
     args,
@@ -232,12 +253,16 @@ const generate = (args: string[]): void => {
   if (file === undefined || positionals.length !== 1) {
     throw new Error(USAGE);
   }
-  if (!isFormat(values.format)) {
+  if (values.format !== "mocks" && !isFormat(values.format)) {
     throw new Error(
-      `Unknown format "${values.format}". Use playwright, typescript, bash, k6, browser or refusals.`
+      `Unknown format "${values.format}". Use playwright, typescript, bash, k6, browser, refusals or mocks.`
     );
   }
   checkExtras(values, values.format === "browser", "--format browser");
+  if (values.format === "mocks") {
+    printMocks(file);
+    return;
+  }
   const { text, recording } = readScript(file, values.format, undefined, {
     isVisual: values.visual,
     accessibility: values.accessibility ? {} : undefined,

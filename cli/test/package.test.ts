@@ -83,6 +83,7 @@ const PACKED = [
     "extension/lib/headers",
     "extension/lib/k6",
     "extension/lib/left-behind",
+    "extension/lib/mocks",
     "extension/lib/bash",
     "extension/lib/clean-up",
     "extension/lib/clean-up-bash",

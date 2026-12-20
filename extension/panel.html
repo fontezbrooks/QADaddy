@@ -320,6 +320,21 @@
         personal data can be in it.</span
       >
     </div>
+    <div id="accessibility-row" hidden>
+      <label class="inline"
+        ><input
+          type="checkbox"
+          id="accessibility"
+          aria-describedby="accessibility-note"
+        />
+        Look for accessibility problems</label
+      >
+      <span id="accessibility-note" class="muted"
+        >Needs @axe-core/playwright next to Playwright. It finds only a part of
+        them: a test that passes does not mean that the site is
+        accessible.</span
+      >
+    </div>
     <div id="refusals-row" hidden>
       <fieldset>
         <legend>

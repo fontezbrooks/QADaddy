@@ -305,6 +305,8 @@ With `--browser` the files are the same, and the tests are browser tests. With `
 
 With `--visual` one more folder is written, next to the recording and not in `.qadaddy/`: `rooms.har.json-pictures/` for `rooms.har.json`. It is meant for git. [How the pages look](../docs/command-line.md#how-the-pages-look) says what a picture can hold.
 
+With `--accessibility --accept-problems` the test writes one file next to the recording: `rooms.har.json-accessibility.json`, with the known problems. It is meant for git too. [Accessibility problems](../docs/command-line.md#accessibility-problems) says what is in it.
+
 Two things can hold secrets. They are off unless you ask for them after `--`:
 
 - **A trace** (`--trace on`), and in a browser a screenshot or a video too, hold what was typed and shown. A trace holds the password and every token. It is written into `results/`.
@@ -450,6 +452,8 @@ A call is recognised by its method, address and path, for GraphQL also by its op
 
 **Pictures.** With **Compare pictures of the pages** ticked, or `--visual`, the test calls `look(pictures, "02-rooms.png")` before the action that leads to another page, and at the end. `look` waits until the page has loaded nothing for half a second, 5 seconds at most. Then it covers what is new in each run, and leaves out each frame that the page itself may not read. The page gives its texts to the test and gets them back covered, so that no script of a page can read a value. Playwright compares the whole page with `toHaveScreenshot()` and its own tolerance. A difference does not stop the test. A page that moved on by itself has no picture, because nobody knows when that happens. The name is the number and the path of the page, with `id` in place of an id. [What is covered and what stays shaky](../docs/command-line.md#how-the-pages-look).
 
+**Accessibility.** With **Look for accessibility problems** ticked, or `--accessibility`, the test calls `scan(problems, "/rooms/*")` at the same places. `scan` waits in the same way, and then `@axe-core/playwright` looks at the page and at the frames of the same site. What comes back is text from outside: the test takes only the name of the rule, which axe in the test must know, and the HTML tags on the way to the place. The words and the link of a rule come from axe in the test, not from the page. When the page moves on meanwhile, it looks again, three times at most. A result that axe cannot give, or none within 30 seconds, is red. A new problem does not stop the test, so one run shows them all. At the end `tellProblems` names the known ones that are gone, or writes the file when you ask for it. [How to use it](../docs/command-line.md#accessibility-problems).
+
 **What Playwright stores.** A trace holds everything, the password too. The HTML report shows what was typed, so the test types secrets in a way that does not show there, and empties those fields before Playwright writes down what a failed page shows. If the page itself shows a secret, it can be in `test-results/`.
 
 ## The load test
@@ -523,7 +527,7 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/records.ts`: the variables of the browser test for records that were there before
 - `lib/timers.ts`: which recorded calls came from a timer of the page
 - `lib/playwright.ts`: writes the Playwright test. The command line tool in `cli/` uses `lib/` as it is
-- `lib/browser-test.ts`: writes the browser test from the actions and their calls, with `lib/browser-calls.ts` (which calls each action waits for), `lib/browser-plan.ts` (the plan of the test, and where the ids come from), `lib/browser-pictures.ts` (when a picture is taken, its name and how it is covered) and `lib/browser-helpers.ts` (the helpers the test brings with it)
+- `lib/browser-test.ts`: writes the browser test from the actions and their calls, with `lib/browser-calls.ts` (which calls each action waits for), `lib/browser-plan.ts` (the plan of the test, and where the ids come from), `lib/browser-code.ts` (an element and an action as code), `lib/page-ends.ts` (where a page ends, and when it has loaded), `lib/browser-pictures.ts` (the name of a picture and how it is covered), `lib/browser-accessibility.ts` (how a page is looked at for accessibility problems, and how a place is named) and `lib/browser-helpers.ts` (the other helpers the test brings with it)
 - `lib/refusals.ts`: which calls of a chain must be refused when something is missing, what counts as refused, and the choices saved for it, with `lib/refusal-steps.ts` (what each recorded call is and holds)
 - `lib/refusal-test.ts`: writes the refusal test, with `lib/refusal-helpers.ts` (the helpers the test brings with it)
 - `lib/fields.ts`: the names and types of the fields in each response, and the check both Playwright tests make with them

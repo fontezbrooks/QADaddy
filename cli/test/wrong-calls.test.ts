@@ -10,7 +10,7 @@ import { get, listOf, parse, recordOf } from "../../extension/test/helpers.ts";
 import { FIXTURES, makeProject, cli, write, saved, clicked } from "./tool.ts";
 
 const USAGE =
-  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|k6\|browser\|refusals\] \[--visual\], or qadaddy run \[--browser \[--visual\]\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\], or qadaddy ci <file\.\.\.>\n$/u;
+  /^Usage: qadaddy generate <file> \[--format playwright\|typescript\|bash\|k6\|browser\|refusals\] \[--visual\] \[--accessibility\], or qadaddy run \[--browser \[--visual\] \[--accessibility \[--accept-problems\]\]\|--refusals\|--twice\] <file\.\.\.> \[-- <Playwright options>\], or qadaddy ci <file\.\.\.>\n$/u;
 /** A recording of step 1, when the clicks had no locators yet. */
 const withoutLocators = (): string => {
   const log = recordOf(get(parse(clicked()), "log"), "the log");
@@ -167,6 +167,35 @@ const WRONG: Wrong[] = [
     "generate with --visual and no format",
     ["generate", "--visual", "clicks.har.json"],
     /^qadaddy: --visual compares pictures/u,
+  ],
+  ...[[], ["--refusals"], ["--twice"]].map((other): Wrong => [
+    `run with --accessibility and ${other[0] ?? "no --browser"}`,
+    ["run", "--accessibility", ...other, "clicks.har.json"],
+    /^qadaddy: --accessibility looks for problems on the pages, so it goes with --browser only\.\n$/u,
+  ]),
+  ...["playwright", "typescript", "bash", "k6", "refusals"].map(
+    (format): Wrong => [
+      `generate with --accessibility and --format ${format}`,
+      ["generate", "--accessibility", "--format", format, "clicks.har.json"],
+      /^qadaddy: --accessibility looks for problems on the pages, so it goes with --format browser only\.\n$/u,
+    ]
+  ),
+  ...[[], ["--visual"]].map((other): Wrong => [
+    `run --browser ${other.join(" ")} with --accept-problems and no --accessibility`,
+    ["run", "--browser", ...other, "--accept-problems", "clicks.har.json"],
+    /^qadaddy: --accept-problems writes down what --accessibility finds, so it goes with --accessibility only\.\n$/u,
+  ]),
+  [
+    "generate with --accept-problems, which runs nothing",
+    [
+      "generate",
+      "--format",
+      "browser",
+      "--accessibility",
+      "--accept-problems",
+      "clicks.har.json",
+    ],
+    /^qadaddy: .*--accept-problems.*\n$/u,
   ],
   ...[["--browser=opera"], ["--browser", "opera"], ["--browser"]].map(
     (option): Wrong => [

@@ -1,5 +1,6 @@
 // Recorded calls and actions of small sites, made by hand for the tests of the browser test.
 
+import type { Accessibility } from "../../extension/lib/browser-accessibility.ts";
 import { browserTest } from "../../extension/lib/recording.ts";
 import type {
   Entry,
@@ -50,7 +51,8 @@ export const click = (seconds: number, name: string) =>
 export const testOf = (
   entries: Entry[],
   actions: RecordedAction[],
-  isVisual = false
+  isVisual = false,
+  accessibility?: Accessibility
 ): string =>
   browserTest(
     {
@@ -64,7 +66,7 @@ export const testOf = (
       refusals: { statuses: {}, openCalls: [] },
       isCleaned: false,
     },
-    { isVisual }
+    { isVisual, accessibility }
   ).text;
 
 export const ID = "0b1c2d3e-aaaa-4bbb-8ccc-1234567890ab";

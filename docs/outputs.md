@@ -124,6 +124,8 @@ When someone breaks `POST /api/rooms`, the test fails at `Click "Create room"` a
 
 **How the pages look.** Tick **Compare pictures of the pages** under the output, and the test also compares a picture of each page with the one of its first run. That first run makes the pictures and fails. In a project of your own, Playwright puts them into `clicks.spec.ts-snapshots/`, next to the test. `qadaddy run --browser --visual` does the same from the command line. How to use it, what is covered and what a picture can hold: [How the pages look](command-line.md#how-the-pages-look).
 
+**Accessibility.** Tick **Look for accessibility problems** under the output, and the test also looks for them on each page, with axe. Install it once with `npm install -D @axe-core/playwright`. It finds only a part of the problems, so a green test does not mean that the site is accessible. To write down problems that have to wait, run the test once with `QADADDY_ACCEPT_PROBLEMS=1`: they go into `clicks.spec.ts-accessibility.json`, next to the test. `qadaddy run --browser --accessibility` does the same from the command line: [Accessibility problems](command-line.md#accessibility-problems).
+
 How elements are found, which calls are checked and what Playwright stores is in [extension/README.md](../extension/README.md#the-browser-test).
 
 ## As a refusal test

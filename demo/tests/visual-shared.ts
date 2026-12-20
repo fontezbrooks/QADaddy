@@ -1,4 +1,4 @@
-// What the tests of `qadaddy run --browser --visual` share: a project with recordings, the tool run in it, and its pictures.
+// What the tests of `qadaddy run --browser` with --visual or --accessibility share: a project with recordings, the tool run in it, and its pictures.
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -67,24 +67,26 @@ export interface Ended {
   /** what the tool itself said */
   stderr: string;
 }
-/** Runs `qadaddy run --browser --visual` in `folder`. */
-export const runVisual = async (
+/** Runs `qadaddy run --browser` in `folder`. */
+export const runBrowser = async (
   folder: string,
   args: string[],
   env: NodeJS.ProcessEnv
 ): Promise<Ended> => {
   const { code, stdout, stderr } = await ranOf(
-    promisify(execFile)(
-      process.execPath,
-      [CLI, "run", "--browser", "--visual", ...args],
-      {
-        cwd: folder,
-        env: { ...cleanEnv, PLAYWRIGHT_HTML_OPEN: "never", ...env },
-      }
-    )
+    promisify(execFile)(process.execPath, [CLI, "run", "--browser", ...args], {
+      cwd: folder,
+      env: { ...cleanEnv, PLAYWRIGHT_HTML_OPEN: "never", ...env },
+    })
   );
   return { code, stdout, stderr };
 };
+/** Runs `qadaddy run --browser --visual` in `folder`. */
+export const runVisual = (
+  folder: string,
+  args: string[],
+  env: NodeJS.ProcessEnv
+): Promise<Ended> => runBrowser(folder, ["--visual", ...args], env);
 
 /** The pictures beside a recording, as { name: bytes }. */
 export const picturesOf = (

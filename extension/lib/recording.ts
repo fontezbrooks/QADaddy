@@ -12,6 +12,7 @@ import {
   withRows,
   withVariables,
 } from "./actions.ts";
+import type { Accessibility } from "./browser-accessibility.ts";
 import { generateBrowserTest } from "./browser-test.ts";
 import type { BrowserTest } from "./browser-test.ts";
 import { cleanUpCalls } from "./clean-up.ts";
@@ -255,7 +256,8 @@ const savedParts = (
 /**
  * The browser test of a recording: { text, run, note, checked, calls, needed }, see browser-test.ts. It is made from what Save would write,
  * so a secret that the page showed, in the name of a button for example, is not in it, and the saved file gives the same test.
- * With `isVisual` it also compares pictures of the pages, see browser-pictures.ts.
+ * With `isVisual` it also compares pictures of the pages, see browser-pictures.ts. With `accessibility` it also looks for accessibility
+ * problems, see browser-accessibility.ts.
  */
 export const browserTest = (
   recording: Recording,
@@ -263,10 +265,12 @@ export const browserTest = (
     redact = true,
     again,
     isVisual = false,
+    accessibility,
   }: {
     redact?: boolean;
     again?: string | undefined;
     isVisual?: boolean | undefined;
+    accessibility?: Accessibility | undefined;
   } = {}
 ): BrowserTest => {
   const { entries, actions, typed } = savedParts(recording, redact);
@@ -280,6 +284,7 @@ export const browserTest = (
     typedSecrets: typed,
     again,
     isVisual,
+    accessibility,
   });
 };
 

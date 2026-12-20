@@ -15,6 +15,7 @@ import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import type { Accessibility } from "../../extension/lib/browser-accessibility.ts";
 import {
   GENERATORS,
   browserTest,
@@ -38,7 +39,7 @@ for (const [file, text] of Object.entries(JSON.parse(process.env.FAKE_WRITE ?? '
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
 }
-console.log(JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));
+console.log(JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), accept: process.env.QADADDY_ACCEPT_PROBLEMS }));
 process.exitCode = Number(process.env.FAKE_EXIT ?? 0);
 if (process.env.FAKE_KILL) process.kill(process.pid, process.env.FAKE_KILL);
 if (process.env.FAKE_WAIT) {
@@ -62,10 +63,11 @@ module.exports = { chromium: { launch, executablePath: () => process.env.FAKE_HE
 export const dir = mkdtempSync(path.join(tmpdir(), "qadaddy-cli-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-/** A new folder, with the stand-in for Playwright unless `hasPlaywright` is false. */
+/** A new folder, with the stand-in for Playwright unless `hasPlaywright` is false, and with one for axe when `hasAxe` is true. */
 export const makeProject = ({
   hasPlaywright = true,
-}: { hasPlaywright?: boolean } = {}): string => {
+  hasAxe = false,
+}: { hasPlaywright?: boolean; hasAxe?: boolean } = {}): string => {
   const folder = path.join(dir, randomUUID());
   const fake = path.join(folder, "node_modules/@playwright/test");
   mkdirSync(hasPlaywright ? fake : folder, { recursive: true });
@@ -76,6 +78,12 @@ export const makeProject = ({
     );
     writeFileSync(path.join(fake, "index.js"), FAKE_LIBRARY);
     writeFileSync(path.join(fake, "cli.js"), FAKE_PLAYWRIGHT);
+  }
+  if (hasAxe) {
+    const axe = path.join(folder, "node_modules/@axe-core/playwright");
+    mkdirSync(axe, { recursive: true });
+    writeFileSync(path.join(axe, "package.json"), '{"main":"index.js"}');
+    writeFileSync(path.join(axe, "index.js"), "");
   }
   return folder;
 };
@@ -181,8 +189,10 @@ export const clicked = (
 export const browserTextOf = (
   text: string,
   again?: string,
-  isVisual = false
-): string => browserTest(fromHar(text), { again, isVisual }).text;
+  isVisual = false,
+  accessibility?: Accessibility
+): string =>
+  browserTest(fromHar(text), { again, isVisual, accessibility }).text;
 
 // ---------- run --refusals ----------
 

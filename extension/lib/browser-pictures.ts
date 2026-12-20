@@ -1,9 +1,8 @@
 // Pure: the pictures that a browser test compares, when it is asked to: where one is taken, what it is called, and the helper that takes it.
 // Playwright compares them. The helper covers what is new in each run, so that two good runs look the same.
 
-import { actionNote } from "./actions.ts";
-import { isFrame, isOpen, itemAt } from "./browser-calls.ts";
-import { expected, isIdLike, safeDecode } from "./correlate.ts";
+import { isIdLike, safeDecode } from "./correlate.ts";
+import { pageEnds, untilLoaded, watchLoading } from "./page-ends.ts";
 import type { Action } from "./types.ts";
 
 /** How many seconds a picture may take: the page comes to rest, and then Playwright compares. */
@@ -34,45 +33,12 @@ const wordsOf = (page: string): string => {
   return cut.replace(/-$/u, "") || "home";
 };
 
-/**
- * The pictures of a test: one at the end of each page and one at the end of all. `leads` are the actions after which the page is another
- * one. A page that moved on by itself has none, because nobody knows when that happens.
- */
-export const picturesOf = (
-  actions: Action[],
-  leads: Set<number>
-): Picture[] => {
-  const endOfPage = (at: number): number[] => {
-    const next = actions.findIndex(
-      (action, index) => index > at && !isFrame(action)
-    );
-    // The test opens the next page itself, so the last action of this one is over.
-    const isOpened =
-      isOpen(itemAt(actions, next)) &&
-      (isOpen(itemAt(actions, at)) || actionNote(actions, next) === "");
-    if (isOpened) {
-      return [next];
-    }
-    return isOpen(itemAt(actions, at)) ? [] : [at];
-  };
-  const ends = [...leads].flatMap((at) =>
-    endOfPage(at).map((before) => ({
-      before,
-      words: wordsOf(itemAt(actions, at).page),
-    }))
-  );
-  const last = expected(
-    actions.findLast((action) => !isFrame(action)),
-    "an action"
-  );
-  return [
-    ...ends,
-    { before: actions.length, words: `${wordsOf(last.page)}-end` },
-  ].map(({ before, words }, index) => ({
+/** The pictures of a test: one at each end of a page, see page-ends.ts. */
+export const picturesOf = (actions: Action[], leads: Set<number>): Picture[] =>
+  pageEnds(actions, leads).map(({ before, page }, index) => ({
     before,
-    name: `${String(index + 1).padStart(2, "0")}-${words}.png`,
+    name: `${String(index + 1).padStart(2, "0")}-${wordsOf(page)}${before === actions.length ? "-end" : ""}.png`,
   }));
-};
 
 /** The line that takes the picture in front of the action at `index`, when there is one. */
 export const pictureLines = (pictures: Picture[], index: number): string[] =>
@@ -97,9 +63,7 @@ export const PICTURES = [
   "",
   "function watchPictures(page: Page, given: string[]): Pictures {",
   "  const pictures: Pictures = { page, hide: hideWhatIsNew(given), loading: new Set(), changedAt: Date.now() };",
-  "  const onEnd = (request: Request) => { if (pictures.loading.delete(request)) pictures.changedAt = Date.now(); };",
-  "  page.on('request', (request) => { pictures.loading.add(request); pictures.changedAt = Date.now(); });",
-  "  page.on('requestfinished', onEnd).on('requestfailed', onEnd);",
+  ...watchLoading("pictures"),
   "  return pictures;",
   "}",
   "",
@@ -124,9 +88,7 @@ export const PICTURES = [
   "// A difference does not stop the test, so that one run shows them all.",
   "async function look(pictures: Pictures, name: string): Promise<void> {",
   "  const { page, loading } = pictures;",
-  "  const begun = Date.now();",
-  "  const isLoading = () => loading.size > 0 || Date.now() - Math.max(begun, pictures.changedAt) < 500;",
-  "  while (isLoading() && Date.now() < begun + 5_000) await new Promise((done) => setTimeout(done, 50));",
+  ...untilLoaded("pictures"),
   "  const uncover = await cover(pictures);",
   "  try {",
   `    const mask = page.frames().map((frame) => frame.locator('input[type="password"], [data-qadaddy-covered]'));`,

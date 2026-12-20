@@ -53,6 +53,8 @@ export const ui = {
   redactNote: box("redact-note"),
   skipFields: input("skip-fields"),
   skipFieldsRow: box("skip-fields-row"),
+  visual: input("visual"),
+  visualRow: box("visual-row"),
   steps: box("steps"),
   cleanUpNote: box("clean-up-note"),
   links: box("links"),

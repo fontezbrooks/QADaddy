@@ -47,18 +47,25 @@ export const click = (seconds: number, name: string) =>
     element: { tag: "button", name },
     locator: role("button", name),
   });
-export const testOf = (entries: Entry[], actions: RecordedAction[]): string =>
-  browserTest({
-    entries,
-    actions: [action("open", 0, {}), ...actions],
-    origins: [],
-    untickedLinks: [],
-    skipFields: [],
-    uniqueValues: [],
-    cleanUp: [],
-    refusals: { statuses: {}, openCalls: [] },
-    isCleaned: false,
-  }).text;
+export const testOf = (
+  entries: Entry[],
+  actions: RecordedAction[],
+  isVisual = false
+): string =>
+  browserTest(
+    {
+      entries,
+      actions: [action("open", 0, {}), ...actions],
+      origins: [],
+      untickedLinks: [],
+      skipFields: [],
+      uniqueValues: [],
+      cleanUp: [],
+      refusals: { statuses: {}, openCalls: [] },
+      isCleaned: false,
+    },
+    { isVisual }
+  ).text;
 
 export const ID = "0b1c2d3e-aaaa-4bbb-8ccc-1234567890ab";
 export const NEW_ID = "9f8e7d6c-bbbb-4ccc-9ddd-ba0987654321";

@@ -98,7 +98,10 @@ const PACKED = [
 ].toSorted();
 const EMAIL_ADDRESS = /[\w.+-]+@(?!example\.com\b)[\w-]+\.[a-z]{2,}/iu;
 const HOME_FOLDER = /\/(?:Users|home)\/\w|[A-Z]:\\Users\\/u;
-const REPOSITORY_LINK = /github\.com\//iu;
+const REPOSITORY = "https://github.com/fontezbrooks/QADaddy";
+// Also an old name of this repository: such a link works only until somebody else takes the name.
+const OTHER_REPOSITORY =
+  /github\.com\/(?!fontezbrooks\/QADaddy(?:\.git)?(?![\w-]|\.\w))/iu;
 
 // These tests also run inside `npm publish`, which hands its own options down: with --dry-run, `npm pack` would write no file.
 const npmEnv = Object.fromEntries(
@@ -252,19 +255,19 @@ test("the package holds exactly the files that may become public", async () => {
   assert.deepEqual(paths, PACKED);
 });
 
-test("no packed file has an email address, a home folder or a link to the private repository in it", async () => {
+test("no packed file has an email address, a home folder or a link to another repository in it", async () => {
   const { installed } = await theInstalledTool();
 
   for (const path of PACKED) {
     const text = readFileSync(nodePath.join(installed, path), "utf-8");
-    for (const pattern of [EMAIL_ADDRESS, HOME_FOLDER, REPOSITORY_LINK]) {
+    for (const pattern of [EMAIL_ADDRESS, HOME_FOLDER, OTHER_REPOSITORY]) {
       assert.doesNotMatch(text, pattern, path);
     }
   }
 });
 
 // GitHub shows .github/README.md before the one in the root. npm reads the one in the root, for the package and for its page.
-test("the packed README is the one for npm, and nothing in it needs the repository", async () => {
+test("the packed README is the one for npm: no relative link, and it says where the panel is and how to report a security problem", async () => {
   const { installed } = await theInstalledTool();
   const text = readFileSync(nodePath.join(installed, "README.md"), "utf-8");
 
@@ -275,13 +278,23 @@ test("the packed README is the one for npm, and nothing in it needs the reposito
     /\]\((?!https:|#)|<img|\bsrc=/u,
     "a relative link or a picture"
   );
+  for (const page of ["#install", "/security/policy"]) {
+    assert.ok(text.includes(`](${REPOSITORY}${page})`), page);
+  }
+  // What the two links lead to.
+  const onGitHub = readFileSync(
+    nodePath.join(ROOT, ".github/README.md"),
+    "utf-8"
+  );
   assert.match(
-    readFileSync(nodePath.join(ROOT, ".github/README.md"), "utf-8"),
+    onGitHub,
     /^<h1 align="center">\n {2}<img src="\.\.\/docs\/banner\.svg" alt="QADaddy"/u
   );
+  assert.match(onGitHub, /^## Install$/mu);
+  assert.ok(existsSync(nodePath.join(ROOT, "SECURITY.md")));
 });
 
-test("package.json is ready for npm: public, without links to a private page, and the tests and the build run before a publish", () => {
+test("package.json is ready for npm: public, with links to the repository, and the tests and the build run before a publish", () => {
   const {
     private: isPrivate,
     name,
@@ -294,7 +307,9 @@ test("package.json is ready for npm: public, without links to a private page, an
     scripts,
     dependencies,
     devDependencies,
-    ...rest
+    repository,
+    bugs,
+    homepage,
   } = recordOf(readJson("package.json"), "package.json");
 
   assert.deepEqual(
@@ -323,8 +338,13 @@ test("package.json is ready for npm: public, without links to a private page, an
     stringOf(get(scripts, "test"), "the test script"),
     /^npm run typecheck && npm run build && node --test /u
   );
-  for (const field of ["repository", "bugs", "homepage"]) {
-    assert.equal(Object.hasOwn(rest, field), false, field);
-  }
+  assert.deepEqual(
+    { repository, bugs, homepage },
+    {
+      repository: { type: "git", url: `git+${REPOSITORY}.git` },
+      bugs: { url: `${REPOSITORY}/issues` },
+      homepage: `${REPOSITORY}#readme`,
+    }
+  );
   assert.equal(version, get(readJson("extension/manifest.json"), "version"));
 });

@@ -307,7 +307,7 @@ test("a password that is an ordinary word leaves no gap in the code and in the n
   assert.equal(hider.code(code), code);
 });
 
-test("in code only the texts are cleaned: the names of the variables stay", () => {
+test("in code the names of the variables stay", () => {
   const entry = entryOf({
     method: "POST",
     url: "http://localhost:3000/api/rooms/k3y9x8w7v6u5t4/assets",
@@ -361,6 +361,51 @@ for (const value of ODD_VALUES) {
     );
   });
 }
+
+const BARE: [where: string, secret: string, code: string][] = [
+  ["a number", "739261", "data: { passcode: 739261, size: 12 }"],
+  ["a number in a list", "739261", "data: [1, 739261, -2]"],
+  ["a number with a point", "7392.61", "data: { limit: 7392.61 }"],
+  ["the bare name of a field", "mrkPass7Qx2", "data: { mrkPass7Qx2: 1 }"],
+  ["a field that is read", "mrkPass7Qx2", "String(made3.data.mrkPass7Qx2)"],
+  [
+    "a field that a template reads",
+    "mrkPass7Qx2",
+    `\`\${BASE_URL}/\${made3.data.mrkPass7Qx2}/end\``,
+  ],
+];
+
+for (const [where, secret, code] of BARE) {
+  test(`in code a secret does not stay as ${where}`, () => {
+    assert.equal(
+      hiderWith({ QADADDY_KEY: secret }).code(code),
+      code.replace(secret, "redacted-QADADDY_KEY")
+    );
+  });
+}
+
+test("a number that only the recording shows as a secret does not stay in code", () => {
+  const entry = entryOf({
+    method: "POST",
+    body: { password: 739_261, size: 12 },
+  });
+
+  assert.match(
+    makeHider([entry], {}).code("data: { password: 739261, size: 12 }"),
+    /^data: \{ password: redacted-\d+-digits, size: 12 \}$/u
+  );
+});
+
+test("in code the status that is checked stays, also when it is somebody's secret", () => {
+  const hider = hiderWith({ QADADDY_PIN: "201" });
+
+  assert.equal(
+    hider.code(
+      "  data: { pin: 201 },\n  expect(response.status(), await refusal(response)).toBe(201);\n  expect(body);"
+    ),
+    "  data: { pin: redacted-QADADDY_PIN },\n  expect(response.status(), await refusal(response)).toBe(201);\n  expect(body);"
+  );
+});
 
 test("the recorded request is cleaned too: its headers, its address and its body", () => {
   const entry = entryOf({

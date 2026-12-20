@@ -2,7 +2,6 @@
 // saved, with the same rules for names, and is stricter: nobody has seen the answer of this run, and no script needs its values. So a secret is
 // also found in base64, when it is short, and when it has an ordinary name but is long and random.
 
-import { parseJson } from "../extension/lib/correlate.ts";
 import { isIdName } from "../extension/lib/fields.ts";
 import { PIECE, UUID, isRandom } from "../extension/lib/headers.ts";
 import {
@@ -16,6 +15,7 @@ import { cleanEntry, keyOf, secretsOf } from "../extension/lib/redact.ts";
 import type { SavedEntry } from "../extension/lib/types.ts";
 import { layersOf } from "./decoded.ts";
 import type { Layer } from "./decoded.ts";
+import { jsonIn } from "./json-in.ts";
 import {
   JWT,
   MIN_ANYWHERE,
@@ -31,8 +31,12 @@ export interface Hider {
   entry: (entry: SavedEntry) => SavedEntry;
   /** The name of a field. An ordinary word stays, also when it is somebody's password: a gap in a known text would tell it. */
   name: (text: string) => string;
-  /** A text of this tool with names in it, such as a command: only what is known as a secret is taken out. */
+  /** Names in a text of this tool: only what is known as a secret is taken out, and an ordinary word stays. */
   known: (text: string) => string;
+  /** What a person chose, such as the name of a recording: an ordinary word goes too. */
+  argument: (text: string) => string;
+  /** The finished file. Whatever place was forgotten, no known secret stays, but a number or an ordinary word, which this tool writes too. */
+  file: (text: string) => string;
   /** Any text from outside, such as an error message. */
   text: (text: string) => string;
   /** The code of a step. A recorded value can stand anywhere in it: in a text, as a number, as the name of a field. */
@@ -169,25 +173,25 @@ const halvesOf = (url: string): [origin: string, path: string] => {
   return [origin, `${pathname}${search}`];
 };
 
-const LINE_NAME = /^\w+:\s*/u;
-/** `entry`, and one more with the lines of its answer that are JSON, as in NDJSON and in a stream of events: names count there as in any JSON. */
-const withLines = (entry: SavedEntry): SavedEntry[] => {
-  const { response } = entry;
-  const { text = "" } = response.content;
-  if (parseJson(text) !== undefined) {
-    return [entry];
-  }
-  const lines = text
-    .split("\n")
-    .map((line) => line.replace(LINE_NAME, "").trim())
-    .filter((line) => /^[[{]/u.test(line) && parseJson(line) !== undefined);
-  const content = { ...response.content, text: `[${lines.join(",")}]` };
-  return [entry, { ...entry, response: { ...response, content } }];
+/** `entry`, and the JSON in its two bodies as answers: there the names of fields say more, and those around a field count too. */
+const readingsOf = (entry: SavedEntry): SavedEntry[] => {
+  const { request, response } = entry;
+  const texts = [response.content.text ?? "", request.postData?.text ?? ""];
+  return [
+    entry,
+    ...texts
+      .flatMap((text) => jsonIn(text))
+      .map((text) => ({
+        ...entry,
+        response: { ...response, content: { ...response.content, text } },
+      })),
+  ];
 };
 
 /**
  * What hides the secrets of this run: the values of the QADADDY_ variables in `env`, the secrets of `entries` (the recorded ones and those of
- * now), the parts of both, and what is long and random. The same secret has the same stand-in everywhere.
+ * now), the parts of both, and what is long and random. The same secret has the same stand-in everywhere. All entries are read here, so that a
+ * secret is known before the first word of the file is written.
  */
 export const makeHider = (
   entries: SavedEntry[],
@@ -225,9 +229,9 @@ export const makeHider = (
     index.add(formsOf(String(value), standIn));
     return standIn;
   };
-  const searchParts = (value: string | number): void => {
+  const searchParts = (value: string | number, isVariable = false): void => {
     const { standIn } = learn(value);
-    for (const part of partsOf(String(value))) {
+    for (const part of partsOf(String(value), isVariable)) {
       if (!part.includes("redacted") && !VALUE_WORD.test(part)) {
         searchWhole(part, standIn);
       }
@@ -249,14 +253,14 @@ export const makeHider = (
     searchWhole(value, `redacted-${name}`);
   }
   for (const { value } of variables) {
-    searchParts(value);
+    searchParts(value, true);
   }
   for (const [name, value = ""] of Object.entries(env)) {
     if (BASE_URL.test(name)) {
       index.add(addressForms(value));
     }
   }
-  for (const [value, { isTyped }] of secretsOf(entries.flatMap(withLines))) {
+  for (const [value, { isTyped }] of secretsOf(entries.flatMap(readingsOf))) {
     const text = String(value);
     const isWord = VALUE_WORD.test(text) || (!isTyped && isPlainWord(text));
     if (STAND_IN.test(text) || isWord) {
@@ -336,24 +340,44 @@ export const makeHider = (
     const url = `${origin}${hideName(path)}`;
     return cleanEntry({ ...entry, request: { ...request, url } }, visit);
   };
-  const hideKnown = (text: string): string =>
+  const hideKnown = (text: string, isName = true): string =>
     replaceRanges(
       text,
       layersOf(text).flatMap((layer) =>
-        index.rangesIn(layer.text, true).map((range) => inSource(layer, range))
+        index
+          .rangesIn(layer.text, isName)
+          .map((range) => inSource(layer, range))
       )
     );
-  // Once for all, so that what is random is known before the code is cleaned. A request is read with the names that hold a secret in an
-  // answer too: no script is made of this file, so "session" is one in both.
   for (const entry of entries) {
+    const { request, response } = entry;
     cleaned(entry);
-    hideText(halvesOf(entry.request.url)[1]);
-    hideText(entry.request.postData?.text ?? "");
+    // Read with the names that hold a secret in an answer too: no script is made of this file, so "session" is one everywhere.
+    for (const text of [
+      halvesOf(request.url)[1],
+      request.postData?.text ?? "",
+      ...[...request.headers, ...response.headers].map(({ value }) => value),
+    ]) {
+      hideText(text);
+    }
   }
   return {
     entry: cleaned,
     name: hideName,
+    argument: (text) => hideKnown(text, false),
     known: hideKnown,
+    file: (text) =>
+      replaceRanges(
+        text,
+        layersOf(text).flatMap((layer) =>
+          index
+            .rangesIn(layer.text, true)
+            .filter(({ start, end }) =>
+              /\p{L}/u.test(layer.text.slice(start, end))
+            )
+            .map((range) => inSource(layer, range))
+        )
+      ),
     text: hideText,
     code: (text) =>
       cleanTexts(

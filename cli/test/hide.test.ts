@@ -289,6 +289,20 @@ test("two tokens that begin with the same signs have two stand-ins", () => {
   );
 });
 
+/** JSON with a session in it, as a text in JSON so many times. */
+const wrapped = (times: number): string => {
+  let text = JSON.stringify({ session: { id: "Xk7pQ2" } });
+  for (let time = 0; time < times; time += 1) {
+    text = JSON.stringify({ log: text });
+  }
+  return text;
+};
+
+test("JSON in JSON is read some levels deep, and one that never ends is no reason to stop", () => {
+  assert.doesNotMatch(leftOf({ a: wrapped(3), b: "is Xk7pQ2" }), /Xk7pQ2/u);
+  assert.match(leftOf({ a: wrapped(9), b: "is open" }), /is open/u);
+});
+
 // ---------- what has to stay ----------
 
 test("what is needed to find the fault stays: words, ids, times, numbers and the names of fields", () => {

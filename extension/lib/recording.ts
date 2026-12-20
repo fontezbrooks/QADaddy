@@ -237,7 +237,7 @@ const playwrightTest = (recording: Recording): string => {
   });
 };
 
-/** The entries and the actions of a recording as they are saved, without the secrets unless `redact` is false. `removed` is how many that were, and `typed` are the ones that were typed. `kept` are the entries as they were recorded. */
+/** The entries, the actions and the choices of a recording as they are saved, without the secrets unless `redact` is false. `removed` is how many that were, and `typed` are the ones that were typed. `kept` are the entries as they were recorded. */
 const savedParts = (
   recording: Recording,
   redact: boolean,
@@ -246,6 +246,7 @@ const savedParts = (
   kept: Entry[];
   entries: SavedEntry[];
   actions: Action[];
+  choices: Recording;
   removed: number;
   typed: string[];
   secrets: Map<string | number, Secret>;
@@ -256,12 +257,17 @@ const savedParts = (
   const actions = withRows(named, steps, kept).map(savedAction);
   // A file that was cleaned before is written as it is. It can still hold what a script needs.
   const typed = typedSecrets(recording.actions ?? [], named);
+  const choices = {
+    ...recording,
+    refusals: recording.refusals ?? NO_CHOICES,
+  };
+  const parts = { entries, actions, choices };
   if (!redact || (recording.isCleaned && isForScript)) {
-    return { kept, entries, actions, removed: 0, typed, secrets: new Map() };
+    return { kept, ...parts, removed: 0, typed, secrets: new Map() };
   }
   return {
     kept,
-    ...removeSecrets(entries, actions, typed, isForScript),
+    ...removeSecrets(parts, typed, isForScript),
     typed,
   };
 };
@@ -286,14 +292,14 @@ export const browserTest = (
     accessibility?: Accessibility | undefined;
   } = {}
 ): BrowserTest => {
-  const { entries, actions, typed } = savedParts(recording, redact);
-  const { kept, steps, activeLinks } = chainOf({ ...recording, entries });
+  const { entries, actions, choices, typed } = savedParts(recording, redact);
+  const { kept, steps, activeLinks } = chainOf({ ...choices, entries });
   return generateBrowserTest({
     actions,
     kept,
     steps,
     links: activeLinks,
-    skipFields: recording.skipFields,
+    skipFields: choices.skipFields,
     typedSecrets: typed,
     again,
     isVisual,
@@ -327,16 +333,13 @@ export const toHar = (
   recording: Recording,
   { version, redact = true }: { version: string; redact?: boolean }
 ): { text: string; removed: number; isSameScript: boolean } => {
-  const { entries, actions, removed } = savedParts(recording, redact);
+  const { entries, actions, choices, removed } = savedParts(recording, redact);
+  const saved = { ...choices, entries, actions };
   // A key holds the field names of a body, so only keys the saved steps have are written.
-  const keys = new Set(
-    chainOf({ ...recording, entries }).links.map(({ key }) => key)
-  );
-  // Only what the saved steps offer, so that no secret stands there.
-  const uniqueValues = tickedValues({ ...recording, entries, actions }).map(
-    ({ value }) => value
-  );
-  const cleanUp = cleanUps({ ...recording, entries })
+  const keys = new Set(chainOf(saved).links.map(({ key }) => key));
+  // Only what the saved steps offer.
+  const uniqueValues = tickedValues(saved).map(({ value }) => value);
+  const cleanUp = cleanUps(saved)
     .filter(({ isMarked }) => isMarked)
     .map(({ key }) => key);
   const log: SavedFile["log"] = {
@@ -346,14 +349,12 @@ export const toHar = (
     _QADaddy: {
       version: FILE_VERSION,
       secrets: redact || recording.isCleaned ? "removed" : "kept",
-      origins: recording.origins,
-      untickedLinks: recording.untickedLinks.filter((key) => keys.has(key)),
-      skipFields: recording.skipFields,
+      origins: saved.origins,
+      untickedLinks: saved.untickedLinks.filter((key) => keys.has(key)),
+      skipFields: saved.skipFields,
       ...(uniqueValues.length === 0 ? {} : { uniqueValues }),
       ...(cleanUp.length === 0 ? {} : { cleanUp }),
-      ...(hasChoices(recording.refusals ?? NO_CHOICES)
-        ? { refusals: recording.refusals }
-        : {}),
+      ...(hasChoices(saved.refusals) ? { refusals: saved.refusals } : {}),
       ...(actions.length === 0 ? {} : { actions: actions.map(actionInFile) }),
     },
   };

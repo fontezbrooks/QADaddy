@@ -27,8 +27,8 @@ export interface Visit {
   secretNumber: (value: number, about?: Partial<Secret>) => number;
   cookie: Convert;
   known: (value: string, place?: { isAnswer?: boolean }) => string;
-  /** For the name of a header: as `known`, also in other letter case. HTTP/2 writes it in small letters. The case of a cookie name has a meaning. */
-  headerName: Convert;
+  /** As `known`, also in other letter case: for the name of a header, which HTTP/2 writes in small letters, and for a server. The case of a cookie name has a meaning. */
+  knownInAnyCase: Convert;
   knownNumber: (value: number) => number;
 }
 
@@ -274,3 +274,14 @@ export const cleanText = (
   }
   return visit.known(cleanNamed(text, visit, place), place);
 };
+
+/** The path of an address, part by part. */
+export const cleanPath = (path: string, visit: Visit): string =>
+  path
+    .split("/")
+    .map((segment) =>
+      recode(segment, decodePercent, encodePercent, (value) =>
+        cleanText(value, visit, REQUEST)
+      )
+    )
+    .join("/");

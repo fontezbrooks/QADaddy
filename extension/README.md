@@ -219,7 +219,8 @@ While **Redact secrets** is on, each secret is replaced by a stand-in such as `q
 - **Requests:** the fields that the script reads from a variable, in a query string, a JSON body or a form. Not the address of a sign-in.
 - **Responses:** values under the same names, and under names with `session`, `jwt`, `signature`, `csrf`, `cookie`, `recovery code` or `backup code` in them, or that are exactly `key`, `otp`, `pin`, `sid`, `sig` or `authorization`. Everything inside a field with such a name counts too.
 - **In longer texts:** `"password": "..."`, `token=...`, `<password>...</password>`, `Bearer ...`, `://user:password@` and the like, inside a link, a GraphQL query, XML, HTML or JSON within a text. Also the query string in `Referer`.
-- **Recorded clicks:** the same secrets, in the texts you typed, the addresses of the pages, the names of the elements and the way to find them. A password is not in them in the first place.
+- **Recorded clicks:** the same secrets, in the texts you typed, the addresses of the pages, the names of the elements and the way to find them, and the name of the variable for what you typed. A password is not in them in the first place.
+- **Your choices:** the same secrets, in the fields not to check, the calls not to check, the unticked links, the ticked typed values and the origins to keep. Each gets the stand-in that the requests have, so a choice still fits its call after **Open**. If one no longer fits, the field or the call is checked.
 - **JWTs** under any name. The stand-in keeps the expiry time, so the script can still say when the token expires.
 - **The same value elsewhere.** A secret that looks like an id is replaced wherever it appears. A long one (12 characters or more) also inside other texts, and percent-encoded. That holds for names too: of fields, parameters, cookies and headers, and for the names of headers in any letter case. A short word used as a password is replaced as the password and where a response repeats it, and nowhere else.
 
@@ -231,8 +232,9 @@ Response headers other than `Content-Type` and `Set-Cookie` are not saved. A use
 - A secret under a name that is not listed above, for example `pin` or `code` in something you typed. The script sends such a value as it was recorded, and the file needs it for that.
 - A secret in the path of a URL, unless it is a JWT or the same value is a secret elsewhere in the recording.
 - A secret that the site sends back in another encoding, such as base64, under an ordinary name. Percent-encoding and the escapes of JSON are found.
+- A secret in the name of a server, such as `https://<token>.example.com`, in the requests and in the origins to keep.
 - The name of a file you uploaded, and its text (but see "In longer texts").
-- In a file saved by version 0.2.0 or an older one: a secret in the name of a header or a cookie, and in a header such as `X-Session-Id`. See [Request headers](#request-headers).
+- In a file saved by version 0.2.0 or an older one: a secret in the name of a header or a cookie, in your choices, and in a header such as `X-Session-Id`. See [Request headers](#request-headers).
 
 So look through a file before you share it.
 
@@ -539,6 +541,7 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again (`lib/recorder-locators.ts`) and for what an element is and how it is named (`lib/recorder-elements.ts`). The only code that runs there
 - `lib/actions.ts`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
 - `lib/redact.ts`: takes the secrets out of a recording that is saved, with `lib/redact-text.ts` (secrets inside a text, and their stand-ins)
+- `lib/redact-choices.ts`: the same for your choices
 - `lib/stand-ins.ts`: finds those stand-ins again in an opened file
 - `lib/headers.ts`: which recorded request headers a script sends, which are a secret and which are left out
 - `lib/har.ts`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay

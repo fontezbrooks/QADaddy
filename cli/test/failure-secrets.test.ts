@@ -208,6 +208,37 @@ test("the code of the step and the titles do not show a value that a variable ha
   assert.ok(!text.includes(key));
 });
 
+test("a secret that is a number is in no part of the file", async () => {
+  const pin = 739_261;
+  const answer = { door: { opensWith: pin, [`door${pin}x`]: [pin] } };
+  const text = fileOf(
+    await runAgainst(
+      () => ({ status: 200, body: { door: { opensWith: `${pin}` }, pin } }),
+      {
+        recordings: {
+          "a.har.json": harOf(
+            [
+              call(1, "POST", `/api/doors/${pin}?pin=${pin}`, {
+                body: { opensWith: pin, tries: [pin, 3] },
+                response: answer,
+              }),
+            ],
+            {},
+            RAW
+          ),
+        },
+        env: { QADADDY_PIN: String(pin) },
+      }
+    )
+  );
+
+  assert.match(section(text, 7), /opensWith: redacted-QADADDY_PIN/u);
+  assert.deepEqual(
+    text.split("\n").filter((line) => /(?<![a-z])739261(?![a-z])/u.test(line)),
+    []
+  );
+});
+
 test("the error of a test is cleaned too: an answer stands in it, and an expired token is named by its variable only", async () => {
   const old = jwt({ sub: "marker-person", exp: 1_700_000_000 });
   const chain = [

@@ -48,15 +48,22 @@ QADaddy is meant to become an all in one QA tool. Today it does one part of that
 
 Needs Chrome 110 or newer, and Node 22.18 or newer to build it. The extension asks for no permissions.
 
-1. Build it, in the root of this repo. This makes the folder `dist/extension/`:
+1. Get the code:
+
+   ```sh
+   git clone https://github.com/fontezbrooks/QADaddy.git
+   cd QADaddy
+   ```
+
+2. Build it, in the root of this repo. This makes the folder `dist/extension/`:
 
    ```sh
    npm ci && npm run build
    ```
 
-2. Open `chrome://extensions`.
-3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and choose the `dist/extension/` folder of this repo.
+3. Open `chrome://extensions`.
+4. Turn on **Developer mode** (top right).
+5. Click **Load unpacked** and choose the `dist/extension/` folder of this repo.
 
 > [!NOTE]
 > If DevTools is already open on a tab, close and reopen it. The panel is added when DevTools opens.
@@ -223,9 +230,10 @@ Recordings, recorded hashes and other files that must stay byte for byte are lef
 - [Publishing](../docs/publishing.md): how a version gets on npm.
 - [The extension](../extension/README.md): the full reference, with every panel control, what the script contains, and the rules for finding links.
 - [The demo site](../demo/README.md): its settings, the API tables and its tests.
+- [Security](../SECURITY.md): how to report a vulnerability in private, and the rules that every change keeps.
 
 ## Licence
 
-[MIT](../LICENSE)
+[MIT](../LICENSE). Some files for AI agents contain text of other projects: [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
 
 Part of [appDaddy Studios](https://www.appdaddystudios.com)

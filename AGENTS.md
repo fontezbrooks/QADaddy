@@ -2,7 +2,7 @@
 
 These rules are for reviewing a pull request. They do not change how code is written here.
 
-Reworked from the review agents of [ECC](https://github.com/affaan-m/ECC), MIT License, Copyright (c) 2026 Affaan Mustafa.
+Reworked from the review agents of [ECC](https://github.com/affaan-m/ECC), MIT License, Copyright (c) 2026 Affaan Mustafa. The licence text is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ### Before you report a finding
 
@@ -30,6 +30,7 @@ Reworked from the review agents of [ECC](https://github.com/affaan-m/ECC), MIT L
 - **Tests**: new behavior or a fixed bug without a test that would fail without the change. A test that passes whatever the code does.
 - **Automatic fixes**: a change by the linter or formatter that also changes what the code does.
 - **Cost**: a new call to a paid service or a larger AI model that the task does not need.
+- **These rules**: a change that makes a sentence in `AGENTS.md` or `SECURITY.md` untrue, and leaves that sentence as it is.
 
 ### Security in every review
 
@@ -52,6 +53,7 @@ Do not report these without proof from this repository:
 - Fixed values, fake passwords and sample keys in tests, examples and `.env.example`.
 - `Math.random()`, MD5 or SHA-1 where nothing depends on them for security.
 - A different language, library or structure than the one the project uses.
+- A gap that `docs/limits.md` or `extension/README.md` already names, unless the change makes it larger.
 
 ### This project
 
@@ -60,6 +62,7 @@ QADaddy turns recorded API calls and clicks into scripts and tests that people r
 - **Recorded text must not become code.** The recorded site chooses the addresses, methods, field names, GraphQL operation names and page texts, and whoever hands over a recording chooses its file name. Flag one that goes unescaped into a generated script, a comment, a test title or the workflow of `qadaddy ci`: it would run on the user's computer. Safe way: `JSON.stringify`, or `templateText` and `escapeTemplate` in a template literal; `shellQuote` in bash; `inComment` in a comment; `pathWord` in the workflow. In the file for an AI tool (`cli/failure-text.ts`) it stays in a block that is marked as data and that it cannot end; only the file name of a recording also stands in a sentence, through `inline`. A test sends quotes, a backtick, `${` and line ends, also U+2028, through each output that the change touches.
 - **A replay keeps users, sites and records apart, in every output.** Flag a generated script that sends an id, name, cookie or token of one user, site or record in place of another's, or an old one after the server gave a new one. The run then fails without a reason, or passes without a proof. Check each output that has the same step: TypeScript, bash, Playwright, refusal test and k6. Safe way: take the value from the step that made it, and give each address its own cookies (`step.jar`). What `docs/limits.md` names, such as Playwright's own cookie store, is known.
 - **What the commands print and how they end is a promise.** Workflows of users depend on it. `qadaddy run` ends with 0 only when all tests pass, 1 when one fails, and 2 when the command itself is wrong. `generate` prints only the script on stdout, and notes go to stderr. Flag a changed exit code, option or variable name without its docs and tests, a recording that was broken off and counts as passed, and a check that comes after the first file is written or the first test is started.
+- **A script that QADaddy writes reads only variables that begin with `QADADDY_`, and `BASE_URL` with its numbered ones.** Flag any other name in a script, a test or the workflow of `qadaddy ci`, also one that is fixed in the code. The computer or workflow holds others, such as `GITHUB_TOKEN`, and the script could send them. Safe way: `PREFIX` in `extension/lib/plan-fields.ts` stands in front of each name. Two things are meant to be so: the workflow sets `PLAYWRIGHT_JUNIT_OUTPUT_FILE` for Playwright, and the command itself, which is no script, looks at `CI` and at settings of Node.
 
 # Ultracite Code Standards
 

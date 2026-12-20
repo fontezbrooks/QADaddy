@@ -2,7 +2,9 @@
 
 ## Report a vulnerability
 
-This repository is private, so only people with access to it can read its issues. Open an issue here. Say which version you used, how to repeat the problem, and what an attacker gains. Leave out working secrets and recordings of real systems.
+Report it privately: open the **Security and quality** tab of this repository and choose **Report a vulnerability**, or go straight to [the form](https://github.com/fontezbrooks/QADaddy/security/advisories/new). Please do not open a public issue for it.
+
+Say which version you used, how to repeat the problem, and what an attacker gains. Leave out working secrets and recordings of real systems.
 
 Fixes are made for the latest version only.
 
@@ -67,8 +69,8 @@ Worth protecting are the password, cookies and tokens in a recording, and the co
 
 - **Text from outside is never code, and never an instruction.** It goes into scripts, comments and test titles that the user runs, and the file name of a recording goes into a workflow. After a failed run it also goes into a file for an AI tool, together with the answers of the server. There it stands in a block that is marked as data and that it cannot end. Only the file name of a recording also stands in a sentence, as code on one line and without backticks. Safe way: the helper for that place, such as `JSON.stringify`, `shellQuote`, `inComment` or `data` and `inline` in `cli/failure-text.ts`, and a test with quotes, backticks, `${` and line ends.
 - **A secret that QADaddy finds is not in what it writes.** With **Redact secrets** on, from the command line, and in the load test for k6, a script reads it from the environment. In a saved file a stand-in takes its place. The messages of the tool do not show it either. A password field is never read, also with **Redact secrets** off. Safe way: the same rules for all outputs, in `headers.ts`, `redact.ts` and `redact-text.ts` of `extension/lib/`, the stricter ones of `cli/hide.ts` for the file for an AI tool, and a test that looks for the value in the whole output.
-- **A script sends only variables that were meant for it.** Field names in a recording become names of variables, and the computer or workflow also holds others, such as `GITHUB_TOKEN`. Safe way: each name begins with `QADADDY_`. Only `BASE_URL` and its numbered ones do not.
+- **A script that QADaddy writes reads only variables that begin with `QADADDY_`, and `BASE_URL` with its numbered ones.** Field names in a recording become names of variables, and the computer or workflow also holds others, such as `GITHUB_TOKEN`, which the script could send. Safe way: `PREFIX` in `extension/lib/plan-fields.ts` stands in front of each name, also of one that is fixed in the code.
 
 ---
 
-Parts of these rules are reworked from [ECC](https://github.com/affaan-m/ECC), MIT License, Copyright (c) 2026 Affaan Mustafa.
+Parts of these rules are reworked from [ECC](https://github.com/affaan-m/ECC), MIT License, Copyright (c) 2026 Affaan Mustafa. The licence text is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

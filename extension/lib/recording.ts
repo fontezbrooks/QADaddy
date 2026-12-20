@@ -255,13 +255,19 @@ const savedParts = (
 /**
  * The browser test of a recording: { text, run, note, checked, calls, needed }, see browser-test.ts. It is made from what Save would write,
  * so a secret that the page showed, in the name of a button for example, is not in it, and the saved file gives the same test.
+ * With `isVisual` it also compares pictures of the pages, see browser-pictures.ts.
  */
 export const browserTest = (
   recording: Recording,
   {
     redact = true,
     again,
-  }: { redact?: boolean; again?: string | undefined } = {}
+    isVisual = false,
+  }: {
+    redact?: boolean;
+    again?: string | undefined;
+    isVisual?: boolean | undefined;
+  } = {}
 ): BrowserTest => {
   const { entries, actions, typed } = savedParts(recording, redact);
   const { kept, steps, activeLinks } = chainOf({ ...recording, entries });
@@ -273,6 +279,7 @@ export const browserTest = (
     skipFields: recording.skipFields,
     typedSecrets: typed,
     again,
+    isVisual,
   });
 };
 

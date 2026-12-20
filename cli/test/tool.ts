@@ -30,9 +30,14 @@ export const CLI = path.join(ROOT, "dist/cli/qadaddy.js");
 export const FIXTURES = path.join(ROOT, "extension/test/fixtures");
 export const CSRF = path.join(FIXTURES, "demo-csrf-chain.har.json");
 
-// Prints what it was started with. With FAKE_WAIT it stays until a signal comes, and writes down which one. With FAKE_KILL it is killed at once.
+// Prints what it was started with. FAKE_WRITE are files that it writes, as { path: text }. With FAKE_WAIT it stays until a signal comes, and writes down which one. With FAKE_KILL it is killed at once.
 const FAKE_PLAYWRIGHT = `
-const { writeFileSync } = require('node:fs');
+const { mkdirSync, writeFileSync } = require('node:fs');
+const { dirname } = require('node:path');
+for (const [file, text] of Object.entries(JSON.parse(process.env.FAKE_WRITE ?? '{}'))) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+}
 console.log(JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));
 process.exitCode = Number(process.env.FAKE_EXIT ?? 0);
 if (process.env.FAKE_KILL) process.kill(process.pid, process.env.FAKE_KILL);
@@ -173,8 +178,11 @@ export const clicked = (
   ];
   return saved({ actions, ...more }, options);
 };
-export const browserTextOf = (text: string, again?: string): string =>
-  browserTest(fromHar(text), { again }).text;
+export const browserTextOf = (
+  text: string,
+  again?: string,
+  isVisual = false
+): string => browserTest(fromHar(text), { again, isVisual }).text;
 
 // ---------- run --refusals ----------
 

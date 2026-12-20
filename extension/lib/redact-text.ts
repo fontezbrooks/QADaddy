@@ -27,6 +27,8 @@ export interface Visit {
   secretNumber: (value: number, about?: Partial<Secret>) => number;
   cookie: Convert;
   known: (value: string, place?: { isAnswer?: boolean }) => string;
+  /** For the name of a header or a cookie: as `known`, also in other letter case. HTTP/2 writes the names of headers in small letters. */
+  headerName: Convert;
   knownNumber: (value: number) => number;
 }
 
@@ -77,24 +79,6 @@ export const standInFor = (value: string | number, number: number): string => {
     (isLinkable(value) && idLike.find(isSameKind)) || `(redacted ${number})`
   );
 };
-
-// Each kind of stand-in that standInFor() gives.
-const STAND_INS =
-  /qadaddy[-~:]redacted-\d+=?|\(redacted \d+\)|eyJyZWRhY3RlZCI6[\w-]+\.[\w-]+\.redacted|(?<!\d)9000000\d{5}(?!\d)/gu;
-// The signs in them that an address or a form writes in another way, also when it is encoded twice.
-const ENCODED_SIGN = /%(?:25)?(?<code>2[089]|3[AD]|7E)/giu;
-
-/** The stand-ins in a text, each once, as standInFor() gave them. */
-export const standInsIn = (text: string): string[] => [
-  ...new Set(
-    text
-      .replaceAll("+", " ")
-      .replaceAll(ENCODED_SIGN, (_sign, code: string) =>
-        String.fromCodePoint(Number.parseInt(code, 16))
-      )
-      .match(STAND_INS)
-  ),
-];
 
 // ---------- secrets inside a text ----------
 

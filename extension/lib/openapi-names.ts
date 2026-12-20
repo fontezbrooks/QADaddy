@@ -3,9 +3,9 @@
 
 import { isLinkable } from "./correlate.ts";
 import { isFields } from "./openapi-schema.ts";
-import { standInsIn } from "./redact-text.ts";
 import type { Secret } from "./redact-text.ts";
 import { ENCODINGS, isLong } from "./redact.ts";
+import { standInsIn } from "./stand-ins.ts";
 import type { Json, NamedValue } from "./types.ts";
 import { isOrdinary } from "./words.ts";
 

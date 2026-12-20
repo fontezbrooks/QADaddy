@@ -8,7 +8,12 @@ import {
   leaves,
   parseJson,
 } from "./correlate.ts";
-import { isSendable, ruleOf, isSecretWhateverValue } from "./headers.ts";
+import {
+  isNameLost,
+  isSecretWhateverValue,
+  isSendable,
+  ruleOf,
+} from "./headers.ts";
 import {
   PREFIX,
   PASSWORD_FIELD,
@@ -448,6 +453,10 @@ const nameTokens = (
 };
 
 type HeaderLink = Extract<Link, { where: "header" }>;
+/** True for a link into a header that is not sent, because its name is not known. */
+const isLinkLost = (link: Link, steps: Step[]): boolean =>
+  link.where === "header" &&
+  isNameLost(stepAt(steps, link.toStep).headers[link.at]?.name ?? "");
 
 export const buildPlan = (
   allSteps: Step[],
@@ -458,8 +467,10 @@ export const buildPlan = (
   const ticked = typed.filter(({ isTicked }) => isTicked);
   const steps = withoutLeftOut(allSteps);
   const links = allLinks.filter(
-    ({ toStep, fromStep }) =>
-      !isLeftOut(stepAt(steps, toStep)) && !isLeftOut(stepAt(steps, fromStep))
+    (link) =>
+      !isLeftOut(stepAt(steps, link.toStep)) &&
+      !isLeftOut(stepAt(steps, link.fromStep)) &&
+      !isLinkLost(link, steps)
   );
   const modes = cookieModes(steps);
   // A page whose API is on another address shows up only in the Origin header. It gets a variable too.

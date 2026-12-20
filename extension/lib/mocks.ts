@@ -5,7 +5,7 @@
 
 import { expected, parseJson } from "./correlate.ts";
 import { entryToStep, originOf } from "./har.ts";
-import { standInsIn } from "./redact-text.ts";
+import { standInsIn } from "./stand-ins.ts";
 import type { Entry, NamedValue, SavedEntry, Step } from "./types.ts";
 
 /** `count` is the number of entries in `text`. `leftOut` names each call that the file cannot answer, by method and path, with the reason. */

@@ -236,7 +236,7 @@ test(
         assert.doesNotMatch(text, /abc123def456/u);
         assert.match(
           await shownText(page.locator("#saved.error")),
-          /A step sends a removed secret as it was recorded\. Scripts made from this file will send a stand-in there\.$/u
+          /A step sends a removed secret as it was recorded\. Scripts made from this file will send a stand-in there, or leave it out\.$/u
         );
       }
     );

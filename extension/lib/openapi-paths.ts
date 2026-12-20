@@ -3,7 +3,7 @@
 
 import { expected, isIdLike } from "./correlate.ts";
 import { SAYS_NOTHING, singular } from "./records.ts";
-import { standInsIn } from "./redact-text.ts";
+import { standInsIn } from "./stand-ins.ts";
 import { isOrdinary } from "./words.ts";
 
 /** The path of a call: its parts without their encoding, the first one empty, and the places of those that a link leads to. `isList`: its answer is one. */

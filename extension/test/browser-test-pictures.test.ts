@@ -303,10 +303,16 @@ test("a test without variables and without a checked call brings all that a pict
 
   assert.match(
     text,
-    /^import \{ test, expect, type Frame, type Page, type Request \} from '@playwright\/test';$/mu
+    /^import \{ test, expect, type Page, type Request \} from '@playwright\/test';$/mu
   );
   assert.match(text, /^ {2}const pictures = watchPictures\(page, \[\]\);$/mu);
-  for (const name of ["look", "cover", "watchPictures"]) {
+  for (const name of [
+    "look",
+    "cover",
+    "coverPage",
+    "hideWhatIsNew",
+    "watchPictures",
+  ]) {
     assert.equal(text.split(`function ${name}(`).length, 2, name);
   }
   assert.ok(isCode(text));

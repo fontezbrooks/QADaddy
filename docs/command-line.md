@@ -107,19 +107,23 @@ With `--visual` the browser test takes a picture at the end of each page and one
 Without `--update-snapshots` no picture is ever replaced, and none is deleted. A picture that is missing fails the run, also on GitHub.
 
 > [!WARNING]
-> A picture holds what the page shows, so also names and email addresses. Record with a test account, and look at each picture before you commit it. After a failed run, `error-context.md` in `.qadaddy/results/` holds the text of the page too, and there nothing is covered.
+> A picture holds what the page shows, so also names and email addresses. Record with a test account, and look at each picture before you commit it. After a failed run, `error-context.md` in `.qadaddy/results/` holds the text of the page too, and so does Playwright's HTML report (`--reporter=html`). There nothing is covered.
 
-**What is covered.** Before each picture these become `xxxx`, in frames too, and the page gets its own text back afterwards:
+**What is covered.** Before each picture these become `xxxx`, and the page gets its own text back afterwards:
 
 - password fields, and each place that shows the value of a `QADADDY_` variable
 - ids and tokens: 12 signs or more with letters and digits, 20 or more with large and small letters, 6 digits or more, the first 8 signs of an id, and an id that ends with `…`
 - times as a computer writes them, such as `2026-12-20T02:26:15Z`
 
-**What you cover yourself.** A clock, an advertisement or a list that grows makes each run red. Write a file `cover.css` into the folder of the pictures. It counts only while a picture is taken:
+For this, no page is given a value: it hands its texts to the test and gets them back covered. It can see which of its texts were covered.
+
+**A frame from another site is left out** (another host or another port), such as a payment form, a chat or an advertisement, and so is a frame in a sandbox that the page cannot read. Its place in the picture is empty, so a change in it is not found. Such a frame learns nothing: no value, and not which of its texts would be covered. A frame from the site itself is compared like the rest of the page.
+
+**What you cover yourself.** A clock, a picture that changes or a list that grows makes each run red. Write a file `cover.css` into the folder of the pictures. It counts only while a picture is taken:
 
 ```css
 .clock,
-.advertisement {
+.picture-of-the-day {
   visibility: hidden;
 }
 .old-rooms {

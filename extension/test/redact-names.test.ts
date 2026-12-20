@@ -56,31 +56,28 @@ for (const [what, secret] of SECRETS) {
       // What stands around it stays. Its letter case has no meaning in the name of a header.
       assert.match(savedHeaders(entries).sent.name, /^x-.+-trace$/iu);
     });
-
-    test(`${what} in the name of a cookie, written ${how}, is not in a saved file`, () => {
-      const name = `sid-${written}`;
-      const entries = [
-        signIn(secret),
-        withCookies(
-          `theme=dark; ${name}=a1`,
-          `${name}=a2; Path=/; HttpOnly\nlang=en; Path=/`
-        ),
-      ];
-
-      const { text } = save(entries);
-      const { sent, got } = savedHeaders(entries);
-
-      assert.ok(!text.toLowerCase().includes(secret.toLowerCase()));
-      // The same stand-in in both, so a script still sees that the answer sets the cookie that is sent.
-      const inSent = /; (?<name>sid-[^=]+)/u.exec(sent.value)?.groups?.name;
-      assert.ok(inSent);
-      assert.ok(there(got, "Set-Cookie").value.startsWith(`${inSent}=`));
-      assert.match(
-        there(got, "Set-Cookie").value,
-        /; Path=\/; HttpOnly\nlang=/u
-      );
-    });
   }
+
+  test(`${what} in the name of a cookie is not in a saved file`, () => {
+    const name = `sid-${secret}`;
+    const entries = [
+      signIn(secret),
+      withCookies(
+        `theme=dark; ${name}=a1`,
+        `${name}=a2; Path=/; HttpOnly\nlang=en; Path=/`
+      ),
+    ];
+
+    const { text } = save(entries);
+    const { sent, got } = savedHeaders(entries);
+
+    assert.ok(!text.toLowerCase().includes(secret.toLowerCase()));
+    // The same stand-in in both, so a script still sees that the answer sets the cookie that is sent.
+    const inSent = /; (?<name>sid-[^=]+)/u.exec(sent.value)?.groups?.name;
+    assert.ok(inSent);
+    assert.ok(there(got, "Set-Cookie").value.startsWith(`${inSent}=`));
+    assert.match(there(got, "Set-Cookie").value, /; Path=\/; HttpOnly\nlang=/u);
+  });
 }
 
 test("a short code of digits that is the whole name of a header or a cookie is not in a saved file", () => {

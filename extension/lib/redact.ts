@@ -146,7 +146,7 @@ const cleanCookies = (text: string, visit: Visit): string =>
     /(?<start>\s*)(?:(?<name>[^=;]*)=)?(?<value>[^;]*)/gu,
     (_pair: string, start: string, name: string | undefined, value: string) => {
       const space = groupOf(/^\s*/u, value, 0);
-      const before = name === undefined ? "" : `${visit.headerName(name)}=`;
+      const before = name === undefined ? "" : `${visit.known(name)}=`;
       return `${start}${before}${space}${visit.cookie(value.slice(space.length))}`;
     }
   );

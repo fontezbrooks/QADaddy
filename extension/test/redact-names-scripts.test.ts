@@ -108,6 +108,31 @@ test("a secret in the name of a cookie changes no script: the cookie comes from 
   }
 });
 
+test("two cookies whose names differ only in letter case stay two cookies, so the script still takes the one of the sign-in", () => {
+  const small = TOKEN.toLowerCase();
+  for (const [before, after] of [
+    [`SID-${small}`, `sid-${small}`],
+    [`sid-${small}`, `sid-${TOKEN}`],
+  ]) {
+    const entries = [
+      signIn(),
+      harEntry({ url: `${API}/a`, headers: { Cookie: `${before}=old` } }),
+      harEntry({
+        method: "POST",
+        url: `${API}/login`,
+        body: { name: "a" },
+        responseHeaders: { "Set-Cookie": `${after}=new; Path=/` },
+      }),
+      harEntry({
+        url: `${API}/b`,
+        headers: { Cookie: `${before}=old; ${after}=new` },
+      }),
+    ];
+
+    assert.ok(save(entries).isSameScript);
+  }
+});
+
 test("a header whose name only looks a little like a stand-in is sent as before", () => {
   const entry = harEntry({
     url: `${API}/rooms`,

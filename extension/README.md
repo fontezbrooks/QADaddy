@@ -221,7 +221,7 @@ While **Redact secrets** is on, each secret is replaced by a stand-in such as `q
 - **In longer texts:** `"password": "..."`, `token=...`, `<password>...</password>`, `Bearer ...`, `://user:password@` and the like, inside a link, a GraphQL query, XML, HTML or JSON within a text. Also the query string in `Referer`.
 - **Recorded clicks:** the same secrets, in the texts you typed, the addresses of the pages, the names of the elements and the way to find them. A password is not in them in the first place.
 - **JWTs** under any name. The stand-in keeps the expiry time, so the script can still say when the token expires.
-- **The same value elsewhere.** A secret that looks like an id is replaced wherever it appears. A long one (12 characters or more) also inside other texts, and percent-encoded. That holds for names too: of fields and parameters, and in any letter case for the names of headers and cookies. A short word used as a password is replaced as the password and where a response repeats it, and nowhere else.
+- **The same value elsewhere.** A secret that looks like an id is replaced wherever it appears. A long one (12 characters or more) also inside other texts, and percent-encoded. That holds for names too: of fields, parameters, cookies and headers, and for the names of headers in any letter case. A short word used as a password is replaced as the password and where a response repeats it, and nowhere else.
 
 Response headers other than `Content-Type` and `Set-Cookie` are not saved. A user name and password in a URL, and the part after `#`, are not saved. A binary response is saved empty.
 

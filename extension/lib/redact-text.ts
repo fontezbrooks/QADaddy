@@ -27,7 +27,7 @@ export interface Visit {
   secretNumber: (value: number, about?: Partial<Secret>) => number;
   cookie: Convert;
   known: (value: string, place?: { isAnswer?: boolean }) => string;
-  /** For the name of a header or a cookie: as `known`, also in other letter case. HTTP/2 writes the names of headers in small letters. */
+  /** For the name of a header: as `known`, also in other letter case. HTTP/2 writes it in small letters. The case of a cookie name has a meaning. */
   headerName: Convert;
   knownNumber: (value: number) => number;
 }

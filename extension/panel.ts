@@ -46,6 +46,7 @@ import {
   marksOf,
   withMark,
 } from "./panel-clean-up.ts";
+import { exportMocks } from "./panel-mocks.ts";
 import {
   ui,
   el,
@@ -563,10 +564,9 @@ const render = (): void => {
     state.clicksError === ""
       ? ""
       : `Clicks on this page are not recorded: ${state.clicksError}`;
-  ui.save.disabled =
-    state.isRecording ||
-    state.isFinishing ||
-    steps.length + state.actions.length === 0;
+  const isBusy = state.isRecording || state.isFinishing;
+  ui.save.disabled = isBusy || steps.length + state.actions.length === 0;
+  ui.exportMocks.disabled = isBusy || steps.length === 0;
   ui.open.disabled = state.isRecording;
   ui.saved.textContent = state.saved.text;
   ui.saved.className = state.saved.isError ? "error" : "";
@@ -733,6 +733,9 @@ ui.toggle.addEventListener("click", () =>
 );
 ui.clear.addEventListener("click", clearRecording);
 ui.save.addEventListener("click", saveRecording);
+ui.exportMocks.addEventListener("click", () =>
+  setState({ saved: exportMocks(currentRecording()) })
+);
 ui.open.addEventListener("click", () => ui.file.click());
 ui.file.addEventListener("change", openRecording);
 ui.copy.addEventListener("click", copyOutput);

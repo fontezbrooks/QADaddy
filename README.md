@@ -16,7 +16,7 @@ With `--browser` it opens a browser, repeats the clicks and the typing of the re
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice`, the format `k6`, `qadaddy ci`, `--visual`, `--accessibility` and the file for an AI tool need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice`, the formats `k6` and `mocks`, `qadaddy ci`, `--visual`, `--accessibility` and the file for an AI tool need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
 
 ```sh
 npx playwright install chromium
@@ -114,9 +114,10 @@ npx qadaddy generate recordings/rooms.har.json --format bash > rooms.sh
 npx qadaddy generate recordings/rooms.har.json --format browser > clicks.spec.ts
 npx qadaddy generate recordings/rooms.har.json --format refusals > refusals.spec.ts
 npx qadaddy generate recordings/rooms.har.json --format k6 > load.ts
+npx qadaddy generate recordings/rooms.har.json --format mocks > rooms.mocks.har
 ```
 
-The formats are `playwright` (the default), `typescript`, `bash`, `browser`, `refusals` and `k6`.
+The formats are `playwright` (the default), `typescript`, `bash`, `browser`, `refusals`, `k6` and `mocks`.
 
 `k6` is a load test: many users repeat the recorded chain at the same time, each with records of its own. Start it with [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) 2.0 or newer, which is not part of `qadaddy`:
 
@@ -125,6 +126,17 @@ QADADDY_LOAD_USERS=50 QADADDY_LOAD_TIME=2m QADADDY_PASSWORD='demo-password' k6 r
 ```
 
 Without the first two variables it is 5 users for 30 seconds. The test fails when fewer than 99% of the calls are faster than 3 seconds, or when more than 1% of the checks fail. **Use a test system only**: it makes many real records. `DELETE` calls that are marked with "use as clean-up" delete them after each round, but not after Ctrl-C. For a site on another computer, name its host in `QADADDY_LOAD_HOST`, or nothing is sent.
+
+`mocks` is a file of the recorded answers, for a page test that you write yourself. Playwright answers the calls of the page from it, so the test runs without the API:
+
+```ts
+await page.routeFromHAR("rooms.mocks.har", {
+  url: "**/api/**",
+  notFound: "abort",
+});
+```
+
+With `"abort"` a call that is not in the file fails, and does not go to the real API. The answers are as old as the recording, and a `POST` is answered only when its body is exactly the same. Secrets that were found are never in the file. Names, email addresses and all else that the API answered are. A call that cannot be answered is named on stderr. [The whole test, and the limits](https://github.com/fontezbrooks/QADaddy/blob/main/docs/outputs.md#as-mocks-for-a-page-test).
 
 ## On every push
 

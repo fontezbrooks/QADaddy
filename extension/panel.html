@@ -155,6 +155,7 @@
       }
       #saved {
         margin: 4px 0 0;
+        white-space: pre-line;
       }
       #clicks-note,
       #output-note {
@@ -221,6 +222,14 @@
         disabled
       >
         Save
+      </button>
+      <button
+        id="export-mocks"
+        type="button"
+        title="Write the recorded answers to a file that Playwright can answer a page's calls from"
+        disabled
+      >
+        Export mocks
       </button>
       <button id="open" type="button" title="Open a saved recording">
         Open

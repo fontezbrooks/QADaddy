@@ -117,6 +117,7 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
     "extension/devtools",
     "extension/panel",
     "extension/panel-clean-up",
+    "extension/panel-mocks",
     "extension/panel-parts",
     ...lib.map((name) => `extension/lib/${name}`),
   ];

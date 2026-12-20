@@ -21,6 +21,8 @@ import { generateBash, generateTypeScript } from "./codegen.ts";
 import { correlate, expected, isObject } from "./correlate.ts";
 import { entryToStep, originOf, selectEntries } from "./har.ts";
 import { generateK6 } from "./k6.ts";
+import { generateMocks } from "./mocks.ts";
+import type { Mocks } from "./mocks.ts";
 import { generatePlaywright } from "./playwright.ts";
 import { removeSecrets } from "./redact.ts";
 import { generateRefusalTest } from "./refusal-test.ts";
@@ -231,11 +233,13 @@ const playwrightTest = (recording: Recording): string => {
   });
 };
 
-/** The entries and the actions of a recording as they are saved, without the secrets unless `redact` is false. `removed` is how many that were, and `typed` are the ones that were typed. */
+/** The entries and the actions of a recording as they are saved, without the secrets unless `redact` is false. `removed` is how many that were, and `typed` are the ones that were typed. `kept` are the entries as they were recorded. */
 const savedParts = (
   recording: Recording,
-  redact: boolean
+  redact: boolean,
+  { isForScript = true }: { isForScript?: boolean } = {}
 ): {
+  kept: Entry[];
   entries: SavedEntry[];
   actions: Action[];
   removed: number;
@@ -245,12 +249,16 @@ const savedParts = (
   const entries = kept.map(savedEntry);
   const named = withVariables(recording.actions ?? [], steps, activeLinks);
   const actions = withRows(named, steps, kept).map(savedAction);
-  // A file that was cleaned before is written as it is.
+  // A file that was cleaned before is written as it is. It can still hold what a script needs.
   const typed = typedSecrets(recording.actions ?? [], named);
-  if (!redact || recording.isCleaned) {
-    return { entries, actions, removed: 0, typed };
+  if (!redact || (recording.isCleaned && isForScript)) {
+    return { kept, entries, actions, removed: 0, typed };
   }
-  return { ...removeSecrets(entries, actions, typed), typed };
+  return {
+    kept,
+    ...removeSecrets(entries, actions, typed, isForScript),
+    typed,
+  };
 };
 
 /**
@@ -350,6 +358,17 @@ export const toHar = (
     removed,
     isSameScript: playwrightTest(fromHar(text)) === playwrightTest(recording),
   };
+};
+
+/**
+ * The answers of a recording as a file for Playwright's routeFromHAR(), see mocks.ts. Its secrets are always taken out. The calls that are not
+ * kept are searched too, because one of them can show that a value is a secret.
+ */
+export const mocksOf = (recording: Recording): Mocks => {
+  const { kept, entries } = savedParts({ ...recording, origins: [] }, true, {
+    isForScript: false,
+  });
+  return generateMocks(kept, entries, recording.origins);
 };
 
 // ---------- opening ----------

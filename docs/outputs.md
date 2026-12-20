@@ -1,6 +1,6 @@
 # What QADaddy writes
 
-Choose one of the six above the script in the panel. The [steps in the README](../.github/README.md#use) lead there.
+Choose one of the six above the script in the panel. [Mocks](#as-mocks-for-a-page-test) have a button of their own, beside **Save**. The [steps in the README](../.github/README.md#use) lead there.
 
 ## As a script: TypeScript or bash
 
@@ -208,6 +208,54 @@ BASE_URL='https://test.example.com' QADADDY_LOAD_HOST=test.example.com QADADDY_P
 k6 sends [usage statistics](https://grafana.com/docs/k6/latest/set-up/usage-collection/) to Grafana when it runs. `K6_NO_USAGE_REPORT=true` in front of the command stops that.
 
 How a round works is in [extension/README.md](../extension/README.md#the-load-test).
+
+## As mocks for a page test
+
+Click **Stop recording**, then **Export mocks**. Chrome downloads `localhost-3000.mocks.har`, a file with the recorded answers. Playwright's [`routeFromHAR()`](https://playwright.dev/docs/mock#mocking-with-har-files) gives them to the page in place of the real API, so a test of the room list sees the same rooms every time. From the command line it is:
+
+```sh
+mkdir -p mocks
+npx qadaddy generate recordings/rooms.har.json --format mocks > mocks/rooms.mocks.har
+```
+
+Then write the test of the page yourself:
+
+```ts
+import { expect, test } from "@playwright/test";
+
+test("the page shows the recorded rooms", async ({ page }) => {
+  const missing: string[] = [];
+  page.on("requestfailed", (request) => {
+    if (request.url().includes("/api/")) {
+      missing.push(`${request.method()} ${request.url()}`);
+    }
+  });
+  await page.routeFromHAR("mocks/rooms.mocks.har", {
+    url: "**/api/**",
+    notFound: "abort",
+  });
+
+  await page.goto("http://localhost:3000/");
+
+  await expect(page.getByRole("heading", { name: "Boardroom" })).toBeVisible();
+  expect(missing).toEqual([]);
+});
+```
+
+- **`url` says which calls the file answers.** Choose a pattern that fits your API and not the page itself: the page, its scripts and its pictures still come from your site. When the site asks for a sign-in before it gives the page, sign in first, for example with Playwright's [`storageState`](https://playwright.dev/docs/auth).
+- **`notFound: "abort"` makes a missing call fail,** and the last line then names it. Do not use `"fallback"`: it sends a missing call to the real API, and nobody notices.
+- **Use the address of the recording.** The file answers a call only when its whole address is the same, with the host and the order of the query.
+- **When the site has a Service Worker,** add `test.use({ serviceWorkers: "block" })`. Playwright does not see the calls that one makes.
+
+**What it cannot do:**
+
+- The answers are as old as the recording. A test with mocks does not test the API: when the API changes, the test stays green. Record again, and keep an [API test](#as-a-playwright-test) beside it.
+- A `POST` gets an answer only when its body is exactly the same. So mocks fit pages that read data better than pages that create it. For `PUT`, `PATCH` and `DELETE` Playwright does not look at the body.
+- The same call always gets the same answer, the newest one. After a recorded **Create room** the list has the new room from the start. To get an earlier answer, take the later calls out of the list with `×` first.
+- No answer sets a cookie, and of the headers only `Content-Type` is there.
+- **Names, email addresses and all else that the API answered stay in the file.** Record with a test account, and look through the file before you commit it. The secrets that QADaddy finds are never in it, also with **Redact secrets** off.
+
+A call that cannot be answered is not in the file. The panel names it under the buttons and the command names it on stderr, each with the reason: a sign-in, because its password is not in the file, a picture, or an answer that Chrome did not deliver. [All the rules](../extension/README.md#the-mocks).
 
 ## See which click made which call
 

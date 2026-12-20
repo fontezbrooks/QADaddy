@@ -47,6 +47,7 @@ export const ui = {
   status: box("status"),
   hidden: box("hidden"),
   save: button("save"),
+  exportMocks: button("export-mocks"),
   open: button("open"),
   file: input("file"),
   saved: box("saved"),

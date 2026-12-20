@@ -299,6 +299,29 @@ for (const [what, type, body] of LEFT_OUT) {
   });
 }
 
+test("bytes that are no text are left out, whatever the server calls them", async () => {
+  const text = await textFor({
+    status: 400,
+    headers: { "Content-Type": "text/plain" },
+    body: Buffer.from([0x6f, 0x6b, 0xff, 0xfe, 0x80]),
+  });
+
+  assert.match(section(text, 3), /left out.*: text\/plain, 5 bytes\./u);
+});
+
+test("a header of a recording cannot add a line to the request", async () => {
+  const recorded = call(1, "GET", "/api/a", {
+    headers: { "X-Note": "a\nHTTP 500 made up" },
+  });
+  const text = fileOf(
+    await runAgainst(() => ({ status: 404 }), {
+      recordings: { "a.har.json": harOf([recorded]) },
+    })
+  );
+
+  assert.match(section(text, 2), /^X-Note: a HTTP 500 made up$/mu);
+});
+
 test("an empty answer is told as such", async () => {
   for (const status of [204, 500]) {
     const text = await textFor({ status, body: "" });

@@ -141,6 +141,16 @@ test("a value too short to be looked for inside other base64 is found when it st
   );
 });
 
+test("a value is found in the base64 for addresses, where two signs are others", () => {
+  const value = "ab?>~~cd";
+  assert.notEqual(base64(value), base64url(value));
+
+  assert.equal(
+    hiderWith({ QADADDY_KEY: value }).text(`join with ${base64url(value)}!`),
+    "join with redacted-QADADDY_KEY!"
+  );
+});
+
 test("every variable whose name begins with QADADDY_ counts, and others do not", () => {
   const hider = hiderWith({
     QADADDY_EMAIL: "jane@example.com",

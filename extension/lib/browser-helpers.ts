@@ -1,5 +1,6 @@
 // Pure: the helpers that a browser test brings with it, as lines of TypeScript. browser-test.ts takes the ones that a test needs.
 
+import { PICTURES } from "./browser-pictures.ts";
 import { ASKS_FOR, IS_CALL } from "./calls.ts";
 import { NEW_ID, RECORD_ID, SHOW_ROW } from "./records.ts";
 
@@ -205,16 +206,19 @@ export interface Parts {
   hasCalls: boolean;
   hasRecords: boolean;
   hasNewIds: boolean;
+  hasPictures: boolean;
 }
 /** The types of Playwright that the test names. */
 export const typesOf = (parts: Parts): string[] => {
-  const { hasSecret, hasRows, isCounted, isAsked, hasCalls } = parts;
+  const { hasSecret, hasRows, isCounted, isAsked, hasCalls, hasPictures } =
+    parts;
   return [
     ...(isAsked ? ["Dialog"] : []),
     ...(hasSecret ? ["ElementHandle"] : []),
+    ...(hasPictures ? ["Frame"] : []),
     ...(hasSecret || hasRows || isCounted ? ["Locator"] : []),
-    ...(hasCalls || isAsked ? ["Page"] : []),
-    ...(hasCalls || hasRows ? ["Request"] : []),
+    ...(hasCalls || isAsked || hasPictures ? ["Page"] : []),
+    ...(hasCalls || hasRows || hasPictures ? ["Request"] : []),
     ...(hasCalls ? ["Response"] : []),
   ];
 };
@@ -227,4 +231,5 @@ export const helpersOf = (parts: Parts): string[] => [
   ...(parts.isCounted ? SAME_NUMBER : []),
   ...(parts.hasNewIds ? NEW_ID : []),
   ...(parts.isAsked ? ANSWER_DIALOGS : []),
+  ...(parts.hasPictures ? PICTURES : []),
 ];

@@ -566,6 +566,27 @@ const HELD: [what: string, value: string, part: string][] = [
   ["a cookie in quotes", 'theme=dark; sid="sesamopen"', "sesamopen"],
   ["a token of letters", "Bearer sesamopen", "sesamopen"],
   ["a password of letters after a user", "demo:sesamopen", "sesamopen"],
+  [
+    "a word in an address",
+    "https://files.example.com/a?token=sesamopen",
+    "sesamopen",
+  ],
+  [
+    "a word behind the # of an address",
+    "https://example.com/a#token=sesamopen&x=1",
+    "sesamopen",
+  ],
+  ["a piece of a path", "https://example.com/hooks/T0kn-9/x", "T0kn-9"],
+  ["a word in a form", "user=demo&token=sesamopen", "sesamopen"],
+  ["a word in a list", "user: demo, token: sesamopen", "sesamopen"],
+  ["a cookie with & in it", "a=1; sid=kq&7!zx,9; b=2", "kq&7!zx,9"],
+  ["an encoded cookie with & in it", "a=1; sid=kq%267!zx; b=2", "kq&7!zx"],
+  ["an encoded cookie with ; in it", "a=1; sid=kq%3B7!zx; b=2", "kq;7!zx"],
+  ["a form with & in a value", "a=1&token=kq%267!zx&b=2", "kq&7!zx"],
+  ["a list with ; in a value", "a=1,token=kq;7!zx,b=2", "kq;7!zx"],
+  ["cookies on several lines", "a=1; sid=kq&7!zx\nb=2; c=3", "kq&7!zx"],
+  ["an encoded path", "https://example.com/hooks/kq%267!zx/x", "kq&7!zx"],
+  ["an encoded user", "https://kq%267!zx@example.com/a", "kq&7!zx"],
   ["a token in JSON", '{"token":"dev-token-1"}', "dev-token-1"],
   ["a phrase in JSON", '{"a":[{"b":"open sesame now"}]}', "open sesame now"],
 ];
@@ -682,4 +703,51 @@ test("a secret that is a number leaves no gap in what the tool says about the st
 
   assert.match(section(text, 1), /^It got 404 Not Found\./mu);
   assert.match(section(text, 3), /"got": 900000000\d+/u);
+});
+
+// ---------- JSON that is none ----------
+
+const SESSION = '{"session":{"id":"Xk7pQ2"}}';
+test("wherever the connection ends behind a session, its id goes", async () => {
+  const whole = `{"a":[{"session":{"id":"Xk7pQ2","open":true},"b":[1]}],"c":"is Xk7pQ2","d":{}}`;
+  const ends = Array.from(
+    { length: whole.length - whole.indexOf('Q2"') - 4 },
+    (_, index) => whole.indexOf('Q2"') + 3 + index
+  );
+  for (const end of ends) {
+    const body = whole.slice(0, end);
+    hasNot(await answered({ body, end: "cut" }, {}), "Xk7pQ2");
+  }
+});
+
+const PIECES: [what: string, text: string][] = [
+  ["two pieces in a line", `before=${SESSION} after={"status":"ok"}`],
+  ["a piece behind a word in brackets", `[warn] 'it's "open ${SESSION}`],
+  ["a piece that is broken, and one that is not", `{"a": "b\n${SESSION}`],
+  ["a comma too many", '{"session":{"id":"Xk7pQ2",},}'],
+  ["names without quotes", "{ session: { id: 'Xk7pQ2' } }"],
+  ["as Python prints it", "{'session': {'id': 'Xk7pQ2', 'a': None}}"],
+  ["a list", '{"session":["a",["Xk7pQ2"]]}'],
+  ["a number", '{"ok":1} {"session":{"id":"Xk7pQ2","pin":48291}} 48291'],
+];
+for (const [what, piece] of PIECES) {
+  test(`a session goes from a text with ${what}`, async () => {
+    const text = `${piece} and Xk7pQ2`;
+    const headers = { "Content-Type": "text/plain" };
+
+    for (const answer of [{ body: { error: text } }, { headers, body: text }]) {
+      const file = await answered(answer, {});
+      hasNot(file, "Xk7pQ2");
+      hasNot(file, "48291");
+      assert.match(section(file, 3), / and redacted-/u);
+    }
+  });
+}
+
+test("a secret in single quotes goes as a whole, also when it holds a comma", async () => {
+  const error = "{'session': {'id': 'kq, 7zxw-91'}} and kq, 7zxw-91";
+  const file = await answered({ body: { error } }, {});
+
+  hasNot(file, "7zxw-91");
+  hasNot(file, "kq,");
 });

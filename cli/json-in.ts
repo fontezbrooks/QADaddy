@@ -1,62 +1,123 @@
-// Pure: the JSON that stands in a text, also where the text as a whole is none: lines of it, a part of a sentence, an answer that was cut off, a
-// text inside of other JSON. Names say there what is a secret, as in any JSON.
+// Pure: the values under a secret name in the JSON that stands in a text, also where it is no valid JSON: cut off, in the middle of a sentence,
+// several pieces, names without quotes, a text inside of other JSON. So nothing is parsed or repaired as a whole. The signs are walked once, and
+// each value is kept with the names around it.
 
-import { leaves, parseJson } from "../extension/lib/correlate.ts";
+import { parseJson } from "../extension/lib/correlate.ts";
+import { isAnswerSecretName } from "../extension/lib/redact-text.ts";
+import type { Json } from "../extension/lib/types.ts";
 
-// A text, the rest of one that does not end, or a sign that says where a value begins or ends.
-const TOKEN = /"(?:[^"\\]|\\.)*"|"[^]*$|[{}[\],]/gu;
-const CLOSERS = new Map([
-  ["{", "}"],
-  ["[", "]"],
-]);
-const OPENER = /[[{]/u;
+/** A value and the secret names around it, the outermost first. */
+interface Named {
+  names: string[];
+  value: string | number;
+}
+
+const HAS_OPENER = /[[{]/u;
 // JSON in a text in JSON in a text.
 const MAX_DEPTH = 5;
+// As many names as a rule of redact.ts needs to see.
+const MAX_NAMES = 5;
 
-/** `text` with the ends that are missing, or up to the last value that is whole. */
-const closed = (text: string): string | undefined => {
-  let open = "";
-  let last = { end: 0, open: "" };
-  for (const { 0: token, index } of text.matchAll(TOKEN)) {
-    const closer = CLOSERS.get(token);
-    if (closer !== undefined) {
-      open = `${closer}${open}`;
-      last = { end: index + 1, open };
-    } else if (token === "}" || token === "]") {
-      open = open.slice(1);
-      last = { end: index + 1, open };
-    } else if (token === ",") {
-      last = { end: index, open };
+const withName = (names: string[], name: string): string[] =>
+  isAnswerSecretName(name) ? [...names, name].slice(-MAX_NAMES) : names;
+
+const valueOf = (sign: string): string | number => {
+  const quote = /^["']/u.exec(sign)?.[0];
+  if (quote === undefined) {
+    const json = parseJson(sign);
+    return typeof json === "number" ? json : sign;
+  }
+  const inside = sign.slice(1, /^.+["']$/u.test(sign) ? -1 : undefined);
+  const text = parseJson(`"${inside}"`);
+  return typeof text === "string" ? text : inside;
+};
+
+// The signs of the JSON in `text`, one after the other. Between two pieces of JSON all is left out.
+const signsIn = function* signsIn(text: string): Generator<string> {
+  // A text in quotes, which may miss its end, a sign of JSON, or a word without quotes.
+  const signs =
+    /"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'(?=\s*[,:}\]])|[{}[\],:]|[^\s"{}[\],:]+/gu;
+  const opener = /[[{]/gu;
+  let depth = 0;
+  while (true) {
+    if (depth === 0) {
+      opener.lastIndex = signs.lastIndex;
+      const next = opener.exec(text);
+      if (next === null) {
+        return;
+      }
+      signs.lastIndex = next.index;
+    }
+    const sign = signs.exec(text)?.[0];
+    if (sign === undefined) {
+      return;
+    }
+    if (sign === "{" || sign === "[") {
+      depth += 1;
+    } else if (sign === "}" || sign === "]") {
+      depth -= 1;
+    }
+    yield sign;
+  }
+};
+
+const namedIn = (text: string, around: string[], level: number): Named[] => {
+  const found: Named[] = [];
+  const outer: string[][] = [];
+  let names = around;
+  // The name in front of a value, and a value that is a name when ":" follows.
+  let name = "";
+  let held: string | undefined;
+  const take = (): void => {
+    if (held === undefined) {
+      return;
+    }
+    const value = valueOf(held);
+    const all = withName(names, name);
+    if (all.length > 0) {
+      found.push({ names: all, value });
+    }
+    if (
+      typeof value === "string" &&
+      HAS_OPENER.test(value) &&
+      level < MAX_DEPTH
+    ) {
+      found.push(...namedIn(value, all, level + 1));
+    }
+    held = undefined;
+  };
+  for (const sign of signsIn(text)) {
+    if (sign === ":") {
+      name = held === undefined ? name : String(valueOf(held));
+      held = undefined;
+      continue;
+    }
+    take();
+    if (sign === "{" || sign === "[") {
+      outer.push(names);
+      names = withName(names, name);
+      name = "";
+    } else if (sign === "}" || sign === "]") {
+      names = outer.pop() ?? around;
+      name = "";
+    } else if (sign === ",") {
+      name = "";
+    } else {
+      held = sign;
     }
   }
-  return [`${text}"${open}`, `${text.slice(0, last.end)}${last.open}`].find(
-    (candidate) => parseJson(candidate) !== undefined
-  );
+  take();
+  return found;
 };
 
-const firstIn = (text: string): string | undefined => {
-  const start = text.search(OPENER);
-  if (start === -1) {
-    return undefined;
+const wrapped = ({ names, value }: Named): Json => {
+  let json: Json = value;
+  for (const name of names.toReversed()) {
+    json = { [name]: json };
   }
-  const rest = text.slice(start);
-  return parseJson(rest) === undefined ? closed(rest) : rest;
+  return json;
 };
 
-export const jsonIn = (text: string, depth = 0): string[] => {
-  if (depth === MAX_DEPTH) {
-    return [];
-  }
-  const whole = firstIn(text);
-  const lines =
-    whole === undefined
-      ? text.split("\n").flatMap((line) => firstIn(line) ?? [])
-      : [];
-  const found = whole ?? `[${lines.join(",")}]`;
-  const inside = leaves(parseJson(found)).flatMap(({ value }) =>
-    typeof value === "string" && OPENER.test(value)
-      ? jsonIn(value, depth + 1)
-      : []
-  );
-  return [found, ...inside];
-};
+/** The values under a secret name in `text`, as JSON that has nothing else. */
+export const secretJsonIn = (text: string): string =>
+  JSON.stringify(namedIn(text, [], 0).map(wrapped));

@@ -13,15 +13,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { isIP } from "node:net";
 import { constants } from "node:os";
 import nodePath from "node:path";
-import { connect } from "node:tls";
 import { parseArgs } from "node:util";
 
+import type { Accessibility } from "../extension/lib/browser-accessibility.ts";
 import type { BrowserTest } from "../extension/lib/browser-test.ts";
 import { buildPlan } from "../extension/lib/codegen.ts";
-import { expected, isObject } from "../extension/lib/correlate.ts";
+import { expected } from "../extension/lib/correlate.ts";
 import {
   GENERATORS,
   browserTest,
@@ -34,9 +33,12 @@ import {
 import { SAME_ACCOUNT } from "../extension/lib/refusal-test.ts";
 import type { RefusalTest } from "../extension/lib/refusal-test.ts";
 import type { PlannedBase, Recording } from "../extension/lib/types.ts";
+import { checkAxe, checkKnownProblems, knownFrom } from "./accessibility.ts";
 import { cleanUpNotes } from "./calls.ts";
+import { explainCertificate } from "./certificate.ts";
 import { writeCi } from "./ci.ts";
 import { commandOf } from "./command.ts";
+import { codeOf, messageOf } from "./errors.ts";
 import { MADE as MADE_FAILURE } from "./failure-text.ts";
 import { writeFailures } from "./failure.ts";
 import { pictureRun } from "./pictures.ts";
@@ -47,19 +49,22 @@ import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
 const USAGE =
-  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals] [--visual], or qadaddy run [--browser [--visual]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
+  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals] [--visual] [--accessibility], or qadaddy run [--browser [--visual] [--accessibility [--accept-problems]]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
 const HELP = `${USAGE}
 
   run               sends the recorded calls as API tests
   run --browser     repeats the recorded clicks in a browser
     --visual        also compares a picture of each page with the one of the first run, which lies beside the recording.
                     The first run makes the pictures and is not green. Look at them before you commit them: personal data can be in them.
+    --accessibility also looks for accessibility problems on each page, with axe, and fails on each that is not known yet. axe finds only a part
+                    of them: a run that passes does not mean that the site is accessible. Install @axe-core/playwright next to @playwright/test.
+                    --accept-problems writes what it finds as known into a file beside the recording, and nothing else writes there.
   run --twice       sends the recorded calls two times, one run after the other, and names each step that works only once.
                     Both runs create their records, so use a test system only. The calls that are marked as clean-up delete theirs again.
   run --refusals    also sends calls that the API must refuse: without sign-in, without the CSRF token, and as another user.
                     That last one needs a second account, in QADADDY_EMAIL_2 and QADADDY_PASSWORD_2. A call that is not refused does its work,
                     so use a test system only, with accounts made for testing.
-  generate          prints the test or script and runs nothing. --visual goes with --format browser
+  generate          prints the test or script and runs nothing. --visual and --accessibility go with --format browser
     --format k6     prints a load test that you start yourself, with k6 run. In it many users send the recorded calls at the same time
                     and make real records, so use a test system only.
   ci                writes a workflow for GitHub Actions that runs the recordings on each push and once a day. It sends nothing,
@@ -87,6 +92,11 @@ const isFormat = (format: string): format is Format =>
   format === "browser" ||
   format === "refusals";
 
+/** What a browser test does besides the clicks. */
+interface Extras {
+  isVisual?: boolean;
+  accessibility?: Accessibility | undefined;
+}
 type Address = Pick<PlannedBase, "name" | "origin">;
 /** `needed` are the variables that the script cannot do without. */
 type Script = { text: string; needed: string[] } | BrowserTest | RefusalTest;
@@ -97,13 +107,6 @@ interface NamedFile {
 }
 type Read = Script & { addresses: Address[]; recording: Recording };
 type Test = NamedFile & Read;
-
-// Anything can be thrown, so an error is looked at field by field.
-const errorFields = (error: unknown): Record<string, unknown> =>
-  expected(isObject(error) ? error : undefined, "an error");
-const codeOf = (error: unknown): string => String(errorFields(error).code);
-const messageOf = (error: unknown): string =>
-  String(errorFields(error).message);
 
 // The addresses that a script sends to, as { name, origin }: the variable that can change one, and the recorded one.
 const addressesOf = (recording: Recording): Address[] => {
@@ -121,12 +124,12 @@ const scriptOf = (
   recording: Recording,
   format: Format,
   again?: string,
-  isVisual = false
+  extras: Extras = {}
 ): Script => {
   if (format === "browser" || format === "refusals") {
     const script =
       format === "browser"
-        ? browserTest(recording, { again, isVisual })
+        ? browserTest(recording, { again, ...extras })
         : refusalTest(recording, { again });
     if (script.run === null) {
       throw new Error(script.text.replace("// ", "").trim());
@@ -154,13 +157,13 @@ const readScript = (
   file: string,
   format: Format,
   again?: string,
-  isVisual?: boolean
+  extras?: Extras
 ): Read => {
   try {
     // TextDecoder drops a byte order mark, as the panel does.
     const recording = fromHar(new TextDecoder().decode(readFileSync(file)));
     return {
-      ...scriptOf(recording, format, again, isVisual),
+      ...scriptOf(recording, format, again, extras),
       addresses: addressesOf(recording),
       recording,
     };
@@ -195,11 +198,20 @@ const sayCleanUp = (
   sayLines(notes.map((note) => `${file}: ${note}`));
 };
 
-/** Throws when pictures are asked for together with a test that opens no page. */
-const checkVisual = (isBrowser: boolean, option: string): void => {
-  if (!isBrowser) {
+/** Throws when something is asked for that needs a page, together with a test that opens none. */
+const checkExtras = (
+  { visual, accessibility }: { visual: boolean; accessibility: boolean },
+  isBrowser: boolean,
+  option: string
+): void => {
+  if (visual && !isBrowser) {
     throw new Error(
       `--visual compares pictures of the pages, so it goes with ${option} only.`
+    );
+  }
+  if (accessibility && !isBrowser) {
+    throw new Error(
+      `--accessibility looks for problems on the pages, so it goes with ${option} only.`
     );
   }
 };
@@ -213,6 +225,7 @@ const generate = (args: string[]): void => {
     options: {
       format: { type: "string", default: "playwright" },
       visual: { type: "boolean", default: false },
+      accessibility: { type: "boolean", default: false },
     },
   });
   const [file] = positionals;
@@ -224,15 +237,11 @@ const generate = (args: string[]): void => {
       `Unknown format "${values.format}". Use playwright, typescript, bash, k6, browser or refusals.`
     );
   }
-  if (values.visual) {
-    checkVisual(values.format === "browser", "--format browser");
-  }
-  const { text, recording } = readScript(
-    file,
-    values.format,
-    undefined,
-    values.visual
-  );
+  checkExtras(values, values.format === "browser", "--format browser");
+  const { text, recording } = readScript(file, values.format, undefined, {
+    isVisual: values.visual,
+    accessibility: values.accessibility ? {} : undefined,
+  });
   sayCleanUp(file, recording, values.format);
   process.stdout.write(text);
 };
@@ -454,82 +463,16 @@ const writeTests = (tests: Test[]): void => {
   }
 };
 
-// ---------- a certificate that Node does not trust ----------
-
-// Not among them: one that has expired or is for another address. No setting of Node's trust changes that.
-const NOT_TRUSTED = new Set([
-  "UNABLE_TO_GET_ISSUER_CERT",
-  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
-  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-  "SELF_SIGNED_CERT_IN_CHAIN",
-  "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "CERT_UNTRUSTED",
-]);
-const ANSWER_MS = 5000;
-
-/** Whether Node refuses the certificate of an address. Only says hello to it, with the check that every call of the test makes. */
-const isNotTrusted = async (origin: string): Promise<boolean> => {
-  if (!URL.canParse(origin) || new URL(origin).protocol !== "https:") {
-    return false;
-  }
-  const { hostname, port } = new URL(origin);
-  const host = hostname.replaceAll(/^\[|\]$/gu, "");
-  const socket = connect({
-    host,
-    port: Number(port || 443),
-    ...(isIP(host) ? {} : { servername: host }),
-  });
-  try {
-    await once(socket, "secureConnect", {
-      signal: AbortSignal.timeout(ANSWER_MS),
-    });
-    return false;
-  } catch (error) {
-    return NOT_TRUSTED.has(codeOf(error));
-  } finally {
-    socket.destroy();
-  }
-};
-
-/** How this Node can be told to trust what the computer trusts. The variable is there since 22.19 and 24.6, the option since 22.15 and 23.8. */
-const howToTrust = (): string => {
-  const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
-  const ownFile =
-    "NODE_EXTRA_CA_CERTS=<file>, the certificate of your company or of the site as a .pem file";
-  if (
-    process.env.NODE_USE_SYSTEM_CA === "1" ||
-    /--use-system-ca/u.test(process.env.NODE_OPTIONS ?? "")
-  ) {
-    return `The computer does not trust it either. Set ${ownFile}`;
-  }
-  const hasVariable =
-    major > 24 || (major === 24 && minor >= 6) || (major === 22 && minor >= 19);
-  if (hasVariable) {
-    return `Set NODE_USE_SYSTEM_CA=1 and run it again: then Node trusts what the computer trusts. If that does not help, set ${ownFile}`;
-  }
-  return process.allowedNodeEnvironmentFlags.has("--use-system-ca")
-    ? `Set NODE_OPTIONS=--use-system-ca and run it again: then Node trusts what the computer trusts. (Node 22.19, 24.6 and newer also know NODE_USE_SYSTEM_CA=1.) If that does not help, set ${ownFile}`
-    : `Set ${ownFile}, and run it again. Or use Node 22.19, 24.6 or newer with NODE_USE_SYSTEM_CA=1: then Node trusts what the computer trusts`;
-};
-
-/** Says after a run that failed when an address has a certificate that Node does not trust: then no call got through to it. */
-const explainCertificate = async (tests: Test[]): Promise<void> => {
-  const origins = [
-    ...new Set(
-      tests.flatMap(({ addresses }) =>
-        addresses.map(({ name, origin }) => process.env[name] || origin)
-      )
-    ),
-  ];
-  const refused = await Promise.all(origins.map(isNotTrusted));
-  for (const origin of origins.filter((_, index) => refused[index])) {
-    console.error(
-      `qadaddy: Node does not trust the certificate of ${new URL(origin).host}, so no call got through to it. A browser can trust it all the same, for example on a work computer whose company looks into web traffic. ${howToTrust()}.`
-    );
-  }
-};
-
 // ---------- starting Playwright ----------
+
+/** The addresses that the calls of these tests go to in this run. */
+const sentTo = (tests: Test[]): string[] => [
+  ...new Set(
+    tests.flatMap(({ addresses }) =>
+      addresses.map(({ name, origin }) => process.env[name] || origin)
+    )
+  ),
+];
 
 /** Starts Playwright and waits for its end. A signal is passed on, so that no process stays behind. */
 const play = async (
@@ -625,8 +568,10 @@ const testFormat = (chosen: {
   refusals: boolean;
   twice: boolean;
   visual: boolean;
+  accessibility: boolean;
+  "accept-problems": boolean;
 }): Format => {
-  const { browser, refusals, twice, visual } = chosen;
+  const { browser, refusals, twice } = chosen;
   if (browser && refusals) {
     throw new Error("Use --browser or --refusals, not both.");
   }
@@ -635,12 +580,21 @@ const testFormat = (chosen: {
       `--twice runs the API test, so it cannot be used with --${browser ? "browser" : "refusals"}.`
     );
   }
-  if (visual) {
-    checkVisual(browser, "--browser");
+  checkExtras(chosen, browser, "--browser");
+  if (chosen["accept-problems"] && !chosen.accessibility) {
+    throw new Error(
+      "--accept-problems writes down what --accessibility finds, so it goes with --accessibility only."
+    );
   }
   const apiFormat = refusals ? "refusals" : "playwright";
   return browser ? "browser" : apiFormat;
 };
+
+/** Only the option lets a test write down the known problems, and not a variable that is left in the terminal. */
+const acceptEnv = (isAccepting: boolean): NodeJS.ProcessEnv => ({
+  ...process.env,
+  QADADDY_ACCEPT_PROBLEMS: isAccepting ? "1" : "",
+});
 
 const run = async (args: string[]): Promise<void> => {
   const end = args.indexOf("--");
@@ -654,6 +608,8 @@ const run = async (args: string[]): Promise<void> => {
       refusals: { type: "boolean", default: false },
       twice: { type: "boolean", default: false },
       visual: { type: "boolean", default: false },
+      accessibility: { type: "boolean", default: false },
+      "accept-problems": { type: "boolean", default: false },
     },
   });
   if (files.length === 0) {
@@ -663,16 +619,17 @@ const run = async (args: string[]): Promise<void> => {
   const kind = [
     ...(format === "playwright" ? [] : [`--${format}`]),
     ...(values.visual ? ["--visual"] : []),
+    ...(values.accessibility ? ["--accessibility"] : []),
   ];
   // All of it is checked before anything is written or started.
   const tests = nameTests(files).map((test) => ({
     ...test,
-    ...readScript(
-      test.file,
-      format,
-      commandOf([test.file], kind, options),
-      values.visual
-    ),
+    ...readScript(test.file, format, commandOf([test.file], kind, options), {
+      isVisual: values.visual,
+      accessibility: values.accessibility
+        ? { known: knownFrom(FOLDER, test.file) }
+        : undefined,
+    }),
   }));
   const visual = values.visual
     ? pictureRun(
@@ -681,11 +638,17 @@ const run = async (args: string[]): Promise<void> => {
         { home: FOLDER, results: inFolder(RESULTS) }
       )
     : undefined;
+  if (values.accessibility) {
+    checkKnownProblems(files, values["accept-problems"]);
+  }
   checkVariables(tests);
   const gaps = tests.flatMap((test) =>
     "noSignIn" in test ? untested(test) : []
   );
   const playwright = findPlaywright();
+  if (values.accessibility) {
+    checkAxe(projectRequire.resolve);
+  }
   if (values.browser) {
     await checkBrowser(options);
   }
@@ -707,7 +670,7 @@ const run = async (args: string[]): Promise<void> => {
     const ended = await playOnly(names, more, env);
     // In the browser test the browser makes the calls, and it has its own list of whom to trust.
     if (ended.code === FAILED && !values.browser) {
-      await explainCertificate(tests);
+      await explainCertificate(sentTo(tests));
     }
     return ended;
   };
@@ -717,7 +680,11 @@ const run = async (args: string[]): Promise<void> => {
   }
   if (format !== "playwright") {
     const names = tests.map(({ name }) => name);
-    const { code } = await playTests(names, visual?.options ?? options);
+    const { code } = await playTests(
+      names,
+      visual?.options ?? options,
+      values.accessibility ? acceptEnv(values["accept-problems"]) : undefined
+    );
     process.exitCode = code;
     const accept = [...options, "--update-snapshots"];
     sayLines(visual?.tell(commandOf(files, kind, accept)) ?? []);
@@ -726,7 +693,7 @@ const run = async (args: string[]): Promise<void> => {
   process.exitCode = await playWatched(tests, options, playOnly);
   // After the lines on the files: it is the one that tells how to repair this.
   if (process.exitCode === FAILED) {
-    await explainCertificate(tests);
+    await explainCertificate(sentTo(tests));
   }
 };
 

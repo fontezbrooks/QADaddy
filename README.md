@@ -8,7 +8,7 @@ With `--refusals` it also checks that the API **refuses** what it must refuse: c
 
 With `--twice` it sends the calls two times, and names the steps that work only once.
 
-With `--browser` it opens a browser, repeats the clicks and the typing of the recording, and checks the API calls behind them. With `--browser --visual` it also compares pictures of the pages with those of the first run.
+With `--browser` it opens a browser, repeats the clicks and the typing of the recording, and checks the API calls behind them. With `--browser --visual` it also compares pictures of the pages with those of the first run, and with `--browser --accessibility` it looks for accessibility problems on them.
 
 ## Install
 
@@ -16,7 +16,7 @@ With `--browser` it opens a browser, repeats the clicks and the typing of the re
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice`, the format `k6`, `qadaddy ci`, `--visual` and the file for an AI tool need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer, and `--twice`, the format `k6`, `qadaddy ci`, `--visual`, `--accessibility` and the file for an AI tool need a version newer than 0.2.0: `npm install -D qadaddy@latest` updates an older one. Only `--browser` needs a browser:
 
 ```sh
 npx playwright install chromium
@@ -102,6 +102,7 @@ QADADDY_PASSWORD='...' npx qadaddy run --browser recordings/*.har.json
 - **Another database:** a record that was there before the recording has a variable at the top of the test, such as `QADADDY_ROOM_ID`. Without it the test looks for the recorded record. `npx qadaddy generate <file> --format browser` shows the names. All files of one command read the same variables, so run two files that both have a `QADADDY_ROOM_ID` one after the other.
 - **With a window:** `npx qadaddy run --browser recordings/rooms.har.json -- --headed`.
 - **How the pages look:** `npx qadaddy run --browser --visual recordings/rooms.har.json` takes a picture at the end of each page. The first run puts the pictures into `recordings/rooms.har.json-pictures/` and ends with 1. Look at each one, then commit the folder. Later runs compare, and end with 1 when a page looks different. When the new look is right, add `-- --update-snapshots` once. **Personal data can be in a picture.** Passwords, ids and the values of the `QADADDY_` variables are covered. Make the pictures on the system that runs the tests: Linux draws a page differently than a Mac.
+- **Accessibility:** `npx qadaddy run --browser --accessibility recordings/rooms.har.json` looks for accessibility problems on each page with axe, and ends with 1 when it finds a new one. Install axe first: `npm install -D @axe-core/playwright`. Add `--accept-problems` once to write down the problems that have to wait. They go into `recordings/rooms.har.json-accessibility.json`, without any text of the page: commit it. axe finds only a part of the problems, so **a green run does not mean that the site is accessible**.
 
 `run` writes the tests into `.qadaddy/`, which git ignores. It does not use your own `playwright.config.ts`.
 

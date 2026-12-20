@@ -17,7 +17,7 @@ import type {
   Request,
 } from "playwright-core";
 
-import { locatorCode } from "../../extension/lib/browser-test.ts";
+import { locatorCode } from "../../extension/lib/browser-code.ts";
 import { recorderCall } from "../../extension/lib/recorder.ts";
 import type {
   Entry,

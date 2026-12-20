@@ -74,13 +74,14 @@ export const listen = async (
 };
 
 /**
- * A proxy in front of `site` that passes each JSON answer through `change(call, json)`, and a page or a script as it is. `answers` are the JSON
+ * A proxy in front of `site` that passes each JSON answer through `change(call, json)`, each page through `changePage`, and a script as it is. `answers` are the JSON
  * texts and the cookies it gave. A call that `takes` answers itself (it returns true) does not reach the site.
  */
 export const changedSite = async (
   site: Pick<Site, "base">,
   change: (call: Call, json: unknown) => unknown,
-  takes: (call: Call, response: ServerResponse) => boolean = () => false
+  takes: (call: Call, response: ServerResponse) => boolean = () => false,
+  changePage: (page: string) => string = (page) => page
 ): Promise<Proxy> => {
   const { hostname, port, host } = new URL(site.base);
   const answers: string[] = [];
@@ -104,7 +105,8 @@ export const changedSite = async (
           "transfer-encoding": alsoIgnored,
           ...kept
         } = answer.headers;
-        const isJson = /json/u.test(kept["content-type"] ?? "");
+        const type = kept["content-type"] ?? "";
+        const isJson = /json/u.test(type);
         const changed = isJson
           ? JSON.stringify(change(call, parse(given.toString())))
           : null;
@@ -112,7 +114,13 @@ export const changedSite = async (
           ...(changed === null ? [] : [changed]),
           ...(kept["set-cookie"] ?? [])
         );
-        response.writeHead(statusOf(answer), kept).end(changed ?? given);
+        response
+          .writeHead(statusOf(answer), kept)
+          .end(
+            type.startsWith("text/html")
+              ? changePage(given.toString())
+              : (changed ?? given)
+          );
       }
     );
     forwarded.end(call.body);

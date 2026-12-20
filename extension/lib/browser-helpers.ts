@@ -207,17 +207,18 @@ export interface Parts {
   hasRecords: boolean;
   hasNewIds: boolean;
   hasPictures: boolean;
+  hasScans: boolean;
 }
 /** The types of Playwright that the test names. */
 export const typesOf = (parts: Parts): string[] => {
-  const { hasSecret, hasRows, isCounted, isAsked, hasCalls, hasPictures } =
-    parts;
+  const { hasSecret, hasRows, isCounted, isAsked, hasCalls } = parts;
+  const isWatched = parts.hasPictures || parts.hasScans;
   return [
     ...(isAsked ? ["Dialog"] : []),
     ...(hasSecret ? ["ElementHandle"] : []),
     ...(hasSecret || hasRows || isCounted ? ["Locator"] : []),
-    ...(hasCalls || isAsked || hasPictures ? ["Page"] : []),
-    ...(hasCalls || hasRows || hasPictures ? ["Request"] : []),
+    ...(hasCalls || isAsked || isWatched ? ["Page"] : []),
+    ...(hasCalls || hasRows || isWatched ? ["Request"] : []),
     ...(hasCalls ? ["Response"] : []),
   ];
 };

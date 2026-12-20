@@ -3,7 +3,7 @@
 `qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without the panel: as API tests, or as clicks in a browser. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
 > [!IMPORTANT]
-> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, `--visual`, the format `k6`, `qadaddy ci` and the file for an AI tool need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
+> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, `--visual`, `--accessibility`, the format `k6`, `qadaddy ci` and the file for an AI tool need a version newer than 0.2.0. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one.
 
 1. Install it with Playwright, in the project that will hold the tests. API tests need no browser:
 
@@ -40,6 +40,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   A file without clicks ends it with 2, and so does a value that is not set, such as `QADADDY_PASSWORD`, or a missing browser. Then nothing is started.
 
 - **How the pages look:** `--browser --visual` also compares [pictures of the pages](#how-the-pages-look).
+- **Accessibility:** `--browser --accessibility` also looks for [accessibility problems](#accessibility-problems) on each page.
 
 - **What must be refused:** `--refusals` runs the [refusal test](outputs.md#as-a-refusal-test). It sends calls that should be refused, so use a test system only, with accounts made for testing:
 
@@ -84,7 +85,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
 
   The formats are `playwright`, `typescript`, `bash`, `browser`, `refusals` and `k6`. The last one is a [load test](outputs.md#as-a-load-test), for a test system only. `qadaddy run` does not start it: k6 does, with `k6 run load.ts`.
 
-`run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. Only the pictures of `--visual` lie next to the recording. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
+`run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. Only the pictures of `--visual` and the known problems of `--accessibility` lie next to the recording. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
 
 ## How the pages look
 
@@ -162,6 +163,85 @@ Then take the pictures again with `-- --update-snapshots`.
 3. Download **pictures** under **Artifacts** of that run. Look at each, put the folders `*-pictures` into `recordings/` and commit them.
 
 Everyone who can read the repository can download the pictures. These steps were not tried on GitHub yet.
+
+## Accessibility problems
+
+With `--accessibility` the browser test looks for accessibility problems on each page, with [axe](https://github.com/dequelabs/axe-core). It looks at the end of each page and at the end of the test, where `--visual` takes its pictures. A new problem makes the run red.
+
+> [!IMPORTANT]
+> axe finds only a part of the problems: about 57% by its own count. A green run does not mean that the site is accessible. Whether a text describes its picture, or whether a person can use the page with the keyboard alone, only a person can tell.
+
+1. Install axe next to Playwright. It needs Node 22.12 or newer, and without it the command ends with 2:
+
+   ```sh
+   npm install -D @axe-core/playwright
+   ```
+
+2. Run it. A site without problems is green the first time, and no file is written:
+
+   ```sh
+   QADADDY_PASSWORD='demo-password' npx qadaddy run --browser --accessibility recordings/rooms.har.json
+   ```
+
+3. A problem that is not known yet ends the run with 1. It says the rule, a link that explains it, and the place:
+
+   ```text
+   Error: New accessibility problems on the page /rooms/*:
+
+   label: Form elements must have labels
+     https://dequeuniversity.com/rules/axe/4.14/label
+     main form input
+       body > main > form:nth-child(2) > input
+   ```
+
+   The last line works in the DevTools of your browser: `document.querySelector('body > main > form:nth-child(2) > input')`. After `>>` comes a part inside a frame or a shadow root.
+
+4. Repair it. When it has to wait, write it down as known, look at the file and commit it:
+
+   ```sh
+   QADADDY_PASSWORD='demo-password' npx qadaddy run --browser --accessibility --accept-problems recordings/rooms.har.json
+   ```
+
+From then on a known problem is not red, and each new one is. A known problem that is gone is named and is not red: take it out of the file, or accept again. No run writes the file without `--accept-problems`, and a test that fails before its end writes none.
+
+**The file** `recordings/rooms.har.json-accessibility.json` is for git. Whoever reviews it sees which problem is accepted on which page:
+
+```json
+{
+  "about": "Accessibility problems that are known, so they do not make the test fail. Take out what is repaired.",
+  "problems": [
+    {
+      "page": "/rooms/*",
+      "rule": "label",
+      "help": "Form elements must have labels",
+      "link": "https://dequeuniversity.com/rules/axe/4.14/label",
+      "place": "main form input",
+      "count": 1
+    }
+  ]
+}
+```
+
+It holds the recorded path of the page, with `*` in place of an id, and no HTML, no text and no value of the page. A path can hold a name, such as `/users/jane`: look at the file before you commit it. After a failed run, `error-context.md` in `.qadaddy/results/` holds the text of the page, as with each browser test.
+
+**How a place is named.** By its HTML tags only, such as `main ul li input`. Ids, classes and names are left out, because they can change with each run or hold a value. So are `div` and `span` around the place, and the number of an element among others. Places with the same name are counted, and one more than known is new. The rows of a list or a table count as one row, so a list that grows is not a new problem. This also means:
+
+- When one problem is repaired and another one comes at a place with the same name, the run stays green.
+- A list whose rows are plain `div`s counts each row. Write `"count": "any"` into the file for it. `--accept-problems` keeps that.
+
+**What is looked for:** the rules of WCAG 2.0, 2.1 and 2.2, levels A and AA. axe's own recommendations are not among them. What axe is not sure about is counted in one line and is never red.
+
+**What is not looked at:**
+
+- A frame from another site, or one in a sandbox. Whether the frame has a title is checked.
+- What a click opened and the next one closed on the same page, such as a menu, and a second tab.
+- What the test does not reach: it looks only at the pages of the recording.
+
+**What stays shaky:** a message that goes away by itself can be there in one run and not in the next, and so can its problem. Contrast depends on the size and the colors that a page has at that moment. A newer version of axe can have new rules, so a run can become red after an update. With several browsers in one run, such as `-- --browser=all`, `--accept-problems` keeps what the last one found.
+
+The page can change what axe says, because axe runs inside of it. So this is a check for a site of your own, and not a proof about the site of somebody else.
+
+**On GitHub:** `qadaddy ci` does not write this. Put `--accessibility` behind `npx qadaddy run --browser` in the job `browser` by hand, and commit the file with the known problems. This was not tried on GitHub yet.
 
 ## When a test fails
 

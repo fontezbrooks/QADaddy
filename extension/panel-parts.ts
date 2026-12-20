@@ -55,6 +55,8 @@ export const ui = {
   skipFieldsRow: box("skip-fields-row"),
   visual: input("visual"),
   visualRow: box("visual-row"),
+  accessibility: input("accessibility"),
+  accessibilityRow: box("accessibility-row"),
   steps: box("steps"),
   cleanUpNote: box("clean-up-note"),
   links: box("links"),

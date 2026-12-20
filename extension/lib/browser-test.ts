@@ -2,6 +2,16 @@
 // real browser and checks the calls. The cookies, the headers and the bodies are the page's own work here.
 
 import { actionNote, actionText } from "./actions.ts";
+import { scanParts } from "./browser-accessibility.ts";
+import type { Accessibility } from "./browser-accessibility.ts";
+import {
+  doneCode,
+  finderCode,
+  isSecret,
+  locatorCode,
+  quote,
+  shownCode,
+} from "./browser-code.ts";
 import {
   ANSWERS_TO,
   KEEP_ANSWERS,
@@ -32,7 +42,6 @@ import type {
 } from "./browser-plan.ts";
 import { operationOf } from "./calls.ts";
 import {
-  ADDRESS_VARIABLE,
   cookieNote,
   escapeTemplate,
   inComment,
@@ -55,13 +64,12 @@ import {
   statusCheck,
   valueCheck,
 } from "./playwright.ts";
-import { ROW_S, recordVariables, textWithIds, withRecords } from "./records.ts";
+import { ROW_S, recordVariables, withRecords } from "./records.ts";
 import type {
   Action,
   Entry,
   HowToRun,
   Link,
-  Locator,
   NamedRecord,
   PlannedBase,
   PlanPart,
@@ -100,72 +108,6 @@ interface Context {
   mixed: Set<number>;
   shapes: (Shape | null)[];
 }
-/** An id, and the code that stands for it. */
-type IdCode = Parameters<typeof textWithIds>[1][number];
-
-// A file can have an action without its value. The code then says undefined.
-const quote = (text: string | undefined): string =>
-  String(JSON.stringify(text));
-const isSecret = ({ secret }: Pick<Action, "secret">): boolean =>
-  secret !== undefined && !ADDRESS_VARIABLE.test(secret);
-
-// ---------- an action ----------
-
-const FINDERS: Record<Locator["by"], (name: string, role: string) => string> = {
-  testid: (name) => `getByTestId(${name})`,
-  role: (name, role) =>
-    `getByRole(${quote(role)}, { name: ${name}, exact: true })`,
-  label: (name) => `getByLabel(${name}, { exact: true })`,
-  placeholder: (name) => `getByPlaceholder(${name}, { exact: true })`,
-  text: (name) => `getByText(${name}, { exact: true })`,
-  css: (name) => `locator(${name})`,
-};
-
-// Some pages keep a hidden copy of a list, which Playwright would find as well.
-const COPIES =
-  '[aria-hidden="true"], [aria-hidden="true"] *, [inert], [inert] *';
-const shownCode = ({ isShown }: { isShown?: true }): string =>
-  isShown === true ? `.and(page.locator(${quote(`:not(${COPIES})`)}))` : "";
-// `ids` are the ids that a name can hold, with their code, see textWithIds().
-const finderCode = (locator: Locator, ids: IdCode[] = []): string =>
-  `${FINDERS[locator.by](textWithIds(locator.name, ids), locator.by === "role" ? locator.role : "")}${shownCode(locator)}`;
-
-/** A locator of recorder.ts as Playwright code: page.getByRole("button", { name: "Add", exact: true }) */
-export const locatorCode = (locator: Locator, ids?: IdCode[]): string =>
-  `page.${finderCode(locator, ids)}${locator.nth === undefined ? "" : `.nth(${locator.nth})`}`;
-
-const optionCode = (text: string | undefined): string =>
-  `{ label: ${quote(text)} }`;
-const optionsCode = ({
-  value,
-  values,
-}: Pick<Action, "value" | "values">): string =>
-  values === undefined
-    ? optionCode(value)
-    : `[${values.map(optionCode).join(", ")}]`;
-
-const doneCode = (action: Action, element: string): string => {
-  switch (action.kind) {
-    case "fill": {
-      return isSecret(action)
-        ? `fillSecret(${element}, ${action.secret})`
-        : `${element}.fill(${action.secret ?? quote(action.value)})`;
-    }
-    case "select": {
-      return `${element}.selectOption(${optionsCode(action)})`;
-    }
-    case "check": {
-      return `${element}.check()`;
-    }
-    case "uncheck": {
-      return `${element}.uncheck()`;
-    }
-    default: {
-      return `${element}.click()`;
-    }
-  }
-};
-
 // ---------- the steps of the test ----------
 
 const indent = (lines: string[]): string[] => lines.map((line) => `  ${line}`);
@@ -620,7 +562,7 @@ const introLines = (
  * One @playwright/test test that repeats `actions` (as saved, with their secrets named) in a real browser, as `text`. `kept`
  * are the recorded entries of `steps`. `run` is how to run it, or null when there is no test, `note` what the panel should
  * say about it, `checked` the number of calls it checks, `calls` their places in `steps`, `needed` the variables it cannot run without, and `addresses` those that can change an address, with the recorded one, and `pictures` the names of its pictures. No typed secret is in the test: each is read from the environment. `typedSecrets` are those that the calls can still hold.
- * `again` is the command line that made the test, when one did.
+ * `again` is the command line that made the test, when one did. With `accessibility` it also looks for accessibility problems.
  */
 export const generateBrowserTest = ({
   actions: recorded,
@@ -631,10 +573,12 @@ export const generateBrowserTest = ({
   typedSecrets,
   again,
   isVisual = false,
+  accessibility,
 }: TestInput & {
   skipFields?: string[];
   again?: string | undefined;
   isVisual?: boolean;
+  accessibility?: Accessibility | undefined;
 }): BrowserTest => {
   const done = recorded.filter((action) => !isOpen(action) && !isFrame(action));
   if (done.length === 0) {
@@ -716,8 +660,15 @@ export const generateBrowserTest = ({
     hasRecords: plan.records.length > 0,
     hasNewIds: plan.given.size > 0,
     hasPictures: isVisual,
+    hasScans: accessibility !== undefined,
   };
   const pictures = isVisual ? picturesOf(actions, plan.leads) : [];
+  const scans = scanParts(
+    accessibility,
+    actions,
+    plan.leads,
+    again !== undefined
+  );
   // What the test is given, so that no picture shows it.
   const covered = [...plan.secrets, ...plan.records].map(({ name }) => name);
 
@@ -732,18 +683,19 @@ export const generateBrowserTest = ({
       done.length,
       checked.length,
       run,
-      [isVisual ? PICTURES_NOTE : "", note],
+      [isVisual ? PICTURES_NOTE : "", scans.note, note],
       plan.notChecked
     ),
-    `import { ${["test", "expect", ...typesOf(parts).map((name) => `type ${name}`)].filter((name) => name !== "expect" || checked.length > 0 || isVisual).join(", ")} } from '@playwright/test';`,
+    `import { ${["test", "expect", ...typesOf(parts).map((name) => `type ${name}`)].filter((name) => name !== "expect" || checked.length > 0 || isVisual || accessibility !== undefined).join(", ")} } from '@playwright/test';`,
+    ...scans.imports,
     "",
-    "declare const process: { env: Record<string, string | undefined> };",
+    scans.processType,
     "",
     "// An element that is not there fails after 10 seconds, not at the end of the test.",
     "test.use({ actionTimeout: 10_000 });",
     "",
     "test('repeats the recorded clicks', async ({ page }) => {",
-    `  test.setTimeout(${START_S + ACTION_S * actions.length + slowSeconds + PICTURE_S * pictures.length}_000);`,
+    `  test.setTimeout(${START_S + ACTION_S * actions.length + slowSeconds + PICTURE_S * pictures.length + scans.seconds}_000);`,
     ...indent([...tsVariables(plan, true), ...recordVariables(plan.records)]),
     ...(checked.length === 0 ? [] : ["  const calls = watchCalls(page);"]),
     ...(addresses.length === 0
@@ -752,16 +704,20 @@ export const generateBrowserTest = ({
     ...(isVisual
       ? [`  const pictures = watchPictures(page, [${covered.join(", ")}]);`]
       : []),
+    ...scans.begin,
     ...actions.flatMap((_, index) => [
       ...pictureLines(pictures, index),
+      ...scans.linesAt(index),
       "",
       ...indent(actionStep(context, index)),
     ]),
     ...pictureLines(pictures, actions.length),
+    ...scans.linesAt(actions.length),
     "});",
     "",
     ...tsMissing(plan, true),
     ...helpersOf(parts),
+    ...scans.helpers,
     ...(checked.length > 0
       ? [
           ...ANSWERS_TO,

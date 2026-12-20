@@ -358,7 +358,7 @@ const savedMessage = (
   return isSameScript
     ? { text, isError: false }
     : {
-        text: `${text} A step sends a removed secret as it was recorded. Scripts made from this file will send a stand-in there.`,
+        text: `${text} A step sends a removed secret as it was recorded. Scripts made from this file will send a stand-in there, or leave it out.`,
         isError: true,
       };
 };

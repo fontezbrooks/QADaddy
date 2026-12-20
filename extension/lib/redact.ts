@@ -17,7 +17,6 @@ import { isSecretHeaderName, ruleOf } from "./headers.ts";
 import {
   DIGITS,
   standInFor,
-  standInsIn,
   decodePercent,
   encodePercent,
   same,
@@ -30,6 +29,7 @@ import {
   cleanText,
 } from "./redact-text.ts";
 import type { Secret, StandIn, Convert, Visit } from "./redact-text.ts";
+import { standInsIn } from "./stand-ins.ts";
 import type {
   Action,
   Json,
@@ -143,10 +143,11 @@ const cleanUrl = (
 // "a=1; b=2", or the first part of a Set-Cookie line.
 const cleanCookies = (text: string, visit: Visit): string =>
   text.replaceAll(
-    /(?<name>[^=;]*=)?(?<value>[^;]*)/gu,
-    (_pair: string, name: string | undefined, value: string) => {
+    /(?<start>\s*)(?:(?<name>[^=;]*)=)?(?<value>[^;]*)/gu,
+    (_pair: string, start: string, name: string | undefined, value: string) => {
       const space = groupOf(/^\s*/u, value, 0);
-      return `${name ?? ""}${space}${visit.cookie(value.slice(space.length))}`;
+      const before = name === undefined ? "" : `${visit.known(name)}=`;
+      return `${start}${before}${space}${visit.cookie(value.slice(space.length))}`;
     }
   );
 const cleanSetCookie = (text: string, visit: Visit): string =>
@@ -159,16 +160,16 @@ const cleanSetCookie = (text: string, visit: Visit): string =>
 const isSecretHeader = (header: NamedValue): boolean =>
   isSecretHeaderName(header.name) || ruleOf(header) === "secret";
 
-const cleanHeader = (header: NamedValue, visit: Visit): NamedValue => {
+const cleanHeaderValue = (header: NamedValue, visit: Visit): string => {
   const { name, value } = header;
   if (/^cookie$/iu.test(name)) {
-    return { name, value: cleanCookies(value, visit) };
+    return cleanCookies(value, visit);
   }
   if (/^set-cookie$/iu.test(name)) {
-    return { name, value: cleanSetCookie(value, visit) };
+    return cleanSetCookie(value, visit);
   }
   if (!isSecretHeader(header)) {
-    return { name, value: cleanText(value, visit, REQUEST) };
+    return cleanText(value, visit, REQUEST);
   }
   const [, scheme = "", token = value] = SCHEME.exec(value) ?? [];
   // A script makes such a key itself, in quotes when it was recorded in quotes.
@@ -177,10 +178,14 @@ const cleanHeader = (header: NamedValue, visit: Visit): NamedValue => {
       ? /^"(?<key>.+)"$/u.exec(value)?.groups?.key
       : undefined;
   if (quoted !== undefined) {
-    return { name, value: `"${visit.secret(quoted, { isTyped: true })}"` };
+    return `"${visit.secret(quoted, { isTyped: true })}"`;
   }
-  return { name, value: `${scheme}${visit.secret(token, { isTyped: true })}` };
+  return `${scheme}${visit.secret(token, { isTyped: true })}`;
 };
+const cleanHeader = (header: NamedValue, visit: Visit): NamedValue => ({
+  name: visit.headerName(header.name),
+  value: cleanHeaderValue(header, visit),
+});
 
 const isPasswordPath = (path: JsonPath): boolean =>
   path.some((key) => typeof key === "string" && PASSWORD_FIELD.test(key));
@@ -389,6 +394,12 @@ const noting = (
     });
     return value;
   };
+  const known = (value: string): string => {
+    for (const [token] of value.matchAll(JWTS)) {
+      note(token);
+    }
+    return value;
+  };
   return {
     secret: note,
     secretNumber: note,
@@ -403,12 +414,8 @@ const noting = (
       }
       return value;
     },
-    known: (value) => {
-      for (const [token] of value.matchAll(JWTS)) {
-        note(token);
-      }
-      return value;
-    },
+    known,
+    headerName: known,
     knownNumber: (value) => value,
   };
 };
@@ -441,6 +448,18 @@ export const isLong = (
   value.length >= MIN_LONG &&
   (isTyped || !WORDS.test(value));
 
+/** Finds any of `forms`, the longest first. */
+const patternOf = (forms: string[]): RegExp | null =>
+  forms.length === 0
+    ? null
+    : new RegExp(
+        forms
+          .toSorted((a, b) => b.length - a.length)
+          .map(escapePattern)
+          .join("|"),
+        "gu"
+      );
+
 /** The visit that puts a stand-in in the place of each secret. `use` is told each secret it replaced. */
 const replacing = (
   standIns: Map<string | number, StandIn>,
@@ -460,16 +479,7 @@ const replacing = (
         : []
     )
   );
-  const pattern =
-    forms.size === 0
-      ? null
-      : new RegExp(
-          [...forms.keys()]
-            .toSorted((a, b) => b.length - a.length)
-            .map(escapePattern)
-            .join("|"),
-          "gu"
-        );
+  const pattern = patternOf([...forms.keys()]);
   const textFor = (value: string, { standIn }: StandIn): string => {
     use(keyOf(value));
     return standIn;
@@ -499,6 +509,27 @@ const replacing = (
       return text;
     });
   };
+  const smallForms = new Map(
+    [...forms].map(([form, secret]) => [form.toLowerCase(), secret])
+  );
+  const smallPattern = patternOf([...smallForms.keys()]);
+  const headerName = (name: string): string => {
+    const cleaned = known(name);
+    if (
+      smallPattern === null ||
+      cleaned.toLowerCase().search(smallPattern) === -1
+    ) {
+      return cleaned;
+    }
+    return name.toLowerCase().replace(smallPattern, (form) => {
+      const { value, text } = expected(
+        smallForms.get(form),
+        "the secret that was found"
+      );
+      use(value);
+      return text;
+    });
+  };
   const knownNumber = (value: number): number => {
     const found = standIns.get(keyOf(value));
     return found && isLinkable(value) ? numberFor(value, found) : value;
@@ -513,7 +544,14 @@ const replacing = (
     const found = standIns.get(keyOf(value));
     return found === undefined ? knownNumber(value) : numberFor(value, found);
   };
-  return { secret, secretNumber, cookie: secret, known, knownNumber };
+  return {
+    secret,
+    secretNumber,
+    cookie: secret,
+    known,
+    headerName,
+    knownNumber,
+  };
 };
 
 // The id-like values of an answer that are a part of a secret: the session id inside a signed cookie.

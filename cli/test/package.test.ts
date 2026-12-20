@@ -99,6 +99,7 @@ const PACKED = [
     "extension/lib/clean-up-code",
     "extension/lib/clean-up-plan",
     "extension/lib/shell",
+    "extension/lib/stand-ins",
     "extension/lib/browser-plan",
     "extension/lib/browser-helpers",
     "extension/lib/browser-pictures",

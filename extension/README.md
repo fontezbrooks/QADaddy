@@ -146,7 +146,7 @@ A recording holds the headers that the page added to a call next to those that t
 - `QADADDY_X_IDEMPOTENCY_KEY` is no longer read. You can take it out of your workflow.
 - A recording saved before still holds the secret. No new script shows it, but saving the opened file again does not take it out. Record again, or take the value out by hand.
 
-**A header that cannot be sent again has a line in the script**, at its call: `# The header If-Match is not sent: ...`.
+**A header that cannot be sent again has a line in the script**, at its call: `# The header If-Match is not sent: ...`. So has one whose name had a secret in it when the recording was saved: the file has only a stand-in there, and the site does not know that name.
 
 **Left out without a line, because a browser adds them, or curl, `fetch` and Playwright make their own:**
 
@@ -214,14 +214,14 @@ Record with a test account. The panel says on every save that names, email addre
 
 While **Redact secrets** is on, each secret is replaced by a stand-in such as `qadaddy-redacted-3`. The same secret gets the same stand-in everywhere. That is how an opened file still shows that the token in step 10 came from step 6.
 
-- **Cookies:** every value, in `Cookie` and `Set-Cookie`. The names, `Path` and the expiry stay.
+- **Cookies:** every value, in `Cookie` and `Set-Cookie`. The names, `Path` and the expiry stay, unless a name has a found secret in it.
 - **Request headers:** `Authorization` (the scheme word stays), every other header that a script reads from a variable (see [Request headers](#request-headers)), and headers that no script sends with such a name.
 - **Requests:** the fields that the script reads from a variable, in a query string, a JSON body or a form. Not the address of a sign-in.
 - **Responses:** values under the same names, and under names with `session`, `jwt`, `signature`, `csrf`, `cookie`, `recovery code` or `backup code` in them, or that are exactly `key`, `otp`, `pin`, `sid`, `sig` or `authorization`. Everything inside a field with such a name counts too.
 - **In longer texts:** `"password": "..."`, `token=...`, `<password>...</password>`, `Bearer ...`, `://user:password@` and the like, inside a link, a GraphQL query, XML, HTML or JSON within a text. Also the query string in `Referer`.
 - **Recorded clicks:** the same secrets, in the texts you typed, the addresses of the pages, the names of the elements and the way to find them. A password is not in them in the first place.
 - **JWTs** under any name. The stand-in keeps the expiry time, so the script can still say when the token expires.
-- **The same value elsewhere.** A secret that looks like an id is replaced wherever it appears. A long one (12 characters or more) also inside other texts, and percent-encoded. A short word used as a password is replaced as the password and where a response repeats it, and nowhere else.
+- **The same value elsewhere.** A secret that looks like an id is replaced wherever it appears. A long one (12 characters or more) also inside other texts, and percent-encoded. That holds for names too: of fields, parameters, cookies and headers, and for the names of headers in any letter case. A short word used as a password is replaced as the password and where a response repeats it, and nowhere else.
 
 Response headers other than `Content-Type` and `Set-Cookie` are not saved. A user name and password in a URL, and the part after `#`, are not saved. A binary response is saved empty.
 
@@ -232,14 +232,14 @@ Response headers other than `Content-Type` and `Set-Cookie` are not saved. A use
 - A secret in the path of a URL, unless it is a JWT or the same value is a secret elsewhere in the recording.
 - A secret that the site sends back in another encoding, such as base64, under an ordinary name. Percent-encoding and the escapes of JSON are found.
 - The name of a file you uploaded, and its text (but see "In longer texts").
-- In a file saved by version 0.2.0 or an older one: a secret in a header such as `X-Session-Id`. See [Request headers](#request-headers).
+- In a file saved by version 0.2.0 or an older one: a secret in the name of a header or a cookie, and in a header such as `X-Session-Id`. See [Request headers](#request-headers).
 
 So look through a file before you share it.
 
 ### What the panel says after Save
 
 - **In red: "This file holds your password, cookies and tokens."** **Redact secrets** was off. Such a file can sign in as you.
-- **In red: "A step sends a removed secret as it was recorded."** The script itself has that secret in it, for example a password inside a GraphQL query. The file is safe, but a script made from it sends the stand-in, and the server will refuse it.
+- **In red: "A step sends a removed secret as it was recorded."** The script itself has that secret in it, for example a password inside a GraphQL query. The file is safe, but a script made from it sends the stand-in, and the server will refuse it. Or a header had the secret in its name: the script leaves that header out and says so.
 
 ## The Playwright test
 
@@ -330,7 +330,7 @@ When an API test fails, `qadaddy run` writes `<name>.failure.md` next to it. [Ho
 | A field called `x7Kq2` | `{hidden 1}`, and the same number wherever that name comes again |
 
 - **What is shown.** The method and the status. The kind of a value: `text`, `uuid`, `number`, `true or false`, `null`, `empty`, or a list and how many items it has. The length of a text, from 20 characters on: below that, the length would help to guess a password or a PIN. The usual types of a body, such as `application/json`. The day of the recording.
-- **Which names are shown.** Names of fields, headers, cookies, variables, recordings and GraphQL operations, and the parts of a path. Each only when all its words are on a fixed list and there are at most six. The list in `cli/words.ts` holds about 4,000 words that many public APIs use in their names. Any other name becomes `{hidden 1}`.
+- **Which names are shown.** Names of fields, headers, cookies, variables, recordings and GraphQL operations, and the parts of a path. Each only when all its words are on a fixed list and there are at most six. The list in `extension/lib/words.ts` holds about 4,000 words that many public APIs use in their names. Any other name becomes `{hidden 1}`.
 - **What the error says.** The file tells in its own words what happened, such as a status, a missing variable or `ECONNREFUSED`. Messages of the site, the test and Playwright are not in it. Options that you gave behind `--` are not in it either, only that there were some.
 - **What can stay.** A name that is made of ordinary words and still is a real value: the user `admin` in `/users/admin`, or a password such as `password` when an object uses it as the name of a field. How many items and fields there are. So read the file before you give it to anyone.
 - **What the AI tool cannot see.** The message of the site, and which value is wrong. It can look for a message of that length in the code of the API, or ask you. The output of the run in your terminal shows what the API answered to a call that it refused, as it came.
@@ -539,6 +539,7 @@ Chrome loads what `npm run build` makes of these in `dist/extension/`: a `.js` f
 - `lib/recorder.ts`: the recorder that the panel puts into the page, with the rules for finding an element again (`lib/recorder-locators.ts`) and for what an element is and how it is named (`lib/recorder-elements.ts`). The only code that runs there
 - `lib/actions.ts`: makes the list of actions from what the recorder noted, finds the calls of each, and says them in words
 - `lib/redact.ts`: takes the secrets out of a recording that is saved, with `lib/redact-text.ts` (secrets inside a text, and their stand-ins)
+- `lib/stand-ins.ts`: finds those stand-ins again in an opened file
 - `lib/headers.ts`: which recorded request headers a script sends, which are a secret and which are left out
 - `lib/har.ts`: filters recorded entries, counts the hidden ones, merges the two copies of a service worker's call, turns them into steps and marks the ones a script cannot replay
 - `lib/correlate.ts`: finds the links, and the values that only a left-out step returned

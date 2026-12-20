@@ -3,9 +3,9 @@
 
 import { isLinkable } from "./correlate.ts";
 import { isFields } from "./openapi-schema.ts";
-import { standInsIn } from "./redact-text.ts";
 import type { Secret } from "./redact-text.ts";
 import { ENCODINGS, isLong } from "./redact.ts";
+import { hasStandIn } from "./stand-ins.ts";
 import type { Json, NamedValue } from "./types.ts";
 import { isOrdinary } from "./words.ts";
 
@@ -48,7 +48,7 @@ export const secretFinder = (
   const look = (name: string): boolean => {
     const text = name.toLowerCase();
     return (
-      standInsIn(name).length > 0 ||
+      hasStandIn(name) ||
       [text, ...text.split(NOT_IN_WORD)].some((word) => short.has(word)) ||
       long.some((form) => text.includes(form))
     );

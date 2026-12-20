@@ -1,0 +1,74 @@
+# Security Policy
+
+## Report a vulnerability
+
+This repository is private, so only people with access to it can read its issues. Open an issue here. Say which version you used, how to repeat the problem, and what an attacker gains. Leave out working secrets and recordings of real systems.
+
+Fixes are made for the latest version only.
+
+## Security rules
+
+These must stay true after every change. People and automatic reviews check against them.
+
+### Input
+
+- Everything from outside is untrusted: recordings and their file names, the pages that are recorded, and the answers of servers.
+- Commands get their arguments as a list, not as one line for a shell.
+- `qadaddy run` writes its tests and their settings only into `.qadaddy/`, and `qadaddy ci` writes only `.github/workflows/qadaddy.yml`. The name of a recording never leads out of there, and a file that the tool did not make is never removed or written over.
+- The panel shows recorded text as text, never as HTML.
+
+### Data
+
+- Secrets stay out of the code, the history, logs and error messages. A secret that got out is replaced, not only deleted.
+- The panel and the commands send a recording to nobody. Only a script or test that the user starts sends the recorded calls.
+- The check of certificates stays on, in the tool and in every script that it writes.
+
+### Build and dependencies
+
+- Lock files are committed, and a new dependency comes from a known source. The npm package has no dependencies.
+- Workflows have the fewest rights they need and do not run code from a stranger's pull request with access to secrets. This also holds for the workflow that `qadaddy ci` writes.
+
+### The demo site
+
+`demo/` listens on `127.0.0.1` only, and its password is printed in its README. Its checks are real all the same, because the tests of QADaddy run against them.
+
+- The routes under `/api/auth` are those of Better Auth. Every other route under `/api`, and the Server Action, checks on the server who is asking.
+- It also checks that the record belongs to that user or was shared with them. Knowing an id is not permission.
+- When a check fails or cannot run, access is refused.
+- A change that relies on the session cookie needs the CSRF token of that session, or must come from the site's own origin.
+- Passwords and sessions are left to Better Auth. Random values that protect something come from a secure generator.
+- Queries use parameters.
+
+## What counts as a finding
+
+A finding names the place in the code, who can attack, what they send, what they gain, and why the existing checks do not stop it. A secret is reported by place and kind, never by its value.
+
+| Severity | Meaning |
+| --- | --- |
+| Critical | A recording, a recorded page or the answer of a server runs code of its own on the user's computer or in their workflow. A working secret is in the repository or in the npm package. |
+| High | A secret of the user lands in a file or output that should hold none, or is sent to a site that it does not belong to. |
+| Medium | A real weakness that needs unusual conditions or has a small effect, such as a hole in the demo site. |
+
+Finding nothing is a valid result.
+
+## Not a finding
+
+- The password of the demo site, and passwords, cookies and tokens in tests and in the recordings under `extension/test/`. They open nothing real.
+- Secrets in a script or file that was made with **Redact secrets** off. The user chose that.
+- A gap that `docs/limits.md` or `extension/README.md` already names, unless the change makes it larger.
+- `qadaddy run` starts the Playwright of the user's own project, with the options after `--`. That is its purpose.
+- `Math.random()` where nothing depends on it for security.
+- A missing limit, header or extra layer without a way to use it in an attack.
+- An old dependency whose weak part this project does not use.
+
+## This project
+
+Worth protecting are the password, cookies and tokens in a recording, and the computer and workflow of the person who runs the scripts. An attacker can be the recorded site, a server that answers, or anyone who hands over a recording.
+
+- **Recorded text is never code.** It goes into scripts, comments and test titles that the user runs, and the file name of a recording goes into a workflow. Safe way: the helper for that place, such as `JSON.stringify`, `shellQuote` or `inComment`, and a test with quotes, `${` and line ends.
+- **A secret that QADaddy finds is not in what it writes.** With **Redact secrets** on, from the command line, and in the load test for k6, a script reads it from the environment. In a saved file a stand-in takes its place. The messages of the tool do not show it either. A password field is never read, also with **Redact secrets** off. Safe way: the same rules for all outputs, in `headers.ts`, `redact.ts` and `redact-text.ts` of `extension/lib/`, and a test that looks for the value in the whole output.
+- **A script sends only variables that were meant for it.** Field names in a recording become names of variables, and the computer or workflow also holds others, such as `GITHUB_TOKEN`. Safe way: each name begins with `QADADDY_`. Only `BASE_URL` and its numbered ones do not.
+
+---
+
+Parts of these rules are reworked from [ECC](https://github.com/affaan-m/ECC), MIT License, Copyright (c) 2026 Affaan Mustafa.

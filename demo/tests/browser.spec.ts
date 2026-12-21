@@ -5,7 +5,7 @@
 // Run alone:   node --test tests/browser.spec.ts
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, before, after } from "node:test";
@@ -21,6 +21,7 @@ import {
   parse,
   recordOf,
   there,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import { play, projectIn } from "./browser-project.ts";
 import { stepsOf, actionsIn } from "./browser-shared.ts";
@@ -69,13 +70,12 @@ before(async () => {
   ]);
 });
 
-after(async () => {
-  await browser?.close();
-  await Promise.all([app?.stop(), extension?.stop()]);
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await browser?.close();
+    await Promise.all([app?.stop(), extension?.stop()]);
+  })
+);
 
 const withPage = (
   address: string,

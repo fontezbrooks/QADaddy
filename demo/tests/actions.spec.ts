@@ -4,7 +4,7 @@
 // from the build's manifest; a recorded id would be wrong after the next build.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test, before, after } from "node:test";
@@ -17,6 +17,7 @@ import {
   recordOf,
   stringOf as textOf,
   fieldOf,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import { itemOf } from "./reading.ts";
 import type { Item } from "./reading.ts";
@@ -179,10 +180,7 @@ before(async () => {
   owner = await signUp("olivia@example.com");
 });
 
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 test("the owner renames a room with the Server Action, and the JSON API then returns the new name", async () => {
   const room = await createRoom(owner);

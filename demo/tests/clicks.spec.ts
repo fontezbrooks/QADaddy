@@ -3,7 +3,7 @@
 // Run alone:   node --test tests/clicks.spec.ts
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, before, after } from "node:test";
@@ -12,7 +12,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import type { Browser } from "playwright-core";
 
-import { get, itemAt, there, fieldOf } from "../../extension/test/helpers.ts";
+import {
+  get,
+  itemAt,
+  there,
+  fieldOf,
+  removeAfter,
+} from "../../extension/test/helpers.ts";
 import * as clicksPage from "./clicks-page.ts";
 import { create, signIn, smallSite, until } from "./clicks-page.ts";
 import { SETTLE_MS, PAGES, savedActions } from "./clicks-shared.ts";
@@ -54,18 +60,17 @@ before(async () => {
   ]);
 });
 
-after(async () => {
-  await browser?.close();
-  await Promise.all([
-    app?.stop(),
-    site?.stop(),
-    elsewhere?.stop(),
-    extension?.stop(),
-  ]);
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await browser?.close();
+    await Promise.all([
+      app?.stop(),
+      site?.stop(),
+      elsewhere?.stop(),
+      extension?.stop(),
+    ]);
+  })
+);
 
 const withPage = (
   address: string,

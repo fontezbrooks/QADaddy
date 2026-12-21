@@ -9,7 +9,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -26,6 +25,7 @@ import {
   stringOf as textOf,
   there,
   fieldOf,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import { brokenSite } from "./proxy.ts";
 import type { Fault } from "./proxy.ts";
@@ -65,10 +65,7 @@ before(async () => {
   }
 });
 
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 /** The recording with a `GET` of `path` after the call that `isBefore` finds, sent with the same cookie. `path` gets the address of that call. */
 const withRead = (

@@ -13,7 +13,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -41,6 +40,7 @@ import {
   responseId,
   stringOf as textOf,
   there,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import { NODE_MODULES, CONFIG, play } from "./playwright-shared.ts";
 import type { Project, Values } from "./playwright-shared.ts";
@@ -73,11 +73,12 @@ before(async () => {
   });
 });
 
-after(async () => {
-  await app?.stop();
-  await rotating?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await app?.stop();
+    await rotating?.stop();
+  })
+);
 
 /** A new Playwright project that holds the test made from `steps`. */
 const makeProject = (

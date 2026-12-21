@@ -3,7 +3,7 @@
 //   node --test tests/visual.spec.ts
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 
-import { there } from "../../extension/test/helpers.ts";
+import { there, removeAfter } from "../../extension/test/helpers.ts";
 import { PASSWORD, create, signIn, until, withPage } from "./clicks-page.ts";
 import { executablePath, serveExtension, skip } from "./panel-page.ts";
 import { build, start } from "./site.ts";
@@ -47,13 +47,12 @@ before(async () => {
     chromium.launch({ executablePath }),
   ]);
 });
-after(async () => {
-  await browser?.close();
-  await extension?.stop();
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await browser?.close();
+    await extension?.stop();
+  })
+);
 
 /** What the panel saves of a sign-in on `site` and of `use` after it. */
 const record = async (

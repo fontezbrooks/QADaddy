@@ -3,7 +3,7 @@
 //   node --test tests/accessibility.spec.ts
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 
-import { there } from "../../extension/test/helpers.ts";
+import { there, removeAfter } from "../../extension/test/helpers.ts";
 import {
   ACCEPT,
   check,
@@ -53,13 +53,12 @@ before(async () => {
     chromium.launch({ executablePath }),
   ]);
 });
-after(async () => {
-  await browser?.close();
-  await extension?.stop();
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await browser?.close();
+    await extension?.stop();
+  })
+);
 
 const makeRoom = async (page: Page): Promise<void> => {
   await create(page, "Lobby clock", "Create asset");

@@ -3,7 +3,7 @@
 // Run alone:   node --test tests/browser-rows.spec.ts
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, before, after } from "node:test";
@@ -13,7 +13,13 @@ import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 
 import { browserTest, fromHar } from "../../extension/lib/recording.ts";
-import { get, listOf, parse, fieldOf } from "../../extension/test/helpers.ts";
+import {
+  get,
+  listOf,
+  parse,
+  fieldOf,
+  removeAfter,
+} from "../../extension/test/helpers.ts";
 import {
   SPEEDS,
   html,
@@ -49,13 +55,12 @@ before(async () => {
   ]);
 });
 
-after(async () => {
-  await browser?.close();
-  await extension?.stop();
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await browser?.close();
+    await extension?.stop();
+  })
+);
 
 const withPage = (
   address: string,

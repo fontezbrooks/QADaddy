@@ -1,7 +1,7 @@
 // The API of the built site: sharing a room, and what is kept in the SQLite file.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test, before, after } from "node:test";
@@ -10,6 +10,7 @@ import {
   get,
   stringOf as textOf,
   fieldOf,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import {
   UNKNOWN_ID,
@@ -45,10 +46,7 @@ before(async () => {
   api = await clientFor(app.base, cookie);
 });
 
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 const createAsset = async (
   body: object = CLOCK,

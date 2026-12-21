@@ -1,7 +1,7 @@
 // The API of the built site: API keys.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test, before, after } from "node:test";
@@ -10,6 +10,7 @@ import {
   get,
   stringOf as textOf,
   fieldOf,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import {
   errorOf,
@@ -44,10 +45,7 @@ before(async () => {
   api = await clientFor(app.base, cookie);
 });
 
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 const createAsset = async (
   body: object = CLOCK,

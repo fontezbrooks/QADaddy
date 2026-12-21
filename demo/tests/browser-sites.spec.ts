@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -17,7 +16,13 @@ import { chromium } from "playwright-core";
 import type { Browser, Locator } from "playwright-core";
 
 import type { Locator as Written } from "../../extension/lib/types.ts";
-import { get, parse, there, fieldOf } from "../../extension/test/helpers.ts";
+import {
+  get,
+  parse,
+  there,
+  fieldOf,
+  removeAfter,
+} from "../../extension/test/helpers.ts";
 import {
   at,
   entry,
@@ -76,13 +81,12 @@ before(async () => {
   ]);
 });
 
-after(async () => {
-  await browser?.close();
-  await Promise.all([app?.stop(), extension?.stop()]);
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await browser?.close();
+    await Promise.all([app?.stop(), extension?.stop()]);
+  })
+);
 
 const withPage = (
   address: string,

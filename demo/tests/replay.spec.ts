@@ -21,7 +21,7 @@
 //   node --test tests/replay.spec.ts
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test, before, after } from "node:test";
@@ -40,6 +40,7 @@ import {
   stringOf as textOf,
   there,
   fieldOf,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import { itemsOf, ranOf } from "./reading.ts";
 import type { Item } from "./reading.ts";
@@ -78,10 +79,7 @@ before(async () => {
   });
 });
 
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 /** Signs the demo user in and returns the session as a Cookie header value. */
 const signIn = async (): Promise<string> => {

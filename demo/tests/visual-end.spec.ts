@@ -4,7 +4,7 @@
 //   node --test tests/visual-end.spec.ts
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -14,6 +14,7 @@ import { chromium } from "playwright-core";
 import type { Browser, JSHandle, Page } from "playwright-core";
 
 import { PICTURES } from "../../extension/lib/browser-pictures.ts";
+import { removeAfter } from "../../extension/test/helpers.ts";
 import { executablePath, skip } from "./panel-page.ts";
 
 const SECRET = "plain words";
@@ -46,10 +47,7 @@ before(async () => {
   helper = await import(pathToFileURL(file).href);
   browser = await chromium.launch({ executablePath });
 });
-after(async () => {
-  await browser?.close();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => browser?.close()));
 
 const PAGE = `<!doctype html><p id="room">Room of ${SECRET}</p><p id="late">-</p><iframe srcdoc="<p>Frame of ${SECRET}</p>"></iframe>`;
 const textsOf = (page: Page): Promise<(string | null)[]> =>

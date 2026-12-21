@@ -11,7 +11,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -21,6 +20,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { NO_YAML, filledIn, runStepOf } from "../../cli/test/actions.ts";
+import { removeAfter } from "../../extension/test/helpers.ts";
 import { recordSession } from "./clean-up-recording.ts";
 import { ranOf } from "./reading.ts";
 import { DEMO_USER, cleanEnv, run } from "./replay-shared.ts";
@@ -44,10 +44,7 @@ before(async () => {
   }
   app = await start(path.join(dir, "app.db"), { AUTH_RATE_LIMIT: "off" });
 });
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 /** A repository with the recording, Playwright and the tool in it, so that npx finds both without the network. */
 const makeRepository = (recording: string): string => {

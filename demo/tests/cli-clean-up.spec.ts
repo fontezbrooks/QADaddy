@@ -5,19 +5,13 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { get, stringOf } from "../../extension/test/helpers.ts";
+import { get, stringOf, removeAfter } from "../../extension/test/helpers.ts";
 import { auth, makeClient } from "./api-client.ts";
 import { ROOM_NAME, recordSession } from "./clean-up-recording.ts";
 import { itemsOf, ranOf } from "./reading.ts";
@@ -80,12 +74,13 @@ before(async () => {
     assert.equal(status, 201);
   }
 });
-after(async () => {
-  for (const app of apps) {
-    await app.stop();
-  }
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() =>
+  removeAfter(dir, async () => {
+    for (const app of apps) {
+      await app.stop();
+    }
+  })
+);
 
 /** A project of its own with the recording in it. */
 const projectWith = (recording: string): string => {

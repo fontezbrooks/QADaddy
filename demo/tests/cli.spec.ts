@@ -13,7 +13,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -34,6 +33,7 @@ import {
   there,
   listening,
   closeServer,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import { changedSite, filesUnder, listen } from "./proxy.ts";
 import { build, start } from "./site.ts";
@@ -71,10 +71,7 @@ before(async () => {
   app = await start(path.join(dir, "cli.db"), { AUTH_RATE_LIMIT: "off" });
 });
 
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 const recorded = (chain: string): string =>
   readFileSync(

@@ -7,7 +7,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -20,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import type { Browser } from "playwright-core";
 
-import { there } from "../../extension/test/helpers.ts";
+import { there, removeAfter } from "../../extension/test/helpers.ts";
 import { PASSWORD, create, signIn, until, withPage } from "./clicks-page.ts";
 import { executablePath, serveExtension, skip } from "./panel-page.ts";
 import { NODE_MODULES, run } from "./playwright-shared.ts";
@@ -105,14 +104,13 @@ before(async () => {
   isDead = true;
 });
 
-after(async () => {
-  await browser?.close();
-  await Promise.all([site?.stop(), extension?.stop()]);
-  await app?.stop();
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await browser?.close();
+    await Promise.all([site?.stop(), extension?.stop()]);
+    await app?.stop();
+  })
+);
 
 /** The test in docs/outputs.md, for the address of the demo site. `more` happens on the page before its last check. */
 const testInDocs = (more: string): string => {

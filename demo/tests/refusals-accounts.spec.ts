@@ -2,13 +2,7 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, before, after } from "node:test";
@@ -20,6 +14,7 @@ import {
   parse,
   stringOf as textOf,
   fieldOf,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import { brokenSite, listen } from "./proxy.ts";
 import { ranOf } from "./reading.ts";
@@ -59,10 +54,7 @@ before(async () => {
   }
 });
 
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 /** A project with Playwright and these recordings, as the panel saves them. */
 const makeProject = (recordings: Record<string, Recording>): string => {

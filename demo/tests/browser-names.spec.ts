@@ -1,7 +1,7 @@
 // The browser test, run by the real Playwright, where several calls have one name.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, before, after } from "node:test";
@@ -17,6 +17,7 @@ import {
   parse,
   stringOf as textOf,
   fieldOf,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import {
   html,
@@ -52,13 +53,12 @@ before(async () => {
   ]);
 });
 
-after(async () => {
-  await browser?.close();
-  await extension?.stop();
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await browser?.close();
+    await extension?.stop();
+  })
+);
 
 const withPage = (
   address: string,

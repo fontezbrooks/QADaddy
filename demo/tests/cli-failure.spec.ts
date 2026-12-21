@@ -10,7 +10,6 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -22,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 import { ownCertificate } from "../../cli/test/certificate.ts";
-import { get, recordOf } from "../../extension/test/helpers.ts";
+import { get, recordOf, removeAfter } from "../../extension/test/helpers.ts";
 import { recordSession } from "./clean-up-recording.ts";
 import { changedSite } from "./proxy.ts";
 import type { Call, Proxy } from "./proxy.ts";
@@ -55,10 +54,7 @@ before(async () => {
   recording = await recordSession(app.base, DEMO_USER);
   oldRecording = await recordSession(app.base, DEMO_USER, { isBroken: true });
 });
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 interface Played {
   code: unknown;

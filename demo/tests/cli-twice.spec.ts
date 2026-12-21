@@ -10,7 +10,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -28,6 +27,7 @@ import {
   get,
   harEntry,
   itemAt,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import { PASSWORD, auth, clientFor, signUp } from "./api-client.ts";
 import { filesUnder, listen } from "./proxy.ts";
@@ -60,10 +60,7 @@ before(async () => {
   }
   app = await start(path.join(dir, "twice.db"), { AUTH_RATE_LIMIT: "off" });
 });
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 const saved = (entries: Entry[]): string =>
   toHar({ ...fromHar('{"log":{"entries":[]}}'), entries }, { version: "0.1.0" })

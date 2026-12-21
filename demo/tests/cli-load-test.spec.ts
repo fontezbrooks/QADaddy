@@ -4,13 +4,13 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { get } from "../../extension/test/helpers.ts";
+import { get, removeAfter } from "../../extension/test/helpers.ts";
 import { auth, makeClient } from "./api-client.ts";
 import { recordSession } from "./clean-up-recording.ts";
 import { itemsOf, ranOf } from "./reading.ts";
@@ -53,12 +53,7 @@ before(async () => {
     AUTH_ROTATE_SESSION: "on",
   });
 });
-after(async () => {
-  await app?.stop();
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 /** How many rooms and assets the demo user has. */
 const countRecords = async (): Promise<number> => {

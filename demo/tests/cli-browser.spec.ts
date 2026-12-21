@@ -13,7 +13,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -26,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import type { Browser, Locator, Page } from "playwright-core";
 
-import { get, there } from "../../extension/test/helpers.ts";
+import { get, there, removeAfter } from "../../extension/test/helpers.ts";
 import * as clicksPage from "./clicks-page.ts";
 import { executablePath, serveExtension, skip } from "./panel-page.ts";
 import { filesUnder, listen } from "./proxy.ts";
@@ -71,13 +70,12 @@ before(async () => {
   ]);
 });
 
-after(async () => {
-  await browser?.close();
-  await Promise.all([app?.stop(), extension?.stop()]);
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await browser?.close();
+    await Promise.all([app?.stop(), extension?.stop()]);
+  })
+);
 
 /** What the panel saves of `use` on the demo site, which begins at the sign-in. */
 const record = async (

@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import type { Server } from "node:net";
 
 import { toSteps } from "../lib/har.ts";
@@ -118,6 +118,20 @@ export const closeServer = async (
   server.close();
   server.closeAllConnections();
   await closed;
+};
+
+/** Runs `close`, such as stopping the servers of a test, then deletes its folder `dir`, also when `close` throws. */
+export const removeAfter = async (
+  dir: string | undefined,
+  close: () => unknown
+): Promise<void> => {
+  try {
+    await close();
+  } finally {
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
 };
 
 /** The port of a server that listens on one. */

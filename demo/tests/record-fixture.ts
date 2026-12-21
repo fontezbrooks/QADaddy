@@ -25,7 +25,7 @@
 // A browser window opens: an extension's DevTools page does not load in headless mode.
 
 import { once } from "node:events";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -42,6 +42,7 @@ import {
   parse,
   stringOf as textOf,
   there,
+  removeAfter,
 } from "../../extension/test/helpers.ts";
 import { itemsOf } from "./reading.ts";
 import { freePort, start } from "./site.ts";
@@ -372,8 +373,7 @@ const record = async (
     await endAccess(context, base, key);
     return entries;
   } finally {
-    await context.close();
-    rmSync(profile, { recursive: true, force: true });
+    await removeAfter(profile, () => context.close());
   }
 };
 
@@ -406,6 +406,5 @@ try {
     `Wrote ${entries.length} entries to ${FIXTURE}. Check them with "npm test" at the repo root.`
   );
 } finally {
-  await app.stop();
-  rmSync(dir, { recursive: true, force: true });
+  await removeAfter(dir, () => app.stop());
 }

@@ -3,12 +3,12 @@
 // session cookie, and every asset and room belongs to the user who made it.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test, before, after } from "node:test";
 
-import { get, fieldOf } from "../../extension/test/helpers.ts";
+import { get, fieldOf, removeAfter } from "../../extension/test/helpers.ts";
 import {
   PASSWORD,
   UNKNOWN_ID,
@@ -48,10 +48,7 @@ before(async () => {
   api = await clientFor(app.base, cookie);
 });
 
-after(async () => {
-  await app?.stop();
-  rmSync(dir, { recursive: true, force: true });
-});
+after(() => removeAfter(dir, () => app?.stop()));
 
 const createAsset = async (
   body: object = CLOCK,

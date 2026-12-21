@@ -1,7 +1,7 @@
 // The page of the demo site in a browser: what it asks the API, and in which order. The recordings are made from it.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { after, before, test } from "node:test";
@@ -9,6 +9,7 @@ import { after, before, test } from "node:test";
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 
+import { removeAfter } from "../../extension/test/helpers.ts";
 import { create, signIn } from "./clicks-page.ts";
 import { executablePath, shownText, skip } from "./panel-page.ts";
 import { build, start } from "./site.ts";
@@ -32,13 +33,12 @@ before(async () => {
   ]);
 });
 
-after(async () => {
-  await browser?.close();
-  await app?.stop();
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+after(() =>
+  removeAfter(dir, async () => {
+    await browser?.close();
+    await app?.stop();
+  })
+);
 
 /** The API calls of `page` from now on: "> POST /api/rooms" when one is sent, "< POST /api/rooms" when its answer is there. */
 const callsOf = (page: Page): string[] => {

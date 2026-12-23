@@ -56,6 +56,12 @@ const BLOCKED_CHAIN = [
   entry("GET", "/api/things/thing-4f9a2c7e11", {}, 3),
 ];
 
+// The time of a panel whose clock stands still, and how far it may move before it stops.
+const CLOCK_START = Date.parse("2026-12-14T18:01:00.000Z");
+const MINUTE = 60_000;
+// Longer than any timer of the panel after Stop: it draws calls that came in a burst 100 ms later (RENDER_DELAY_MS).
+const SECOND = 1000;
+
 let extension: Site;
 let browser: Browser;
 
@@ -72,11 +78,23 @@ after(async () => {
   await extension?.stop();
 });
 
-/** Opens the panel, records `entries` as the extension would receive them, and stops. */
-const record = async (entries: Entry[]): Promise<Page> => {
+/**
+ * Opens the panel, records `entries` as the extension would receive them, and stops. With `isTimeStopped`, the panel's
+ * time stands still once it is open, and its timers fire only through `page.clock`.
+ */
+const record = async (
+  entries: Entry[],
+  { isTimeStopped = false } = {}
+): Promise<Page> => {
   const page = await browser.newPage();
   await page.addInitScript(FAKE_CHROME);
+  if (isTimeStopped) {
+    await page.clock.install({ time: CLOCK_START });
+  }
   await page.goto(`${extension.base}/panel.html`);
+  if (isTimeStopped) {
+    await page.clock.pauseAt(CLOCK_START + MINUTE);
+  }
   await page.click("#toggle");
   await page.evaluate((recorded) => {
     for (const item of recorded) {
@@ -135,6 +153,34 @@ test(
       assert.match(
         await page.locator("#output").inputValue(),
         /\/\/ 13\. Left out: POST \/ \(Next\.js Server Action/u
+      );
+    } finally {
+      await page.close();
+    }
+  }
+);
+
+test(
+  "after Stop the list is drawn once, so a step that is found when Save is enabled stays in the page",
+  { skip },
+  async () => {
+    const page = await record(
+      entriesIn(readFileSync(FIXTURE, "utf-8"), FIXTURE),
+      { isTimeStopped: true }
+    );
+    try {
+      await page.locator("#save:enabled").waitFor();
+      const struck = await page
+        .locator("#steps li.left-out s")
+        .first()
+        .elementHandle();
+
+      await page.clock.runFor(SECOND);
+
+      assert.equal(
+        await struck?.evaluate((node) => node.isConnected),
+        true,
+        "the list was drawn again after Save was enabled"
       );
     } finally {
       await page.close();

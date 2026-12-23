@@ -143,12 +143,14 @@ const setState = (patch: Partial<State>): void => {
 };
 
 // Calls arrive in bursts, and each render goes through the whole recording: one render serves a burst.
+// Every render takes the place of one that is waiting, so nothing draws the list again after Stop has drawn it.
 let pendingRender: ReturnType<typeof setTimeout> | null = null;
 const renderSoon = (): void => {
-  pendingRender ??= setTimeout(() => {
-    pendingRender = null;
-    render();
-  }, RENDER_DELAY_MS);
+  pendingRender ??= setTimeout(render, RENDER_DELAY_MS);
+};
+const dropPendingRender = (): void => {
+  clearTimeout(pendingRender ?? undefined);
+  pendingRender = null;
 };
 
 // ---------- recording ----------
@@ -540,6 +542,7 @@ const actionItem = (
 };
 
 const render = (): void => {
+  dropPendingRender();
   const { origins, invalid } = parseOrigins(ui.origins.value);
   const recording = currentRecording();
   const chain = chainOf(recording);

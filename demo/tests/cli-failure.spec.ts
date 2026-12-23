@@ -160,28 +160,38 @@ const playWith = async (
   }
 };
 
-test("a run that passes writes no file and prints the same as Playwright without the listener", async () => {
-  const { code, stdout, stderr, files, cwd } = await play(app.base);
+// Playwright prints with another reporter when CI is set, so both runs get the same CI: once without it, and once with it.
+for (const [when, ci] of [
+  ["without CI", undefined],
+  ["with CI set", "1"],
+] as const) {
+  test(`a run that passes writes no file and prints the same as Playwright without the listener, ${when}`, async () => {
+    const env = { CI: ci };
+    const { code, stdout, stderr, files, cwd } = await play(app.base, { env });
 
-  assert.equal(code, 0, stdout);
-  assert.deepEqual([files, stderr], [{}, ""]);
-  const alone = await ranOf(
-    run(
-      process.execPath,
-      [
-        path.join(NODE_MODULES, "@playwright/test/cli.js"),
-        "test",
-        "--config",
-        ".qadaddy/playwright.config.mjs",
-      ],
-      { cwd, env: { ...cleanEnv, ...PASSWORD_ONLY, BASE_URL: app.base } }
-    )
-  );
-  assert.equal(
-    stdout.replaceAll(TIMES, ""),
-    alone.stdout.replaceAll(TIMES, "")
-  );
-});
+    assert.equal(code, 0, stdout);
+    assert.deepEqual([files, stderr], [{}, ""]);
+    const alone = await ranOf(
+      run(
+        process.execPath,
+        [
+          path.join(NODE_MODULES, "@playwright/test/cli.js"),
+          "test",
+          "--config",
+          ".qadaddy/playwright.config.mjs",
+        ],
+        {
+          cwd,
+          env: { ...cleanEnv, ...PASSWORD_ONLY, BASE_URL: app.base, ...env },
+        }
+      )
+    );
+    assert.equal(
+      stdout.replaceAll(TIMES, ""),
+      alone.stdout.replaceAll(TIMES, "")
+    );
+  });
+}
 
 test("another status: the step, both statuses and the fields of both answers", async () => {
   const text = await playWith(isLink, json(200, { data: { linked: true } }));

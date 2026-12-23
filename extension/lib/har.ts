@@ -121,6 +121,13 @@ export const isApiEntry = (
   );
 };
 
+/** True for the load of a page: a GET of a document. A document sent by POST is a form, which can be a sign-in. */
+export const isPageLoad = (entry: unknown): entry is Entry =>
+  isEntry(entry) &&
+  entry._resourceType === "document" &&
+  entry.request.method.toUpperCase() === "GET" &&
+  /^https?:/iu.test(entry.request.url);
+
 /** When a call was sent, in ms. 0 when the entry does not say. */
 export const startedAt = (entry: Entry): number => {
   const time = Date.parse(entry.startedDateTime ?? "");
@@ -130,6 +137,29 @@ export const startedAt = (entry: Entry): number => {
 /** When a call had its whole answer, in ms. */
 export const endOf = (entry: Entry): number =>
   startedAt(entry) + (entry.time ?? 0);
+
+/**
+ * The entries of the page that is open now, from Chrome's log of it (getHAR()), that had their whole answer before `at`: the calls a page
+ * makes while it loads come before anybody can press Start. One that ended later is left to the listener, which gets it then. Nothing
+ * when the log does not say which page an entry belongs to.
+ */
+export const loadedBefore = (log: unknown, at: number): Entry[] => {
+  const pages = isObject(log) && Array.isArray(log.pages) ? log.pages : [];
+  const entries =
+    isObject(log) && Array.isArray(log.entries) ? log.entries : [];
+  const last: unknown = pages.at(-1);
+  const page = isObject(last) ? last.id : undefined;
+  if (typeof page !== "string") {
+    return [];
+  }
+  return entries.filter(
+    (entry): entry is Entry =>
+      isEntry(entry) &&
+      entry.pageref === page &&
+      (entry.response?.status ?? 0) > 0 &&
+      endOf(entry) < at
+  );
+};
 
 /** The entries that become steps, in the order they were sent. */
 export const selectEntries = (
@@ -291,6 +321,52 @@ const cookieNames = (entry: Entry): { set: string[]; ended: string[] } => {
   return { set, ended: names(false).filter((name) => !set.includes(name)) };
 };
 
+const COOKIE_HEADER = /^cookie$/iu;
+
+/** The names of the cookies a request sent. */
+const sentCookies = (entry: Entry): string[] =>
+  (entry.request.headers ?? [])
+    .filter(({ name }) => COOKIE_HEADER.test(name))
+    .flatMap(({ value }) => value.split(";"))
+    .map((pair) => expected(pair.split("=")[0], "a name").trim());
+
+// What a saved file says of the cookies that the site handed out. Anything else than a list of texts says nothing.
+const savedPageCookies = ({ _pageCookies }: Entry): string[] =>
+  Array.isArray(_pageCookies) &&
+  _pageCookies.every((name) => typeof name === "string")
+    ? _pageCookies
+    : [];
+
+/**
+ * For each of `kept`, the names of the cookies that the site handed to anyone who loaded a page of its origin before the call: a page
+ * load of `entries` set them, and had not sent them. One that the browser sent along already is older than the recording.
+ */
+export const pageCookiesOf = (
+  entries: unknown[],
+  kept: Entry[]
+): string[][] => {
+  const loads = entries.filter(isPageLoad).map((load) => ({
+    origin: originOf(load.request.url),
+    at: startedAt(load),
+    names: cookieNames(load).set.filter(
+      (name) => !sentCookies(load).includes(name)
+    ),
+  }));
+  return kept.map((entry) => {
+    const origin = originOf(entry.request.url);
+    const handedOut = loads
+      .filter((load) => load.origin === origin && load.at <= startedAt(entry))
+      .flatMap(({ names }) => names);
+    return [...new Set(handedOut)];
+  });
+};
+
+/** `step` with the cookies that the site handed out before it, see Step.pageCookies. */
+export const withPageCookies = (step: Step, names: string[]): Step => {
+  const all = [...new Set([...(step.pageCookies ?? []), ...names])];
+  return all.length === 0 ? step : { ...step, pageCookies: all };
+};
+
 // Statuses whose response has no body. 0 is a call that got no response.
 const NO_BODY_STATUSES = new Set([0, 204, 205, 304]);
 
@@ -302,6 +378,7 @@ export const entryToStep = (entry: unknown): Step => {
   const { request, response } = entry;
   const status = response?.status ?? 0;
   const { set, ended } = cookieNames(entry);
+  const handedOut = savedPageCookies(entry);
   return {
     method: request.method.toUpperCase(),
     url: request.url,
@@ -318,9 +395,18 @@ export const entryToStep = (entry: unknown): Step => {
       request.method.toUpperCase() !== "HEAD",
     setCookies: set,
     ...(ended.length === 0 ? {} : { endedCookies: ended }),
+    ...(handedOut.length === 0 ? {} : { pageCookies: handedOut }),
     leftOut: leftOutReason(entry),
   };
 };
 
-export const toSteps = (entries: unknown[], origins: string[] = []): Step[] =>
-  selectEntries(entries, origins).map(entryToStep);
+export const toSteps = (entries: unknown[], origins: string[] = []): Step[] => {
+  const kept = selectEntries(entries, origins);
+  const handedOut = pageCookiesOf(entries, kept);
+  return kept.map((entry, index) =>
+    withPageCookies(
+      entryToStep(entry),
+      expected(handedOut[index], "the cookies before a call")
+    )
+  );
+};

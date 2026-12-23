@@ -8,7 +8,12 @@ import {
   leaves,
   parseJson,
 } from "./correlate.ts";
-import { isSecretWhateverValue, isSendable, ruleOf } from "./headers.ts";
+import {
+  isSecretWhateverValue,
+  isSendable,
+  isSignInCookie,
+  ruleOf,
+} from "./headers.ts";
 import {
   PREFIX,
   PASSWORD_FIELD,
@@ -217,6 +222,42 @@ const lostCookieSetter = (steps: ReplayedStep[]): number =>
 
 type CookieMode = "jar" | "variable";
 
+// The mode by what the responses of an origin set, see cookieModes(). undefined when no cookie was sent or set.
+const serverMode = (own: ReplayedStep[]): CookieMode | undefined => {
+  const fromServer = new Set(own.flatMap((step) => step.setCookies));
+  if (fromServer.size === 0) {
+    return own.some((step) => sentCookies(step).length > 0)
+      ? "variable"
+      : undefined;
+  }
+  const isOlder = own.some((step, index) => {
+    const setBefore = new Set(
+      own.slice(0, index).flatMap((earlier) => earlier.setCookies)
+    );
+    return sentCookies(step).some(
+      (name) => fromServer.has(name) && !setBefore.has(name)
+    );
+  });
+  return isOlder ? "variable" : "jar";
+};
+
+// True when a step sends a cookie that the site handed out on the load of its page, and each cookie that can say who is signed in was
+// handed out so or set by an earlier response.
+const isHandedOut = (own: ReplayedStep[]): boolean =>
+  own.some(({ pageCookies = [] }) => pageCookies.length > 0) &&
+  own.every((step, index) => {
+    const { pageCookies = [] } = step;
+    const setBefore = new Set(
+      own.slice(0, index).flatMap((earlier) => earlier.setCookies)
+    );
+    return sentCookies(step).every(
+      (name) =>
+        !isSignInCookie(name) ||
+        pageCookies.includes(name) ||
+        setBefore.has(name)
+    );
+  });
+
 /**
  * How each origin's cookies are replayed, as a Map of origin -> 'jar' or 'variable':
  * - 'jar': a response set the session's cookies during the recording, so the script keeps what the server sets.
@@ -225,6 +266,8 @@ type CookieMode = "jar" | "variable";
  *   the first response set it: the session is older than the recording.
  *   And when a step needs a cookie that only a left-out step set: a jar would never hold it.
  * A cookie no response ever sets (set by the page's own JavaScript) decides nothing, and is not replayed by a jar.
+ * 'variable' becomes 'jar' when the site handed its session cookie to anyone who loaded its page (Step.pageCookies) and every other
+ * cookie that can say who is signed in was set by an earlier response: the replay then gets a new session from the server.
  */
 const cookieModes = (steps: ReplayedStep[]): Map<string, CookieMode> => {
   const origins = [...new Set(steps.map(originOf))];
@@ -234,21 +277,11 @@ const cookieModes = (steps: ReplayedStep[]): Map<string, CookieMode> => {
       if (lostCookieSetter(own) !== -1) {
         return [[origin, "variable"]];
       }
-      const fromServer = new Set(own.flatMap((step) => step.setCookies));
-      if (fromServer.size === 0) {
-        return own.some((step) => sentCookies(step).length > 0)
-          ? [[origin, "variable"]]
-          : [];
+      const mode = serverMode(own);
+      if (mode === undefined) {
+        return [];
       }
-      const isOlder = own.some((step, index) => {
-        const setBefore = new Set(
-          own.slice(0, index).flatMap((earlier) => earlier.setCookies)
-        );
-        return sentCookies(step).some(
-          (name) => fromServer.has(name) && !setBefore.has(name)
-        );
-      });
-      return [[origin, isOlder ? "variable" : "jar"]];
+      return [[origin, mode === "variable" && isHandedOut(own) ? "jar" : mode]];
     })
   );
 };

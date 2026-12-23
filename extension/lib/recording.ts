@@ -19,7 +19,13 @@ import { cleanUpCalls } from "./clean-up.ts";
 import type { CleanUpCall } from "./clean-up.ts";
 import { generateBash, generateTypeScript } from "./codegen.ts";
 import { correlate, expected, isObject } from "./correlate.ts";
-import { entryToStep, originOf, selectEntries } from "./har.ts";
+import {
+  entryToStep,
+  originOf,
+  pageCookiesOf,
+  selectEntries,
+  withPageCookies,
+} from "./har.ts";
 import { generateK6 } from "./k6.ts";
 import { generateMocks } from "./mocks.ts";
 import type { Mocks } from "./mocks.ts";
@@ -83,7 +89,13 @@ export const chainOf = ({
   untickedLinks,
 }: Pick<Recording, "entries" | "origins" | "untickedLinks">): Chain => {
   const kept = selectEntries(entries, origins);
-  const steps = kept.map(entryToStep);
+  const handedOut = pageCookiesOf(entries, kept);
+  const steps = kept.map((entry, index) =>
+    withPageCookies(
+      entryToStep(entry),
+      expected(handedOut[index], "the cookies before a call")
+    )
+  );
   const { links, unlinked } = correlate(steps);
   return {
     kept,
@@ -220,6 +232,13 @@ const savedEntry = (entry: Entry): SavedEntry => {
   };
 };
 
+// The loads of pages are not saved, so each call keeps the names of the cookies that they handed out before it.
+const withHandedOut = (
+  entry: SavedEntry,
+  { pageCookies = [] }: Step
+): SavedEntry =>
+  pageCookies.length === 0 ? entry : { ...entry, _pageCookies: pageCookies };
+
 const withQueryString = (entry: SavedEntry): SavedEntry => ({
   ...entry,
   request: {
@@ -254,7 +273,12 @@ const savedParts = (
   secrets: Map<string | number, Secret>;
 } => {
   const { kept, steps, activeLinks } = chainOf(recording);
-  const entries = kept.map(savedEntry);
+  const entries = kept.map((entry, index) =>
+    withHandedOut(
+      savedEntry(entry),
+      expected(steps[index], "the step of a call")
+    )
+  );
   const named = withVariables(recording.actions ?? [], steps, activeLinks);
   const actions = withRows(named, steps, kept).map(savedAction);
   // A file that was cleaned before is written as it is. It can still hold what a script needs.

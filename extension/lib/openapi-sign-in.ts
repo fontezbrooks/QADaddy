@@ -1,8 +1,13 @@
 // Pure: the kinds of sign-in that recorded calls had, and what they prove for the description of an API (openapi.ts). A call that worked without
 // one is open. A call that was refused without one and worked with one needs it. Anything else proves nothing, and is said in words.
 
-import { isContentHeader, isSecretHeaderName, ruleOf } from "./headers.ts";
-import { compare, isCsrf, isSignInHeader } from "./openapi-calls.ts";
+import {
+  isContentHeader,
+  isSecretHeaderName,
+  isSignInCookie,
+  ruleOf,
+} from "./headers.ts";
+import { compare, isSignInHeader } from "./openapi-calls.ts";
 import type { Call } from "./openapi-calls.ts";
 import { isValueName } from "./openapi-schema.ts";
 import type { NamedValue, Step } from "./types.ts";
@@ -29,15 +34,20 @@ const COOKIE = /^cookie$/iu;
 const AUTHORIZATION = /^authorization$/iu;
 // The token is not looked at: what stands in its place can have a space.
 const HTTP_SCHEME = /^(?<scheme>basic|bearer)(?:\s|$)/iu;
-const SIGN_IN_COOKIE = /sess|sid|auth|token|jwt|sign|login/iu;
 // What a name in `components` may have.
 const NOT_IN_NAME = /[^\w.-]/gu;
 const UNAUTHORIZED = 401;
 
-const cookieSchemes = (value: string): [string, Scheme][] =>
+// A cookie that the site handed to anyone who loaded its page (`handedOut`) is no sign-in.
+const cookieSchemes = (
+  value: string,
+  handedOut: string[]
+): [string, Scheme][] =>
   value.split(";").flatMap((pair): [string, Scheme][] => {
     const [name = ""] = pair.trim().split("=", 1);
-    return SIGN_IN_COOKIE.test(name) && !isCsrf(name) && !isValueName(name)
+    return isSignInCookie(name) &&
+      !handedOut.includes(name) &&
+      !isValueName(name)
       ? [
           [
             `cookie-${name.replaceAll(NOT_IN_NAME, "_")}`,
@@ -49,10 +59,11 @@ const cookieSchemes = (value: string): [string, Scheme][] =>
 
 const headerSchemes = (
   { name, value }: NamedValue,
-  spelling: Map<string, string>
+  spelling: Map<string, string>,
+  handedOut: string[]
 ): [string, Scheme][] => {
   if (COOKIE.test(name)) {
-    return cookieSchemes(value);
+    return cookieSchemes(value, handedOut);
   }
   if (!isSignInHeader(name) || isValueName(name)) {
     return [];
@@ -126,9 +137,11 @@ export const signInOf = (
 ): SignIn => {
   const seen = new Map(
     calls.map((call): [Call, Seen] => {
-      const { headers } = call.step;
+      const { headers, pageCookies = [] } = call.step;
       const schemes = new Map(
-        headers.flatMap((header) => headerSchemes(header, spelling))
+        headers.flatMap((header) =>
+          headerSchemes(header, spelling, pageCookies)
+        )
       );
       const hasCookies = headers.some(({ name }) => COOKIE.test(name));
       return [call, { schemes, hasCookies }];

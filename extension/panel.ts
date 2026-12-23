@@ -18,13 +18,7 @@ import {
 } from "./lib/codegen.ts";
 import { expected } from "./lib/correlate.ts";
 import { parseFields } from "./lib/fields.ts";
-import {
-  addEntry,
-  hiddenOrigins,
-  isApiEntry,
-  originOf,
-  parseOrigins,
-} from "./lib/har.ts";
+import { addEntry, hiddenOrigins, originOf, parseOrigins } from "./lib/har.ts";
 import { recorderCall } from "./lib/recorder.ts";
 import {
   browserTest,
@@ -47,6 +41,7 @@ import {
   withMark,
 } from "./panel-clean-up.ts";
 import { exportMocks } from "./panel-mocks.ts";
+import { takeEarlierCalls, takeRequest } from "./panel-network.ts";
 import { exportOpenApi } from "./panel-openapi.ts";
 import {
   ui,
@@ -155,33 +150,18 @@ const dropPendingRender = (): void => {
 
 // ---------- recording ----------
 
-const onRequestFinished = (request: chrome.devtools.network.Request): void => {
-  // origins are applied when rendering, so the filter can be changed afterwards
-  if (!isApiEntry(request)) {
+// Only a call of this recording is added: one of an earlier recording can arrive late.
+const keepEntry = (entry: Entry, session: object): void => {
+  if (session !== state.session) {
     return;
   }
+  state = { ...state, entries: addEntry(state.entries, entry) };
+  renderSoon();
+};
+
+const onRequestFinished = (request: chrome.devtools.network.Request): void => {
   const { session } = state;
-  request.getContent((text, encoding) => {
-    if (session !== state.session) {
-      return;
-    }
-    const entry: Entry = {
-      _resourceType: request._resourceType,
-      startedDateTime: request.startedDateTime,
-      time: request.time,
-      request: request.request,
-      response: {
-        ...request.response,
-        content: {
-          ...request.response.content,
-          text: text ?? undefined,
-          encoding: encoding || undefined,
-        },
-      },
-    };
-    state = { ...state, entries: addEntry(state.entries, entry) };
-    renderSoon();
-  });
+  takeRequest(request, (entry) => keepEntry(entry, session));
 };
 
 // One small `eval` puts the recorder into the page when it is not there, and returns the new events. That alone survives
@@ -271,6 +251,7 @@ const startRecording = (): void => {
     return;
   }
   chrome.devtools.network.onRequestFinished.addListener(onRequestFinished);
+  const listenedAt = Date.now();
   const stopAt = text === "" ? null : Date.now() + seconds * 1000;
   const timer = setInterval(
     () =>
@@ -299,6 +280,8 @@ const startRecording = (): void => {
     clicksError: "",
     isFinishing: false,
   });
+  const { session } = state;
+  takeEarlierCalls(listenedAt, (entry) => keepEntry(entry, session));
   if (ui.clicks.checked) {
     fetchClicks();
   }

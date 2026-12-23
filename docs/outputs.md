@@ -291,7 +291,7 @@ schemathesis run rooms.openapi.json --url http://localhost:3000 --phases statefu
 
 - **No recorded value:** no example, no id, no token, no header value and no text of an answer. Only their kinds, such as `string`.
 - **Names are in it:** the addresses of the servers, the fixed parts of the paths, and the names of fields, query parameters, headers and cookies. Read them before you share the file.
-- **A part of a path that is a value becomes a parameter:** `/api/rooms/3f2a…` is `/api/rooms/{roomId}`. A part stays only when it is made of ordinary words, or when the recording shows that it is fixed. When in doubt it becomes a parameter, and the panel and the command name its place. Correct those by hand. More recordings of the same API leave fewer doubts.
+- **A part of a path that is a value becomes a parameter:** `/api/rooms/3f2a…` is `/api/rooms/{roomId}`. A part stays only when it is made of ordinary words, when it is the name of a program file at the end of the path (`/search.php`), or when the recording shows that it is fixed. When in doubt it becomes a parameter, and the panel and the command name its place. Correct those by hand. More recordings of the same API leave fewer doubts.
 - **An id that is an ordinary word can stay,** such as `grace` in `/users/grace`, when no answer names a record like that. Look for such names.
 - **A field is required** when it was there every time. One recording does not prove that it always is.
 - **Sign-in:** a call is marked as open only when it worked without a sign-in, and as closed only when it was refused without one and worked with it. For the others the description of the call says what was seen.

@@ -214,6 +214,13 @@
         ><input type="checkbox" id="clicks" checked /> Record clicks</label
       >
       <button id="toggle" type="button">Start recording</button>
+      <button
+        id="reload-record"
+        type="button"
+        title="Start recording, then reload the page, so that the calls it makes while it loads are recorded too"
+      >
+        Reload and record
+      </button>
       <button id="clear" type="button">Clear</button>
       <button
         id="save"
@@ -324,6 +331,14 @@
       >
       <span id="redact-note" class="muted"></span>
       <button id="copy" type="button">Copy</button>
+      <button
+        id="save-values"
+        type="button"
+        title="Save the session cookie and the secrets that a script without them asks for, to a file that the scripts read beside them"
+        disabled
+      >
+        Save values
+      </button>
       <span id="copied" role="status" aria-live="polite"></span>
     </div>
     <label id="skip-fields-row" hidden

@@ -41,7 +41,11 @@ import {
   withMark,
 } from "./panel-clean-up.ts";
 import { exportMocks } from "./panel-mocks.ts";
-import { takeEarlierCalls, takeRequest } from "./panel-network.ts";
+import {
+  reloadAndRecord,
+  takeEarlierCalls,
+  takeRequest,
+} from "./panel-network.ts";
 import { exportOpenApi } from "./panel-openapi.ts";
 import {
   ui,
@@ -63,6 +67,7 @@ import {
   isGenerated,
 } from "./panel-parts.ts";
 import { exportPostman } from "./panel-postman.ts";
+import { isValuesOff, saveValues } from "./panel-values.ts";
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
@@ -240,7 +245,8 @@ const stopRecording = (): void => {
   }
 };
 
-const startRecording = (): void => {
+// `withEarlier`: also the calls the open page made before, which Reload and record does not want. False when nothing started.
+const startRecording = (withEarlier = true): boolean => {
   const text = ui.seconds.value.trim();
   const seconds = Number(text);
   if (text !== "" && !(Number.isFinite(seconds) && seconds > 0)) {
@@ -248,7 +254,7 @@ const startRecording = (): void => {
       error:
         "The timer must be a number of seconds greater than 0, or empty for no timer.",
     });
-    return;
+    return false;
   }
   chrome.devtools.network.onRequestFinished.addListener(onRequestFinished);
   const listenedAt = Date.now();
@@ -281,10 +287,13 @@ const startRecording = (): void => {
     isFinishing: false,
   });
   const { session } = state;
-  takeEarlierCalls(listenedAt, (entry) => keepEntry(entry, session));
+  if (withEarlier) {
+    takeEarlierCalls(listenedAt, (entry) => keepEntry(entry, session));
+  }
   if (ui.clicks.checked) {
     fetchClicks();
   }
+  return true;
 };
 
 // While recording, the list starts again on the page that is open now.
@@ -557,6 +566,7 @@ const render = (): void => {
   ui.exportMocks.disabled = isBusy || steps.length === 0;
   ui.exportOpenApi.disabled = ui.exportMocks.disabled;
   ui.exportPostman.disabled = ui.exportMocks.disabled;
+  ui.reloadRecord.disabled = state.isRecording;
   ui.open.disabled = state.isRecording;
   ui.saved.textContent = state.saved.text;
   ui.saved.className = state.saved.isError ? "error" : "";
@@ -657,7 +667,10 @@ const render = (): void => {
     skipFields: recording.skipFields,
     typed,
     cleanUp: cleaning.flatMap(({ index, isUsed }) => (isUsed ? [index] : [])),
+    // The panel offers the file of these values (Save values), so a script that must not hold one reads it from there.
+    readsValues: true,
   };
+  ui.saveValues.disabled = isValuesOff(ui.exportMocks.disabled, recording);
   const isBrowser = language === "browser";
 
   // A step that is sent needs a value only a left-out step returned: the script stops before its first request.
@@ -731,6 +744,12 @@ ui.exportOpenApi.addEventListener("click", () =>
 );
 ui.exportPostman.addEventListener("click", () =>
   setState({ saved: exportPostman(currentRecording()) })
+);
+ui.saveValues.addEventListener("click", () =>
+  setState({ saved: saveValues(currentRecording()) })
+);
+ui.reloadRecord.addEventListener("click", () =>
+  reloadAndRecord(startRecording)
 );
 ui.open.addEventListener("click", () => ui.file.click());
 ui.file.addEventListener("change", openRecording);

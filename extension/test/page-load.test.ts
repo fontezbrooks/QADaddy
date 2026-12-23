@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isPageLoad, loadedBefore } from "../lib/har.ts";
+import { loadedBefore } from "../lib/har.ts";
 
 const SITE = "https://jobs.test";
 const at = (time: string): string => `2026-12-23T21:31:${time}Z`;
@@ -113,35 +113,5 @@ for (const [what, log] of Object.entries({
 })) {
   test(`${what} gives nothing`, () => {
     assert.deepEqual(loadedBefore(log, START), []);
-  });
-}
-
-for (const [what, entry, expected] of [
-  [
-    "a GET of a document",
-    call("/flashjobs", { started: "16.233", method: "GET", type: "document" }),
-    true,
-  ],
-  [
-    "a form sent by the browser, which can be a sign-in",
-    call("/login", { started: "16.233", type: "document" }),
-    false,
-  ],
-  [
-    "a call of the page's script",
-    call("/a", { started: "16.233", method: "GET" }),
-    false,
-  ],
-  [
-    "a document that is no address on the web",
-    {
-      ...call("/x", { started: "16.233", method: "GET", type: "document" }),
-      request: { method: "GET", url: "data:text/html,x", headers: [] },
-    },
-    false,
-  ],
-] as const) {
-  test(`${what} is ${expected ? "" : "not "}the load of a page`, () => {
-    assert.equal(isPageLoad(entry), expected);
   });
 }

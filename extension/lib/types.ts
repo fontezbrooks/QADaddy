@@ -63,8 +63,6 @@ export interface Entry {
   _resourceType?: string | undefined;
   /** The page of a HAR log that the call belongs to. */
   pageref?: string;
-  /** In a saved file: the names of the cookies that the site handed out on the load of a page before the call. See Step.pageCookies. */
-  _pageCookies?: unknown;
   isMerged?: true;
 }
 
@@ -82,11 +80,6 @@ export interface Step {
   setCookies: string[];
   /** The cookies that the answer took away. Only there when it did. */
   endedCookies?: string[];
-  /**
-   * The cookies that the site handed to anyone who loaded a page of its origin before this call: a GET of a page set them, and had not
-   * sent them. Such a cookie is no sign-in. Only there when there are some.
-   */
-  pageCookies?: string[];
   leftOut: string | null;
 }
 
@@ -345,6 +338,8 @@ export interface HowToRun {
 export interface CommandOptions {
   more?: string[];
   again?: string | undefined;
+  /** The script reads its secrets from the file of saved values (saved-values.ts), so the command needs none of them. */
+  isSaved?: boolean;
 }
 
 // ---------- the Playwright tests ----------
@@ -498,8 +493,6 @@ export interface SavedEntry extends Entry {
     headersSize: number;
     bodySize: number;
   };
-  /** The names of the cookies that a page load handed out before the call, see Step.pageCookies. Only there when there are some. */
-  _pageCookies?: string[];
   cache: Record<string, never>;
   timings: { send: number; wait: number; receive: number };
 }

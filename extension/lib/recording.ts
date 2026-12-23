@@ -17,15 +17,9 @@ import { generateBrowserTest } from "./browser-test.ts";
 import type { BrowserTest } from "./browser-test.ts";
 import { cleanUpCalls } from "./clean-up.ts";
 import type { CleanUpCall } from "./clean-up.ts";
-import { generateBash, generateTypeScript } from "./codegen.ts";
+import { buildPlan, generateBash, generateTypeScript } from "./codegen.ts";
 import { correlate, expected, isObject } from "./correlate.ts";
-import {
-  entryToStep,
-  originOf,
-  pageCookiesOf,
-  selectEntries,
-  withPageCookies,
-} from "./har.ts";
+import { entryToStep, originOf, selectEntries } from "./har.ts";
 import { generateK6 } from "./k6.ts";
 import { generateMocks } from "./mocks.ts";
 import type { Mocks } from "./mocks.ts";
@@ -40,6 +34,7 @@ import { removeSecrets } from "./redact.ts";
 import { generateRefusalTest } from "./refusal-test.ts";
 import type { RefusalTest } from "./refusal-test.ts";
 import { NO_CHOICES, hasChoices, readChoices } from "./refusals.ts";
+import { VALUES_FILE, savedValues, valuesFile } from "./saved-values.ts";
 import { findTypedValues } from "./typed-values.ts";
 import type {
   Action,
@@ -89,13 +84,7 @@ export const chainOf = ({
   untickedLinks,
 }: Pick<Recording, "entries" | "origins" | "untickedLinks">): Chain => {
   const kept = selectEntries(entries, origins);
-  const handedOut = pageCookiesOf(entries, kept);
-  const steps = kept.map((entry, index) =>
-    withPageCookies(
-      entryToStep(entry),
-      expected(handedOut[index], "the cookies before a call")
-    )
-  );
+  const steps = kept.map(entryToStep);
   const { links, unlinked } = correlate(steps);
   return {
     kept,
@@ -232,13 +221,6 @@ const savedEntry = (entry: Entry): SavedEntry => {
   };
 };
 
-// The loads of pages are not saved, so each call keeps the names of the cookies that they handed out before it.
-const withHandedOut = (
-  entry: SavedEntry,
-  { pageCookies = [] }: Step
-): SavedEntry =>
-  pageCookies.length === 0 ? entry : { ...entry, _pageCookies: pageCookies };
-
 const withQueryString = (entry: SavedEntry): SavedEntry => ({
   ...entry,
   request: {
@@ -273,12 +255,7 @@ const savedParts = (
   secrets: Map<string | number, Secret>;
 } => {
   const { kept, steps, activeLinks } = chainOf(recording);
-  const entries = kept.map((entry, index) =>
-    withHandedOut(
-      savedEntry(entry),
-      expected(steps[index], "the step of a call")
-    )
-  );
+  const entries = kept.map(savedEntry);
   const named = withVariables(recording.actions ?? [], steps, activeLinks);
   const actions = withRows(named, steps, kept).map(savedAction);
   // A file that was cleaned before is written as it is. It can still hold what a script needs.
@@ -339,7 +316,12 @@ export const refusalTest = (
   {
     redact = true,
     again,
-  }: { redact?: boolean; again?: string | undefined } = {}
+    readsValues = false,
+  }: {
+    redact?: boolean;
+    again?: string | undefined;
+    readsValues?: boolean;
+  } = {}
 ): RefusalTest => {
   const { steps, activeLinks } = chainOf(recording);
   return generateRefusalTest(steps, activeLinks, {
@@ -347,6 +329,7 @@ export const refusalTest = (
     choices: recording.refusals,
     typed: tickedValues(recording),
     again,
+    readsValues,
   });
 };
 
@@ -522,4 +505,19 @@ export const fromHar = (text: string): Recording => {
     actions: readActions(field.actions),
     isCleaned: field.secrets === "removed",
   };
+};
+
+/** The file of the recorded values that the scripts read when they must not hold them (saved-values.ts), or null when there is none. */
+export const valuesOf = (
+  recording: Recording
+): { name: string; text: string } | null => {
+  // A cleaned file holds only stand-ins.
+  if (recording.isCleaned) {
+    return null;
+  }
+  const { steps, activeLinks } = chainOf(recording);
+  const text = valuesFile(
+    savedValues(buildPlan(steps, activeLinks, true, typedValues(recording)))
+  );
+  return text === null ? null : { name: VALUES_FILE, text };
 };

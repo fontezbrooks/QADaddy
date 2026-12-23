@@ -43,6 +43,7 @@ export const ui = {
   origins: input("origins"),
   seconds: input("seconds"),
   toggle: button("toggle"),
+  reloadRecord: button("reload-record"),
   clear: button("clear"),
   status: box("status"),
   hidden: box("hidden"),
@@ -70,6 +71,7 @@ export const ui = {
   outputNote: box("output-note"),
   redact: input("redact"),
   copy: button("copy"),
+  saveValues: button("save-values"),
   copied: box("copied"),
   run: box("run"),
   output: element("output", HTMLTextAreaElement),
@@ -366,6 +368,7 @@ export const generated = (
     skipFields: string[];
     typed: TypedValue[];
     cleanUp: number[];
+    readsValues: boolean;
   }
 ): { text: string; run: HowToRun | null; note: string } => {
   if (!isGenerated(language)) {

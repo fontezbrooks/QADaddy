@@ -19,12 +19,6 @@ const SIGN_IN_HEADER = /^(?:authorization|cookie)$/iu;
 // Sent as recorded, whatever the value. Other headers have the rules below.
 const KEPT_HEADER = /^(?:accept|content-type)$/iu;
 /** True for a header that says only which kind of text is sent or wanted. */
-// The names of cookies that can say who is signed in.
-const SIGN_IN_COOKIE = /sess|sid|auth|token|jwt|sign|login/iu;
-/** True for the name of a cookie that can say who is signed in, such as a session or a token, and is not one against forged requests. */
-export const isSignInCookie = (name: string): boolean =>
-  SIGN_IN_COOKIE.test(name) && !CSRF.test(name) && !ASP_NET_TOKEN.test(name);
-
 export const isContentHeader = (name: string): boolean =>
   KEPT_HEADER.test(name);
 const X_HEADER = /^x-.+$/iu;

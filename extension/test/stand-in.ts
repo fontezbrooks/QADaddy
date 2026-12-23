@@ -16,7 +16,7 @@ export const test = (title, body) => { globalThis.recorded.tests.push({ title, b
 test.step = (title, body) => { globalThis.recorded.titles.push(title); return body(); };
 test.step.skip = (title) => { globalThis.recorded.skipped.push(title); };
 test.skip = (title) => { globalThis.recorded.skippedTests.push(title); };
-test.info = () => ({ timeout: globalThis.recorded.timeout });
+test.info = () => ({ timeout: globalThis.recorded.timeout, file: globalThis.recorded.file });
 test.use = () => {};
 test.afterEach = (title, hook) => { if (hook) globalThis.recorded.hooks.push(hook); };
 test.setTimeout = (limit) => { globalThis.recorded.limits.push(limit); };
@@ -62,6 +62,8 @@ export interface Recorded {
   soft: string[];
   limits: number[];
   timeout: number;
+  /** Where the test is, as test.info().file says. */
+  file: string;
 }
 /** A call that a test sent. */
 export interface SentCall {
@@ -146,10 +148,16 @@ const withEnv = async <T>(
 export const withLoaded = <T>(
   text: string,
   env: Record<string, string>,
-  work: (recorded: Recorded) => Promise<T>
+  work: (recorded: Recorded) => Promise<T>,
+  beside: Record<string, string> = {}
 ): Promise<T> => {
-  const file = path.join(dir, `${randomUUID()}.mts`);
+  const folder = path.join(dir, randomUUID());
+  mkdirSync(folder);
+  const file = path.join(folder, "chain.spec.mts");
   writeFileSync(file, text);
+  for (const [name, content] of Object.entries(beside)) {
+    writeFileSync(path.join(folder, name), content);
+  }
   const recorded: Recorded = {
     tests: [],
     hooks: [],
@@ -159,6 +167,7 @@ export const withLoaded = <T>(
     soft: [],
     limits: [],
     timeout: 30_000,
+    file,
   };
   return withEnv(env, async () => {
     Object.assign(globalThis, { recorded });
@@ -177,6 +186,8 @@ interface Play {
   timeout?: number;
   /** When the time of the test is over, for a test that does not end before. */
   over?: Promise<unknown>;
+  /** Files beside the test, by name. */
+  beside?: Record<string, string>;
 }
 
 /**
@@ -185,7 +196,7 @@ interface Play {
  */
 export const play = (
   text: string,
-  { env = {}, reply, timeout = 30_000, over }: Play
+  { env = {}, reply, timeout = 30_000, over, beside = {} }: Play
 ) => {
   const sent: SentCall[] = [];
   const send =
@@ -215,23 +226,28 @@ export const play = (
     ),
     fetch: send("GET"),
   };
-  return withLoaded(text, {}, async (recorded) => {
-    recorded.timeout = timeout;
-    const { tests, hooks, titles, skipped, limits } = recorded;
-    return await withEnv(env, async () => {
-      const body = failureOf(itemAt(tests, 0).body({ request }));
-      const isLate = Symbol("late");
-      const first = await Promise.race([
-        body,
-        over?.then(() => isLate) ?? body,
-      ]);
-      let hookError: unknown = null;
-      for (const hook of hooks) {
-        hookError ??= await failureOf(hook());
-      }
-      // Playwright does not stop the body of a test whose time is over.
-      const error = first === isLate ? await body : first;
-      return { tests, titles, skipped, limits, sent, error, hookError };
-    });
-  });
+  return withLoaded(
+    text,
+    {},
+    async (recorded) => {
+      recorded.timeout = timeout;
+      const { tests, hooks, titles, skipped, limits } = recorded;
+      return await withEnv(env, async () => {
+        const body = failureOf(itemAt(tests, 0).body({ request }));
+        const isLate = Symbol("late");
+        const first = await Promise.race([
+          body,
+          over?.then(() => isLate) ?? body,
+        ]);
+        let hookError: unknown = null;
+        for (const hook of hooks) {
+          hookError ??= await failureOf(hook());
+        }
+        // Playwright does not stop the body of a test whose time is over.
+        const error = first === isLate ? await body : first;
+        return { tests, titles, skipped, limits, sent, error, hookError };
+      });
+    },
+    beside
+  );
 };

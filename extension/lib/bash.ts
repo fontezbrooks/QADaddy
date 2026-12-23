@@ -18,8 +18,10 @@ import {
   nothingToReplay,
   pathKey,
   renewal,
+  requiredNames,
   stepRefs,
 } from "./plan.ts";
+import { BASH_READER, missingText } from "./saved-values.ts";
 import {
   bashVar,
   encodedVar,
@@ -268,7 +270,7 @@ const bashEnding = ({ ending }: Plan): string[] => [
   `echo "${ENDING_MESSAGE} \${${ending}}." >&2`,
 ];
 
-/** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. */
+/** A bash script using curl and jq. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. With `readsValues` a secret it must not hold is read from the file of saved values beside it (saved-values.ts). */
 export const generateBash = (
   steps: Step[],
   links: Link[],
@@ -276,7 +278,13 @@ export const generateBash = (
     redact = true,
     typed,
     cleanUp = [],
-  }: { redact?: boolean; typed?: TypedValue[]; cleanUp?: number[] } = {}
+    readsValues = false,
+  }: {
+    redact?: boolean;
+    typed?: TypedValue[];
+    cleanUp?: number[];
+    readsValues?: boolean;
+  } = {}
 ): string => {
   if (steps.length === 0) {
     return `# ${EMPTY}\n`;
@@ -315,10 +323,18 @@ export const generateBash = (
     ...plan.bases.map(
       ({ name, origin }) => `${name}=\${${name}:-${shellQuote(origin)}}`
     ),
-    ...plan.secrets.map(({ name, value, optional }) =>
+    ...(readsValues && requiredNames(plan, redact).length > 0
+      ? BASH_READER
+      : []),
+    ...plan.secrets.flatMap(({ name, value, optional }) =>
       redact && !optional
-        ? `${name}=\${${name}:?Set ${name} (its recorded value was redacted)}${expiryComment(name, plan, "#")}`
-        : `${name}=\${${name}:-${shellQuote(value)}}${expiryComment(name, plan, "#")}`
+        ? [
+            ...(readsValues ? [`${name}=\${${name}:-$(saved ${name})}`] : []),
+            `${name}=\${${name}:?Set ${name}${readsValues ? `, ${missingText}` : " (its recorded value was redacted)"}}${expiryComment(name, plan, "#")}`,
+          ]
+        : [
+            `${name}=\${${name}:-${shellQuote(value)}}${expiryComment(name, plan, "#")}`,
+          ]
     ),
     "",
     ...(jars.length > 0

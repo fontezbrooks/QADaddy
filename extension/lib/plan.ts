@@ -8,12 +8,7 @@ import {
   leaves,
   parseJson,
 } from "./correlate.ts";
-import {
-  isSecretWhateverValue,
-  isSendable,
-  isSignInCookie,
-  ruleOf,
-} from "./headers.ts";
+import { isSecretWhateverValue, isSendable, ruleOf } from "./headers.ts";
 import {
   PREFIX,
   PASSWORD_FIELD,
@@ -29,6 +24,7 @@ import {
 } from "./plan-fields.ts";
 import type { SecretAt } from "./plan-fields.ts";
 import { RUN, runCommand, runIntro, inComment } from "./run-command.ts";
+import { VALUES_FILE } from "./saved-values.ts";
 import { hasStandIn } from "./stand-ins.ts";
 import type {
   Blocked,
@@ -222,42 +218,6 @@ const lostCookieSetter = (steps: ReplayedStep[]): number =>
 
 type CookieMode = "jar" | "variable";
 
-// The mode by what the responses of an origin set, see cookieModes(). undefined when no cookie was sent or set.
-const serverMode = (own: ReplayedStep[]): CookieMode | undefined => {
-  const fromServer = new Set(own.flatMap((step) => step.setCookies));
-  if (fromServer.size === 0) {
-    return own.some((step) => sentCookies(step).length > 0)
-      ? "variable"
-      : undefined;
-  }
-  const isOlder = own.some((step, index) => {
-    const setBefore = new Set(
-      own.slice(0, index).flatMap((earlier) => earlier.setCookies)
-    );
-    return sentCookies(step).some(
-      (name) => fromServer.has(name) && !setBefore.has(name)
-    );
-  });
-  return isOlder ? "variable" : "jar";
-};
-
-// True when a step sends a cookie that the site handed out on the load of its page, and each cookie that can say who is signed in was
-// handed out so or set by an earlier response.
-const isHandedOut = (own: ReplayedStep[]): boolean =>
-  own.some(({ pageCookies = [] }) => pageCookies.length > 0) &&
-  own.every((step, index) => {
-    const { pageCookies = [] } = step;
-    const setBefore = new Set(
-      own.slice(0, index).flatMap((earlier) => earlier.setCookies)
-    );
-    return sentCookies(step).every(
-      (name) =>
-        !isSignInCookie(name) ||
-        pageCookies.includes(name) ||
-        setBefore.has(name)
-    );
-  });
-
 /**
  * How each origin's cookies are replayed, as a Map of origin -> 'jar' or 'variable':
  * - 'jar': a response set the session's cookies during the recording, so the script keeps what the server sets.
@@ -266,8 +226,6 @@ const isHandedOut = (own: ReplayedStep[]): boolean =>
  *   the first response set it: the session is older than the recording.
  *   And when a step needs a cookie that only a left-out step set: a jar would never hold it.
  * A cookie no response ever sets (set by the page's own JavaScript) decides nothing, and is not replayed by a jar.
- * 'variable' becomes 'jar' when the site handed its session cookie to anyone who loaded its page (Step.pageCookies) and every other
- * cookie that can say who is signed in was set by an earlier response: the replay then gets a new session from the server.
  */
 const cookieModes = (steps: ReplayedStep[]): Map<string, CookieMode> => {
   const origins = [...new Set(steps.map(originOf))];
@@ -277,11 +235,21 @@ const cookieModes = (steps: ReplayedStep[]): Map<string, CookieMode> => {
       if (lostCookieSetter(own) !== -1) {
         return [[origin, "variable"]];
       }
-      const mode = serverMode(own);
-      if (mode === undefined) {
-        return [];
+      const fromServer = new Set(own.flatMap((step) => step.setCookies));
+      if (fromServer.size === 0) {
+        return own.some((step) => sentCookies(step).length > 0)
+          ? [[origin, "variable"]]
+          : [];
       }
-      return [[origin, mode === "variable" && isHandedOut(own) ? "jar" : mode]];
+      const isOlder = own.some((step, index) => {
+        const setBefore = new Set(
+          own.slice(0, index).flatMap((earlier) => earlier.setCookies)
+        );
+        return sentCookies(step).some(
+          (name) => fromServer.has(name) && !setBefore.has(name)
+        );
+      });
+      return [[origin, isOlder ? "variable" : "jar"]];
     })
   );
 };
@@ -291,7 +259,10 @@ const baseOrigins = (steps: Step[]): string[] => [
   ...new Set(steps.filter((step) => !isLeftOut(step)).map(originOf)),
 ];
 
-/** A note for the panel when the script will need QADADDY_COOKIE, or '' when it will not. */
+// Where the cookie is when the script must not hold it. Nobody copies it from the browser.
+const FROM_FILE = `With Redact secrets on, click Save values and put ${VALUES_FILE} beside the script: it reads the cookie from there.`;
+
+/** A note for the panel when the script will send the session the browser had as QADADDY_COOKIE, or '' when it will not. */
 export const cookieNote = (steps: Step[]): string => {
   const sent = withoutLeftOut(steps);
   const modes = cookieModes(sent);
@@ -313,8 +284,8 @@ export const cookieNote = (steps: Step[]): string => {
   // A sign-in that is a Server Action sets the cookie in a step the script cannot send.
   const setter = lostCookieSetter(sent);
   return setter === -1
-    ? `No sign-in call was recorded before the session was used, so the script will need ${needed}. If you did sign in, the page navigated before Chrome delivered the request.`
-    : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script will need ${needed}. Copy a live session cookie from the browser.`;
+    ? `No sign-in call was recorded before the session was used, so the script sends the session cookie that the browser had, as ${needed}. ${FROM_FILE}`
+    : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script sends the cookie that the browser had then, as ${needed}. ${FROM_FILE}`;
 };
 
 const stepAt = (steps: Step[], index: number): Step =>
@@ -736,7 +707,10 @@ export const howToRun = (
   language: Output,
   steps: Step[],
   links: Link[],
-  { redact = true }: { redact?: boolean } = {}
+  {
+    redact = true,
+    readsValues = false,
+  }: { redact?: boolean; readsValues?: boolean } = {}
 ): HowToRun | null => {
   if (steps.every(isLeftOut)) {
     return null;
@@ -744,7 +718,15 @@ export const howToRun = (
   return {
     file: RUN[language].file,
     intro: runIntro(language),
-    command: runCommand(language, buildPlan(steps, links, redact), redact),
+    command: runCommand(
+      language,
+      buildPlan(steps, links, redact),
+      redact,
+      null,
+      {
+        isSaved: readsValues,
+      }
+    ),
   };
 };
 

@@ -1,12 +1,13 @@
 // A public site with no sign-in, shaped like a recording of a job board: the page load hands out a PHP session cookie, the page calls two
-// files while it loads, asks a third one three times by a timer, and a search sends a form. All values here are made up.
+// files while it loads, asks a third one three times by a timer, and a search sends a form. The calls send the session that the browser had,
+// and nobody copies it by hand. All values here are made up.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { openApiOf, postmanOf } from "../lib/recording.ts";
+import { openApiOf, postmanOf, valuesOf } from "../lib/recording.ts";
 import type { Entry, Recording } from "../lib/types.ts";
-import { get, harEntry, parse } from "./helpers.ts";
+import { get, harEntry, listOf, parse } from "./helpers.ts";
 import { FROM_NETWORK, pathsIn } from "./openapi-shared.ts";
 import { ran } from "./postman-shared.ts";
 import { TOOLS } from "./postman-stand-in.ts";
@@ -19,6 +20,15 @@ const SENT = {
   Cookie: "PHPSESSID=fake-session-2; _ga=fake-analytics",
   "X-Requested-With": "XMLHttpRequest",
 };
+
+/** The values of a file of saved values, by name. */
+const valuesIn = (text: string): Record<string, string> =>
+  Object.fromEntries(
+    listOf(get(parse(text), "values"), "the values").map((one) => [
+      String(get(one, "key")),
+      String(get(one, "value")),
+    ])
+  );
 
 const xhr = (
   second: number,
@@ -74,7 +84,7 @@ const RECORDING: Recording = {
   origins: [SITE],
 };
 
-test("the collection replays every call of the site, the three equal ones three times, and needs no cookie from the user", () => {
+test("the collection replays every call of the site, the three equal ones three times, and the file of saved values holds the session", () => {
   const { text, count } = postmanOf(RECORDING);
   const items = get(parse(text), "item");
 
@@ -90,10 +100,14 @@ test("the collection replays every call of the site, the three equal ones three 
       "6. POST /aJaxsearchflashjob.php",
     ]
   );
-  assert.ok(!text.includes("QADADDY_COOKIE"));
+  assert.ok(!text.includes("fake-session-2"));
+  assert.equal(
+    valuesIn(valuesOf(RECORDING)?.text ?? "{}").QADADDY_COOKIE,
+    SENT.Cookie
+  );
 });
 
-test("the OpenAPI draft has a path for each file and says nothing of a sign-in", () => {
+test("the OpenAPI draft has a path for each file", () => {
   const { text } = openApiOf([RECORDING]);
   const file = parse(text);
 
@@ -103,35 +117,31 @@ test("the OpenAPI draft has a path for each file and says nothing of a sign-in",
     "/aJaxupdate_objectcounts.php",
     "/session_checker.php",
   ]);
-  assert.ok(!text.includes("securitySchemes"));
-  assert.ok(!text.includes("sign-in"));
 });
 
 for (const tool of TOOLS) {
-  test(`in ${tool} the collection runs with no value given, and sends the session that the server hands out`, async () => {
+  test(`in ${tool} the collection runs with the saved values as its environment, and sends the session that the browser had`, async () => {
     const { text } = postmanOf(RECORDING);
+    const set = {
+      QADADDY_COOKIE:
+        valuesIn(valuesOf(RECORDING)?.text ?? "{}").QADADDY_COOKIE ?? "",
+    };
 
-    const { sent, failures, isPassed } = await ran(text, tool, [
-      {
-        status: 200,
-        body: { status: "none" },
-        cookie: "PHPSESSID=new-session; path=/",
-      },
-      ...Array.from({ length: 5 }, () => ({ status: 200, body: "1" })),
-    ]);
+    const { sent, failures, isPassed } = await ran(
+      text,
+      tool,
+      [
+        { status: 200, body: { status: "none" } },
+        ...Array.from({ length: 5 }, () => ({ status: 200, body: "1" })),
+      ],
+      { set }
+    );
 
     assert.deepEqual(failures, []);
     assert.equal(isPassed, true);
-    assert.equal(sent.length, 6);
-    const cookies = sent.map(({ headers }) =>
-      Object.entries(headers)
-        .filter(([name]) => name.toLowerCase() === "cookie")
-        .map(([, value]) => value)
-        .join("")
-    );
-    assert.equal(cookies[0], "");
-    assert.ok(
-      cookies.slice(1).every((value) => value === "PHPSESSID=new-session")
+    assert.deepEqual(
+      sent.map(({ headers }) => headers.Cookie),
+      Array.from({ length: 6 }, () => SENT.Cookie)
     );
   });
 }

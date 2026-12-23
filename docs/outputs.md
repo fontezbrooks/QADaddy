@@ -312,7 +312,7 @@ It has the calls of the [TypeScript script](#as-a-script-typescript-or-bash) in 
 **In Postman:**
 
 1. Choose **Import** and the file.
-2. Open the collection and its **Variables**. Give each one that begins with `QADADDY_` its value. Postman keeps a value on your computer until you share it, so do not choose **Share** for a password.
+2. Open the collection and its **Variables**. Give each one that begins with `QADADDY_` its value. Postman keeps a value on your computer until you share it, so do not choose **Share** for a password. The session cookie and the other values that the panel recorded are in `qadaddy.postman_environment.json`, which **Save values** downloads: import it as an environment and choose it, and they need no typing.
 3. Choose **Run** on the collection. Run all requests from the first one on, not a single one: a request without its id is not sent and says so.
 4. When a second run fails because the first one left you signed in, open **Cookies** and add the domain to the allowlist. The collection may then delete the old cookies itself.
 
@@ -326,6 +326,12 @@ It has the calls of the [TypeScript script](#as-a-script-typescript-or-bash) in 
 
 ```sh
 npx newman run rooms.postman_collection.json --env-var "QADADDY_PASSWORD=$QADADDY_PASSWORD"
+```
+
+Or with the values that the panel saved:
+
+```sh
+npx newman run rooms.postman_collection.json -e qadaddy.postman_environment.json
 ```
 
 **What it checks:** the recorded status of each answer, and each value that a later request sends. When one is missing, that request fails with the name of the field, and nothing after it is sent. It does not check the other fields. Use the [Playwright test](#as-a-playwright-test) for that.

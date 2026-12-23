@@ -459,7 +459,7 @@ test("when a left-out step set the session cookie, the script asks for QADADDY_C
 
   assert.match(
     cookieNote(steps),
-    /^Step 1, which set a cookie, is left out of the script, so the script will need QADADDY_COOKIE\./u
+    /^Step 1, which set a cookie, is left out of the script, so the script sends the cookie that the browser had then, as QADADDY_COOKIE\. .*qadaddy\.postman_environment\.json/u
   );
   for (const script of generateBoth(steps)) {
     assert.match(script, /\bQADADDY_COOKIE\b/u);
@@ -551,7 +551,7 @@ test("a cookie that only a left-out step set is not in the jar: the script asks 
 
   assert.match(
     cookieNote(steps),
-    /^Step 2, which set a cookie, is left out of the script, so the script will need QADADDY_COOKIE\./u
+    /^Step 2, which set a cookie, is left out of the script, so the script sends the cookie that the browser had then, as QADADDY_COOKIE\./u
   );
   for (const script of generateBoth(steps)) {
     assert.match(script, /\bQADADDY_COOKIE\b/u);

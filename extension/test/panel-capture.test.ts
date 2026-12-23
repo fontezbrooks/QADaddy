@@ -1,5 +1,5 @@
-// What the panel takes of Chrome's network (panel-network.ts), followed into the outputs. A form that the browser sends to sign in is no
-// call of the API and is never sent again, but the cookie its answer sets is the sign-in that the calls after it send.
+// What the panel takes of Chrome's network (panel-network.ts), followed into the outputs. A page load or a form that the browser sends to
+// sign in is no call of the API: the panel does not take it, and the calls after it send the session that the browser had.
 
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
@@ -119,23 +119,15 @@ const captured = (entries: Entry[]): Entry[] => {
 };
 const inPage = (entry: Entry): Entry => ({ ...entry, pageref: "page_1" });
 const SIGN_IN_RECORDING = [pageLoad, signInForm(), check(2), check(3)];
+const PATHS = ["/session_checker.php", "/session_checker.php"];
+const pathsOf = (entries: Entry[]): string[] =>
+  entries.map(({ request }) => new URL(request.url).pathname);
 
 afterEach(() => {
   Reflect.deleteProperty(globalThis, "chrome");
 });
 
-test("a form sign-in that sets the session cookie anew after the page load handed one out still makes every output ask for QADADDY_COOKIE", () => {
-  const recording = recordingOf(captured(SIGN_IN_RECORDING));
-
-  const draft = openApiOf([recording]).text;
-
-  assert.ok(cookieNote(chainOf(recording).steps).includes("QADADDY_COOKIE"));
-  assert.ok(postmanOf(recording).text.includes("QADADDY_COOKIE"));
-  assert.ok(draft.includes("cookie-PHPSESSID"));
-  assert.ok(draft.includes("a sign-in"));
-});
-
-test("the form is kept only as the proof of its cookie: no output sends it, and neither its fields nor its page are kept or saved", () => {
+test("a page load and a form sign-in are not taken, and every output sends or names the session that the calls after them sent", () => {
   const kept = captured(SIGN_IN_RECORDING);
   const recording = recordingOf(kept);
 
@@ -150,24 +142,21 @@ test("the form is kept only as the proof of its cookie: no output sends it, and 
     toHar(recording, { version: "1" }).text,
   ];
 
-  assert.deepEqual(
-    steps.map(({ url }) => new URL(url).pathname),
-    ["/session_checker.php", "/session_checker.php"]
-  );
-  assert.ok(kept.some(({ request }) => request.url === `${SITE}/login`));
-  assert.ok(!JSON.stringify(kept).includes(PASSWORD));
-  assert.ok(!JSON.stringify(kept).includes(PAGE_TEXT));
+  assert.deepEqual(pathsOf(kept), PATHS);
+  assert.ok(cookieNote(steps).includes("QADADDY_COOKIE"));
+  assert.ok(openApiOf([recording]).text.includes("cookie-PHPSESSID"));
   for (const output of outputs) {
     assert.ok(!output.includes("/login"));
     assert.ok(!output.includes(PASSWORD));
+    assert.ok(!output.includes(PAGE_TEXT));
   }
 });
 
-test("a form whose answer sets no cookie is not taken", () => {
+test("a form whose answer sets no cookie is not taken either", () => {
   assert.deepEqual(captured([signInForm({ setsCookie: false })]), []);
 });
 
-test("Start takes the page load and the form sign-in from before it in the same way, also from a log whose entries cannot give their answer", () => {
+test("Start takes only the calls of the API from before it, also from a log whose entries cannot give their answer", () => {
   const since = Date.parse("2026-12-14T18:01:00Z");
   const log = {
     pages: [{ id: "page_1" }],
@@ -176,7 +165,6 @@ test("Start takes the page load and the form sign-in from before it in the same 
       inPage(signInForm()),
       { ...fromChrome(check(2)), pageref: "page_1" },
       inPage(check(3)),
-      inPage(signInForm({ setsCookie: false })),
     ],
   };
   Object.assign(globalThis, {
@@ -190,11 +178,6 @@ test("Start takes the page load and the form sign-in from before it in the same 
 
   takeEarlierCalls(since, (entry) => kept.push(entry));
 
-  assert.deepEqual(
-    kept.map(({ request }) => new URL(request.url).pathname),
-    ["/flashjobs", "/login", "/session_checker.php", "/session_checker.php"]
-  );
-  assert.ok(!JSON.stringify(kept).includes(PASSWORD));
-  assert.ok(!JSON.stringify(kept).includes(PAGE_TEXT));
+  assert.deepEqual(pathsOf(kept), PATHS);
   assert.ok(postmanOf(recordingOf(kept)).text.includes("QADADDY_COOKIE"));
 });

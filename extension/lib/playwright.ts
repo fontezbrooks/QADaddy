@@ -322,7 +322,7 @@ const ownNames = (typed: TypedValue[]): string[] =>
     isTicked && isFieldName ? [value] : []
   );
 
-/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. `typed` are the typed values: a ticked one gets an ending that is new in each run. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. `again` is the command line that made the test, when one did. */
+/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. `typed` are the typed values: a ticked one gets an ending that is new in each run. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. `again` is the command line that made the test, when one did. With `readsValues` a secret it must not hold is read from the file of saved values beside it (saved-values.ts). */
 export const generatePlaywright = (
   steps: Step[],
   links: Link[],
@@ -332,12 +332,14 @@ export const generatePlaywright = (
     typed = [],
     cleanUp = [],
     again,
+    readsValues = false,
   }: {
     redact?: boolean;
     skipFields?: string[];
     typed?: TypedValue[];
     cleanUp?: number[];
     again?: string | undefined;
+    readsValues?: boolean;
   } = {}
 ): string => {
   if (steps.length === 0) {
@@ -349,11 +351,11 @@ export const generatePlaywright = (
   }
   const cleaning = planCleanUp(plan, steps, links, cleanUp);
   const cleans = cleaning.calls.length > 0;
-  const missing = tsMissing(plan, redact);
+  const missing = tsMissing(plan, redact, readsValues ? "test" : null);
   const shapes = responseShapes(steps, skipFields, ownNames(typed));
   return [
     ...[...intro(plan), ...cleanUpIntro(cleaning)].map((line) => `// ${line}`),
-    `// ${runIntro("playwright", again)}  ${inComment(runCommand("playwright", plan, redact, null, { again }))}`,
+    `// ${runIntro("playwright", again)}  ${inComment(runCommand("playwright", plan, redact, null, { again, isSaved: readsValues }))}`,
     "// A Playwright trace holds all this test sends and receives, secrets too, and its HTML report can hold request headers. Share neither.",
     "import { test, expect, type APIResponse } from '@playwright/test';",
     "",
@@ -375,7 +377,7 @@ export const generatePlaywright = (
         ]
       : []),
     ...[
-      ...tsVariables(plan, redact),
+      ...tsVariables(plan, redact, "process.env", readsValues ? "test" : null),
       ...tsEnding(plan, "console.log"),
       ...tsNewValues(plan),
     ].map((line) => `  ${line}`),

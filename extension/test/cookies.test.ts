@@ -399,7 +399,7 @@ test("the panel note appears only when the script will need QADADDY_COOKIE", () 
   assert.equal(cookieNote([]), "");
   assert.match(
     cookieNote(loadDemoSteps().filter((candidate) => !isSignIn(candidate))),
-    /No sign-in call was recorded.*QADADDY_COOKIE.*navigated before Chrome delivered/u
+    /No sign-in call was recorded.*sends the session cookie that the browser had, as QADADDY_COOKIE\. .*qadaddy\.postman_environment\.json/u
   );
 });
 

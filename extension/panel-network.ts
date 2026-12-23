@@ -1,13 +1,8 @@
-// What the panel takes of Chrome's network: a finished call with its answer, the load of a page and a form that set a cookie without their
-// bodies (only the cookies they set are read), and the calls the open page made before Start. Which of them are kept is decided in lib/har.ts.
+// What the panel takes of Chrome's network: a finished call with its answer, and the calls the open page made before Start. Which of them
+// are kept is decided in lib/har.ts.
 
 import { isObject } from "./lib/correlate.ts";
-import {
-  isApiEntry,
-  isCookieForm,
-  isPageLoad,
-  loadedBefore,
-} from "./lib/har.ts";
+import { isApiEntry, loadedBefore } from "./lib/har.ts";
 import type { Entry } from "./lib/types.ts";
 
 type Keep = (entry: Entry) => void;
@@ -20,34 +15,13 @@ export type Finished = Pick<
   getContent: (give: (text: string | null, encoding: string) => void) => void;
 };
 
-const isProof = (entry: unknown): entry is Entry =>
-  isPageLoad(entry) || isCookieForm(entry);
-
-// A page load or a form is kept only for the cookies its answer set: without the fields it sent, which can hold a password, and without the page.
-const asProof = (entry: Entry): Entry => {
-  const { postData: _fields, ...request } = entry.request;
-  return { ...entry, request, response: { ...entry.response, content: {} } };
-};
-
-/** Hands `keep` the entry of a finished call, or of the load of a page or a form that set a cookie, without their bodies. Origins are applied when rendering, so the filter can change. */
+/** Hands `keep` the entry of a finished call of the API with its answer. Origins are applied when rendering, so the filter can change. */
 export const takeRequest = (request: Finished, keep: Keep): void => {
-  const { startedDateTime, time } = request;
-  const _resourceType = request._resourceType ?? undefined;
-  if (isProof(request)) {
-    keep(
-      asProof({
-        _resourceType,
-        startedDateTime,
-        time,
-        request: request.request,
-        response: { ...request.response, content: {} },
-      })
-    );
-    return;
-  }
   if (!isApiEntry(request)) {
     return;
   }
+  const { startedDateTime, time } = request;
+  const _resourceType = request._resourceType ?? undefined;
   request.getContent((text, encoding) => {
     keep({
       _resourceType,
@@ -76,11 +50,22 @@ export const takeEarlierCalls = (since: number, keep: Keep): void => {
     for (const entry of loadedBefore(log, since)) {
       if (canGiveAnswer(entry)) {
         takeRequest(entry, keep);
-      } else if (isProof(entry)) {
-        keep(asProof(entry));
       } else if (isApiEntry(entry)) {
         keep(entry);
       }
     }
   });
+};
+
+/**
+ * "Reload and record": starts a recording without the calls of the page that is open, then loads that page again, so that the listener
+ * records its load from the first call, also when DevTools was opened after the page had loaded. Nothing is reloaded when `start` did not
+ * start a recording.
+ */
+export const reloadAndRecord = (
+  start: (withEarlier: boolean) => boolean
+): void => {
+  if (start(false)) {
+    chrome.devtools.inspectedWindow.reload({});
+  }
 };

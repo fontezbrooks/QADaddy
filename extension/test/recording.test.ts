@@ -575,7 +575,7 @@ for (const [what, answer] of Object.entries(SILENT_ANSWERS)) {
 
     assert.match(
       cookieNote(chainOf(opened).steps),
-      /^Step 3, which set a cookie, is left out of the script, so the script will need QADADDY_COOKIE\./u
+      /^Step 3, which set a cookie, is left out of the script, so the script sends the cookie that the browser had then, as QADADDY_COOKIE\./u
     );
     assert.deepEqual(
       shown(opened),

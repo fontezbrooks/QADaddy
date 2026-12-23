@@ -31,6 +31,8 @@ import {
   runCommand,
   runIntro,
 } from "./plan.ts";
+import { SAVED_FROM, missingText, tsReader } from "./saved-values.ts";
+import type { Reader } from "./saved-values.ts";
 import type {
   Json,
   JsonBody,
@@ -308,29 +310,48 @@ const tsCleanUpCall = (
   };
 };
 
-/** A `const` for each base URL and each secret, read from `env`. `missing` comes from tsMissing. */
+/**
+ * A `const` for each base URL and each secret, read from `env`. With a `reader`, a secret the script must not hold is then read from the
+ * file of saved values beside the script (saved-values.ts): the panel offers that file, the command line does not. `missing` comes from
+ * tsMissing.
+ */
 export const tsVariables = (
   plan: Plan,
   redact: boolean,
-  env = "process.env"
-): string[] => [
-  ...plan.bases.map(
-    ({ name, origin }) =>
-      `const ${name} = ${env}.${name} ?? ${JSON.stringify(origin)};`
-  ),
-  ...plan.secrets.map(
-    ({ name, value, optional }) =>
-      `const ${name} = ${env}.${name} ?? ${redact && !optional ? `missing(${JSON.stringify(name)})` : JSON.stringify(value)};${expiryComment(name, plan, "//")}`
-  ),
-];
+  env = "process.env",
+  reader: Reader | null = null
+): string[] => {
+  const isSaved = reader !== null && requiredNames(plan, redact).length > 0;
+  const fallback = (name: string): string =>
+    `${isSaved ? `saved.${name} ?? ` : ""}missing(${JSON.stringify(name)})`;
+  return [
+    ...plan.bases.map(
+      ({ name, origin }) =>
+        `const ${name} = ${env}.${name} ?? ${JSON.stringify(origin)};`
+    ),
+    ...(isSaved ? [`const saved = ${SAVED_FROM[reader]};`] : []),
+    ...plan.secrets.map(
+      ({ name, value, optional }) =>
+        `const ${name} = ${env}.${name} ?? ${redact && !optional ? fallback(name) : JSON.stringify(value)};${expiryComment(name, plan, "//")}`
+    ),
+  ];
+};
 
-export const tsMissing = (plan: Plan, redact: boolean): string[] =>
+/** The function that stops a script without a value, and with a `reader` those that read the file of saved values, see tsVariables. */
+export const tsMissing = (
+  plan: Plan,
+  redact: boolean,
+  reader: Reader | null = null
+): string[] =>
   requiredNames(plan, redact).length > 0
     ? [
         "function missing(name: string): never {",
-        `  throw new Error(\`Set the \${name} environment variable (its recorded value was redacted).\`);`,
+        reader === null
+          ? `  throw new Error(\`Set the \${name} environment variable (its recorded value was redacted).\`);`
+          : `  throw new Error(\`Set the \${name} environment variable, ${missingText}.\`);`,
         "}",
         "",
+        ...(reader === null ? [] : tsReader(reader)),
       ]
     : [];
 
@@ -396,7 +417,7 @@ const tsExpiry = (plan: Plan, redact: boolean): string[] => [
   "",
 ];
 
-/** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. */
+/** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. With `readsValues` a secret it must not hold is read from the file of saved values beside it (saved-values.ts). */
 export const generateTypeScript = (
   steps: Step[],
   links: Link[],
@@ -404,7 +425,13 @@ export const generateTypeScript = (
     redact = true,
     typed,
     cleanUp = [],
-  }: { redact?: boolean; typed?: TypedValue[]; cleanUp?: number[] } = {}
+    readsValues = false,
+  }: {
+    redact?: boolean;
+    typed?: TypedValue[];
+    cleanUp?: number[];
+    readsValues?: boolean;
+  } = {}
 ): string => {
   if (steps.length === 0) {
     return `// ${EMPTY}\n`;
@@ -430,7 +457,7 @@ export const generateTypeScript = (
   const result = `  return { ${names.join(", ")} };`;
   return [
     ...[...intro(plan), ...cleanUpIntro(cleaning)].map((line) => `// ${line}`),
-    `// ${runIntro("typescript")}  ${runCommand("typescript", plan, redact)}`,
+    `// ${runIntro("typescript")}  ${runCommand("typescript", plan, redact, null, { isSaved: readsValues })}`,
     "// Do not run it with npx ts-node: that fails with TypeScript 7 before the script starts.",
     "declare const process: { env: Record<string, string | undefined>; exitCode?: number };",
     "",
@@ -441,9 +468,9 @@ export const generateTypeScript = (
           "",
         ]
       : []),
-    ...tsVariables(plan, redact),
+    ...tsVariables(plan, redact, "process.env", readsValues ? "module" : null),
     "",
-    ...tsMissing(plan, redact),
+    ...tsMissing(plan, redact, readsValues ? "module" : null),
     ...(jars.length > 0 ? tsJar(jars) : []),
     ...(expires ? tsExpiry(plan, redact) : []),
     "// Sends one request and returns the parsed response. Throws on an HTTP error so the chain stops there.",

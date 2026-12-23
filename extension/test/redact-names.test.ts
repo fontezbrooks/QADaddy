@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fromHar, toHar } from "../lib/recording.ts";
+import { toHar } from "../lib/recording.ts";
 import type { Entry } from "../lib/types.ts";
 import { harEntry, itemAt, jwt, there } from "./helpers.ts";
 import { API, opened, recordingOf, save } from "./redact-shared.ts";
@@ -77,39 +77,6 @@ for (const [what, secret] of SECRETS) {
     assert.ok(inSent);
     assert.ok(there(got, "Set-Cookie").value.startsWith(`${inSent}=`));
     assert.match(there(got, "Set-Cookie").value, /; Path=\/; HttpOnly\nlang=/u);
-  });
-}
-
-// A page load is not saved: each call keeps the names of the cookies it handed out (_pageCookies).
-const handedOut = (name: string): Entry[] => [
-  harEntry({
-    url: `${API}/home`,
-    resourceType: "document",
-    responseHeaders: { "Set-Cookie": `${name}=a1; Path=/` },
-    mimeType: "text/html",
-    text: "<html></html>",
-  }),
-  harEntry({
-    url: `${API}/rooms`,
-    second: 1,
-    headers: { Cookie: `${name}=a1` },
-  }),
-];
-
-for (const [what, secret] of SECRETS) {
-  test(`${what} in the name of a cookie that a page load handed out is not in a saved file, also when it is opened and saved again`, () => {
-    const entries = [signIn(secret), ...handedOut(`sid-${secret}`)];
-
-    const saved = save(entries).text;
-    const again = fromHar(saved);
-    const rooms = there(itemAt(again.entries, 1), "the second call");
-    const sent = there(itemAt(rooms.request.headers ?? [], 0), "the cookies");
-
-    for (const text of [saved, toHar(again, { version: "1" }).text]) {
-      assert.ok(!text.toLowerCase().includes(secret.toLowerCase()));
-    }
-    // The same stand-in as in the Cookie header, so the opened file still knows that the page load handed it out.
-    assert.deepEqual(rooms._pageCookies, [sent.value.split("=")[0]]);
   });
 }
 

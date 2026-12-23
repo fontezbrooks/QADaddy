@@ -112,6 +112,7 @@ const PACKED = [
     "extension/lib/browser-calls",
     "extension/lib/plan-fields",
     "extension/lib/run-command",
+    "extension/lib/saved-values",
     "extension/lib/recorder-elements",
     "extension/lib/recorder-locators",
     "extension/lib/redact-choices",

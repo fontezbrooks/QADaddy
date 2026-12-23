@@ -73,7 +73,12 @@ const leftBehind = (
   ];
 };
 
-const head = (steps: Step[], plan: Plan, cleaning: CleanUpPlan): string[] => [
+const head = (
+  steps: Step[],
+  plan: Plan,
+  cleaning: CleanUpPlan,
+  isSaved: boolean
+): string[] => [
   ...intro(plan),
   ...cleanUpIntro(cleaning),
   "A load test: many users repeat this chain at the same time, each round with an empty cookie jar and records of its own.",
@@ -84,7 +89,7 @@ const head = (steps: Step[], plan: Plan, cleaning: CleanUpPlan): string[] => [
         "Ctrl-C stops k6 at once, so the rounds under way then leave their records behind.",
       ]
     : []),
-  `${runIntro("k6")}  ${inComment(runCommand("k6", plan, true))}`,
+  `${runIntro("k6")}  ${inComment(runCommand("k6", plan, true, null, { isSaved }))}`,
   "5 users for 30 seconds, when nothing else is set. For more, put this in front:  QADADDY_LOAD_USERS=50 QADADDY_LOAD_TIME=2m",
   `QADADDY_LOAD_LIMIT=3s is the time in which 99% of the calls need their answer. A host that is not this computer must be named in ${LOAD_HOST}.`,
 ];
@@ -324,7 +329,7 @@ const USER = [
 
 /**
  * A load test for k6. `typed` are the typed values: a ticked one gets an ending that is new in each round. `cleanUp` are the indexes of the
- * steps that run as clean-up, see clean-up.ts. The values of secrets are always left out, whatever the caller says about them.
+ * steps that run as clean-up, see clean-up.ts. The values of secrets are always left out, whatever the caller says about them. With `readsValues` a secret it must not hold is read from the file of saved values beside it (saved-values.ts).
  */
 export const generateK6 = (
   steps: Step[],
@@ -332,7 +337,13 @@ export const generateK6 = (
   {
     typed,
     cleanUp = [],
-  }: { redact?: boolean; typed?: TypedValue[]; cleanUp?: number[] } = {}
+    readsValues = false,
+  }: {
+    redact?: boolean;
+    typed?: TypedValue[];
+    cleanUp?: number[];
+    readsValues?: boolean;
+  } = {}
 ): string => {
   if (steps.length === 0) {
     return `// ${EMPTY}\n`;
@@ -351,7 +362,7 @@ export const generateK6 = (
   );
   const jars = new Set(plan.sent.flatMap(({ jar }) => jar ?? []));
   return [
-    ...head(steps, plan, cleaning).map((line) => `// ${line}`),
+    ...head(steps, plan, cleaning, readsValues).map((line) => `// ${line}`),
     "import { check, sleep } from 'k6';",
     "import http from 'k6/http';",
     "import { Rate } from 'k6/metrics';",
@@ -365,9 +376,9 @@ export const generateK6 = (
           "",
         ]
       : []),
-    ...tsVariables(plan, true, "__ENV"),
+    ...tsVariables(plan, true, "__ENV", readsValues ? "k6" : null),
     "",
-    ...tsMissing(plan, true),
+    ...tsMissing(plan, true, readsValues ? "k6" : null),
     ...lock(plan),
     ...SETTINGS,
     ...options(names, cleaning, plan),

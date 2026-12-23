@@ -337,27 +337,59 @@ const savedPageCookies = ({ _pageCookies }: Entry): string[] =>
     ? _pageCookies
     : [];
 
+/** A response that set or ended cookies, and those of them that a page load handed out: it set them, and had not sent them. */
+interface CookieSetter {
+  entry: Entry;
+  origin: string | null;
+  at: number;
+  names: string[];
+  handedOut: string[];
+}
+
+const cookieSetters = (entries: unknown[]): CookieSetter[] =>
+  entries
+    .filter(isEntry)
+    .map((entry) => {
+      const { set, ended } = cookieNames(entry);
+      const sent = sentCookies(entry);
+      return {
+        entry,
+        origin: originOf(entry.request.url),
+        at: startedAt(entry),
+        names: [...set, ...ended],
+        handedOut: isPageLoad(entry)
+          ? set.filter((name) => !sent.includes(name))
+          : [],
+      };
+    })
+    .filter(({ names }) => names.length > 0)
+    .toSorted((a, b) => a.at - b.at);
+
 /**
- * For each of `kept`, the names of the cookies that the site handed to anyone who loaded a page of its origin before the call: a page
- * load of `entries` set them, and had not sent them. One that the browser sent along already is older than the recording.
+ * For each of `kept`, the names of the cookies that the site handed to anyone who loaded a page of its origin before the call: the last
+ * response before it that set the cookie was a page load, and it had not sent the cookie. One that the browser sent along already is older
+ * than the recording, and one that a later response set anew, such as a form that signs in, is no longer the one handed out.
  */
 export const pageCookiesOf = (
   entries: unknown[],
   kept: Entry[]
 ): string[][] => {
-  const loads = entries.filter(isPageLoad).map((load) => ({
-    origin: originOf(load.request.url),
-    at: startedAt(load),
-    names: cookieNames(load).set.filter(
-      (name) => !sentCookies(load).includes(name)
-    ),
-  }));
+  const setters = cookieSetters(entries);
   return kept.map((entry) => {
     const origin = originOf(entry.request.url);
-    const handedOut = loads
-      .filter((load) => load.origin === origin && load.at <= startedAt(entry))
-      .flatMap(({ names }) => names);
-    return [...new Set(handedOut)];
+    const isHandedOut = new Map<string, boolean>();
+    for (const setter of setters) {
+      if (
+        setter.origin === origin &&
+        setter.at <= startedAt(entry) &&
+        setter.entry !== entry
+      ) {
+        for (const name of setter.names) {
+          isHandedOut.set(name, setter.handedOut.includes(name));
+        }
+      }
+    }
+    return [...isHandedOut].filter(([, is]) => is).map(([name]) => name);
   });
 };
 

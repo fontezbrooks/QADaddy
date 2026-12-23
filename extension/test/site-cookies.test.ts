@@ -117,6 +117,43 @@ for (const [what, load] of [
   });
 }
 
+test("a session cookie that a form sign-in set anew after the page load handed it out is a sign-in again", () => {
+  const outputs = outputsOf([
+    pageLoad({ second: 0 }),
+    pageLoad({
+      second: 1,
+      method: "POST",
+      url: `${SITE}/login`,
+      sent: { Cookie: SESSION },
+    }),
+    check(2),
+    check(3),
+  ]);
+
+  assert.equal(needsCookie(outputs), true);
+  assert.equal(saysSignIn(outputs), true);
+});
+
+test("a session cookie that a recorded call set anew after the page load is kept by the jar, as one that call set", () => {
+  const signIn = harEntry({
+    method: "POST",
+    url: `${SITE}/api/login`,
+    second: 2,
+    headers: { ...FROM_NETWORK, Cookie: SESSION },
+    body: { user: "fake" },
+    responseHeaders: { "Set-Cookie": "PHPSESSID=fake-session-9; path=/" },
+  });
+
+  const outputs = outputsOf([
+    pageLoad({ second: 0 }),
+    check(1),
+    signIn,
+    check(3),
+  ]);
+
+  assert.equal(needsCookie(outputs), false);
+});
+
 test("a saved recording keeps that the site handed out the cookie, so the opened file needs no QADADDY_COOKIE either", () => {
   const recording = recordingOf([pageLoad({ second: 0 }), check(1)]);
 

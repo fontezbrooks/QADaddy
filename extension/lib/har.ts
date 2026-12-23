@@ -321,6 +321,24 @@ const cookieNames = (entry: Entry): { set: string[]; ended: string[] } => {
   return { set, ended: names(false).filter((name) => !set.includes(name)) };
 };
 
+/**
+ * True for a form that the browser sent itself, by another method than GET, whose answer set or ended a cookie: it can be a sign-in. It is
+ * no call of the API and no script sends it. It is kept only so that pageCookiesOf() sees that the cookie is no longer the one a page load
+ * handed out.
+ */
+export const isCookieForm = (entry: unknown): entry is Entry => {
+  if (
+    !isEntry(entry) ||
+    entry._resourceType !== "document" ||
+    entry.request.method.toUpperCase() === "GET" ||
+    !/^https?:/iu.test(entry.request.url)
+  ) {
+    return false;
+  }
+  const { set, ended } = cookieNames(entry);
+  return set.length + ended.length > 0;
+};
+
 const COOKIE_HEADER = /^cookie$/iu;
 
 /** The names of the cookies a request sent. */

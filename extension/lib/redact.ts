@@ -284,6 +284,10 @@ const cleanEntry = (
   const clean = (header: NamedValue): NamedValue => cleanHeader(header, visit);
   return {
     ...entry,
+    // Names of cookies, as in the Cookie header, so the opened file still sees which one a page load handed out.
+    ...(entry._pageCookies === undefined
+      ? {}
+      : { _pageCookies: entry._pageCookies.map((name) => visit.known(name)) }),
     request: {
       ...request,
       url: cleanUrl(request.url, visit, (at) => isField("query", at)),

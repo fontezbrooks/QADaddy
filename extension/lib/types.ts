@@ -498,6 +498,8 @@ export interface SavedEntry extends Entry {
     headersSize: number;
     bodySize: number;
   };
+  /** The names of the cookies that a page load handed out before the call, see Step.pageCookies. Only there when there are some. */
+  _pageCookies?: string[];
   cache: Record<string, never>;
   timings: { send: number; wait: number; receive: number };
 }

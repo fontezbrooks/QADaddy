@@ -15,6 +15,13 @@ import {
 import path from "node:path";
 import { test } from "node:test";
 
+import { toHar } from "../../extension/lib/recording.ts";
+import {
+  call as browserCall,
+  click,
+  open,
+  recordingOf,
+} from "../../extension/test/browser-recordings.ts";
 import { harEntry } from "../../extension/test/helpers.ts";
 import { call, harOf } from "./failing.ts";
 import { clicked, cli, makeProject, write } from "./tool.ts";
@@ -251,6 +258,26 @@ test("a recording that signs in by itself is told that run will not send the ses
 
   assert.ok(ran.stderr.split("\n").includes(SIGNS_IN), ran.stderr);
   assert.ok(existsSync(path.join(ran.folder, ".qadaddy/session.json")));
+});
+
+test("a clicks recording signed in by a token only is not told that run will not send the session: its clicks test loads it", async () => {
+  const tokenOnly = toHar(
+    recordingOf(
+      [
+        browserCall(1.1, "GET", "/api/rooms", {
+          headers: { Authorization: "Bearer made-up-token-1" },
+          response: { data: [] },
+        }),
+      ],
+      [open(1), click(5, "Menu")]
+    ),
+    { version: "0.1.0", redact: false }
+  ).text;
+
+  const ran = await signIn(tokenOnly);
+
+  assert.equal(ran.code, 0, ran.stderr);
+  assert.doesNotMatch(ran.stderr, /does not send the saved session/u);
 });
 
 test("a browser that is quit before its window is closed saves nothing and ends with 2", async () => {

@@ -21,7 +21,7 @@ import {
   playerProject,
   runAgainst,
 } from "./failing.ts";
-import { cli, makeProject, write } from "./tool.ts";
+import { clicked, cli, makeProject, write } from "./tool.ts";
 
 const LOADS = 'test.use({ storageState: ".qadaddy/session.json" });';
 const STATE = JSON.stringify({
@@ -39,6 +39,9 @@ const STATE = JSON.stringify({
   ],
   origins: [],
 });
+const HINT =
+  "qadaddy: If a page of the clicks test asked to sign in, or the server refused it with 401 or 403, the saved session of .qadaddy/session.json has run out: sign in again with qadaddy sign-in.";
+const FAILS = { FAKE_EXIT: "1" };
 const BROKEN =
   "qadaddy: .qadaddy/session.json is not a session that qadaddy sign-in saved. Remove it, then sign in with qadaddy sign-in.";
 
@@ -83,6 +86,9 @@ const CLICKED_AFTER_SIGN_IN = toHar(
   { version: "0.1.0", redact: false }
 ).text;
 
+/** Clicks that sign in with a typed password. */
+const CLICKED_SIGNS_IN = clicked({}, { redact: false });
+
 /** Runs the Playwright test of the recording, with this session file or none, and gives the test that was written. */
 const runApi = async (recording: string, session: string | null) => {
   const folder = playerProject();
@@ -111,14 +117,21 @@ const runApi = async (recording: string, session: string | null) => {
 };
 
 /** Runs the clicks test of the recording with the stand-in for Playwright, with this session file or none. */
-const runClicks = async (session: string | null) => {
+const runClicks = async (
+  session: string | null,
+  {
+    recording = CLICKED_AFTER_SIGN_IN,
+    env = {},
+  }: { recording?: string; env?: Record<string, string> } = {}
+) => {
   const folder = makeProject();
-  write(folder, "clicks.har.json", CLICKED_AFTER_SIGN_IN);
+  write(folder, "clicks.har.json", recording);
   if (session !== null) {
     write(folder, ".qadaddy/session.json", session);
   }
   const ran = await cli(["run", "--browser", "clicks.har.json"], {
     cwd: folder,
+    env,
   });
   const file = path.join(folder, ".qadaddy/clicks.spec.ts");
   return {
@@ -163,6 +176,30 @@ test("run --browser without a saved session writes the clicks test as before: it
   assert.equal(ran.code, 0, ran.stderr);
   assert.match(ran.text ?? "", /starts signed out/u);
   assert.ok(!ran.text?.includes("storageState"), ran.text ?? "");
+});
+
+test("a failed run --browser whose clicks test loaded the saved session says once, in one line, to sign in again", async () => {
+  const ran = await runClicks(STATE, { env: FAILS });
+
+  assert.equal(ran.code, 1, ran.stderr);
+  const lines = ran.stderr.split("\n");
+  assert.deepEqual(
+    lines.filter((line) => /saved session|sign in again/iu.test(line)),
+    [HINT]
+  );
+});
+
+test("a failed run --browser that loaded no saved session says nothing of it", async () => {
+  for (const [session, recording] of [
+    [null, CLICKED_AFTER_SIGN_IN],
+    [STATE, CLICKED_SIGNS_IN],
+  ] as const) {
+    const ran = await runClicks(session, { recording, env: FAILS });
+
+    assert.equal(ran.code, 1, ran.stderr);
+    assert.ok(!ran.text?.includes("storageState"), ran.text ?? "");
+    assert.doesNotMatch(ran.stderr, /saved session|sign in again/iu);
+  }
 });
 
 test("run --browser with a file that is no saved session ends with 2 before it writes a test or starts a browser", async () => {

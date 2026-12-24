@@ -211,6 +211,28 @@ test("after a refused try with another password, the sign-in names the variable 
   );
 });
 
+test("a secret that QADaddy found is not in the line, also when the address of the sign-in repeats it", () => {
+  const password = "made-up-pass-9z";
+  const token = "made-up-token-in-path-7q";
+  const byPassword = [
+    passwordStep(`/api/login/${password}`, { password }),
+    withCookie,
+  ];
+  const byToken = [
+    passwordStep(`/api/login/${token}/start`, { password }),
+    rooms([{ name: "Authorization", value: `Bearer ${token}` }]),
+  ];
+
+  assert.equal(
+    lineOf(byPassword),
+    "Step 1 signs in: POST /api/login/{recorded value}. Each run signs in again with the recorded user name and password."
+  );
+  assert.equal(
+    lineOf(byToken),
+    "Step 1 signs in: POST /api/login/{recorded value}/start. Each run signs in again with the recorded user name and password."
+  );
+});
+
 test("what a refused sign-in advises names the variable of the password, never a value, and says to record again without one", () => {
   assert.equal(
     refusedAdvice(["QADADDY_PASSWORD"]),

@@ -7,6 +7,7 @@ import {
   isIdLike,
   leaves,
   parseJson,
+  safeDecode,
 } from "./correlate.ts";
 import { isSecretWhateverValue, isSendable, ruleOf } from "./headers.ts";
 import {
@@ -169,12 +170,18 @@ const withoutLeftOut = (steps: Step[]): ReplayedStep[] =>
 
 // A step in words, for a comment or a message: the method and the path as recorded. Query values are
 // not shown (one may be a secret), and the path segment `hiddenSegment` is shown as a placeholder.
-const plainLabel = (step: Step, hiddenSegment = -1): string => {
+const plainLabel = (
+  step: Step,
+  hiddenSegment = -1,
+  hiddenTexts: ReadonlySet<string> = new Set()
+): string => {
   const url = new URL(step.url);
   const path = url.pathname
     .split("/")
     .map((segment, index) =>
-      index === hiddenSegment ? "{recorded value}" : segment
+      index === hiddenSegment || hiddenTexts.has(safeDecode(segment))
+        ? "{recorded value}"
+        : segment
     )
     .join("/");
   const query = [...url.searchParams.keys()]
@@ -719,16 +726,23 @@ export const signInNote = (
   links: Link[],
   redact = false
 ): string => {
-  const { signIn } = buildPlan(steps, links, redact);
+  const { signIn, secrets } = buildPlan(steps, links, redact);
   if (signIn === null) {
     return "";
   }
+  // The line goes to stderr too: a secret that the address repeats, also a token without its scheme, is not shown.
+  const secretTexts = new Set(
+    secrets
+      .flatMap(({ value }) => [value, value.split(" ").at(-1) ?? ""])
+      .filter((text) => text !== "")
+  );
   const { number, rule, passwords } = signIn;
   const again =
     rule === "password" && redact && passwords.length > 0
       ? `Each run signs in again with the password from ${passwords.join(" and ")}.`
       : AGAIN[rule];
-  return `Step ${number} signs in: ${plainLabel(stepAt(steps, number - 1))}. ${again}`;
+  const label = plainLabel(stepAt(steps, number - 1), -1, secretTexts);
+  return `Step ${number} signs in: ${label}. ${again}`;
 };
 
 export const stepRefs = (

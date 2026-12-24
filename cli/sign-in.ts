@@ -48,11 +48,14 @@ export const firstPage = (
   const url = new URL(page);
   const base = addresses.find(({ origin }) => origin === url.origin);
   const moved = base === undefined ? undefined : env[base.name];
-  return moved ? new URL(`${url.pathname}${url.search}`, moved).href : url.href;
+  return moved
+    ? new URL(`${url.pathname}${url.search}${url.hash}`, moved).href
+    : url.href;
 };
 
-// The query and the fragment of an address, which can hold a token or a code.
-const QUERY = /(?<address>https?:\/\/[^\s?#"'`]*)[?#][^\s"'`]*/gu;
+// The query and the fragment of an address, which can hold a token or a code. They end only where the address ends: an address that URL
+// made has no blank in it.
+const QUERY = /(?<address>https?:\/\/[^\s?#]*)[?#]\S*/gu;
 
 /** The text with each address in it cut before its query and fragment, so that what is said shows no secret of them. */
 export const shownAddresses = (text: string): string =>

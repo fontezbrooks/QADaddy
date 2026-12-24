@@ -287,12 +287,12 @@ const opensAt = (page: string, api = "http://localhost:3000"): string =>
 
 test("sign-in opens the whole first page, and shows it without its query or fragment, which can hold a secret", async () => {
   const page =
-    "http://localhost:3000/sign-in?token=made-up-secret-7#code=made-up-secret-8";
+    "http://localhost:3000/sign-in?a=`\"b'&token=made-up-secret-7#code=made-up-secret-8";
   const ran = await signIn(opensAt(page), {
     env: { FAKE_GOTO: `page.goto: net::ERR_ABORTED at ${page}` },
   });
 
-  assert.equal(ran.opened, page);
+  assert.equal(ran.opened, new URL(page).href);
   assert.ok(!ran.stderr.includes("made-up-secret"), ran.stderr);
   assert.equal(
     ran.stderr.trimEnd().split("\n").at(-1),
@@ -310,4 +310,15 @@ test("a page whose site gets no call, only named in the Origin header, is moved 
 
   assert.equal(ran.code, 0, ran.stderr);
   assert.equal(ran.opened, "http://127.0.0.1:4100/rooms");
+});
+
+test("a page that BASE_URL moves keeps its fragment, the route of a site that routes by it", async () => {
+  const ran = await signIn(opensAt("http://app.example.test/#/login"), {
+    env: {
+      BASE_URL: "http://127.0.0.1:4000",
+      BASE_URL_2: "http://127.0.0.1:4100",
+    },
+  });
+
+  assert.equal(ran.opened, "http://127.0.0.1:4100/#/login");
 });

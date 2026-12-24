@@ -27,7 +27,7 @@ npx playwright install chromium
 A recording is a HAR file, the usual format for recorded browser traffic. Put yours into a folder such as `recordings/`. There are two ways to get one:
 
 - **Save** in the QADaddy panel for Chrome DevTools. It keeps the passwords, cookies and tokens that were sent, so the tests run with them. The panel is not on npm: [build it from the repository](https://github.com/fontezbrooks/QADaddy#install).
-- The export of Chrome's Network tab. It has no clicks in it, so it gives no browser test. Every `fetch` and XHR call in it is replayed, also those to other addresses. `qadaddy` does not take secrets out of such a file, and its tests use them, so do not commit it as it is.
+- The export of Chrome's Network tab. It has no clicks in it, so it gives no browser test. Every `fetch` and XHR call in it is replayed, and a sign-in form that reloads the page, also those to other addresses. `qadaddy` does not take secrets out of such a file, and its tests use them, so do not commit it as it is.
 
 ## Commands
 

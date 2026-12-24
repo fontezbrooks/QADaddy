@@ -185,7 +185,7 @@ export const usedSession = (
 export const ignoreInGit = (): void => {
   const file = ".gitignore";
   const text = existsSync(file) ? readFileSync(file, "utf-8") : "";
-  if (text.split(/\r?\n/u).some((line) => IGNORED.has(line.trim()))) {
+  if (text.split(/\r?\n/u).some((line) => IGNORED.has(line.trimEnd()))) {
     return;
   }
   // A link could lead to any file of the computer.

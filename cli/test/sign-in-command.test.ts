@@ -131,7 +131,16 @@ test("sign-in adds the line on a line of its own to a .gitignore that has no lin
   assert.equal(read(folder, ".gitignore"), "node_modules\n.qadaddy/\n");
 });
 
-for (const line of [".qadaddy", "/.qadaddy/", "  .qadaddy/  "]) {
+test("sign-in adds its line to a .gitignore whose only .qadaddy/ has spaces in front, which Git keeps as part of the pattern", async () => {
+  const folder = makeProject();
+  write(folder, ".gitignore", "  .qadaddy/\n");
+  await signIn(AFTER, { folder });
+
+  assert.equal(read(folder, ".gitignore"), "  .qadaddy/\n.qadaddy/\n");
+});
+
+// Git drops spaces at the end of a pattern, so these lines keep the folder out.
+for (const line of [".qadaddy", "/.qadaddy/", ".qadaddy/   "]) {
   test(`sign-in leaves a .gitignore that already has ${JSON.stringify(line)} as it is`, async () => {
     const folder = makeProject();
     write(folder, ".gitignore", `dist\r\n${line}\r\n`);

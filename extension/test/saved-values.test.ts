@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { chainOf, fileName, postmanOf, valuesOf } from "../lib/recording.ts";
-import type { Recording } from "../lib/types.ts";
+import type { Entry, Recording } from "../lib/types.ts";
 import { get, harEntry, listOf, parse } from "./helpers.ts";
 import { FROM_NETWORK } from "./openapi-shared.ts";
 import { ran } from "./postman-shared.ts";
@@ -288,4 +288,96 @@ test("a recording whose collection sends nothing has no file of saved values, an
 
   assert.throws(() => postmanOf(recording), /no requests to replay/u);
   assert.equal(valuesOf(recording), null);
+});
+
+// Postman and Bruno read {{name}} in a value of the environment as a variable, Bruno also one of the computer ({{process.env.GITHUB_TOKEN}}).
+// A recorded value that could make one is left out of the file, so the site never gets a value of the runner (Codex P1 on PR 99).
+const RUNNER = "{{process.env.GITHUB_TOKEN}}{{GITHUB_TOKEN}}";
+const RUNNER_TOKEN = "fake-token-of-the-runner";
+/** What the Bruno stand-in gives for a variable of the computer. */
+const COMPUTER = "the-environment-of-the-computer";
+
+const recordingWith = (value: string, where: string) => {
+  const places: Record<string, Entry[]> = {
+    cookie: [
+      harEntry({
+        url: `${SITE}/api/me`,
+        resourceType: "xhr",
+        headers: { ...FROM_NETWORK, Cookie: `sid=${value}` },
+      }),
+    ],
+    password: [
+      harEntry({
+        method: "POST",
+        url: `${SITE}/api/login`,
+        body: { email: "someone@example.test", password: value },
+        response: { ok: true },
+      }),
+      harEntry({ url: `${SITE}/api/me`, second: 1, response: { ok: true } }),
+    ],
+    token: [
+      harEntry({
+        url: `${SITE}/api/me`,
+        headers: { ...FROM_NETWORK, Authorization: `Bearer ${value}` },
+        response: { ok: true },
+      }),
+    ],
+  };
+  return { ...recordingOf(places[where] ?? []), origins: [SITE] };
+};
+
+for (const where of ["cookie", "password", "token"]) {
+  const recording = recordingWith(RUNNER, where);
+
+  test(`a recorded ${where} that holds double braces is left out of the saved values and named`, () => {
+    const file = valuesOf(recording);
+
+    assert.ok(file !== null, "the file is still saved, with the origins");
+    assert.ok(!file.text.includes("{{"), file.text);
+    assert.ok(!file.text.includes("GITHUB_TOKEN"), file.text);
+    assert.equal(valuesIn(file.text).BASE_URL, SITE);
+    assert.ok(file.leftOut.length > 0);
+    assert.ok(file.leftOut.every((name) => name.startsWith("QADADDY_")));
+  });
+
+  for (const tool of TOOLS) {
+    test(`${tool}: a run of the collection with the saved values never sends a value of the runner for a recorded ${where} in double braces, and stops at the value it lacks`, async () => {
+      const { sent, failures } = await ran(
+        postmanOf(recording).text,
+        tool,
+        [
+          { status: 200, body: { ok: true } },
+          { status: 200, body: { ok: true } },
+        ],
+        {
+          set: {
+            ...valuesIn(valuesOf(recording)?.text ?? "{}"),
+            GITHUB_TOKEN: RUNNER_TOKEN,
+          },
+        }
+      );
+
+      const all = JSON.stringify(sent);
+      assert.ok(!all.includes(RUNNER_TOKEN), all);
+      assert.ok(!all.includes(COMPUTER), all);
+      const [name] = valuesOf(recording)?.leftOut ?? [];
+      assert.ok(
+        failures.some((one) => one.includes(`Not sent: no value for ${name}.`)),
+        failures.join("\n")
+      );
+    });
+  }
+}
+
+test("a value with a brace at its start or end, or two in a row, is left out; one with a brace inside it stays", () => {
+  for (const value of ["a}}b", "a{{b", "}ab", "ab{", "{ab", "ab}"]) {
+    const file = valuesOf(recordingWith(value, "password"));
+
+    assert.deepEqual(file?.leftOut, ["QADADDY_PASSWORD"], value);
+    assert.equal(valuesIn(file?.text ?? "{}").QADADDY_PASSWORD, undefined);
+  }
+  const kept = valuesOf(recordingWith("a{b}c", "password"));
+
+  assert.deepEqual(kept?.leftOut, []);
+  assert.equal(valuesIn(kept?.text ?? "{}").QADADDY_PASSWORD, "a{b}c");
 });

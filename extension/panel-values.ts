@@ -6,6 +6,14 @@ import { valuesOf } from "./lib/recording.ts";
 import type { Recording } from "./lib/types.ts";
 import { download, messageOf } from "./panel-parts.ts";
 
+/** What the panel says of the values that are not in the file. The names are those of the collection, never recorded text. */
+const leftOutNote = (names: string[]): string[] =>
+  names.length === 0
+    ? []
+    : [
+        `It leaves out ${names.join(", ")}: the recorded value has braces that Postman and Bruno would read as a variable, also one of your computer, and send to the site. The collection cannot send such a value as it was recorded.`,
+      ];
+
 /** Downloads the file of saved values of a recording, and gives what the panel says then. */
 export const saveValues = (
   recording: Recording
@@ -20,7 +28,10 @@ export const saveValues = (
     }
     download(file.name, file.text);
     return {
-      text: `Saved ${file.name}, the environment for the collection of Export Postman. It holds the session cookie that the browser sent, the other secrets that the collection names, and the address of each origin, so that each cookie goes only to its own origin. Import it into Postman or Bruno with that collection. Do not share it, and add ${file.name} to .gitignore.`,
+      text: [
+        `Saved ${file.name}, the environment for the collection of Export Postman. It holds the session cookie that the browser sent, the other secrets that the collection names, and the address of each origin, so that each cookie goes only to its own origin. Import it into Postman or Bruno with that collection. Do not share it, and add ${file.name} to .gitignore.`,
+        ...leftOutNote(file.leftOut),
+      ].join(" "),
       isError: true,
     };
   } catch (error) {

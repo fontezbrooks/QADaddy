@@ -521,11 +521,11 @@ const finalPlanOf = (recording: Recording): Plan | null => {
 /**
  * The environment for the collection of a recording (saved-values.ts): the recorded values of the variables that it names without a value,
  * and the origin of each address, from the final plan of the collection. It has the name of the collection, and its file is named like the
- * collection's. Null when there is none, also when there is no collection.
+ * collection's. Null when there is none, also when there is no collection. `leftOut` names the values that are not in it, see saved-values.ts.
  */
 export const valuesOf = (
   recording: Recording
-): { name: string; text: string } | null => {
+): { name: string; text: string; leftOut: string[] } | null => {
   // A cleaned file holds only stand-ins.
   if (recording.isCleaned) {
     return null;
@@ -534,19 +534,21 @@ export const valuesOf = (
   if (plan === null) {
     return null;
   }
+  const { kept, leftOut } = savedValues(plan);
+  if (kept.length === 0 && leftOut.length === 0) {
+    return null;
+  }
   const [first] = plan.bases;
-  const text = valuesFile(
-    `QADaddy ${first === undefined ? "" : new URL(first.origin).host}`,
-    plan.bases,
-    savedValues(plan)
-  );
-  return text === null
-    ? null
-    : {
-        name: fileName(recording).replace(
-          /\.har\.json$/u,
-          ".postman_environment.json"
-        ),
-        text,
-      };
+  return {
+    name: fileName(recording).replace(
+      /\.har\.json$/u,
+      ".postman_environment.json"
+    ),
+    text: valuesFile(
+      `QADaddy ${first === undefined ? "" : new URL(first.origin).host}`,
+      plan.bases,
+      kept
+    ),
+    leftOut,
+  };
 };

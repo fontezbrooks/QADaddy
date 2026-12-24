@@ -13,6 +13,20 @@ QADADDY_PASSWORD='demo-password' bash chain.sh
 QADADDY_PASSWORD='demo-password' node chain.mts
 ```
 
+Above the script the panel names the call that signs in, and what each run does with it:
+
+```text
+Step 1 signs in: POST /api/auth/sign-in/email. Each run signs in again with the recorded user name and password.
+```
+
+That is the first call that sends a password and got an answer below 400. Without one, it is the call that set the cookie the later calls send (`Each run sends it again and uses the cookie it answers.`), or else the one whose token a later `Authorization` header sends (`... uses the token it answers.`). The refusal test signs in with the same call. When the site answers that call with 401 or 403, each output stops there and says why, without a value:
+
+```text
+The sign-in (step 1) was refused with 401. The recorded password may have changed: set QADADDY_PASSWORD, or record again.
+```
+
+The TypeScript and bash scripts, the Playwright test, the load test and the refusal test say it in these words, and the browser test in the check of that call. A sign-in that sends no password ends with `Record again from the sign-in page.` instead. Another status, such as 400 or 429, is told as before.
+
 Plain `node` runs the TypeScript script: no flag and nothing to install. Keep the `.mts` ending. Node then reads the file as a module in every folder, while a `.ts` file fails next to a `package.json` that says `"type": "commonjs"`. Do not use `npx ts-node`: it fetches TypeScript 7, which ts-node 10 does not work with, and fails before the script starts (`Cannot read properties of undefined (reading 'fileExists')`).
 
 Run it again and you get a second clock and a second room with new ids.

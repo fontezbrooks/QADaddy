@@ -2,11 +2,15 @@
 // response body stored in response.content.text) into the steps the correlator
 // and generators work on. No chrome.* calls here.
 
-import { expected, isObject } from "./correlate.ts";
+import { expected, formFields, isLinkable, isObject } from "./correlate.ts";
 import { joinRepeated } from "./headers.ts";
+import { pageInputs } from "./page-inputs.ts";
+import { passwordsOf } from "./sign-in.ts";
 import type { Content, Cookie, Entry, PostData, Step } from "./types.ts";
 
 const API_RESOURCE_TYPES = new Set(["fetch", "xhr"]);
+// What Chrome calls a page load: the browser asked for a page, not the page's code for data.
+const PAGE_LOAD = "document";
 
 export const originOf = (url: string): string | null => {
   try {
@@ -121,6 +125,31 @@ export const isApiEntry = (
   );
 };
 
+/** True for a page load over http(s): Chrome's `document`. Only a form sign-in and the page it took a value from become steps. */
+export const isPageLoad = (entry: unknown): entry is Entry =>
+  isEntry(entry) &&
+  entry._resourceType === PAGE_LOAD &&
+  /^https?:/iu.test(entry.request.url);
+
+const isFrom = (entry: Entry, origins: string[]): boolean => {
+  const origin = originOf(entry.request.url);
+  return origin !== null && (origins.length === 0 || origins.includes(origin));
+};
+
+/**
+ * True for a form that the browser sent with a full page load and that sends a password: a POST whose form has a field of the names that
+ * the finder of the sign-in reads. Every other page load stays out of the steps.
+ */
+export const isFormSignIn = (
+  entry: unknown,
+  origins: string[] = []
+): entry is Entry =>
+  isPageLoad(entry) &&
+  entry.request.method.toUpperCase() === "POST" &&
+  isFrom(entry, origins) &&
+  // oxlint-disable-next-line no-use-before-define -- a function of this file, read when the entry is checked
+  passwordsOf(entryToStep(entry)).length > 0;
+
 /** When a call was sent, in ms. 0 when the entry does not say. */
 export const startedAt = (entry: Entry): number => {
   const time = Date.parse(entry.startedDateTime ?? "");
@@ -154,14 +183,75 @@ export const loadedBefore = (log: unknown, at: number): Entry[] => {
   );
 };
 
-/** The entries that become steps, in the order they were sent. */
+const cookiesSent = (step: Step): string[] =>
+  step.headers
+    .filter(({ name }) => name.toLowerCase() === "cookie")
+    .flatMap(({ value }) =>
+      value.split(";").map((pair) => (pair.split("=")[0] ?? "").trim())
+    );
+
+// oxlint-disable-next-line no-use-before-define -- a function of this file, read when the entries are chosen
+const stepOf = (entry: Entry): Step => entryToStep(entry);
+
+/** True when the form sign-in `formStep` sends a value of the page load `page`: a field of its HTML (a CSRF token) or a cookie it set. */
+const suppliesForm = (page: Entry, formStep: Step): boolean => {
+  const pageStep = stepOf(page);
+  const values = new Set(
+    pageInputs(pageStep.responseBody)
+      .flatMap((form) => Object.values(form))
+      .filter(isLinkable)
+  );
+  const sendsField = (formFields(formStep)?.fields ?? []).some(({ value }) =>
+    values.has(value)
+  );
+  return (
+    sendsField ||
+    cookiesSent(formStep).some((name) => pageStep.setCookies.includes(name))
+  );
+};
+
+/**
+ * The page load that the form sign-in `form` came from: of the GET page loads of its address before it, the last one whose value the form
+ * sends. A page that loaded in a frame after it sends nothing of its own, so it does not take its place. A replay needs that page, to send
+ * a fresh value.
+ */
+export const sourcePage = (
+  entries: unknown[],
+  form: Entry
+): Entry | undefined => {
+  const origin = originOf(form.request.url);
+  const formStep = stepOf(form);
+  return entries
+    .filter(
+      (entry): entry is Entry =>
+        entry !== form &&
+        isPageLoad(entry) &&
+        entry.request.method.toUpperCase() === "GET" &&
+        originOf(entry.request.url) === origin &&
+        startedAt(entry) <= startedAt(form)
+    )
+    .toSorted((a, b) => startedAt(a) - startedAt(b))
+    .findLast((page) => suppliesForm(page, formStep));
+};
+
+/** The entries that become steps, in the order they were sent: the calls of the API, and a form sign-in with the page it came from. */
 export const selectEntries = (
   entries: unknown[],
   origins: string[] = []
-): Entry[] =>
-  entries
-    .filter((entry) => isApiEntry(entry, origins))
+): Entry[] => {
+  const forms = entries.filter((entry): entry is Entry =>
+    isFormSignIn(entry, origins)
+  );
+  const kept = new Set<unknown>([
+    ...forms,
+    ...forms.flatMap((form) => sourcePage(entries, form) ?? []),
+  ]);
+  return entries
+    .filter(
+      (entry): entry is Entry => isApiEntry(entry, origins) || kept.has(entry)
+    )
     .toSorted((a, b) => startedAt(a) - startedAt(b));
+};
 
 /** The addresses whose API calls the filter `origins` hides, as `{ origin, count }`, the most calls first. */
 export const hiddenOrigins = (
@@ -316,6 +406,8 @@ const cookieNames = (entry: Entry): { set: string[]; ended: string[] } => {
 
 // Statuses whose response has no body. 0 is a call that got no response.
 const NO_BODY_STATUSES = new Set([0, 204, 205, 304]);
+const REDIRECT_MIN = 300;
+const REDIRECT_MAX = 399;
 
 /** The step of one entry. Throws for anything without a request that has a method and an address. */
 export const entryToStep = (entry: unknown): Step => {
@@ -324,6 +416,7 @@ export const entryToStep = (entry: unknown): Step => {
   }
   const { request, response } = entry;
   const status = response?.status ?? 0;
+  const isPage = isPageLoad(entry);
   const { set, ended } = cookieNames(entry);
   return {
     method: request.method.toUpperCase(),
@@ -335,13 +428,16 @@ export const entryToStep = (entry: unknown): Step => {
     status,
     responseBody: decodeContent(response?.content),
     // Chrome drops the body when the page moves on at once, so no value can be taken from it.
+    // A page load that redirects has nothing to read in its answer either.
     bodyLost:
       typeof response?.content?.text !== "string" &&
       !NO_BODY_STATUSES.has(status) &&
+      !(isPage && status >= REDIRECT_MIN && status <= REDIRECT_MAX) &&
       request.method.toUpperCase() !== "HEAD",
     setCookies: set,
     ...(ended.length === 0 ? {} : { endedCookies: ended }),
     leftOut: leftOutReason(entry),
+    ...(isPage ? { isPageLoad: true } : {}),
   };
 };
 

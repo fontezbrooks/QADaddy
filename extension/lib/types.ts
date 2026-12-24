@@ -81,6 +81,8 @@ export interface Step {
   /** The cookies that the answer took away. Only there when it did. */
   endedCookies?: string[];
   leftOut: string | null;
+  /** A page load (a document of Chrome), not a call of the page's code: a form sign-in, or the page it took a value from. Only there then. */
+  isPageLoad?: true;
 }
 
 /** A field of a form body. Its value sits at body.slice(start, end). */
@@ -270,6 +272,8 @@ export interface SentStep {
   headers: PlannedHeader[];
   notSent: string[];
   body: PlannedBody | null;
+  /** A page load: its redirect is its answer and is not followed, and its answer is a page, read with inputsOf(). Only there then. */
+  isPageLoad?: true;
   leftOut?: undefined;
 }
 /** `leftOut` is the line that says which step it is and why. */
@@ -277,6 +281,7 @@ export interface LeftOutStep {
   name: string;
   leftOut: string;
   hidden: null;
+  isPageLoad?: undefined;
   url: PlanPart[];
   headers: PlannedHeader[];
   body: null;

@@ -319,8 +319,10 @@ export const checkedCalls = ({
       .toReversed()
       .filter((index) => {
         const owner = ownerOf(index);
-        // Nobody repeats what was done in a frame, and a call without an answer has nothing to wait for.
+        // Nobody repeats what was done in a frame, and a call without an answer has nothing to wait for. The browser
+        // loads a page itself, and the test watches only the calls of a page.
         if (
+          itemAt(steps, index).isPageLoad ||
           itemAt(steps, index).leftOut ||
           itemAt(steps, index).status === 0 ||
           isFrame(itemAt(actions, owner))
@@ -426,6 +428,7 @@ export const checkedCalls = ({
         (index) =>
           isWrite(index) &&
           !chosen.has(index) &&
+          !itemAt(steps, index).isPageLoad &&
           !itemAt(steps, index).leftOut &&
           itemAt(steps, index).status !== 0 &&
           !isFrame(itemAt(actions, at))
@@ -439,6 +442,12 @@ export const checkedCalls = ({
   );
   const whyNot = (index: number): Reason => {
     const [owner, kind] = [ownerOf(index), isWrite(index) ? "write" : "read"];
+    if (itemAt(steps, index).isPageLoad) {
+      return [
+        "page load, which the browser does itself",
+        "page loads, which the browser does itself",
+      ];
+    }
     if (itemAt(steps, index).leftOut) {
       return ["that no script can replay", "that no script can replay"];
     }

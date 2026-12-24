@@ -677,6 +677,7 @@ export const buildPlan = (
         : recorded,
       notSent,
       body: planBody(step, stepLinks, secretAt, piecesAt),
+      ...(step.isPageLoad ? { isPageLoad: true } : {}),
     };
   });
   // A secret in a URL must be percent-encoded, and the URL must then stay out of error messages.

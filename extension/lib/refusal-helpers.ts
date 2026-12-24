@@ -191,3 +191,27 @@ async function asSecond(run: Run, call: Call, needs: unknown[], send: () => Prom
   return undefined;
 }
 `.split("\n");
+
+// What changes in the helpers of a test that has a page load, a sign-in form that reloads the page: its call says that it is one, the
+// second user's page load succeeds with its redirect too, and its answer is the fields of the forms of the page, read by inputsOf().
+const PAGE_CHANGES: [string, string][] = [
+  ["isAlsoBefore?: true };", "isAlsoBefore?: true; isPage?: true };"],
+  [
+    "response !== null && response.ok() && (found",
+    "response !== null && (response.ok() || (call.isPage === true && response.status() < 400)) && (found",
+  ],
+  [
+    "if (isRight) return response.json().catch(() => null);",
+    "if (isRight) return call.isPage ? inputsOf(await response.text()) : response.json().catch(() => null);",
+  ],
+];
+
+/** `lines` of HELPERS or SECOND_HELPERS for a test that has a page load. */
+export const withPages = (lines: string[]): string[] =>
+  lines.map((line) => {
+    let changed = line;
+    for (const [from, to] of PAGE_CHANGES) {
+      changed = changed.replace(from, to);
+    }
+    return changed;
+  });

@@ -4,6 +4,7 @@ import type { Server } from "node:net";
 
 import { toSteps } from "../lib/har.ts";
 import type { Entry, NamedValue, Step } from "../lib/types.ts";
+import type { Finished } from "../panel-network.ts";
 
 export const DEMO_ORIGIN = "http://localhost:3000";
 
@@ -464,3 +465,51 @@ export const withToken = (steps: Step[], value: string): Step[] =>
   }));
 /** What harEntry() takes next to the address. */
 export type EntryMore = Omit<Parameters<typeof harEntry>[0], "url">;
+
+// An entry as Chrome hands it to the listener, with every field of HAR 1.2: it gives its answer only through getContent.
+export const fromChrome = ({
+  _resourceType,
+  startedDateTime = "",
+  time = 0,
+  request,
+  response,
+}: Entry): Finished => {
+  const { mimeType = "", text } = response?.content ?? {};
+  return {
+    _resourceType: _resourceType === "document" ? "document" : "xhr",
+    startedDateTime,
+    time,
+    request: {
+      method: request.method,
+      url: request.url,
+      httpVersion: "HTTP/1.1",
+      cookies: [],
+      headers: request.headers ?? [],
+      queryString: [],
+      headersSize: -1,
+      bodySize: -1,
+      ...(request.postData
+        ? {
+            postData: {
+              mimeType: request.postData.mimeType ?? "",
+              text: request.postData.text ?? "",
+            },
+          }
+        : {}),
+    },
+    response: {
+      status: response?.status ?? 200,
+      statusText: "",
+      httpVersion: "HTTP/1.1",
+      cookies: [],
+      headers: response?.headers ?? [],
+      content: { size: 0, mimeType },
+      redirectURL: "",
+      headersSize: -1,
+      bodySize: -1,
+    },
+    getContent: (give) => {
+      give(text ?? null, "");
+    },
+  };
+};

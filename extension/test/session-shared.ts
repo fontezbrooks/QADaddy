@@ -1,5 +1,6 @@
 // Recordings whose session cookie no recorded call of the API set: the browser had it from a page that QADaddy does not replay. Each export
-// must send that session, with no cookie copied by hand. All values here are made up.
+// must send that session, with no cookie copied by hand. A form that sends a password is replayed with its page load (form-sign-in.test.ts);
+// a form with a one-time code is not. All values here are made up.
 
 import type { Entry, Recording } from "../lib/types.ts";
 import { harEntry } from "./helpers.ts";
@@ -12,7 +13,11 @@ const page = (
   second: number,
   method: string,
   path: string,
-  { sent = {}, sets }: { sent?: Record<string, string>; sets?: string } = {}
+  {
+    sent = {},
+    sets,
+    body = "user=sam&password=fake-password",
+  }: { sent?: Record<string, string>; sets?: string; body?: string } = {}
 ): Entry =>
   harEntry({
     method,
@@ -23,7 +28,7 @@ const page = (
     ...(method === "GET"
       ? {}
       : {
-          body: "user=sam&password=fake-password",
+          body,
           type: "application/x-www-form-urlencoded",
         }),
     responseHeaders: sets === undefined ? {} : { "Set-Cookie": sets },
@@ -79,13 +84,14 @@ export const CASES: SessionCase[] = [
     ]
   ),
   sessionCase(
-    "a page load handed out PHPSESSID and a form signed in that session without a new cookie",
+    "a page load handed out PHPSESSID and a form with a one-time code signed in that session without a new cookie",
     "PHPSESSID",
     "fake-session-b",
     [
       page(1, "GET", "/", { sets: "PHPSESSID=fake-session-b; path=/" }),
       page(5, "POST", "/login", {
         sent: { Cookie: "PHPSESSID=fake-session-b" },
+        body: "user=sam&code=fake-code-b",
       }),
     ]
   ),

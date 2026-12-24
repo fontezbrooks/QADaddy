@@ -39,6 +39,7 @@ import {
 } from "./codegen.ts";
 import { expected, isObject, parseJson } from "./correlate.ts";
 import { FIELD_CHANGES, responseShapes } from "./fields.ts";
+import { inputsOfHelper } from "./page-inputs.ts";
 import { refusedAdvice, refusedSignIn } from "./sign-in.ts";
 import type {
   CommandOptions,
@@ -115,7 +116,7 @@ export const fieldCheck = (shape: Shape): string =>
   `expect(fieldChanges([body], ${JSON.stringify(shape)}, ""), "fields that changed since the recording").toEqual([]);`;
 
 // The recorded status, an error too. But a redirect is followed, a 304 answered the browser's cache, and 0 is
-// a call that got no answer: there any success will do.
+// a call that got no answer: there any success will do. A page load follows no redirect, so its own is the answer.
 export const statusCheck = (step: SentStep, plan: Plan): string => {
   const tokens = plan.expiring.filter(({ name }) =>
     step.headers.some(({ secret }) => secret === name)
@@ -128,11 +129,30 @@ export const statusCheck = (step: SentStep, plan: Plan): string => {
     ),
   ].join(" + ");
   const canDiffer =
-    step.status < 200 || (step.status >= 300 && step.status < 400);
+    !step.isPageLoad &&
+    (step.status < 200 || (step.status >= 300 && step.status < 400));
   return canDiffer
     ? `expect(response.ok(), ${message}).toBe(true);`
     : `expect(response.status(), ${message}).toBe(${step.status});`;
 };
+
+// A page load is sent as the browser sent it: its redirect is its answer, and the browser asked for the next page itself.
+const PAGE_REDIRECTS = "maxRedirects: 0";
+// The options that already say what happens with a redirect.
+const REDIRECTS = /^maxRedirects:|^\.\.\.ONCE$/u;
+
+/** The line that reads the answer as `body`: JSON, or the fields of the forms of a page. */
+export const bodyLine = (step: SentStep): string =>
+  step.isPageLoad
+    ? "const body = inputsOf(await response.text());"
+    : "const body = await response.json().catch(() => null);";
+
+/** Whether a step reads the answer of a page load: then the script needs inputsOf(). */
+export const readsPage = (plan: Plan): boolean =>
+  plan.sent.some(
+    (step) =>
+      step.isPageLoad && neededValues(plan.steps.indexOf(step), plan).length > 0
+  );
 
 // Every path of a GraphQL API is the same, so the operation is named.
 export const title = (step: SentStep, index: number, plan: Plan): string => {
@@ -174,6 +194,9 @@ export const requestCall = (
       : []),
     ...body.map((data) => `data: ${data}`),
     ...more,
+    ...(step.isPageLoad && !more.some((option) => REDIRECTS.test(option))
+      ? [PAGE_REDIRECTS]
+      : []),
   ];
   const call = `${client}.${hasFunction ? step.method.toLowerCase() : "fetch"}(${tsUrl(step, plan)}`;
   return options.length === 0
@@ -261,9 +284,7 @@ export const testStep = (
     ...(cleaning.calls.length > 0 ? [OVER] : []),
     ...sendLines(step, plan, testKeeps(cleaning, index)),
     statusCheck(step, plan),
-    ...(needed.length > 0 || shape !== null
-      ? ["const body = await response.json().catch(() => null);"]
-      : []),
+    ...(needed.length > 0 || shape !== null ? [bodyLine(step)] : []),
     ...needed.map((value) => valueCheck(value)),
     ...(shape === null ? [] : [fieldCheck(shape)]),
     ...(needed.length > 0 ? ["return body;"] : []),
@@ -422,5 +443,6 @@ export const generatePlaywright = (
       ? expiryHelper("playwright", plan, redact, { again })
       : []),
     ...REASON_ONLY,
+    ...(readsPage(plan) ? [...inputsOfHelper(true), ""] : []),
   ].join("\n");
 };

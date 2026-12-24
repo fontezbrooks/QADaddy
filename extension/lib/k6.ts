@@ -31,10 +31,18 @@ import {
   tsWhat,
 } from "./codegen.ts";
 import { recordsOf } from "./left-behind.ts";
-import { neededText, neededValues, title } from "./playwright.ts";
+import { inputsOfHelper } from "./page-inputs.ts";
+import { neededText, neededValues, readsPage, title } from "./playwright.ts";
 import { LOAD_HOST, LOCAL_HOSTS, calledBases } from "./run-command.ts";
 import { refusedAdvice, refusedSignIn } from "./sign-in.ts";
-import type { Link, Plan, PlannedStep, Step, TypedValue } from "./types.ts";
+import type {
+  Link,
+  Plan,
+  PlannedStep,
+  SentStep,
+  Step,
+  TypedValue,
+} from "./types.ts";
 
 // How long k6 waits for one answer, and for the last round of a test without a clean-up, which is also its own standard.
 const ANSWER_S = 30;
@@ -161,11 +169,18 @@ const stepLines = (
   const isRead = needed.length > 0 || keeps.length > 0;
   return [
     ...step.notSent.map((line) => `  // ${inComment(line)}`),
-    `  ${isRead ? `const ${step.name} = ` : ""}await call(${args.join(", ")});`,
+    `  ${isRead ? `const ${step.name} = ` : ""}${pageRead(step, isRead, `await call(${args.join(", ")})`)};`,
     ...keeps,
     `  passed(${[JSON.stringify(name), ...(needed.length > 0 ? [`{ ${needed.join(", ")} }`] : [])].join(", ")});`,
   ];
 };
+
+// The answer of a page load is a page: a later step reads the fields of its forms.
+const pageRead = (
+  { isPageLoad }: SentStep,
+  isRead: boolean,
+  sent: string
+): string => (isPageLoad && isRead ? `inputsOf(${sent})` : sent);
 
 const cleanUpCall = (
   planned: PlannedCleanUp,
@@ -416,6 +431,7 @@ export const generateK6 = (
     ...options(names, cleaning, plan),
     ...callLines(plan),
     ...(cleans ? [...keptHelpers(cleaning, UNUSABLE), ...REMOVE] : []),
+    ...(readsPage(plan) ? [...inputsOfHelper(true), ""] : []),
     "// One round of one user: the recorded chain. Nothing in it is shared with another round or another user.",
     "async function round(): Promise<void> {",
     ...[...jars].map((jar) => `  const ${jarOf(jar)} = ${jarOf(null)};`),

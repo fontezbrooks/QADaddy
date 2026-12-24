@@ -44,7 +44,7 @@ test("the same recording gives the same bytes in each run", async () => {
   assert.deepEqual(one, two);
 });
 
-test("the variables that need a value and a call that is left out are named on stderr, and the command still ends with 0", async () => {
+test("the variables that a cleaned file needs and a call that is left out are named on stderr, and the command still ends with 0", async () => {
   const { code, stdout, stderr } = await generate(
     saved({
       entries: [
@@ -74,15 +74,21 @@ test("the variables that need a value and a call that is left out are named on s
   assert.match(stderr, /2\. Left out: POST \/api\/rooms \(its body/u);
 });
 
-test("a file that still holds its secrets gives a collection without them, on stdout and on stderr", async () => {
+test("a file that still holds its secrets gives the panel's collection, which holds them, and stderr shows none", async () => {
   const text = saved({}, { redact: false });
   assert.match(text, /demo-password/u);
 
   const { code, stdout, stderr } = await generate(text);
 
   assert.equal(code, 0);
-  assert.match(stdout, /QADADDY_PASSWORD/u);
-  assert.doesNotMatch(stdout + stderr, /demo-password/u);
+  assert.equal(stdout, postmanOf(fromHar(text)).text);
+  const variables = listOf(get(parse(stdout), "variable"), "the variables");
+  assert.deepEqual(
+    variables.find((one) => get(one, "key") === "QADADDY_PASSWORD"),
+    { key: "QADADDY_PASSWORD", value: "demo-password" }
+  );
+  assert.doesNotMatch(stderr, /demo-password/u);
+  assert.doesNotMatch(stderr, /a value before a run/u);
 });
 
 test("a file of several MB comes whole through a pipe", async () => {

@@ -242,24 +242,29 @@ test("a header that cannot be sent again is named in the notes and at its reques
   assert.ok(String(get(items[0], "request", "description")).startsWith(said));
 });
 
-test("the notes name the variables that need a value before a run", () => {
-  const { notes, file } = collectionOf([
-    post("/login", { email: "a@b.test", password: "marker-password" }),
-  ]);
+test("the notes of a file that an older version cleaned name the variables that need a value before a run", () => {
+  const { notes, file } = collectionOf(
+    [post("/login", { email: "a@b.test", password: "marker-password" })],
+    { isCleaned: true }
+  );
 
   const said = "Give QADADDY_PASSWORD a value before a run.";
   assert.ok(notes.includes(said));
   assert.ok(String(get(file, "info", "description")).includes(said));
 });
 
-test("the same recording gives the same file, byte for byte, also after it was saved without its secrets", () => {
+test("the same recording gives the same file, byte for byte, also after it was saved; saved without its secrets, the same requests", () => {
   for (const entries of [loadCsrfEntries(), loadShareEntries()]) {
     const recording = recordingOf(entries);
-    const saved = fromHar(toHar(recording, { version: "0.1.0" }).text);
+    const saved = fromHar(
+      toHar(recording, { version: "0.1.0", redact: false }).text
+    );
+    const cleaned = fromHar(toHar(recording, { version: "0.1.0" }).text);
 
     assert.ok(postmanOf(recording).count > 3);
     assert.equal(postmanOf(recording).text, postmanOf(recording).text);
     assert.equal(postmanOf(saved).text, postmanOf(recording).text);
+    assert.equal(postmanOf(cleaned).count, postmanOf(recording).count);
   }
 });
 

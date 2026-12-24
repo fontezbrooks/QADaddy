@@ -1,7 +1,7 @@
 // The panel has no "Redact secrets" switch: a script that it makes holds the session and the secrets that were recorded, and runs with no
-// file beside it. A recording opened from a cleaned file still makes scripts that ask for them. The collection, the mocks and the OpenAPI
-// draft hold no found secret, as before. The command line makes the same scripts (cli/test/recorded-values.test.ts). All values are made
-// up.
+// file beside it, and so does the collection for Postman and Bruno. A recording opened from a cleaned file still makes scripts that ask for
+// them. The mocks and the OpenAPI draft hold no found secret, as before. The command line makes the same scripts
+// (cli/test/recorded-values.test.ts). All values are made up.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -72,13 +72,6 @@ test("each script the panel makes holds the recorded cookie, password and token"
   }
 });
 
-test("no script the panel makes reads a file of saved values", () => {
-  for (const [language, text] of panelScripts()) {
-    assert.ok(!text.includes("postman_environment"), language);
-    assert.ok(!text.includes("savedValues"), language);
-  }
-});
-
 test("the run command of each script the panel makes asks for no secret", () => {
   for (const language of [...LANGUAGES, "refusals"] as const) {
     const command = String(
@@ -106,9 +99,16 @@ test("a recording opened from a cleaned file still makes scripts that ask for th
   }
 });
 
-test("the collection, the mocks and the OpenAPI draft hold none of the recorded secrets", () => {
+test("the collection holds the recorded cookie, password and token, as the scripts do", () => {
+  const { text } = postmanOf(RECORDING);
+
+  for (const value of VALUES) {
+    assert.ok(text.includes(value), value);
+  }
+});
+
+test("the mocks and the OpenAPI draft hold none of the recorded secrets", () => {
   const outputs: [string, string][] = [
-    ["collection", postmanOf(RECORDING).text],
     ["mocks", mocksOf(RECORDING).text],
     ["draft", openApiOf([RECORDING]).text],
   ];

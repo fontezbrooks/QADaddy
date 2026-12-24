@@ -474,6 +474,33 @@ const replacerOf = (forms: Forms, use: (secret: string) => void): Convert => {
     });
 };
 
+const HIDDEN = "{recorded value}";
+const nothing = (): void => undefined;
+/**
+ * Hides each of `secrets` (as removeSecrets finds them) in a text that QADaddy shows, such as a note about a collection that holds the recorded
+ * values: each one that the clean-up looks for inside a longer text, in each way it can be written. A shorter one is not looked for there.
+ */
+export const secretHider = (
+  secrets: ReadonlyMap<string | number, Secret>
+): Convert =>
+  replacerOf(
+    new Map(
+      [...secrets].flatMap(([value, { isTyped }]) =>
+        isLong(value, isTyped)
+          ? ENCODINGS.map(
+              (
+                encode
+              ): [form: string, secret: { value: string; text: string }] => [
+                encode(value),
+                { value, text: HIDDEN },
+              ]
+            )
+          : []
+      )
+    ),
+    nothing
+  );
+
 /** The visit that puts a stand-in in the place of each secret. `use` is told each secret it replaced. */
 const replacing = (
   standIns: Map<string | number, StandIn>,

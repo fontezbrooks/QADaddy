@@ -68,7 +68,6 @@ import {
   isGenerated,
 } from "./panel-parts.ts";
 import { exportPostman } from "./panel-postman.ts";
-import { isValuesOff, saveValues } from "./panel-values.ts";
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
@@ -655,7 +654,6 @@ const render = (): void => {
     typed,
     cleanUp: cleaning.flatMap(({ index, isUsed }) => (isUsed ? [index] : [])),
   };
-  ui.saveValues.disabled = isValuesOff(ui.exportMocks.disabled, recording);
   const isBrowser = language === "browser";
 
   // A step that is sent needs a value only a left-out step returned: the script stops before its first request.
@@ -730,9 +728,6 @@ ui.exportOpenApi.addEventListener("click", () =>
 );
 ui.exportPostman.addEventListener("click", () =>
   setState({ saved: exportPostman(currentRecording()) })
-);
-ui.saveValues.addEventListener("click", () =>
-  setState({ saved: saveValues(currentRecording()) })
 );
 ui.reloadRecord.addEventListener("click", () =>
   reloadAndRecord(startRecording)

@@ -27,14 +27,13 @@ import { secretFinder } from "./openapi-names.ts";
 import { generateOpenApi } from "./openapi.ts";
 import type { ApiDraft } from "./openapi.ts";
 import { generatePlaywright } from "./playwright.ts";
-import { collectionPlan, generatePostman } from "./postman.ts";
+import { generatePostman } from "./postman.ts";
 import type { Collection } from "./postman.ts";
 import type { Secret } from "./redact-text.ts";
-import { removeSecrets } from "./redact.ts";
+import { removeSecrets, secretHider } from "./redact.ts";
 import { generateRefusalTest } from "./refusal-test.ts";
 import type { RefusalTest } from "./refusal-test.ts";
 import { NO_CHOICES, hasChoices, readChoices } from "./refusals.ts";
-import { savedValues, valuesFile } from "./saved-values.ts";
 import { findTypedValues } from "./typed-values.ts";
 import type {
   Action,
@@ -43,7 +42,6 @@ import type {
   EntryResponse,
   Link,
   NamedValue,
-  Plan,
   Recording,
   SavedEntry,
   SavedFile,
@@ -420,25 +418,25 @@ export const openApiOf = (recordings: Recording[]): ApiDraft => {
 };
 
 /**
- * A collection for Postman and Bruno, see postman.ts. It is a file to share, so it is made from the cleaned recording, also when this one has its
- * secrets. The calls that are not kept are searched too, because one of them can show that a value is a secret.
+ * A collection for Postman and Bruno, see postman.ts. Like the scripts, it holds the recorded values, unless an older version cleaned the file:
+ * then it is made from the cleaned recording, and its stand-ins never become values. The secrets that the clean-up finds are taken out of
+ * its notes; the calls that are not kept are searched too, because one of them can show that a value is a secret.
  */
 export const postmanOf = (recording: Recording): Collection => {
-  const { entries, actions, choices } = savedParts(
+  const { entries, actions, choices, secrets } = savedParts(
     { ...recording, origins: [] },
     true,
     { isForScript: false }
   );
-  const cleaned = {
-    ...choices,
-    origins: recording.origins,
-    entries,
-    actions,
-  };
-  const { steps, activeLinks } = chainOf(cleaned);
+  const made = recording.isCleaned
+    ? { ...choices, origins: recording.origins, entries, actions }
+    : recording;
+  const { steps, activeLinks } = chainOf(made);
   return generatePostman(steps, activeLinks, {
-    typed: tickedValues(cleaned),
-    cleanUp: usedCleanUps(cleaned),
+    typed: tickedValues(made),
+    cleanUp: usedCleanUps(made),
+    redact: recording.isCleaned,
+    hide: secretHider(secrets),
   });
 };
 
@@ -518,56 +516,5 @@ export const fromHar = (text: string): Recording => {
     refusals: readChoices(field.refusals),
     actions: readActions(field.actions),
     isCleaned: field.secrets === "removed",
-  };
-};
-
-/**
- * The plan of the collection of a recording, with its choices, but from the recorded values: a step that it leaves out gives no origin and
- * no secret. Null when the recording gives no collection: Export Postman says why.
- */
-const finalPlanOf = (recording: Recording): Plan | null => {
-  const { steps, activeLinks } = chainOf(recording);
-  try {
-    return collectionPlan(steps, activeLinks, {
-      typed: tickedValues(recording),
-      cleanUp: usedCleanUps(recording),
-    });
-  } catch {
-    return null;
-  }
-};
-
-/**
- * The environment for the collection of a recording (saved-values.ts): the recorded values of the variables that it names without a value,
- * and the origin of each address, from the final plan of the collection. It has the name of the collection, and its file is named like the
- * collection's. Null when there is none, also when there is no collection. `leftOut` names the values that are not in it, see saved-values.ts.
- */
-export const valuesOf = (
-  recording: Recording
-): { name: string; text: string; leftOut: string[] } | null => {
-  // A cleaned file holds only stand-ins.
-  if (recording.isCleaned) {
-    return null;
-  }
-  const plan = finalPlanOf(recording);
-  if (plan === null) {
-    return null;
-  }
-  const { kept, leftOut } = savedValues(plan);
-  if (kept.length === 0 && leftOut.length === 0) {
-    return null;
-  }
-  const [first] = plan.bases;
-  return {
-    name: fileName(recording).replace(
-      /\.har\.json$/u,
-      ".postman_environment.json"
-    ),
-    text: valuesFile(
-      `QADaddy ${first === undefined ? "" : new URL(first.origin).host}`,
-      plan.bases,
-      kept
-    ),
-    leftOut,
   };
 };

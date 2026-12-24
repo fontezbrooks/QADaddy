@@ -70,7 +70,6 @@ export const ui = {
   typedNote: box("typed-note"),
   outputNote: box("output-note"),
   copy: button("copy"),
-  saveValues: button("save-values"),
   copied: box("copied"),
   run: box("run"),
   output: element("output", HTMLTextAreaElement),

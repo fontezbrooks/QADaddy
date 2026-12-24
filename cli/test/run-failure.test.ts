@@ -20,6 +20,8 @@ import { ownCertificate } from "./certificate.ts";
 import {
   CHAIN,
   LIVE_TOKEN,
+  address,
+  answerWith,
   asRecorded,
   call,
   fileOf,
@@ -331,17 +333,24 @@ test("a certificate that is not trusted: the file says that the call did not get
   }
 });
 
-test("a variable that is not set: the test failed before its first step, and nothing was sent", async () => {
-  const text = fileOf(
-    await runAgainst(asRecorded(), { env: { QADADDY_PASSWORD: undefined } })
+test("a variable that is not set: the command names it before it starts, writes no file, and nothing was sent", async () => {
+  let calls = 0;
+  answerWith(() => {
+    calls += 1;
+    return {};
+  });
+  const folder = playerProject();
+  const { code, stdout, stderr } = await cli(
+    ["run", write(folder, "rooms.har.json", harOf(CHAIN))],
+    { cwd: folder, env: { BASE_URL: address(), QADADDY_PASSWORD: undefined } }
   );
 
-  assert.match(section(text, 1), /failed before its first step/u);
+  assert.deepEqual([code, stdout, calls], [2, "", 0]);
   assert.match(
-    section(text, 1),
-    /^The variable QADADDY_PASSWORD is not set\.$/mu
+    stderr,
+    /^qadaddy: Not set in the environment: QADADDY_PASSWORD\./u
   );
-  assert.match(section(text, 3), /There is none\./u);
+  assert.equal(existsSync(path.join(folder, ".qadaddy")), false);
 });
 
 test("a chain that cannot be played because a step of it is left out: the file says what to do", async () => {

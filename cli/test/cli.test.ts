@@ -125,6 +125,9 @@ test("generate --format browser prints the browser test that the panel shows: wi
 
 // ---------- run ----------
 
+// saved() is a file that an older version cleaned: a run of it needs its password
+const PASSWORD_SET = { QADADDY_PASSWORD: "made-up-pass" };
+
 test("run writes one test per file and starts the Playwright of the project with them", async () => {
   const folder = makeProject();
   const files = [
@@ -135,7 +138,7 @@ test("run writes one test per file and starts the Playwright of the project with
 
   const { code, stdout, stderr } = await cli(
     ["run", ...files, "--", "--reporter=junit", "--retries", "2"],
-    { cwd: folder }
+    { cwd: folder, env: PASSWORD_SET }
   );
 
   assert.deepEqual([code, stderr], [0, ""]);
@@ -197,7 +200,7 @@ test("run ends with the exit code of Playwright", async () => {
       await fieldOf(
         cli(["run", "a.har.json"], {
           cwd: folder,
-          env: { FAKE_EXIT: String(code) },
+          env: { ...PASSWORD_SET, FAKE_EXIT: String(code) },
         }),
         "code"
       ),
@@ -215,7 +218,7 @@ test(
 
     const { code } = await cli(["run", "a.har.json"], {
       cwd: folder,
-      env: { FAKE_KILL: "SIGKILL" },
+      env: { ...PASSWORD_SET, FAKE_KILL: "SIGKILL" },
     });
 
     assert.equal(code, 128 + 9);
@@ -227,7 +230,7 @@ test("run removes the tests it made before, and nothing else in its folder", asy
   for (const name of ["a.har.json", "b.har.json"]) {
     write(folder, name, saved());
   }
-  await cli(["run", "a.har.json"], { cwd: folder });
+  await cli(["run", "a.har.json"], { cwd: folder, env: PASSWORD_SET });
   const theirs = {
     "mine.spec.ts": "import { test } from '@playwright/test';",
     "copied.spec.ts": scriptOf(saved(), "playwright"),
@@ -239,7 +242,10 @@ test("run removes the tests it made before, and nothing else in its folder", asy
     write(folder, `.qadaddy/${name}`, text);
   }
 
-  const { code } = await cli(["run", "b.har.json"], { cwd: folder });
+  const { code } = await cli(["run", "b.har.json"], {
+    cwd: folder,
+    env: PASSWORD_SET,
+  });
 
   assert.equal(code, 0);
   assert.equal(existsSync(path.join(folder, ".qadaddy/a.spec.ts")), false);
@@ -261,6 +267,7 @@ test("run does not write over a file it did not make: it says so and starts noth
 
     const { code, stdout, stderr } = await cli(["run", "a.har.json"], {
       cwd: folder,
+      env: PASSWORD_SET,
     });
 
     assert.deepEqual([code, stdout], [2, ""]);
@@ -335,7 +342,7 @@ for (const signal of [
       write(folder, "a.har.json", saved());
       const child = spawn(process.execPath, [CLI, "run", "a.har.json"], {
         cwd: folder,
-        env: { ...process.env, FAKE_WAIT: "1" },
+        env: { ...process.env, ...PASSWORD_SET, FAKE_WAIT: "1" },
         stdio: "ignore",
       });
       const ended = once(child, "exit");

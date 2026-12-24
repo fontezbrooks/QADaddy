@@ -370,6 +370,7 @@ test("run in a folder without @playwright/test: one line, code 2, and nothing is
 
   const { code, stdout, stderr } = await cli(["run", "a.har.json"], {
     cwd: folder,
+    env: { QADADDY_PASSWORD: "x" },
   });
 
   assert.deepEqual([code, stdout], [2, ""]);

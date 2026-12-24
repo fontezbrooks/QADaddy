@@ -67,7 +67,7 @@ test("run --browser --visual writes the test with pictures, whose command names 
     "--retries=2",
   ]);
 
-  assert.deepEqual([code, stderr], [0, ""]);
+  assert.deepEqual([code, stderr], [0, signsIn("recordings/rooms.har.json")]);
   assert.deepEqual(get(parse(stdout), "args"), [
     "test",
     "--config",
@@ -256,7 +256,7 @@ test("a folder that cannot be written to: one line, code 2, and nothing is writt
       assert.equal(existsSync(path.join(folder, ".qadaddy")), false);
     }
     const { code, stderr } = await visual(folder, ["full/a.har.json"]);
-    assert.deepEqual([code, stderr], [0, ""]);
+    assert.deepEqual([code, stderr], [0, signsIn("full/a.har.json")]);
   } finally {
     chmodSync(closed, 0o755);
     chmodSync(full, 0o755);
@@ -279,21 +279,23 @@ test("the first run names each new picture and where it lies, and says to look a
   });
 
   assert.equal(code, 1);
+  const signIn = signsIn("recordings/rooms.har.json");
+  assert.ok(stderr.startsWith(signIn), stderr);
   assert.match(
-    stderr,
+    stderr.slice(signIn.length),
     /^qadaddy: 1 new picture, with nothing to compare it with yet\. Look at it before you commit it, because personal data can be in it\. The next run compares with it\.\nqadaddy: {3}\S+\n$/u
   );
   assert.ok(stderr.includes(path.normalize(place)), stderr);
 });
 
-test("a run that changes nothing says nothing, and pictures of another system count as none", async () => {
+test("a run that changes nothing says only which step signs in, and pictures of another system count as none", async () => {
   const folder = makeProject();
   write(folder, "rooms.har.json", clicked());
   write(folder, `rooms.har.json-pictures/${PICTURE}-chromium-other.png`, "x");
 
   const { code, stderr } = await visual(folder, ["rooms.har.json"]);
 
-  assert.deepEqual([code, stderr], [0, ""]);
+  assert.deepEqual([code, stderr], [0, signsIn("rooms.har.json")]);
 });
 
 test("a page that looks different: where the old, the new and the difference are, and the command that accepts the new look", async () => {
@@ -321,6 +323,8 @@ test("a page that looks different: where the old, the new and the difference are
   assert.equal(code, 1);
   const lines = stderr.trimEnd().split("\n");
   assert.deepEqual(lines, [
+    ...signsIn("my rooms.har.json").split("\n", 1),
+    ...signsIn("b.har.json").split("\n", 1),
     "qadaddy: 1 picture looks different. The old one ends with -expected.png, the new one with -actual.png and the difference with -diff.png:",
     `qadaddy:   ${path.normalize(`${shown}/${PICTURE}-diff.png`)}`,
     "qadaddy: Is the new look right? Then take it over with: BASE_URL='...' npx qadaddy run --browser --visual 'my rooms.har.json' b.har.json -- --retries=1 --update-snapshots",
@@ -349,7 +353,7 @@ test("pictures of an earlier run that still lie in the results are not told agai
     FAKE_EXIT: "1",
   });
 
-  assert.equal(stderr, "");
+  assert.equal(stderr, signsIn("rooms.har.json"));
 });
 
 test("after --update-snapshots the tool names the pictures that were replaced", async () => {
@@ -368,7 +372,7 @@ test("after --update-snapshots the tool names the pictures that were replaced", 
   assert.match(stdout, /"--update-snapshots"/u);
   assert.equal(
     stderr,
-    `qadaddy: 1 picture replaced. Look at it before you commit it, because personal data can be in it.\nqadaddy:   ${path.normalize(place)}\n`
+    `${signsIn("rooms.har.json")}qadaddy: 1 picture replaced. Look at it before you commit it, because personal data can be in it.\nqadaddy:   ${path.normalize(place)}\n`
   );
 });
 
@@ -406,6 +410,7 @@ test("a line end in the name of a recording starts no line of its own", async (t
     ...writes({ [`${name}-pictures/${PICTURE}-${ON}`]: "new" }),
   });
 
-  assert.equal(stderr.trimEnd().split("\n").length, 2);
+  // the line of the sign-in and the two of the new picture
+  assert.equal(stderr.trimEnd().split("\n").length, 3);
   assert.doesNotMatch(stderr, /^qadaddy: all is well|\u2028/mu);
 });

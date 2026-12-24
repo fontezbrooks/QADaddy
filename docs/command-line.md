@@ -94,7 +94,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   qadaddy: recordings/rooms.har.json: Step 1 signs in: POST /api/auth/sign-in/email. Each run signs in again with the recorded user name and password.
   ```
 
-  A recording without a sign-in, whose script sends the cookie that the browser had, gets the panel's note on that cookie there instead, which ends with `That cookie runs out: record again from the sign-in page.` The browser test keeps its cookies in the browser and gets no such note. `run` prints neither line: what it prints stays as it was, apart from the lines about a [saved session](#sign-in-once).
+  A recording without a sign-in, whose script sends the cookie that the browser had, gets the panel's note on that cookie there instead, which ends with `That cookie runs out: record again from the sign-in page.` The browser test keeps its cookies in the browser and gets no such note. `run` names the step that signs in with the same line, once for each recording that signs in and before the tests start, also with `--browser`, `--refusals` and `--twice`. It prints no note on the cookie: it has lines of its own about a [saved session](#sign-in-once).
 
 `run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. Only the pictures of `--visual` and the known problems of `--accessibility` lie next to the recording. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
 

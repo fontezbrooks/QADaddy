@@ -561,7 +561,8 @@ const introLines = (
 /**
  * One @playwright/test test that repeats `actions` (as saved, with their secrets named) in a real browser, as `text`. `kept`
  * are the recorded entries of `steps`. `run` is how to run it, or null when there is no test, `note` what the panel should
- * say about it, `checked` the number of calls it checks, `calls` their places in `steps`, `needed` the variables it cannot run without, and `addresses` those that can change an address, with the recorded one, and `pictures` the names of its pictures. No typed secret is in the test: each is read from the environment. `typedSecrets` are those that the calls can still hold.
+ * say about it, `checked` the number of calls it checks, `calls` their places in `steps`, `needed` the variables it cannot run without, and `addresses` those that can change an address, with the recorded one, and `pictures` the names of its pictures. A typed secret has its recorded value as default, and a variable that is set wins; with `redact`, or when its value is not known,
+ * each is read from the environment. `typedSecrets` are those that the calls can still hold.
  * `again` is the command line that made the test, when one did. With `accessibility` it also looks for accessibility problems.
  */
 export const generateBrowserTest = ({
@@ -571,12 +572,15 @@ export const generateBrowserTest = ({
   links,
   skipFields = [],
   typedSecrets,
+  typedValues,
   again,
+  redact = true,
   isVisual = false,
   accessibility,
 }: TestInput & {
   skipFields?: string[];
   again?: string | undefined;
+  redact?: boolean;
   isVisual?: boolean;
   accessibility?: Accessibility | undefined;
 }): BrowserTest => {
@@ -596,7 +600,14 @@ export const generateBrowserTest = ({
   const actions: Action[] = isOpen(first)
     ? shown
     : [{ kind: "open", at: first.at, page: first.page }, ...shown];
-  const plan = planTest({ actions, kept, steps, links, typedSecrets });
+  const plan = planTest({
+    actions,
+    kept,
+    steps,
+    links,
+    typedSecrets,
+    typedValues: redact ? new Map() : typedValues,
+  });
   const shapes = responseShapes(steps, skipFields);
   const shared = new Map(
     [...plan.mixed]
@@ -671,12 +682,16 @@ export const generateBrowserTest = ({
   );
   // What the test is given, so that no picture shows it.
   const covered = [...plan.secrets, ...plan.records].map(({ name }) => name);
+  // A typed secret whose value is not known makes the test ask for each, as it did before it held them.
+  const isAsked =
+    redact ||
+    plan.secrets.some(({ value, optional }) => !optional && value === "");
 
   const note = isSignedInBefore(steps, links, actions) ? SIGNED_OUT : "";
   const run = {
     file: runFile("browser"),
     intro: runIntro("browser", again),
-    command: runCommand("browser", plan, true, null, { again }),
+    command: runCommand("browser", plan, isAsked, null, { again }),
   };
   const lines = [
     ...introLines(
@@ -696,7 +711,10 @@ export const generateBrowserTest = ({
     "",
     "test('repeats the recorded clicks', async ({ page }) => {",
     `  test.setTimeout(${START_S + ACTION_S * actions.length + slowSeconds + PICTURE_S * pictures.length + scans.seconds}_000);`,
-    ...indent([...tsVariables(plan, true), ...recordVariables(plan.records)]),
+    ...indent([
+      ...tsVariables(plan, isAsked),
+      ...recordVariables(plan.records),
+    ]),
     ...(checked.length === 0 ? [] : ["  const calls = watchCalls(page);"]),
     ...(addresses.length === 0
       ? []
@@ -715,7 +733,7 @@ export const generateBrowserTest = ({
     ...scans.linesAt(actions.length),
     "});",
     "",
-    ...tsMissing(plan, true),
+    ...tsMissing(plan, isAsked),
     ...helpersOf(parts),
     ...scans.helpers,
     ...(checked.length > 0
@@ -737,7 +755,7 @@ export const generateBrowserTest = ({
     note,
     checked: checked.length,
     calls: checked,
-    needed: requiredNames(plan, true),
+    needed: requiredNames(plan, isAsked),
     addresses: plan.bases.map(({ name, origin }) => ({ name, origin })),
     pictures: pictures.map(({ name }) => name),
   };

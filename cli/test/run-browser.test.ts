@@ -69,10 +69,13 @@ test("run --browser writes one browser test per file and starts the Playwright o
         "npx qadaddy run --browser recordings/rooms.har.json -- --retries 2"
       )
     );
-    assert.doesNotMatch(
-      readFileSync(path.join(folder, ".qadaddy/more.spec.ts"), "utf-8"),
-      /demo-password|session_token=/u
+    const more = readFileSync(
+      path.join(folder, ".qadaddy/more.spec.ts"),
+      "utf-8"
     );
+    // a file that holds its secrets: the test types the recorded password, and the browser keeps its own cookies
+    assert.match(more, /QADADDY_PASSWORD \?\? "demo-password";/u);
+    assert.doesNotMatch(more, /session_token=/u);
     const { default: config } = await import(
       `${path.join(folder, ".qadaddy/playwright.config.mjs")}?${randomUUID()}`
     );

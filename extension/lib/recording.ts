@@ -8,7 +8,7 @@ import {
   actionInFile,
   readActions,
   savedAction,
-  typedSecrets,
+  namedTypedSecrets,
   withRows,
   withVariables,
 } from "./actions.ts";
@@ -253,6 +253,7 @@ const savedParts = (
   choices: Recording;
   removed: number;
   typed: string[];
+  typedByName: Map<string, string>;
   secrets: Map<string | number, Secret>;
 } => {
   const { kept, steps, activeLinks } = chainOf(recording);
@@ -260,19 +261,30 @@ const savedParts = (
   const named = withVariables(recording.actions ?? [], steps, activeLinks);
   const actions = withRows(named, steps, kept).map(savedAction);
   // A file that was cleaned before is written as it is. It can still hold what a script needs.
-  const typed = typedSecrets(recording.actions ?? [], named);
+  const pairs = namedTypedSecrets(recording.actions ?? [], named);
+  const typed = pairs.map(([, value]) => value);
+  // the last one typed for a variable is the one that counts
+  const typedByName = new Map(pairs);
   const choices = {
     ...recording,
     refusals: recording.refusals ?? NO_CHOICES,
   };
   const parts = { entries, actions, choices };
   if (!redact || (recording.isCleaned && isForScript)) {
-    return { kept, ...parts, removed: 0, typed, secrets: new Map() };
+    return {
+      kept,
+      ...parts,
+      removed: 0,
+      typed,
+      typedByName,
+      secrets: new Map(),
+    };
   }
   return {
     kept,
     ...removeSecrets(parts, typed, isForScript),
     typed,
+    typedByName,
   };
 };
 
@@ -280,7 +292,8 @@ const savedParts = (
  * The browser test of a recording: { text, run, note, checked, calls, needed }, see browser-test.ts. It is made from what Save would write,
  * so a secret that the page showed, in the name of a button for example, is not in it, and the saved file gives the same test.
  * With `isVisual` it also compares pictures of the pages, see browser-pictures.ts. With `accessibility` it also looks for accessibility
- * problems, see browser-accessibility.ts.
+ * problems, see browser-accessibility.ts. With `redact` false, as for a file that holds its secrets, a typed secret has its recorded value
+ * as default, and a variable that is set wins.
  */
 export const browserTest = (
   recording: Recording,
@@ -296,7 +309,10 @@ export const browserTest = (
     accessibility?: Accessibility | undefined;
   } = {}
 ): BrowserTest => {
-  const { entries, actions, choices, typed } = savedParts(recording, redact);
+  const { entries, actions, choices, typed, typedByName } = savedParts(
+    recording,
+    redact
+  );
   const { kept, steps, activeLinks } = chainOf({ ...choices, entries });
   return generateBrowserTest({
     actions,
@@ -305,7 +321,10 @@ export const browserTest = (
     links: activeLinks,
     skipFields: choices.skipFields,
     typedSecrets: typed,
+    typedValues: typedByName,
     again,
+    // the stand-ins of a cleaned file must not become defaults
+    redact: redact || recording.isCleaned,
     isVisual,
     accessibility,
   });

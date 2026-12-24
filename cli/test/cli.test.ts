@@ -97,7 +97,7 @@ test("a file that starts with a byte order mark opens, as it does in the panel",
   );
 });
 
-test("generate --format browser prints the browser test that the panel shows with Redact secrets on, also for a file that holds its secrets", async () => {
+test("generate --format browser prints the browser test that the panel shows: with the recorded password for a file that holds its secrets", async () => {
   const folder = makeProject();
   for (const [name, text] of [
     ["cleaned.har.json", clicked()],
@@ -111,7 +111,8 @@ test("generate --format browser prints the browser test that the panel shows wit
     assert.deepEqual([code, stderr], [0, ""], name);
     assert.equal(stdout, browserTextOf(text), name);
     assert.match(stdout, /test\('repeats the recorded clicks'/u);
-    assert.doesNotMatch(stdout, /demo-password|session_token=/u, name);
+    assert.doesNotMatch(stdout, /session_token=/u, name);
+    assert.equal(stdout.includes("demo-password"), name === "kept.har.json");
   }
 });
 

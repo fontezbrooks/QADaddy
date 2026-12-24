@@ -275,19 +275,24 @@ export const withVariables = (
   });
 };
 
-/** What was typed as a secret: the values that `withVariables` left out of `named`. Not the address of a sign-in, which is no secret. */
-export const typedSecrets = (
+/** What was typed as a secret, with the name of its variable: the values that `withVariables` left out of `named`. Not the address of a sign-in, which is no secret. */
+export const namedTypedSecrets = (
   actions: RecordedAction[],
   named: RecordedAction[]
-): string[] =>
+): [name: string, value: string][] =>
   actions.flatMap(({ value }, index) => {
     const { secret } = expected(named[index], "the same actions in both lists");
     return value !== undefined &&
       secret !== undefined &&
       !ADDRESS_VARIABLE.test(String(secret))
-      ? [value]
+      ? [[String(secret), value]]
       : [];
   });
+/** What was typed as a secret, see namedTypedSecrets(). */
+export const typedSecrets = (
+  actions: RecordedAction[],
+  named: RecordedAction[]
+): string[] => namedTypedSecrets(actions, named).map(([, value]) => value);
 
 /**
  * Which entries each action caused: the last action before a call made it. `before` are the calls before the first

@@ -189,3 +189,27 @@ test("a secret that stays only in a path makes the collection one that holds sec
   assert.ok(text.includes(TOKEN));
   assert.equal(hasSecrets, true);
 });
+
+test("a short secret of digits is hidden where it is a whole part of an address, as the clean-up replaces it (Codex P2 on PR 104)", () => {
+  const digits = "73914852";
+  const { notes } = said(
+    [
+      harEntry({ url: `${API}/rooms`, second: 1 }),
+      harEntry({
+        method: "POST",
+        url: `${API}/page/${digits}/x${digits}`,
+        headers: { "Next-Action": "abc", Authorization: `Bearer ${digits}` },
+        body: "[]",
+        second: 2,
+      }),
+    ],
+    []
+  );
+
+  assert.ok(
+    notes.some((note) =>
+      note.startsWith(`2. Left out: POST /page/{recorded value}/x${digits} (`)
+    ),
+    notes.join("\n")
+  );
+});

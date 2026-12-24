@@ -476,13 +476,9 @@ const replacerOf = (forms: Forms, use: (secret: string) => void): Convert => {
 
 const HIDDEN = "{recorded value}";
 const nothing = (): void => undefined;
-/**
- * Hides each of `secrets` (as removeSecrets finds them) in a text that QADaddy shows, such as a note about a collection that holds the recorded
- * values: each one that the clean-up looks for inside a longer text, in each way it can be written. A shorter one is not looked for there.
- */
-export const secretHider = (
-  secrets: ReadonlyMap<string | number, Secret>
-): Convert =>
+type Secrets = ReadonlyMap<string | number, Secret>;
+/** Hides each secret that the clean-up looks for inside a longer text, in each way it can be written. */
+const inLongerText = (secrets: Secrets): Convert =>
   replacerOf(
     new Map(
       [...secrets].flatMap(([value, { isTyped }]) =>
@@ -500,6 +496,32 @@ export const secretHider = (
     ),
     nothing
   );
+/** Hides a shorter id-like secret, such as a number, where it is a whole part of an address or a name: there the clean-up replaces it too. */
+const asWholePart = (secrets: Secrets): Convert => {
+  const short = [...secrets]
+    .filter(
+      ([value, { isTyped }]) => !isLong(value, isTyped) && isLinkable(value)
+    )
+    .map(([value]) => escapePattern(encodePercent(String(value))))
+    .toSorted((a, b) => b.length - a.length);
+  if (short.length === 0) {
+    return same;
+  }
+  const whole = new RegExp(
+    String.raw`(?<=^|[\s/?&=(])(?:${short.join("|")})(?=$|[\s/?&=).,])`,
+    "gu"
+  );
+  return (text) => text.replaceAll(whole, HIDDEN);
+};
+/**
+ * Hides each of `secrets` (as removeSecrets finds them) in a text that QADaddy shows, such as a note about a collection that holds the recorded
+ * values, wherever the clean-up would have put a stand-in.
+ */
+export const secretHider = (secrets: Secrets): Convert => {
+  const inText = inLongerText(secrets);
+  const inParts = asWholePart(secrets);
+  return (text) => inParts(inText(text));
+};
 
 /** The visit that puts a stand-in in the place of each secret. `use` is told each secret it replaced. */
 const replacing = (

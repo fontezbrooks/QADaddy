@@ -17,7 +17,7 @@ import { generateBrowserTest } from "./browser-test.ts";
 import type { BrowserTest } from "./browser-test.ts";
 import { cleanUpCalls } from "./clean-up.ts";
 import type { CleanUpCall } from "./clean-up.ts";
-import { buildPlan, generateBash, generateTypeScript } from "./codegen.ts";
+import { generateBash, generateTypeScript } from "./codegen.ts";
 import { correlate, expected, isObject } from "./correlate.ts";
 import { entryToStep, originOf, selectEntries } from "./har.ts";
 import { generateK6 } from "./k6.ts";
@@ -27,7 +27,7 @@ import { secretFinder } from "./openapi-names.ts";
 import { generateOpenApi } from "./openapi.ts";
 import type { ApiDraft } from "./openapi.ts";
 import { generatePlaywright } from "./playwright.ts";
-import { generatePostman } from "./postman.ts";
+import { collectionPlan, generatePostman } from "./postman.ts";
 import type { Collection } from "./postman.ts";
 import type { Secret } from "./redact-text.ts";
 import { removeSecrets } from "./redact.ts";
@@ -43,6 +43,7 @@ import type {
   EntryResponse,
   Link,
   NamedValue,
+  Plan,
   Recording,
   SavedEntry,
   SavedFile,
@@ -502,8 +503,25 @@ export const fromHar = (text: string): Recording => {
 };
 
 /**
+ * The plan of the collection of a recording, with its choices, but from the recorded values: a step that it leaves out gives no origin and
+ * no secret. Null when the recording gives no collection: Export Postman says why.
+ */
+const finalPlanOf = (recording: Recording): Plan | null => {
+  const { steps, activeLinks } = chainOf(recording);
+  try {
+    return collectionPlan(steps, activeLinks, {
+      typed: tickedValues(recording),
+      cleanUp: usedCleanUps(recording),
+    });
+  } catch {
+    return null;
+  }
+};
+
+/**
  * The environment for the collection of a recording (saved-values.ts): the recorded values of the variables that it names without a value,
- * and the origin of each address. It has the name of the collection, and its file is named like the collection's. Null when there is none.
+ * and the origin of each address, from the final plan of the collection. It has the name of the collection, and its file is named like the
+ * collection's. Null when there is none, also when there is no collection.
  */
 export const valuesOf = (
   recording: Recording
@@ -512,8 +530,10 @@ export const valuesOf = (
   if (recording.isCleaned) {
     return null;
   }
-  const { steps, activeLinks } = chainOf(recording);
-  const plan = buildPlan(steps, activeLinks, true, typedValues(recording));
+  const plan = finalPlanOf(recording);
+  if (plan === null) {
+    return null;
+  }
   const [first] = plan.bases;
   const text = valuesFile(
     `QADaddy ${first === undefined ? "" : new URL(first.origin).host}`,

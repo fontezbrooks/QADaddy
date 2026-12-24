@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { chainOf, fileName, postmanOf, valuesOf } from "../lib/recording.ts";
+import type { Recording } from "../lib/types.ts";
 import { get, harEntry, listOf, parse } from "./helpers.ts";
 import { FROM_NETWORK } from "./openapi-shared.ts";
 import { ran } from "./postman-shared.ts";
@@ -174,4 +175,117 @@ test("a recorded value with quotes, a backtick, ${ and line ends is kept as it i
     valuesIn(valuesOf(recording)?.text ?? "{}").QADADDY_COOKIE,
     `sid=${marker}`
   );
+});
+
+/** The variables of the collection that have a value (each origin), and those that must get one from the environment (each secret). */
+const boundIn = (
+  recording: Recording
+): { bases: Record<string, string>; secrets: string[] } => {
+  const variables = listOf(
+    get(parse(postmanOf(recording).text), "variable"),
+    "the variables"
+  ).map((one) => ({
+    key: String(get(one, "key")),
+    value: String(get(one, "value")),
+  }));
+  return {
+    bases: Object.fromEntries(
+      variables
+        .filter(({ key }) => /^BASE_URL(?:_\d+)?$/u.test(key))
+        .map(({ key, value }) => [key, value])
+    ),
+    secrets: variables
+      .filter(({ key }) => key.startsWith("QADADDY_"))
+      .map(({ key }) => key),
+  };
+};
+
+// The collection leaves a step to A out (withReasons in postman.ts); the environment must be made from that same final plan.
+const LEFT_OUT = [
+  {
+    why: "a POST to A whose body says it is JSON and is not (Codex P1 on PR 99)",
+    first: harEntry({
+      method: "POST",
+      url: `${A}/api/log`,
+      body: '{"a":1}\n{"b":2}',
+      headers: { ...FROM_NETWORK, Cookie: "sa=fake-cookie-of-a" },
+    }),
+  },
+  {
+    why: "a call to A with double braces in the name of a header",
+    first: harEntry({
+      url: `${A}/api/named`,
+      headers: {
+        ...FROM_NETWORK,
+        Cookie: "sa=fake-cookie-of-a",
+        "X-{{QADADDY_PASSWORD}}": "1",
+      },
+    }),
+  },
+];
+
+for (const { why, first } of LEFT_OUT) {
+  const recording = {
+    ...recordingOf([
+      first,
+      harEntry({
+        url: `${B}/api/me`,
+        second: 2,
+        headers: { ...FROM_NETWORK, Cookie: "sb=fake-cookie-of-b" },
+        response: { ok: true },
+      }),
+    ]),
+    origins: [A, B],
+  };
+
+  test(`when the collection leaves out ${why}, the saved values give each origin and secret the name the collection gives it`, () => {
+    const values = valuesIn(valuesOf(recording)?.text ?? "{}");
+    const { bases, secrets } = boundIn(recording);
+
+    assert.deepEqual(bases, { BASE_URL: B });
+    assert.deepEqual(
+      Object.fromEntries(
+        Object.entries(values).filter(([key]) => key.startsWith("BASE_URL"))
+      ),
+      bases
+    );
+    assert.deepEqual(
+      Object.keys(values).filter((key) => key.startsWith("QADADDY_")),
+      secrets
+    );
+    assert.equal(values.QADADDY_COOKIE, "sb=fake-cookie-of-b");
+  });
+
+  for (const tool of TOOLS) {
+    test(`${tool}: when the collection leaves out ${why}, its run with the saved values sends B's call to B with B's cookie`, async () => {
+      const { sent } = await ran(
+        postmanOf(recording).text,
+        tool,
+        [{ status: 200, body: { ok: true } }],
+        { set: valuesIn(valuesOf(recording)?.text ?? "{}") }
+      );
+
+      assert.deepEqual(
+        sent.map(({ url, headers }) => [new URL(url).origin, headers.Cookie]),
+        [[B, "sb=fake-cookie-of-b"]]
+      );
+    });
+  }
+}
+
+test("a recording whose collection sends nothing has no file of saved values, and Save values is off", () => {
+  const recording = {
+    ...recordingOf([
+      harEntry({
+        method: "POST",
+        url: `${A}/api/log`,
+        body: '{"a":1}\n{"b":2}',
+        headers: { ...FROM_NETWORK, Cookie: "sa=fake-cookie-of-a" },
+      }),
+    ]),
+    origins: [A],
+  };
+
+  assert.throws(() => postmanOf(recording), /no requests to replay/u);
+  assert.equal(valuesOf(recording), null);
 });

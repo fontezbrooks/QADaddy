@@ -18,6 +18,7 @@ import {
   refusalHelper,
   helpersOf,
   typesOf,
+  forPageLoads,
 } from "./browser-helpers.ts";
 import type { Parts } from "./browser-helpers.ts";
 import {
@@ -310,6 +311,19 @@ const statusLine = (step: SentStep, plan: TestPlan, all: number[]): string => {
     : statusCheck(step, plan);
 };
 
+// Says what is wrong with the answer to a page load that a sign-in form sent: its step and its status, never what the page showed.
+const wrongPageHelper = ({ signIn }: TestPlan): string[] => [
+  "function wrongPage(page: number, status: number | undefined, call: string, response: Response): string {",
+  ...(signIn === null
+    ? []
+    : [
+        `  const refused = page === ${signIn.number} ? refusedSignIn(response) : '';`,
+      ]),
+  `  return \`${signIn === null ? "" : `\${refused}`}Step \${page}, the page load \${call}, was answered \${response.status()}, not \${status} as recorded.\`;`,
+  "}",
+  "",
+];
+
 /** What is checked of the answer to one call, and the `name` of its body when a later address needs it. */
 const checkOf = (
   { index, like }: CheckedCall,
@@ -325,14 +339,22 @@ const checkOf = (
     ...step.url.flatMap(stepsOf),
   ].some(isSameAction);
   const lines = [
-    statusLine(step, plan, [
-      ...new Set(
-        [
-          index,
-          ...expected(plan.mixed.get(index), "a list for each checked call"),
-        ].map((one) => itemAt(steps, one).status)
-      ),
-    ]),
+    // answersTo() checks the status of a page load as soon as it comes.
+    ...(itemAt(steps, index).isPageLoad
+      ? []
+      : [
+          statusLine(step, plan, [
+            ...new Set(
+              [
+                index,
+                ...expected(
+                  plan.mixed.get(index),
+                  "a list for each checked call"
+                ),
+              ].map((one) => itemAt(steps, one).status)
+            ),
+          ]),
+        ]),
     ...(isNewId
       ? [
           `expect(new URL(response.url()).pathname, "the address of the call, with the id of this run").toBe(new URL(\`${addressText(step, plan, () => true)}\`).pathname);`,
@@ -439,7 +461,7 @@ const actionStep = (context: Context, index: number): string[] => {
   const checks = calls.map((call) => checkOf(call, context, isSameAction));
   const doAndWait = (names: string): string[] =>
     withAnswers(action, [
-      `const ${names} = await answersTo(calls, [${calls.map((call) => wantedCode(call, context, isSameAction)).join(", ")}], async () => {`,
+      `${names === "" ? "" : `const ${names} = `}await answersTo(calls, [${calls.map((call) => wantedCode(call, context, isSameAction)).join(", ")}], async () => {`,
       ...indent(act),
       "});",
       ...(isLeading ? ["newPage(calls, calls.begun);"] : []),
@@ -448,13 +470,17 @@ const actionStep = (context: Context, index: number): string[] => {
   const first = itemAt(checks, 0);
   if (calls.length === 1) {
     return stepLines(first.name ?? "", title, [
-      ...doAndWait("[response]"),
+      ...doAndWait(first.lines.length === 0 ? "" : "[response]"),
       ...first.lines,
     ]);
   }
 
   const names = checks.flatMap(({ name }) => name ?? []).join(", ");
+  // A page load has nothing to check after answersTo(), which checked its status.
   const inner = checks.flatMap(({ name, lines }, at) => {
+    if (lines.length === 0) {
+      return [];
+    }
     const step = itemAt(calls, at).index;
     return stepLines(
       name ?? "",
@@ -639,6 +665,7 @@ export const generateBrowserTest = ({
     shapes: checkedShapes,
   };
   const checked = plan.calls.flat().map(({ index }) => index);
+  const hasPageLoads = checked.some((index) => itemAt(steps, index).isPageLoad);
   const read = checked.filter(
     (index) =>
       context.shapes[index] !== null ||
@@ -739,7 +766,9 @@ export const generateBrowserTest = ({
     ...scans.helpers,
     ...(checked.length > 0
       ? [
-          ...ANSWERS_TO,
+          ...(hasPageLoads
+            ? [...forPageLoads(ANSWERS_TO), ...wrongPageHelper(plan)]
+            : ANSWERS_TO),
           ...(read.length > 0 ? KEEP_ANSWERS : []),
           ...signInHelper(plan),
           ...refusalHelper(

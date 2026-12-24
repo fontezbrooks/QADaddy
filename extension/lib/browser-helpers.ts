@@ -112,6 +112,50 @@ export const ANSWERS_TO = [
   ...ASKS_FOR,
 ];
 
+// What ANSWERS_TO changes for a test that checks a page load: it watches the page loads too, and a wanted `page` is only one of them.
+const PAGE_LOAD_CHANGES: [from: string, to: string][] = [
+  [
+    "if (['fetch', 'xhr'].includes(",
+    "if (['fetch', 'xhr', 'document'].includes(",
+  ],
+  [
+    "// beside: how many of those the same step sent.",
+    "// beside: how many of those the same step sent. page: the number of the step, which is a page load, and status: its status.",
+  ],
+  [
+    "beside?: number; like?:",
+    "beside?: number; page?: number; status?: number; like?:",
+  ],
+  ["beside = 0, like = {}", "beside = 0, page, status, like = {}"],
+  [
+    "isCall(request, call) ? [{ request, at }]",
+    "isCall(request, call) && (request.resourceType() === 'document') === (page !== undefined) ? [{ request, at }]",
+  ],
+  [
+    `\`no answer to \${call}`,
+    `\`\${page === undefined ? '' : \`Step \${page}, the page load: \`}no answer to \${call}`,
+  ],
+  // A page load whose status is wrong fails at once: the calls after it may never come. What the page showed is not printed.
+  [
+    "await Promise.all(found.map((request) =>",
+    "await Promise.all(found.filter((request) => request.resourceType() !== 'document').map((request) =>",
+  ],
+  [
+    "    calls.done.add(request);",
+    "    calls.done.add(request);\n    if (page !== undefined && calls.answers.get(request)!.status() !== status) throw new Error(wrongPage(page, status, call, calls.answers.get(request)!));",
+  ],
+];
+
+/** ANSWERS_TO for a test that checks a page load. Each change finds its line. */
+export const forPageLoads = (lines: string[]): string[] =>
+  lines.map((line) => {
+    let changed = line;
+    for (const [from, to] of PAGE_LOAD_CHANGES) {
+      changed = changed.replace(from, to);
+    }
+    return changed;
+  });
+
 // Tried with Playwright 1.66: when a page moves on right after a call, Chrome has dropped the answer before Playwright can
 // ask for it, in nearly every run. Holding back the page load does not help. Reading it at the response stage does.
 export const KEEP_ANSWERS = [

@@ -56,10 +56,12 @@ export const firstPage = (
 // The query and the fragment of an address, which can hold a token or a code. They end only where the address ends: an address that URL
 // made has no blank in it.
 const QUERY = /(?<address>https?:\/\/[^\s?#]*)[?#]\S*/gu;
+// A user name and password in front of the host. URL writes a "/", "?", "#" or "@" in them as %2F, %3F, %23 and %40.
+const CREDENTIALS = /(?<scheme>https?:\/\/)[^\s/?#@]*@/gu;
 
-/** The text with each address in it cut before its query and fragment, so that what is said shows no secret of them. */
+/** The text with each address in it cut to its origin and path, so that what is said shows no secret of them. */
 export const shownAddresses = (text: string): string =>
-  text.replaceAll(QUERY, "$<address>");
+  text.replaceAll(QUERY, "$<address>").replaceAll(CREDENTIALS, "$<scheme>");
 
 /** Whether `run` sends the saved session for the recording: only where its script would send the recorded cookie. */
 export const usesSession = (addresses: Address[]): boolean =>

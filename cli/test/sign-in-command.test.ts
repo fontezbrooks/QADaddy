@@ -322,3 +322,17 @@ test("a page that BASE_URL moves keeps its fragment, the route of a site that ro
 
   assert.equal(ran.opened, "http://127.0.0.1:4100/#/login");
 });
+
+test("sign-in shows the first page without the user name and password that its address holds", async () => {
+  const page = "http://made-up-user:made-up-secret-9@localhost:3000/sign-in";
+  const ran = await signIn(opensAt(page), {
+    env: { FAKE_GOTO: `page.goto: net::ERR_ABORTED at ${page}` },
+  });
+
+  assert.equal(ran.opened, page);
+  assert.ok(!ran.stderr.includes("made-up-"), ran.stderr);
+  assert.equal(
+    ran.stderr.trimEnd().split("\n").at(-1),
+    "qadaddy: http://localhost:3000/sign-in could not be opened: page.goto: net::ERR_ABORTED at http://localhost:3000/sign-in"
+  );
+});

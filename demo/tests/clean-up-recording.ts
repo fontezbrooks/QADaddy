@@ -20,11 +20,12 @@ interface User {
 
 /**
  * The saved file of a session. Its step 8 reads a room that is gone when the recording is replayed if `isBroken`, so that step then fails.
+ * With `isKept` it holds the password, as the panel saves it now; without, its secrets are taken out, as an older version saved it.
  */
 export const recordSession = async (
   base: string,
   user: User,
-  { isBroken = false, cleanUp = MARKS } = {}
+  { isBroken = false, cleanUp = MARKS, isKept = false } = {}
 ): Promise<string> => {
   const entries: Entry[] = [];
   let cookie = "";
@@ -92,5 +93,5 @@ export const recordSession = async (
   await send("DELETE", `/api/rooms/${gone}`);
   entries.pop();
   const recording = { ...fromHar('{"log":{"entries":[]}}'), entries, cleanUp };
-  return toHar(recording, { version: "0.2.0" }).text;
+  return toHar(recording, { version: "0.2.0", redact: !isKept }).text;
 };

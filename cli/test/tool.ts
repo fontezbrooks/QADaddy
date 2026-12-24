@@ -134,7 +134,7 @@ export const scriptOf = (
   const recording = fromHar(text);
   const { steps, activeLinks } = chainOf(recording);
   return GENERATORS[format](steps, activeLinks, {
-    redact: true,
+    redact: recording.isCleaned,
     skipFields: recording.skipFields,
     again,
   });

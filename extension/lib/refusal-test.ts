@@ -733,7 +733,7 @@ export const generateRefusalTest = (
     counts,
     summary,
     second: { ...second, firstAddress: address },
-    needed: requiredNames(plan, true),
+    needed: requiredNames(plan, redact),
   };
 };
 

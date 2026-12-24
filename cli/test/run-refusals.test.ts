@@ -11,7 +11,7 @@ import { makeProject, cli, write, saved, SECOND } from "./tool.ts";
 
 // ---------- run --refusals ----------
 
-test("generate --format refusals prints the refusal test of the panel, without the secrets that a file holds", async () => {
+test("generate --format refusals prints the refusal test of the panel, with the secrets that a file holds and none of a cleaned one", async () => {
   const folder = makeProject();
   for (const text of [saved(), saved({}, { redact: false })]) {
     const { code, stdout, stderr } = await cli(
@@ -19,9 +19,14 @@ test("generate --format refusals prints the refusal test of the panel, without t
       { cwd: folder }
     );
 
+    const { isCleaned } = fromHar(text);
+
     assert.deepEqual([code, stderr], [0, ""]);
-    assert.equal(stdout, refusalTest(fromHar(text)).text);
-    assert.doesNotMatch(stdout, /demo-password|session_token=/u);
+    assert.equal(
+      stdout,
+      refusalTest(fromHar(text), { redact: isCleaned }).text
+    );
+    assert.equal(/demo-password/u.test(stdout), !isCleaned);
   }
 });
 
@@ -194,7 +199,7 @@ test("run --refusals starts nothing when a value is missing, when both accounts 
       [
         "a.har.json",
         {},
-        "Not set in the environment: QADADDY_PASSWORD. A recorded secret is never in a test.",
+        "Not set in the environment: QADADDY_PASSWORD. The test needs a value for each.",
       ],
       [
         "a.har.json",

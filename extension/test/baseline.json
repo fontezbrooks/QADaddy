@@ -5,11 +5,11 @@
       "kept": "61bbdcb7699f7163be31fd687a8e6b217cb4b42f378f57288c5ea951fd468dea"
     },
     "cli": {
-      "typescript": "7654a3fdc6e82bdeefd4d0e6634231900952dba8e38e4b3243990bb9e51edade",
-      "bash": "357d5e40e10fa1b63bfd7c840283a3f3073e8a62ba8a439c14b175bab1267813",
-      "playwright": "f91ac819b74598062cb071971c30f2fe888205102ee9de86ff9d80f634e660a9",
+      "typescript": "8cf1c4f8a85985bf1869f5a173320193353455b82802d04fc0274d9c3f5f3b7b",
+      "bash": "dba6fe3b59f67fe636b88a5de75f9b181a6960d4006806c90c7baff37560ace3",
+      "playwright": "3ac64cb7c2bb6a1b3ba704f12f1f2a4a52a1d99a16b61e7744c709f02b566fc0",
       "browser": "70c7c476a168e51a9c2412d6a93232d3aa41616f9bf16d823a042b212899f38d",
-      "refusals": "0eb584bbf6e2d137029516f15b07297a7a6072d5ecab34e07c155ccb6d41015e"
+      "refusals": "50bbb1cf268095b0955b515f4e56e949a611c7b384ba99ef84889a59232d1cb0"
     }
   },
   "demo-action-chain.har.json": {
@@ -18,11 +18,11 @@
       "kept": "7b89c395df25f3210c967fbf22dc79cb3dd4939d3f942bb82c38f48fb3a61ed6"
     },
     "cli": {
-      "typescript": "03ef0b36740d4025085012245f059e878b2f9ceed65c23a4ca26aa49b26672d5",
-      "bash": "f46ee4699c399f66e1efb4fa9da579b32f7113fb81e49900707d893d1fa6de85",
-      "playwright": "5827e9bd8ed36178f49f1ffb3f66d4d0303de26db284b0c4f162d4dcad5face9",
+      "typescript": "98963f9a6ffca5dc24df1824a41c417bd95fec621d51b7c662882f167dec1825",
+      "bash": "1a55d6eb6a146b5b4a86f145d3d435affef30abaac9fb65c0cf723503f35874e",
+      "playwright": "90d8303206b53219f9c47bd95ca7615678be017c9bebb34e76c144a0aec48d43",
       "browser": "2a9e08956a9c38f7e680c949cf456ed1b2bf47848b7e2feac7483b83d82f5a23",
-      "refusals": "3199e9a9d26362608d099734f1543ef07956f338bcb93de5f88d60a196e7ac63"
+      "refusals": "6a105e2e6f737677129fbd92e9bf1bae3623491bf42ac353cb203c689a43eb7a"
     }
   },
   "demo-api-key-chain.har.json": {
@@ -31,11 +31,11 @@
       "kept": "038e159e6eefb32248016dcbb8467db9f9ad68ecaee0901ab14a587c3c464a58"
     },
     "cli": {
-      "typescript": "88fcef3851324a8997fb06028c2b3d4aca089738d213ac6a1695f6a4dbdf3629",
-      "bash": "f178e8d773afb33c3c620e00dd9432088a2e1dfa2a658596ce9a8b1e61dc3da0",
-      "playwright": "65ef6be9bf3211ffbf9be3f3efdb65dde7212da6ce81ee5425f67f7d18ad860f",
+      "typescript": "4ce11366386c49044dbed698a657284071dc1cd97d6d8be2a008033040c06adf",
+      "bash": "f6b02f528a8336ba7b72dbad1153ec3059cd7b389dae83cccb3a200432a90fc9",
+      "playwright": "58823f39a791ae23f84fcaff4ba86fe6408eb704cd7c0c54052afcf277c7d875",
       "browser": "f4b933a08145e47dfa583af3508356d8284474c0c95009329bac9cdabf90e94c",
-      "refusals": "994a8b4e2b30037446d2a4136cbfa599e70395821964963a7748d725192d1a17"
+      "refusals": "2bdb9c60ff7075261255ba2fb8d970be69db0de3dc2bc2ddfd36e1bba5bd413a"
     }
   },
   "demo-csrf-chain.har.json": {
@@ -44,11 +44,11 @@
       "kept": "64cbd3925106c0370e29ecbd7a1c29837d1be1a10858a25de611caacf8a8befa"
     },
     "cli": {
-      "typescript": "ae7ee01342fbbeffe68402862eb9b948830ec519d483419333d5b1c29036abcd",
-      "bash": "d2d92a1e64b573f5d05335bec7726b30bce82170cdd414ed7ff55c4fbd60c49d",
-      "playwright": "4d91fae0bd90b2b4c9455934fafb1fd642e61d8036e3d491945b87d30ee8bfb5",
+      "typescript": "55dfde258d1edf6c8037400afb1d8677a91a131025cba7ef3e195db9548e5f28",
+      "bash": "90664a0b4d65de99ab596626ebefcc4b273f3a665d89a8fa1ad8ff6208dbddff",
+      "playwright": "331af9f2842a6aea602f08b978836e2394d0b11e737b902815e3a12f047304a0",
       "browser": "d68113813aa16965066652a252f5b86bd373cf7ad07d8b528d88b751e5991526",
-      "refusals": "61b708068d2b5542648eff57601f052981bbce0ace88e9ec71232abad487b810"
+      "refusals": "5f8434c08d0617106816efd6c448a363237780b5d708bba87d5688261cfd8741"
     }
   },
   "demo-share-chain.har.json": {
@@ -57,11 +57,11 @@
       "kept": "23bd26977b5a014ee2727e7d72fdc8588f3bd0597fdf30254a6e42bb7b56c64b"
     },
     "cli": {
-      "typescript": "905697f7fa1029f14f95db53f3b1fc6a3cdf1e74697c412d48fe9e81f7926a1d",
-      "bash": "198b7fb05c997efb782a4a3769e9bc7e0567f56522bae2375c3a6738ff992c16",
-      "playwright": "143aac87011ff128803e897daffd63768a777d625136da8da57720975054685f",
+      "typescript": "66e646479e10faf1dddc05458d0c877c2fd9eae9dd2ca66b2f7061ca00afd7de",
+      "bash": "0f1377d347dcc8e2356f9a68fd3f7d2facb2c940b20b2a388d3b7999c0d745ca",
+      "playwright": "a583793859db22a2da8c5455b09513ae9e39ce0dee81dc406e00cb4a6faaff2d",
       "browser": "33ff532ab6774f5f957373dcb282113b8980bd1365d12ac8ce3ad0ed0bfb80ad",
-      "refusals": "8d028c4b8ae0d3dddc8f406dfe100f13f9ee7bf28c7164ed5aef13025475edee"
+      "refusals": "95fd7ed30d627af4e1db012f3f969f103800264cbb0223772e53522a09ed2d57"
     }
   },
   "demo-signin-chain.har.json": {
@@ -70,11 +70,11 @@
       "kept": "b7eac1c35541e3c77242298ac7efcb70df13c4aee65e124f0e040aac8751f74d"
     },
     "cli": {
-      "typescript": "023d908dd7bd788d7d86885d50492d05463f532f1422923a8dd1746095e41efc",
-      "bash": "ba35f92d4c03e333cc779eb02757ed29f9bfce7b7c636a49cc91c22b7cbaea5a",
-      "playwright": "015a87a11dbdcd408c9260b324efb9372cba0dce397882ca6a57d572fc8dcbe4",
+      "typescript": "8de0914ac1eb4cc887d522dc0f4bf83f8b7a89c088d43b55d6b12da02e9701d2",
+      "bash": "b6a0850e69ef7870f406c17dd8c0dddeb5e249196376491cfcdc2d4896269555",
+      "playwright": "0c40cf653aa8a867f26d34819b5d59ef40eba08282e266968bf9dd590a9e8869",
       "browser": "2abc5c330863da6ffd036add1bb072e53df86021d899d9d782eaf2f5a1bbec30",
-      "refusals": "be8fbd5e6088ed5e3e5701a5fe066c260e304c1ddbe44a95272628d0ed44025d"
+      "refusals": "11ab87ce3fe04b2a8f4ca642b7dce35a6fb6288b8d80b082543833a2ef1c277c"
     }
   },
   "share-with-clicks.har.json": {

@@ -26,7 +26,13 @@ import {
 import { CHAIN } from "../../extension/test/clean-up-shared.ts";
 import { itemAt, harEntry } from "../../extension/test/helpers.ts";
 import { SHOP } from "../../extension/test/k6-shared.ts";
-import { NO_YAML, lint, NO_ACTIONLINT, readYaml } from "./actions.ts";
+import {
+  NO_YAML,
+  lint,
+  NO_ACTIONLINT,
+  readYaml,
+  runStepOf,
+} from "./actions.ts";
 import {
   FILE,
   LOCK,
@@ -250,6 +256,58 @@ test("no recorded value of a secret is in the file or in what is printed, also w
     );
   }
 });
+
+test(
+  "a recording that holds its secrets: none is asked for, each is passed when it is set, and it says who can read them once committed",
+  { skip: NO_YAML },
+  async () => {
+    const folder = makeRepository({
+      "a.har.json": clicked({}, { redact: false }),
+    });
+
+    const { code, stdout, stderr } = await cli(["ci", "a.har.json"], {
+      cwd: folder,
+    });
+
+    assert.equal(code, 0);
+    for (const job of ["api", "browser"]) {
+      assert.equal(
+        variablesOf(folder, job).QADADDY_PASSWORD,
+        "$".concat("{{ secrets.QADADDY_PASSWORD }}")
+      );
+      assert.doesNotMatch(
+        runStepOf(workflowIn(folder), job).run,
+        /missing="\$missing QADADDY_PASSWORD"/u
+      );
+    }
+    assert.doesNotMatch(stdout, /^ {2}Secret {3}QADADDY_PASSWORD$/mu);
+    assert.match(
+      stdout,
+      /^ {2}Secret {3}QADADDY_PASSWORD \(optional: the run takes the recorded value unless it is set\)$/mu
+    );
+    assert.match(
+      stderr,
+      /^qadaddy: a\.har\.json: It holds its recorded passwords, cookies and tokens\. Once it is committed, whoever can read the repository can read them, /mu
+    );
+    assert.equal(
+      (stdout + stderr + workflowIn(folder)).includes("demo-password"),
+      false
+    );
+  }
+);
+
+test(
+  "a recording that an older version cleaned gives no warning about what it holds",
+  { skip: NO_YAML },
+  async () => {
+    const folder = makeRepository({ "a.har.json": clicked() });
+
+    const { stdout, stderr } = await cli(["ci", "a.har.json"], { cwd: folder });
+
+    assert.match(stdout, /^ {2}Secret {3}QADADDY_PASSWORD$/mu);
+    assert.doesNotMatch(stderr, /It holds its recorded/u);
+  }
+);
 
 // ---------- where it writes ----------
 

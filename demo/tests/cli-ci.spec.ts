@@ -1,5 +1,5 @@
 // `qadaddy ci` with the real Playwright: a session is recorded on the demo site, the command writes the workflow, and the step that runs
-// the recordings is started as GitHub starts it, with the values put in. What stands in the workflow is tested in cli/test/workflow.test.ts.
+// the recordings is started as GitHub starts it, with the values put in. GitHub gives '' for a secret that is not set. What stands in the workflow is tested in cli/test/workflow.test.ts.
 // Needs no browser. Run alone:
 //   node --test tests/cli-ci.spec.ts
 
@@ -151,5 +151,38 @@ test(
       /^::error title=Nothing was sent::.*QADADDY_PASSWORD/mu
     );
     assert.equal(results, null);
+  }
+);
+
+test(
+  "a recording that holds its password: the API job passes with no secret set on GitHub, and the password is in no output",
+  { skip: NO_YAML },
+  async () => {
+    const { code, printed, results } = await runJob(
+      await recordSession(app.base, DEMO_USER, { isKept: true }),
+      { "vars.BASE_URL": app.base }
+    );
+
+    assert.equal(code, 0, printed);
+    assert.match(printed, /1 passed/u);
+    assert.match(String(results), /<testsuites .*tests="1" failures="0"/u);
+    assert.ok(!(printed + String(results)).includes(DEMO_USER.password));
+  }
+);
+
+test(
+  "a recording that holds its password: a secret that is set on GitHub wins, so a wrong one fails the API job at the sign-in",
+  { skip: NO_YAML },
+  async () => {
+    const wrong = "wrong-made-up-value";
+    const { code, printed } = await runJob(
+      await recordSession(app.base, DEMO_USER, { isKept: true }),
+      { "vars.BASE_URL": app.base, "secrets.QADADDY_PASSWORD": wrong }
+    );
+
+    assert.equal(code, 1, printed);
+    assert.match(printed, /^::error .*sign-in.*401/mu);
+    assert.ok(!printed.includes(DEMO_USER.password));
+    assert.ok(!printed.includes(wrong));
   }
 );

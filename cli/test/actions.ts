@@ -99,20 +99,31 @@ export interface Started {
   code: unknown;
   stdout: string;
   args: string[] | null;
+  /** The variables of the test that npx was started with: those of QADADDY_ and BASE_URL. */
+  variables: Record<string, string> | null;
 }
-/** Runs the step in `folder` as GitHub does on Linux: the text goes into a file, and bash -e runs it. */
+/** An npx that writes down its words and the variables of the test into `note`, and then runs `then`. */
+const npxThatNotes = (note: string, then: string): string =>
+  `#!${process.execPath}
+const variables = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(?:QADADDY_|BASE_URL)/.test(name)));
+require('node:fs').writeFileSync(${JSON.stringify(note)}, JSON.stringify({ args: process.argv.slice(2), variables }));
+${then}
+`;
+
+/**
+ * Runs the step in `folder` as GitHub does on Linux: the text goes into a file, and bash -e runs it. npx only writes down how it was started,
+ * unless `then` is code that it runs after that.
+ */
 export const runAsGitHub = async (
   { run, env }: RunStep,
   folder: string,
-  values: Record<string, string>
+  values: Record<string, string>,
+  then = ""
 ): Promise<Started> => {
   const bin = path.join(folder, "bin");
   mkdirSync(bin, { recursive: true });
   const note = path.join(bin, "args.json");
-  writeFileSync(
-    path.join(bin, "npx"),
-    `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(note)}, JSON.stringify(process.argv.slice(2)));\n`
-  );
+  writeFileSync(path.join(bin, "npx"), npxThatNotes(note, then));
   chmodSync(path.join(bin, "npx"), 0o755);
   const script = path.join(bin, "step.sh");
   writeFileSync(script, filledIn(run, values));
@@ -130,11 +141,23 @@ export const runAsGitHub = async (
       },
     })
   );
+  const started: unknown = existsSync(note)
+    ? parse(readFileSync(note, "utf-8"))
+    : null;
   return {
     code: get(ended, "code"),
     stdout: String(get(ended, "stdout")),
-    args: existsSync(note)
-      ? listOf(parse(readFileSync(note, "utf-8")), "the arguments").map(String)
-      : null,
+    args:
+      started === null
+        ? null
+        : listOf(get(started, "args"), "the arguments").map(String),
+    variables:
+      started === null
+        ? null
+        : Object.fromEntries(
+            Object.entries(
+              recordOf(get(started, "variables"), "the variables")
+            ).map(([name, value]) => [name, String(value)])
+          ),
   };
 };

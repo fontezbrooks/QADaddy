@@ -33,10 +33,14 @@ export interface NamedRecording {
   recording: Recording;
 }
 type Address = Pick<PlannedBase, "name" | "origin">;
-/** What the tests of one recording need. `from` is the name of an address on GitHub. */
+/**
+ * What the tests of one recording need. `from` is the name of an address on GitHub. `secrets` are those that the tests cannot do without,
+ * and `overrides` those that the recording holds, which a secret that is set on GitHub replaces.
+ */
 interface Needs {
   addresses: (Address & Variable)[];
   secrets: string[];
+  overrides: string[];
 }
 interface Tests {
   api: Needs;
@@ -101,15 +105,27 @@ const pathOf = (file: string, root: string, project: string): string => {
 
 // ---------- what the tests need ----------
 
+/** The secrets of a test: `all` that it would ask for, of which it cannot do without `needed`. */
+const secretsOf = (
+  all: string[],
+  needed: string[]
+): Pick<Needs, "secrets" | "overrides"> => ({
+  secrets: needed,
+  overrides: all.filter((name) => !needed.includes(name)),
+});
+
 /**
  * What each test of a recording needs. Both begin to count their addresses at BASE_URL, but the first one of the API test is the one of
  * the first call, and the first one of the browser test is the page. So an address has the name of the API test on GitHub, also for
- * the browser test.
+ * the browser test. A file that holds its secrets needs none of them, as `qadaddy run` does not; one that an older version cleaned
+ * needs each.
  */
 const testsOf = (recording: Recording): Tests => {
   const { steps, activeLinks } = chainOf(recording);
+  const { isCleaned } = recording;
   const plan = buildPlan(steps, activeLinks, true);
-  const test = browserTest(recording);
+  const asked = browserTest(recording);
+  const test = isCleaned ? asked : browserTest(recording, { redact: false });
   const origins = [
     ...new Set([...plan.bases, ...test.addresses].map(({ origin }) => origin)),
   ];
@@ -120,11 +136,17 @@ const testsOf = (recording: Recording): Tests => {
       from: numbered("BASE_URL", origins.indexOf(origin)),
     }));
   return {
-    api: { addresses: named(plan.bases), secrets: requiredNames(plan, true) },
+    api: {
+      addresses: named(plan.bases),
+      ...secretsOf(requiredNames(plan, true), requiredNames(plan, isCleaned)),
+    },
     browser:
       test.run === null
         ? null
-        : { addresses: named(test.addresses), secrets: test.needed },
+        : {
+            addresses: named(test.addresses),
+            ...secretsOf(asked.needed, test.needed),
+          },
     notes: [
       ...(plan.blocked.length === 0
         ? []
@@ -143,7 +165,15 @@ const unique = <Item>(items: Item[], keyOf: (item: Item) => string): Item[] =>
       items.findIndex((other) => keyOf(other) === keyOf(item)) === index
   );
 
-/** One job for all these recordings. They read the same variables, so each stands there once. */
+/** The secrets that only override, and that no test needs. */
+const overridesOf = (needs: Needs[]): string[] => {
+  const needed = new Set(needs.flatMap(({ secrets }) => secrets));
+  return [...new Set(needs.flatMap(({ overrides }) => overrides))].filter(
+    (name) => !needed.has(name)
+  );
+};
+
+/** One job for all these recordings. They read the same variables, so each stands there once. One that a test needs is needed by the job. */
 const jobOf = (parts: (Needs & { path: string })[]): Job => ({
   files: parts.map(({ path }) => path),
   addresses: unique(
@@ -151,6 +181,7 @@ const jobOf = (parts: (Needs & { path: string })[]): Job => ({
     ({ name }) => name
   ),
   secrets: [...new Set(parts.flatMap(({ secrets }) => secrets))],
+  overrides: overridesOf(parts),
 });
 
 /**
@@ -203,8 +234,15 @@ const settingsOf = (needs: Needs[]): string[] => {
     ...[...new Set(needs.flatMap(({ secrets }) => secrets))].map(
       (name) => `  Secret   ${name}`
     ),
+    ...overridesOf(needs).map(
+      (name) =>
+        `  Secret   ${name} (optional: the run takes the recorded value unless it is set)`
+    ),
   ];
 };
+
+const HELD =
+  "It holds its recorded passwords, cookies and tokens. Once it is committed, whoever can read the repository can read them, in a public repository everyone.";
 
 const records = (count: number): string =>
   `${count} record${count === 1 ? "" : "s"}`;
@@ -238,8 +276,9 @@ const leftBy = (
     : "";
 };
 
-const warningsOf = ({ file, recording, browser, notes }: Part): string[] =>
+const warningsOf = ({ file, recording, api, browser, notes }: Part): string[] =>
   [
+    [...api.overrides, ...(browser?.overrides ?? [])].length > 0 ? HELD : "",
     ...notes,
     leftBy(recording, "API", usedCleanUps(recording).length),
     browser === null ? "" : leftBy(recording, "browser", 0),

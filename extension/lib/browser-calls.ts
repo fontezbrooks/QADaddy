@@ -54,6 +54,8 @@ export interface CheckedCall extends Partial<
   seconds?: number;
   isRead?: true;
   beside?: number;
+  page?: number;
+  status?: number;
 }
 /** Why a call is not checked, in words for one such call and for several. */
 export type Reason = [one: string, several: string];
@@ -233,7 +235,7 @@ const pageOpeners = (
 };
 
 /**
- * The calls each action waits for, as lists of { index, nth, isNeeded, isFresh, after, seconds, isRead, beside, like, unlike }, `index` is the place in `steps`:
+ * The calls each action waits for, as lists of { index, nth, isNeeded, isFresh, after, seconds, isRead, beside, page, status, like, unlike }, `index` is the place in `steps`:
  * what followed from the action, and any call that a later address needs an id from.
  * Not a read that the page had made before a write of the same action: how often a page refreshes depends on the speed.
  * `neededByPages` are the steps that opened addresses need an id from. `skipped` are the writes that are
@@ -241,7 +243,7 @@ const pageOpeners = (
  * `nth` counts the calls that look like this one since the page was opened: at another speed a page can send a call before the
  * click. `like` and `unlike` tell it from others of its name, see comparedCalls(). `compared` comes from there.
  * `after` is the place in the list of the write of the same action that a needed read followed on, and `isFresh` says that it
- * came after the writes of the actions before.
+ * came after the writes of the actions before. `page` is the number of a step that is a page load, which only a page load of the browser is, and `status` its recorded status.
  */
 export const checkedCalls = ({
   actions,
@@ -319,10 +321,9 @@ export const checkedCalls = ({
       .toReversed()
       .filter((index) => {
         const owner = ownerOf(index);
-        // Nobody repeats what was done in a frame, and a call without an answer has nothing to wait for. The browser
-        // loads a page itself, and the test watches only the calls of a page.
+        // Nobody repeats what was done in a frame, and a call without an answer has nothing to wait for. A page load is
+        // a step only when a sign-in form sent it, and the test checks it like a call.
         if (
-          itemAt(steps, index).isPageLoad ||
           itemAt(steps, index).leftOut ||
           itemAt(steps, index).status === 0 ||
           isFrame(itemAt(actions, owner))
@@ -367,6 +368,11 @@ export const checkedCalls = ({
       (other) =>
         other !== index && hasNameOf(index, other) && !mixed.includes(other)
     ).length;
+  // The number and the status of a step that is a page load.
+  const pageOf = (index: number): Pick<CheckedCall, "page" | "status"> =>
+    itemAt(steps, index).isPageLoad
+      ? { page: index + 1, status: itemAt(steps, index).status }
+      : {};
   const awaited = (index: number, at: number, list: number[]): CheckedCall => {
     const isFromBefore = openers[at] !== at;
     const { like, unlike, mixed } = toldApart(index, sinceOpened(index));
@@ -413,6 +419,7 @@ export const checkedCalls = ({
       ...(seconds > 0 ? { seconds } : {}),
       ...(isReadBySending(index) ? { isRead: true } : {}),
       ...(beside > 0 ? { beside } : {}),
+      ...pageOf(index),
       ...(unlike.length > 0 ? { like, unlike } : {}),
     };
   };
@@ -428,7 +435,6 @@ export const checkedCalls = ({
         (index) =>
           isWrite(index) &&
           !chosen.has(index) &&
-          !itemAt(steps, index).isPageLoad &&
           !itemAt(steps, index).leftOut &&
           itemAt(steps, index).status !== 0 &&
           !isFrame(itemAt(actions, at))
@@ -442,12 +448,6 @@ export const checkedCalls = ({
   );
   const whyNot = (index: number): Reason => {
     const [owner, kind] = [ownerOf(index), isWrite(index) ? "write" : "read"];
-    if (itemAt(steps, index).isPageLoad) {
-      return [
-        "page load, which the browser does itself",
-        "page loads, which the browser does itself",
-      ];
-    }
     if (itemAt(steps, index).leftOut) {
       return ["that no script can replay", "that no script can replay"];
     }

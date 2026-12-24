@@ -5,6 +5,32 @@ What each version of QADaddy brought, and what to do after an update. The comman
 - **The tool:** `npm install -D qadaddy@latest` gets the newest version, and `npm ls qadaddy` shows the one you have.
 - **The panel** is not on npm. After a `git pull`, [build it again](.github/README.md#updating).
 
+## 0.4.0
+
+0.3.0 was not published on npm. If you come from 0.2.0, read the part of 0.3.0 below too: all of it is in 0.4.0.
+
+### What to do after the update
+
+- **Read a script before you share it.** `qadaddy run` and `qadaddy generate` now make the same scripts as the panel: in a recording that holds its secrets, each password, cookie and token is the default of its variable, and a `QADADDY_` variable that you set wins. The same holds for the clicks test, the collection for Postman and Bruno, and the workflow of `qadaddy ci`. So the script or the collection holds the secrets too, and a recording that you commit shows them to whoever can read the repository. [#100](https://github.com/fontezbrooks/QADaddy/pull/100), [#101](https://github.com/fontezbrooks/QADaddy/pull/101), [#102](https://github.com/fontezbrooks/QADaddy/pull/102), [#104](https://github.com/fontezbrooks/QADaddy/pull/104)
+- **You can stop setting `QADADDY_PASSWORD`** for such a recording. One that you set still wins, so a run that works today keeps working. [#100](https://github.com/fontezbrooks/QADaddy/pull/100), [#101](https://github.com/fontezbrooks/QADaddy/pull/101)
+- **Write the workflow again with `qadaddy ci`** to run it without GitHub secrets. The new one takes the values of the committed recording, and a secret that is set in GitHub still wins. `qadaddy ci` marks such a secret `(optional: the run takes the recorded value unless it is set)`. [#102](https://github.com/fontezbrooks/QADaddy/pull/102)
+- **Export the collection again** if you used **Save Postman values**. That button is gone: the collection holds the values itself and runs with `npx newman run` and no other file. [#104](https://github.com/fontezbrooks/QADaddy/pull/104)
+- **Expect 2, not 1, from `qadaddy run` of a cleaned file** with a variable that is not set. A file that 0.2.0 or older saved with its secrets taken out now stops before the first test, names each missing variable and ends with 2, also with `--twice`, as `--refusals` and `--browser` already did. Before, the test started and ended with 1. [#106](https://github.com/fontezbrooks/QADaddy/pull/106)
+
+### New for every recording
+
+- **Every output signs in first.** The panel, `qadaddy generate` and `qadaddy run` name the step that signs in, such as `Step 1 signs in: POST /api/auth/sign-in/email.` The two commands print it on stderr, and `run` prints it once for each recording, before the tests start. When the site refuses that step with 401 or 403, each output stops there and says why, with no value: `The sign-in (step 1) was refused with 401. The recorded password may have changed: set QADADDY_PASSWORD, or record again.` [#103](https://github.com/fontezbrooks/QADaddy/pull/103), [#116](https://github.com/fontezbrooks/QADaddy/pull/116)
+- **A sign-in form that reloads the whole page** is recorded and replayed in each output, with a new token from the page on each run. When the page has more than one form, the scripts find the sign-in form by its address, else by its field names, else by its place. The clicks test checks the status of those page loads and fails at once on a wrong one. [#105](https://github.com/fontezbrooks/QADaddy/pull/105), [#108](https://github.com/fontezbrooks/QADaddy/pull/108), [#113](https://github.com/fontezbrooks/QADaddy/pull/113)
+- **Calls that ended before Start** on the open page are recorded too. [#99](https://github.com/fontezbrooks/QADaddy/pull/99)
+- **A site with no sign-in keeps every call.** A session cookie that a page load handed out no longer counts as a sign-in, so no output asks for `QADADDY_COOKIE` for it, and the OpenAPI draft names no sign-in. A program file at the end of a path, such as `/index.php`, stays in the path and no longer becomes `{id}`. [#99](https://github.com/fontezbrooks/QADaddy/pull/99)
+
+### New commands
+
+- **`qadaddy sign-in <file>`** is for a sign-in that no recording can replay: a one-time code, a passkey, a sign-in through another site, or a recording that starts after the sign-in. It opens a browser window at the first page of the recording. Sign in there in any way, and close the window. The session is saved in `.qadaddy/session.json`, which git ignores. The command ends with 0 when the session is saved, and with 2 when it is not. [Sign in once](docs/command-line.md#sign-in-once). [#111](https://github.com/fontezbrooks/QADaddy/pull/111)
+- **`qadaddy run` uses the saved session.** It sends its cookies as `QADADDY_COOKIE` where the script would send the recorded cookie, and the Playwright test and the clicks test of such a recording start with the session. A `QADADDY_COOKIE` that you set wins, and a recording that signs in by itself still signs in on each run. When a run that used the session fails with 401 or 403, it says to sign in again with `qadaddy sign-in`. [#111](https://github.com/fontezbrooks/QADaddy/pull/111), [#117](https://github.com/fontezbrooks/QADaddy/pull/117), [#118](https://github.com/fontezbrooks/QADaddy/pull/118)
+
+Not in this list: a fix of how the panel draws its list after Stop, which only a test could see ([#98](https://github.com/fontezbrooks/QADaddy/pull/98)), and changes to tests, CI and docs only ([#96](https://github.com/fontezbrooks/QADaddy/pull/96), [#97](https://github.com/fontezbrooks/QADaddy/pull/97), [#107](https://github.com/fontezbrooks/QADaddy/pull/107), [#109](https://github.com/fontezbrooks/QADaddy/pull/109), [#110](https://github.com/fontezbrooks/QADaddy/pull/110), [#112](https://github.com/fontezbrooks/QADaddy/pull/112), [#114](https://github.com/fontezbrooks/QADaddy/pull/114), [#115](https://github.com/fontezbrooks/QADaddy/pull/115)).
+
 ## 0.3.0
 
 ### What to do after the update

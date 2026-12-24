@@ -3,7 +3,7 @@
 `qadaddy` is a small command line tool in this repo. It turns saved recordings into scripts and runs them, without the panel: as API tests, or as clicks in a browser. It needs Node 22 or newer. It is [on npm](https://www.npmjs.com/package/qadaddy).
 
 > [!IMPORTANT]
-> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, `--visual`, `--accessibility`, the formats `k6`, `mocks`, `openapi` and `postman`, `qadaddy ci` and the file for an AI tool need 0.3.0 or newer. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one. The [list of changes](../CHANGELOG.md) says what to do after an update.
+> `--browser`, `--refusals` and the formats `browser` and `refusals` need version 0.2.0 or newer. `--twice`, `--visual`, `--accessibility`, the formats `k6`, `mocks`, `openapi` and `postman`, `qadaddy ci` and the file for an AI tool need 0.3.0 or newer. `qadaddy sign-in` needs 0.4.0 or newer. `npm ls qadaddy` shows the version you have, and `npm install -D qadaddy@latest` gets the newest one. The [list of changes](../CHANGELOG.md) says what to do after an update.
 
 1. Install it with Playwright, in the project that will hold the tests. API tests need no browser:
 
@@ -403,11 +403,11 @@ The written workflow ran on GitHub on 19 and 20 December 2026, with the [demo si
 
 ## Without npm
 
-The tool also installs from one file, for example to try a version that is not published yet. Run `npm ci` and then `npm pack` in the root of this repo. It builds the tool and makes `qadaddy-0.3.0.tgz`. Copy that file into your project and install it there:
+The tool also installs from one file, for example to try a version that is not published yet. Run `npm ci` and then `npm pack` in the root of this repo. It builds the tool and makes `qadaddy-0.4.0.tgz`. Copy that file into your project and install it there:
 
 ```sh
-cp ~/QADaddy/qadaddy-0.3.0.tgz .
-npm install -D @playwright/test ./qadaddy-0.3.0.tgz
+cp ~/QADaddy/qadaddy-0.4.0.tgz .
+npm install -D @playwright/test ./qadaddy-0.4.0.tgz
 ```
 
-Commit the file too, or `npm ci` cannot find it. If your `.gitignore` has `*.tgz` in it, add it with `git add -f qadaddy-0.3.0.tgz`.
+Commit the file too, or `npm ci` cannot find it. If your `.gitignore` has `*.tgz` in it, add it with `git add -f qadaddy-0.4.0.tgz`.

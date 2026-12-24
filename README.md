@@ -16,7 +16,7 @@ With `--browser` it opens a browser, repeats the clicks and the typing of the re
 npm install -D qadaddy @playwright/test
 ```
 
-Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer. `--twice`, `--visual`, `--accessibility`, `qadaddy ci`, the formats `k6`, `mocks`, `openapi` and `postman`, and the file for an AI tool need 0.3.0 or newer. `npm install -D qadaddy@latest` updates an older one, and the [list of changes](https://github.com/fontezbrooks/QADaddy/blob/main/CHANGELOG.md) says what to do after that. Only `--browser` needs a browser:
+Needs Node 22 or newer and `@playwright/test` 1.50 or newer. In a new folder, run `npm init -y` first. `--refusals` and `--browser` need `qadaddy` 0.2.0 or newer. `--twice`, `--visual`, `--accessibility`, `qadaddy ci`, the formats `k6`, `mocks`, `openapi` and `postman`, and the file for an AI tool need 0.3.0 or newer. `qadaddy sign-in` needs 0.4.0 or newer. `npm install -D qadaddy@latest` updates an older one, and the [list of changes](https://github.com/fontezbrooks/QADaddy/blob/main/CHANGELOG.md) says what to do after that. Only `--browser` needs a browser:
 
 ```sh
 npx playwright install chromium

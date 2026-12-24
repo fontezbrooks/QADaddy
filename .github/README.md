@@ -41,7 +41,7 @@
 
 QADaddy is meant to become an all in one QA tool. Today it does one part of that: it records the API calls of a page and your clicks behind them, and tests the API with them. A browser test can repeat the clicks, and compare pictures of the pages.
 
-- **On npm:** [`qadaddy`](https://www.npmjs.com/package/qadaddy), the command line tool. The browser test and the refusal test need version 0.2.0 or newer. The load test, the mocks, the OpenAPI draft, the collection for Postman and Bruno, the visual and accessibility checks, the second-run check and `qadaddy ci` need 0.3.0 or newer.
+- **On npm:** [`qadaddy`](https://www.npmjs.com/package/qadaddy), the command line tool. The browser test and the refusal test need version 0.2.0 or newer. The load test, the mocks, the OpenAPI draft, the collection for Postman and Bruno, the visual and accessibility checks, the second-run check and `qadaddy ci` need 0.3.0 or newer. `qadaddy sign-in` needs 0.4.0 or newer.
 - **After an update:** the [list of changes](../CHANGELOG.md) says what is new and what to do.
 - **Really tried:** on 18 December 2026 the scripts and tests that it writes ran against the demo site, on a Mac.
 

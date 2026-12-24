@@ -137,6 +137,20 @@ export const FORM_CASES: FormCase[] = [
     token: "news",
   },
   {
+    title:
+      "a form recorded at place 2 is found when the form before it is gone, past the forms of the page",
+    html: `<p>Hi</p>${signIn(' action="/login"', "sign-in")}`,
+    found: found(2, "/login"),
+    token: "sign-in",
+  },
+  {
+    title:
+      "a form recorded past the forms of the page is found by its names when its address changed",
+    html: `${news(' action="/news"', "news")}${signIn(' action="/sign-in"', "sign-in")}`,
+    found: found(4, "/login"),
+    token: "sign-in",
+  },
+  {
     title: "a recorded place past the forms of the page has no form",
     html: news(' action="/news"', "news"),
     found: found(3, "/login", "/login", ["password"]),

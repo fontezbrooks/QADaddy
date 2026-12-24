@@ -168,16 +168,23 @@ export const pageInputs = (html: string | null): Record<string, string>[] =>
 
 /**
  * pageInputs() of a page that a script reads at run time: the recorded place of each form that `found` finds holds the inputs of the
- * form that it finds on this page, and keeps its own when it finds none.
+ * form that it finds on this page, and keeps its own when it finds none. A recorded place past the forms of this page is tried too: the
+ * form before it may be gone. A place that nothing fills is empty, as a read past the end is.
  */
 export const foundInputs = (
   html: string | null,
   { page, forms: finders }: FoundForms
-): Record<string, string>[] => {
+): (Record<string, string> | undefined)[] => {
   const forms = pageForms(html);
-  return forms.map(({ inputs }, place) => {
+  const length = Math.max(
+    forms.length,
+    ...finders.map(({ place }) => place + 1)
+  );
+  return Array.from({ length }, (_, place) => {
     const finder = finders.find((one) => one.place === place);
-    return (finder && chosenInputs(forms, page, finder)) ?? inputs;
+    return (
+      (finder && chosenInputs(forms, page, finder)) ?? forms[place]?.inputs
+    );
   });
 };
 
@@ -194,7 +201,7 @@ export const inputsOfHelper = (isTyped: boolean): string[] => {
   return [
     "// The fields of each form of a page by name, read as QADaddy read the recorded page: the first input of each name in a form wins.",
     "// With `found`, a form that a later step reads is found by the address it posts to, else by the names of the fields that were sent,",
-    "// else by its recorded place; of several, the one nearest that place.",
+    "// else by its recorded place; of several, the one nearest that place. A recorded place past the forms of the page is tried too.",
     `function inputsOf(html${typed(": unknown")}, found${typed(`?: { page: string; forms: ${FINDER}[] }`)})${typed(": Record<string, string>[]")} {`,
     `  const named${typed(": Record<string, string>")} = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };`,
     `  const decoded = (text${typed(": string")}) => text.replace(/&(?:#(\\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/giu, (whole${typed(": string")}, decimal${typed("?: string")}, hex${typed("?: string")}, name${typed("?: string")}) => {`,
@@ -241,10 +248,12 @@ export const inputsOfHelper = (isTyped: boolean): string[] => {
     "    }",
     "    return best?.inputs;",
     "  };",
-    "  return forms.map(({ inputs }, at) => {",
+    "  const length = Math.max(forms.length, ...(found?.forms ?? []).map(({ place }) => place + 1));",
+    "  // A place that nothing fills is empty, as a read past the end is.",
+    `  return Array.from({ length }, (_${typed(": unknown")}, at${typed(": number")}) => {`,
     "    const finder = found?.forms?.find((one) => one.place === at);",
-    "    return finder === undefined ? inputs : (chosen(finder, found?.page ?? '') ?? inputs);",
-    "  });",
+    "    return (finder === undefined ? undefined : chosen(finder, found?.page ?? '')) ?? forms[at]?.inputs;",
+    `  })${typed(" as Record<string, string>[]")};`,
     "}",
   ];
 };
@@ -256,7 +265,8 @@ export const inputsOfHelper = (isTyped: boolean): string[] => {
 export const INPUTS_OF_BASH = [
   "# Prints the fields of each form of the page on stdin as JSON, read as QADaddy read the recorded page: the first input of each name in a form wins.",
   "# With the finders of the page as JSON in $1, a form that a later step reads is found by the address it posts to, else by the names of",
-  "# the fields that were sent, else by its recorded place; of several, the one nearest that place.",
+  "# the fields that were sent, else by its recorded place; of several, the one nearest that place. A recorded place past the forms of the",
+  "# page is tried too; a place that nothing fills is null.",
   "inputs_of() {",
   `  jq -Rsc --argjson found "\${1:-null}" '`,
   String.raw`    def attribute($name): [capture("\\s" + $name + "\\s*=\\s*(?:\"(?<a>[^\"]*)\"|\u0027(?<b>[^\u0027]*)\u0027|(?<c>[^\\s\"\u0027>]+))"; "i")] | if length == 0 then null else .[0] | .a // .b // .c end;`,
@@ -276,7 +286,8 @@ export const INPUTS_OF_BASH = [
   "      | [(if ($by_address | length) > 0 then $by_address else $placed end)[] | select(($names | length) > 0 and (.inputs as $i | all($names[]; . as $n | $i | has($n))))] as $by_names",
   "      | (if ($by_names | length) > 0 then $by_names else $by_address end) | nearest($place) | if . == null then null else .inputs end;",
   String.raw`    [splits("<form\\b"; "i")] | to_entries | map(.key as $at | .value as $form | {at: $at, action: (if $at == 0 then null else $form | capture("\\A(?<head>[^>]*)").head | attribute("action") | if . == null then null else decoded end end), inputs: ($form | reduce scan("<input\\b[^>]*>"; "i") as $tag ({}; ($tag | attribute("name")) as $name | if $name == null then . else ($name | decoded) as $key | if has($key) then . else . + {($key): ($tag | attribute("value") // "" | decoded)} end end))}) as $forms`,
-  "    | [$forms[] | .at as $at | .inputs as $own | ([($found.forms // [])[] | select(.place == $at)] | .[0]) as $finder | if $finder == null then $own else (($finder | chosen($forms; $found.page)) // $own) end]",
+  "    | ([($forms | length), (($found.forms // [])[] | .place + 1)] | max) as $length",
+  "    | [range(0; $length) as $at | $forms[$at].inputs as $own | ([($found.forms // [])[] | select(.place == $at)] | .[0]) as $finder | if $finder == null then $own else (($finder | chosen($forms; $found.page)) // $own) end]",
   "  '",
   "}",
 ];

@@ -38,12 +38,24 @@ before(() => {
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
+// As the helpers print it in JSON: a place that no form fills is null there.
 const expectedInputs = FORM_CASES.map(({ html, found }) =>
-  foundInputs(html, found)
+  foundInputs(html, found).map((inputs) => inputs ?? null)
 );
 
+/** What a helper gives for each case: the fields of each form, null for a place that no form fills. */
+type Inputs = (Record<string, string> | null)[][];
+
+/** The token at the recorded place of each case, in what a helper gave. */
+const tokensOf = (inputs: Inputs): (string | undefined)[] =>
+  inputs.map(
+    (forms, index) =>
+      forms[FORM_CASES[index]?.found.forms[0]?.place ?? 0]?.form_token
+  );
+const TOKENS = FORM_CASES.map(({ token }) => token);
+
 /** What the script helper of `isTyped` gives for each case, run by Node. */
-const scriptInputs = async (isTyped: boolean): Promise<unknown> => {
+const scriptInputs = async (isTyped: boolean): Promise<Inputs> => {
   const file = path.join(dir, isTyped ? "inputs.mts" : "inputs.mjs");
   writeFileSync(
     file,
@@ -64,6 +76,7 @@ for (const [name, isTyped] of [
   test(`${name}: the page helper finds each form as the recorder does`, async () => {
     const inputs = await scriptInputs(isTyped);
 
+    assert.deepEqual(tokensOf(inputs), TOKENS);
     assert.deepEqual(inputs, expectedInputs);
   });
 }
@@ -87,13 +100,13 @@ test(
 
     const { stdout } = await run("bash", [file, ...pairs]);
 
-    assert.deepEqual(
-      stdout
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line)),
-      expectedInputs
-    );
+    const inputs: Inputs = stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+
+    assert.deepEqual(tokensOf(inputs), TOKENS);
+    assert.deepEqual(inputs, expectedInputs);
   }
 );
 
@@ -112,11 +125,5 @@ test(
 );
 
 test("the expected inputs are those of the token each case names, so that a helper that only agrees with a wrong rule fails", () => {
-  assert.deepEqual(
-    expectedInputs.map(
-      (inputs, index) =>
-        inputs[FORM_CASES[index]?.found.forms[0]?.place ?? 0]?.form_token
-    ),
-    FORM_CASES.map(({ token }) => token)
-  );
+  assert.deepEqual(tokensOf(expectedInputs), TOKENS);
 });

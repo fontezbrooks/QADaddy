@@ -107,6 +107,29 @@ export const cookieHeader = (
     .join("; ");
 };
 
+/** What the session gives one address of one recording: `header` is '' when none of its cookies is for that address. */
+interface Found {
+  file: string;
+  name: string;
+  cookie: string;
+  header: string;
+}
+
+// All tests of a run read the same variables. So a variable comes from the session only when it gives each recording that reads it the
+// same cookies: a cookie of one site must not become the one of another recording, also not in place of its recorded cookie.
+const isShared = (found: Found[], { cookie, header }: Found): boolean =>
+  header !== "" &&
+  found.every((other) => other.cookie !== cookie || other.header === header);
+
+const lineOf = (found: Found[], one: Found): string => {
+  if (one.header === "") {
+    return `${one.file}: The saved session in ${SESSION} has no cookie for ${one.name} that has not run out. ${AGAIN}`;
+  }
+  return isShared(found, one)
+    ? `${one.file}: ${one.cookie} comes from the saved session in ${SESSION}.`
+    : `${one.file}: ${one.cookie} is not taken from the saved session: another recording of this run sends it to another site. Run them one at a time.`;
+};
+
 /**
  * The variables of the recorded cookies that the session gives, for the tests of a run, and a line for each. Only a variable that is not
  * set is given: an empty one counts as not set, as GitHub Actions gives '' for a secret that is not set.
@@ -118,7 +141,7 @@ export const fromSession = (
   now: number
 ): FromSession => {
   const found = tests.flatMap(({ file, addresses }) =>
-    addresses.flatMap(({ name, origin, cookie }) =>
+    addresses.flatMap(({ name, origin, cookie }): Found[] =>
       cookie === null || env[cookie]
         ? []
         : [
@@ -134,14 +157,10 @@ export const fromSession = (
   return {
     env: Object.fromEntries(
       found
-        .filter(({ header }) => header !== "")
+        .filter((one) => isShared(found, one))
         .map(({ cookie, header }) => [cookie, header])
     ),
-    lines: found.map(({ file, name, cookie, header }) =>
-      header === ""
-        ? `${file}: The saved session in ${SESSION} has no cookie for ${name} that has not run out. ${AGAIN}`
-        : `${file}: ${cookie} comes from the saved session in ${SESSION}.`
-    ),
+    lines: found.map((one) => lineOf(found, one)),
   };
 };
 

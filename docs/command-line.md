@@ -120,6 +120,7 @@ qadaddy: recordings/rooms.har.json: QADADDY_COOKIE comes from the saved session 
 ```
 
 - **A `QADADDY_COOKIE` that you set wins** over the saved session. An empty one counts as not set.
+- **Recordings of more than one site in one run** read the same variables. So a variable comes from the saved session only when it gives each recording that reads it the same cookies; otherwise none gets it, and the line says to run them one at a time.
 - **A recording that signs in by itself** still signs in on each run, with its password, cookie or token. It gets nothing from the saved session, and `sign-in` says so.
 - **When it runs out,** the run uses the recorded cookie again and says that the saved session has no cookie that has not run out. A server can also end a session early: after a failed run that sent the saved session, `run` says to sign in again when the server refused it with 401 or 403.
 - **The browser test** keeps its own cookies and does not use the saved session yet.

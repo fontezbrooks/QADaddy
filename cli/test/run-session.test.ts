@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { get, harEntry, parse } from "../../extension/test/helpers.ts";
 import type { Asked } from "./failing.ts";
 import {
   asRecorded,
@@ -266,4 +267,73 @@ test("a saved session that cannot be read stops the run with 2 and says why", as
     stderr,
     /^qadaddy: \.qadaddy\/session\.json could not be read: EISDIR: /u
   );
+});
+
+// ---------- more than one recording in a run ----------
+
+/** A recording made after the sign-in on another host. */
+const elsewhere = (host: string): string =>
+  harOf(
+    [
+      harEntry({
+        url: `http://${host}/api/orders`,
+        headers: { Cookie: "sid=made-up-recorded-other-2" },
+        response: { orders: [] },
+      }),
+    ],
+    {},
+    { redact: false }
+  );
+
+/** Runs the recordings at once with the stand-in for Playwright, which tells the QADADDY_COOKIE that all tests of the run get. */
+const runBoth = async (recordings: Record<string, string>) => {
+  const folder = makeProject();
+  write(
+    folder,
+    ".qadaddy/session.json",
+    stateOf([cookie({ domain: "localhost" })])
+  );
+  const files = Object.entries(recordings).map(([name, text]) =>
+    write(folder, name, text)
+  );
+  const ran = await cli(["run", ...files], {
+    cwd: folder,
+    env: { QADADDY_COOKIE: undefined, BASE_URL: undefined },
+  });
+  return { ...ran, cookie: get(parse(ran.stdout), "cookie") };
+};
+
+test("a saved session for one host is not given to a run in which another recording sends the same variable to another host", async () => {
+  const ran = await runBoth({
+    [FILE]: afterSignIn(),
+    "orders.har.json": elsewhere("shop.example.test"),
+  });
+
+  assert.equal(ran.code, 0, ran.stderr);
+  assert.equal(ran.cookie, undefined);
+  const lines = ran.stderr.split("\n");
+  assert.ok(
+    lines.includes(
+      `qadaddy: ${FILE}: QADADDY_COOKIE is not taken from the saved session: another recording of this run sends it to another site. Run them one at a time.`
+    ),
+    ran.stderr
+  );
+  assert.ok(
+    lines.includes(
+      "qadaddy: orders.har.json: The saved session in .qadaddy/session.json has no cookie for BASE_URL that has not run out. Sign in again with qadaddy sign-in."
+    ),
+    ran.stderr
+  );
+  assert.ok(!ran.stdout.includes(SAVED));
+});
+
+test("recordings of one host share the saved session", async () => {
+  const ran = await runBoth({
+    [FILE]: afterSignIn(),
+    "orders.har.json": elsewhere("localhost:3000"),
+  });
+
+  assert.equal(ran.code, 0, ran.stderr);
+  assert.equal(ran.cookie, `sid=${SAVED}`);
+  assert.ok(ran.stderr.split("\n").includes(USED), ran.stderr);
 });

@@ -253,7 +253,7 @@ test("the page shows the recorded rooms", async ({ page }) => {
 - A `POST` gets an answer only when its body is exactly the same. So mocks fit pages that read data better than pages that create it. For `PUT`, `PATCH` and `DELETE` Playwright does not look at the body.
 - The same call always gets the same answer, the newest one. After a recorded **Create room** the list has the new room from the start. To get an earlier answer, take the later calls out of the list with `×` first.
 - No answer sets a cookie, and of the headers only `Content-Type` is there.
-- **Names, email addresses and all else that the API answered stay in the file.** Record with a test account, and look through the file before you commit it. The secrets that QADaddy finds are never in it, also with **Redact secrets** off.
+- **Names, email addresses and all else that the API answered stay in the file.** Record with a test account, and look through the file before you commit it. The secrets that QADaddy finds are never in it.
 
 A call that cannot be answered is not in the file. The panel names it under the buttons and the command names it on stderr, each with the reason: a sign-in, because its password is not in the file, a picture, or an answer that Chrome did not deliver. [All the rules](../extension/README.md#the-mocks).
 
@@ -291,7 +291,7 @@ schemathesis run rooms.openapi.json --url http://localhost:3000 --phases statefu
 
 - **No recorded value:** no example, no id, no token, no header value and no text of an answer. Only their kinds, such as `string`.
 - **Names are in it:** the addresses of the servers, the fixed parts of the paths, and the names of fields, query parameters, headers and cookies. Read them before you share the file.
-- **A part of a path that is a value becomes a parameter:** `/api/rooms/3f2a…` is `/api/rooms/{roomId}`. A part stays only when it is made of ordinary words, or when the recording shows that it is fixed. When in doubt it becomes a parameter, and the panel and the command name its place. Correct those by hand. More recordings of the same API leave fewer doubts.
+- **A part of a path that is a value becomes a parameter:** `/api/rooms/3f2a…` is `/api/rooms/{roomId}`. A part stays only when it is made of ordinary words, when it is the name of a program file at the end of the path (`/search.php`), or when the recording shows that it is fixed. When in doubt it becomes a parameter, and the panel and the command name its place. Correct those by hand. More recordings of the same API leave fewer doubts.
 - **An id that is an ordinary word can stay,** such as `grace` in `/users/grace`, when no answer names a record like that. Look for such names.
 - **A field is required** when it was there every time. One recording does not prove that it always is.
 - **Sign-in:** a call is marked as open only when it worked without a sign-in, and as closed only when it was refused without one and worked with it. For the others the description of the call says what was seen.
@@ -312,7 +312,7 @@ It has the calls of the [TypeScript script](#as-a-script-typescript-or-bash) in 
 **In Postman:**
 
 1. Choose **Import** and the file.
-2. Open the collection and its **Variables**. Give each one that begins with `QADADDY_` its value. Postman keeps a value on your computer until you share it, so do not choose **Share** for a password.
+2. Open the collection and its **Variables**. Give each one that begins with `QADADDY_` its value. Postman keeps a value on your computer until you share it, so do not choose **Share** for a password. The session cookie and the other values that the panel recorded are in `<host>.postman_environment.json`, which **Save Postman values** downloads: import it as an environment and choose it, and they need no typing. It also holds the address of each origin, so that each cookie goes only to the origin it was recorded from; to send the collection to another server, change `BASE_URL` in the environment.
 3. Choose **Run** on the collection. Run all requests from the first one on, not a single one: a request without its id is not sent and says so.
 4. When a second run fails because the first one left you signed in, open **Cookies** and add the domain to the allowlist. The collection may then delete the old cookies itself.
 
@@ -328,11 +328,17 @@ It has the calls of the [TypeScript script](#as-a-script-typescript-or-bash) in 
 npx newman run rooms.postman_collection.json --env-var "QADADDY_PASSWORD=$QADADDY_PASSWORD"
 ```
 
+Or with the values that the panel saved, in a file named after the host of the site:
+
+```sh
+npx newman run rooms.postman_collection.json -e localhost-3000.postman_environment.json
+```
+
 **What it checks:** the recorded status of each answer, and each value that a later request sends. When one is missing, that request fails with the name of the field, and nothing after it is sent. It does not check the other fields. Use the [Playwright test](#as-a-playwright-test) for that.
 
 **When the TypeScript script or a test is the better choice:** for a run on every push, for a check of the fields, for two sites on one host, and when nobody on the team uses Postman or Bruno.
 
-**Before you share the file:** the secrets that QADaddy finds are never in it, also with **Redact secrets** off. Everything else that was sent is: names, email addresses, texts, ids and the address of the site. A signed-in Postman also uploads what you import to its own servers. Record with a test account, and read the file first.
+**Before you share the file:** the secrets that QADaddy finds are never in it. Everything else that was sent is: names, email addresses, texts, ids and the address of the site. A signed-in Postman also uploads what you import to its own servers. Record with a test account, and read the file first.
 
 **What it cannot do** is in [docs/limits.md](limits.md). [All the rules](../extension/README.md#the-collection).
 
@@ -343,7 +349,7 @@ npx newman run rooms.postman_collection.json --env-var "QADADDY_PASSWORD=$QADADD
 ![The panel after recording on the demo site with Record clicks on. Under Click "Sign in" stand the sign-in call and the page's first calls, under Click "Create asset" the token call and POST /api/assets, under Click "Create room" the call POST /api/rooms. The password is shown as "the value of QADADDY_PASSWORD"](panel-clicks.png)
 
 - **Only the [browser test](#as-a-browser-test) is written from them.** The TypeScript, bash and Playwright outputs are the same with the box on or off, until you tick a [typed value](../extension/README.md#unique-test-data): the clicks tell which values you typed.
-- **A password is never read.** The list says `Type the value of QADADDY_PASSWORD in "Password"`, with **Redact secrets** on or off.
+- **A password is never read.** The list says `Type the value of QADADDY_PASSWORD in "Password"`, in the list, in a saved file and in each script.
 - **Other texts you type are kept** as you typed them, in the list and in a saved file. Record with a test account.
 - `×` takes an action out of the list. It does not change the requests.
 - Untick the box before you start, and QADaddy does not touch the page.

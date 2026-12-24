@@ -258,7 +258,7 @@ const baseOrigins = (steps: Step[]): string[] => [
   ...new Set(steps.filter((step) => !isLeftOut(step)).map(originOf)),
 ];
 
-/** A note for the panel when the script will need QADADDY_COOKIE, or '' when it will not. */
+/** A note for the panel when the script will send the session the browser had as QADADDY_COOKIE, or '' when it will not. */
 export const cookieNote = (steps: Step[]): string => {
   const sent = withoutLeftOut(steps);
   const modes = cookieModes(sent);
@@ -280,8 +280,8 @@ export const cookieNote = (steps: Step[]): string => {
   // A sign-in that is a Server Action sets the cookie in a step the script cannot send.
   const setter = lostCookieSetter(sent);
   return setter === -1
-    ? `No sign-in call was recorded before the session was used, so the script will need ${needed}. If you did sign in, the page navigated before Chrome delivered the request.`
-    : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script will need ${needed}. Copy a live session cookie from the browser.`;
+    ? `No sign-in call was recorded before the session was used, so the script sends the session cookie that the browser had, as ${needed}.`
+    : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script sends the cookie that the browser had then, as ${needed}.`;
 };
 
 const stepAt = (steps: Step[], index: number): Step =>

@@ -348,6 +348,32 @@ const variablesOf = (
   ...(hasBrace ? [{ key: BRACE, value: "{" }] : []),
 ];
 
+/** What a collection is made from: the typed values and the indexes of the steps that run as clean-up. */
+interface Choices {
+  typed: TypedValue[];
+  cleanUp: number[];
+}
+
+/** The final plan of a collection: the steps that it cannot send as recorded are left out first. */
+const finalWhole = (
+  recorded: Step[],
+  links: Link[],
+  { typed, cleanUp }: Choices
+): Whole => {
+  const steps = withReasons(recorded, wholeOf(recorded, links, typed, cleanUp));
+  return wholeOf(steps, links, typed, cleanUp);
+};
+
+/**
+ * The plan that the collection of these steps replays, with its origins and the names of its secrets. The environment of Save values is made
+ * from it, so that each BASE_URL and secret in it is the one the collection reads. Throws like generatePostman.
+ */
+export const collectionPlan = (
+  recorded: Step[],
+  links: Link[],
+  choices: Choices
+): Plan => finalWhole(recorded, links, choices).plan;
+
 /**
  * The collection of a chain. `typed` are the typed values: a ticked one gets an ending that is new in each run. `cleanUp` are the indexes of
  * the steps that run as clean-up, see clean-up.ts. Throws an Error with the reason when there is nothing that a collection can send.
@@ -355,10 +381,9 @@ const variablesOf = (
 export const generatePostman = (
   recorded: Step[],
   links: Link[],
-  { typed, cleanUp }: { typed: TypedValue[]; cleanUp: number[] }
+  choices: Choices
 ): Collection => {
-  const steps = withReasons(recorded, wholeOf(recorded, links, typed, cleanUp));
-  const whole = wholeOf(steps, links, typed, cleanUp);
+  const whole = finalWhole(recorded, links, choices);
   const { plan, cleaning } = whole;
   const ready = readyOf(whole);
   const items = itemsOf(ready, whole);

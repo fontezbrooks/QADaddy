@@ -163,7 +163,6 @@
       }
       #run:empty,
       #saved:empty,
-      #redact-note:empty,
       #clicks-note:empty,
       #typed-note:empty,
       #clean-up-note:empty,
@@ -214,6 +213,13 @@
         ><input type="checkbox" id="clicks" checked /> Record clicks</label
       >
       <button id="toggle" type="button">Start recording</button>
+      <button
+        id="reload-record"
+        type="button"
+        title="Start recording, then reload the page, so that the calls it makes while it loads are recorded too"
+      >
+        Reload and record
+      </button>
       <button id="clear" type="button">Clear</button>
       <button
         id="save"
@@ -246,6 +252,14 @@
         disabled
       >
         Export Postman
+      </button>
+      <button
+        id="save-values"
+        type="button"
+        title="Save the session cookie and the other secrets that the collection of Export Postman names, as an environment for Postman and Bruno"
+        disabled
+      >
+        Save Postman values
       </button>
       <button id="open" type="button" title="Open a saved recording">
         Open
@@ -313,16 +327,6 @@
         ><input type="radio" name="language" value="refusals" /> Refusal
         test</label
       >
-      <label class="inline"
-        ><input
-          type="checkbox"
-          id="redact"
-          checked
-          aria-describedby="redact-note"
-        />
-        Redact secrets</label
-      >
-      <span id="redact-note" class="muted"></span>
       <button id="copy" type="button">Copy</button>
       <span id="copied" role="status" aria-live="polite"></span>
     </div>

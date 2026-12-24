@@ -548,10 +548,10 @@ test("with several addresses the note says which cookie is needed and for which 
 
   assert.match(
     cookieNote(steps),
-    /the script will need QADADDY_COOKIE_2 \(for https:\/\/member-api\.example\.com\)\./u
+    /the session cookie that the browser had, as QADADDY_COOKIE_2 \(for https:\/\/member-api\.example\.com\)\./u
   );
   assert.match(
     cookieNote(steps.slice(1)),
-    /the script will need QADADDY_COOKIE\./u
+    /the session cookie that the browser had, as QADADDY_COOKIE\./u
   );
 });

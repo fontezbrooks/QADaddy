@@ -157,7 +157,7 @@ test(
       const script = await output(page);
       const [download] = await Promise.all([
         page.waitForEvent("download"),
-        page.getByRole("button", { name: "Save" }).click(),
+        page.getByRole("button", { name: "Save", exact: true }).click(),
       ]);
       const text = readFileSync(await download.path(), "utf-8");
       assert.deepEqual(get(parse(text), "log", "_QADaddy", "uniqueValues"), [

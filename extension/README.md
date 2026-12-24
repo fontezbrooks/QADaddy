@@ -50,8 +50,9 @@ Run it again: you get a second clock and a second room with new ids.
 | Hidden requests, **Keep** | Recorded calls to an address that is not in **Origins to keep**, counted per address. They are not in the script. **Keep** adds the address, and its calls appear at once. |
 | Stop after | Optional timer in seconds. Empty means record until you click Stop. |
 | Record clicks | On by default. While you record, the list also shows what you do on the page. See [Recorded clicks](#recorded-clicks). It cannot be changed while recording. With it off, the page is not touched. |
-| Start / Stop recording | Start clears the previous recording. |
-| Save | Downloads the requests in the list as a HAR file, without the secrets while **Redact secrets** is on. Off while recording, when the list is empty, and after Stop until the last click has arrived, which takes a moment when a page is loading. See [Saved recordings](#saved-recordings). |
+| Start / Stop recording | Start clears the previous recording. It also keeps the calls the open page made before you clicked it, since the page last loaded, such as those it makes while it loads. Chrome has them only when DevTools was open while the page loaded: otherwise use **Reload and record**. |
+| Reload and record | Starts a recording, then reloads the page, so that the calls it makes while it loads are recorded from the first one, also when DevTools was opened after the page had loaded. Off while recording. |
+| Save | Downloads the requests in the list as a HAR file, with their secrets, so that a script made from it later still runs: do not share it. Off while recording, when the list is empty, and after Stop until the last click has arrived, which takes a moment when a page is loading. See [Saved recordings](#saved-recordings). |
 | Export mocks | Downloads the answers of the requests in the list, for a Playwright test of a page. Never with the secrets it finds. Off while recording and when the list has no request. See [The mocks](#the-mocks). |
 | Export OpenAPI | Downloads a first description of the API from the requests in the list, without any recorded value. Off while recording and when the list has no request. See [The OpenAPI draft](#the-openapi-draft). |
 | Export Postman | Downloads the requests in the list as a collection that Postman and Bruno import. Never with the secrets it finds. Off while recording and when the list has no request. See [The collection](#the-collection). |
@@ -64,7 +65,7 @@ Run it again: you get a second clock and a second room with new ids.
 | A request struck through | A step the script cannot replay: a Next.js Server Action, a Next.js page fetch (`?_rsc=...`) or another call answered with `text/x-component`. The reason is written next to it, and the script leaves it out. It keeps its number, so the numbers in the panel and in the script agree. |
 | "Cannot be replayed" (red) | A step that is sent needs a value that only a left-out step returned. The script stops before its first request. Remove the step that needs the value to get a script that runs the rest. |
 | "Stays hard-coded" (red) | An id-like value in a request that no earlier recorded response returned. The record was probably created before you pressed Start. Record its creation too, or the replay will reuse the old record. |
-| Redact secrets | On by default. Secret values (headers, query parameters, JSON body fields and form fields, see below) are left out of the script and must be supplied as environment variables. When it is off, the script holds the recorded values as defaults, and a saved file holds them too. The load test never holds them. It is ticked and locked after you open a file whose secrets were removed, because there is nothing to show. |
+| Save Postman values | Downloads `<host>.postman_environment.json`, named like the collection of **Export Postman**: the session cookie that the browser sent, the other secrets that the collection names as variables without a value, and the address of each origin, so that each cookie goes only to the origin it was recorded from. Import it into Postman or Bruno with that collection. It holds secrets: do not share it, and add it to `.gitignore`. A value with two braces in a row, or a brace at its start or end, is left out and named, because Postman and Bruno would read a variable of the runner there. Off while recording and when the collection needs no such value. The scripts do not read it: they hold the recorded values themselves. |
 | TypeScript, bash, Playwright test, Browser test, Refusal test, Load test (k6) | What to write. TypeScript is the default. You can change it after recording. |
 | Fields not to check | Shown for the Playwright test and the browser test. Paths of response fields that the test does not check, separated by commas, as a failure prints them: `data.image, data[].url`. See [Field checks](#field-checks). |
 | Statuses that count as a refusal, Calls not to check | Shown for the refusal test. See [The refusal test](#the-refusal-test). |
@@ -85,7 +86,7 @@ While **Record clicks** is on, the list shows your actions, and under each the c
 
 **Which calls stand under an action** goes by time only. A call that the page makes on a timer can land under a click that has nothing to do with it. Remove it with `×`.
 
-**Passwords.** The value of a password field is never read, with **Redact secrets** on or off. That goes for an `<input type="password">`, for one that a "show" button turned into a text field, and for a field whose name, id or `autocomplete` says that it is a password. Any other text is read. When a request sends it as a secret, or the field has a name like `apiToken`, the list and the file show the name of its variable in its place. The file has that name without `QADADDY_`, so that an older QADaddy can read it too.
+**Passwords.** The value of a password field is never read. That goes for an `<input type="password">`, for one that a "show" button turned into a text field, and for a field whose name, id or `autocomplete` says that it is a password. Any other text is read. When a request sends it as a secret, or the field has a name like `apiToken`, the list and the file show the name of its variable in its place. The file has that name without `QADADDY_`, so that an older QADaddy can read it too.
 
 **How it works.** The panel runs one small piece of code in the page every 100 ms. It puts the recorder in when it is not there and fetches what is new. It needs no permission. Stop removes it. When DevTools is closed while recording, it removes itself at the next click after 90 seconds.
 
@@ -107,10 +108,10 @@ This is for the three outputs that send the calls themselves. Where the Playwrig
 
 - **Variables at the top.** `BASE_URL` (plus `BASE_URL_2`... when more than one origin was recorded, and for the page when its API is on another address) and one variable per secret header: `QADADDY_AUTHORIZATION`, `QADADDY_COOKIE`, `QADADDY_APIKEY`... (see [Request headers](#request-headers)). When two addresses were sent different values, each has its own: `QADADDY_AUTHORIZATION_2` is for `BASE_URL_2`. Each can be overridden with an environment variable of the same name. Every variable whose value goes to the site begins with `QADADDY_`, so that a script never sends something else your computer has set, such as a `GITHUB_TOKEN`. Scripts and tests you already have keep working as they are, with the old names without `QADADDY_`. A script you make new, a `qadaddy run` and the secrets of a workflow need the new names: put `QADADDY_` in front of each name you set today, but not of `BASE_URL`. A header that is linked to an earlier response gets no variable.
 - **Secrets in a query string, a JSON body or a form.** A query parameter, a JSON body field, or a field of a form-encoded (`application/x-www-form-urlencoded`) or multipart body whose name contains `password`, `passwd`, `passphrase`, `passcode`, `pwd`, `secret`, `token`, `credential`, `api_key`, `access_key` or `private_key` (any case, `apiKey` too) becomes a variable named after it, with `QADADDY_` in front: `password` gives `QADADDY_PASSWORD`, `newPassword` gives `QADADDY_NEW_PASSWORD`, `{ "tokens": { "access": ... } }` gives `QADADDY_TOKENS_ACCESS`, the form field `user[password]` gives `QADADDY_PASSWORD`. Two different values under one name give `QADADDY_PASSWORD` and `QADADDY_PASSWORD_2`. A linked value is never treated as a secret, and only non-empty strings are, so `max_tokens: 1024` stays as recorded in JSON (a form has no numbers, so there `max_tokens=5` becomes a variable). In a form-encoded body the value you supply is percent-encoded for you; in a multipart body it is sent as typed. Uploaded files are not searched. The match is on the name alone: a secret under a plain name such as `key` or `pin` is not caught.
-- **Sign-in and cookies.** When a recorded response set a cookie, the script keeps a cookie jar and no `QADADDY_COOKIE` variable: bash gives `curl` one file per origin in a private temporary folder that is deleted when the script ends, also after an error; TypeScript keeps the cookies in memory. A cookie goes back only to the origin that set it, and `Path`, `Expires`, `Max-Age` and deletion are followed. When cookies were sent that no recorded response set first, the session is older than the recording: the script then has `QADADDY_COOKIE` (`QADADDY_COOKIE_2`... for a second origin) and sends it on every step to that origin, and the panel shows a note.
-- **`QADADDY_EMAIL`.** In the body of a step that sends a password (JSON or form), a field named `email` becomes the variable `QADADDY_EMAIL`. It is optional: the recorded address is its default, with **Redact secrets** on or off.
+- **Sign-in and cookies.** When a recorded response set a cookie, the script keeps a cookie jar and no `QADADDY_COOKIE` variable: bash gives `curl` one file per origin in a private temporary folder that is deleted when the script ends, also after an error; TypeScript keeps the cookies in memory. A cookie goes back only to the origin that set it, and `Path`, `Expires`, `Max-Age` and deletion are followed. When cookies were sent that no recorded response set first, the session is older than the recording: the script then has `QADADDY_COOKIE` (`QADADDY_COOKIE_2`... for a second origin) and sends it on every step to that origin, and the panel shows a note. QADaddy does not guess whether such a cookie is a sign-in, such as one from an earlier sign-in, from a sign-in form or link that it does not replay, or a `PHPSESSID` that the site hands every visitor: its value is the Cookie header that the browser sent, and nobody copies it by hand. In a script made in the panel it is the default value, and a variable of the environment comes first. A script that the command line writes reads it from the environment. The script uses that session as long as the site keeps it.
+- **`QADADDY_EMAIL`.** In the body of a step that sends a password (JSON or form), a field named `email` becomes the variable `QADADDY_EMAIL`. It is optional: the recorded address is its default, also in a script that the command line writes.
 - **Headers.** Every header that the page added is sent, and those that a browser adds by itself are not. See [Request headers](#request-headers).
-- **What is not printed.** The response to a step that sends a password, and the first response to set a cookie, can hold a session token. With **Redact secrets** on, a response that holds the value of a linked secret header (a CSRF token, an access token) is left out too. `runChain()` still returns them, but neither script prints them.
+- **What is not printed.** The response to a step that sends a password, and the first response to set a cookie, can hold a session token. In a script that the command line writes, a response that holds the value of a linked secret header (a CSRF token, an access token) is left out too. `runChain()` still returns them, but neither script prints them.
 - **Left out.** A step is not replayable when its request has a `Next-Action` header (a Next.js Server Action), when it is a Next.js page fetch (`?_rsc=...`), or when its response is `text/x-component`. The script sends nothing for it: no request, no variable for a secret in it, no cookie it set. In its place is a comment with its number, method, path and the reason, for example `// 13. Left out: POST / (Next.js Server Action: ...)`, and both scripts print the same line to stderr when they reach it. Query values are not shown in that line. What the step did on the server does not happen in a replay.
 - **A chain that cannot be replayed.** When a step that is sent holds a value that only the response of a left-out step returned, and that no request had sent before, a replay has no way to get it. The script then starts with `This chain cannot be replayed as recorded`, names both steps and stops before it sends anything: bash with exit code 1, TypeScript with a thrown error. A value the script reads from an environment variable does not stop it.
 - **Errors.** Both scripts stop at the first request that returns an HTTP error and print the response.
@@ -213,7 +214,7 @@ Record with a test account. The panel says on every save that names, email addre
 
 ### What is removed
 
-While **Redact secrets** is on, each secret is replaced by a stand-in such as `qadaddy-redacted-3`. The same secret gets the same stand-in everywhere. That is how an opened file still shows that the token in step 10 came from step 6.
+The panel keeps the secrets in a saved file, so that a script made from it later runs with the recorded session. A file that an older version saved with its secrets taken out still opens, and its scripts ask for each secret. In such a file, and always in [a file of mocks](#the-mocks) and in what the command line writes, each secret is replaced by a stand-in such as `qadaddy-redacted-3`. The same secret gets the same stand-in everywhere. That is how an opened file still shows that the token in step 10 came from step 6.
 
 - **Cookies:** every value, in `Cookie` and `Set-Cookie`. The names, `Path` and the expiry stay, unless a name has a found secret in it.
 - **Request headers:** `Authorization` (the scheme word stays), every other header that a script reads from a variable (see [Request headers](#request-headers)), and headers that no script sends with such a name.
@@ -229,6 +230,8 @@ Response headers other than `Content-Type` and `Set-Cookie` are not saved. A use
 
 ### What stays in the file
 
+A file that the panel saves now holds everything, secrets too. In a file whose secrets were taken out, these stay:
+
 - Names, email addresses, ids, texts you typed, and everything else in the responses.
 - A secret under a name that is not listed above, for example `pin` or `code` in something you typed. The script sends such a value as it was recorded, and the file needs it for that.
 - A secret in the path of a URL, unless it is a JWT or the same value is a secret elsewhere in the recording.
@@ -237,12 +240,12 @@ Response headers other than `Content-Type` and `Set-Cookie` are not saved. A use
 - The name of a file you uploaded, and its text (but see "In longer texts").
 - In a file saved by version 0.2.0 or an older one: a secret in the name of a header or a cookie, in your choices, and in a header such as `X-Session-Id`. See [Request headers](#request-headers).
 
-So look through a file before you share it.
+So look through such a file before you share it, and never share one that the panel saved.
 
 ### What the panel says after Save
 
-- **In red: "This file holds your password, cookies and tokens."** **Redact secrets** was off. Such a file can sign in as you.
-- **In red: "A step sends a removed secret as it was recorded."** The script itself has that secret in it, for example a password inside a GraphQL query. The file is safe, but a script made from it sends the stand-in, and the server will refuse it. Or a header had the secret in its name: the script leaves that header out and says so.
+- **In red: "This file holds your password, cookies and tokens."** The panel says this on each save of a recording. Such a file can sign in as you.
+- **"Its secrets were removed before."** The file was opened from one that an older version saved with its secrets taken out, and it is saved as it was.
 
 ## The Playwright test
 
@@ -288,7 +291,7 @@ When a check can fail although nothing is wrong:
 
 ### What Playwright stores
 
-The test file holds no secret while **Redact secrets** is on, but Playwright can write down what the test sends:
+A test file that the command line writes holds no secret, and one made in the panel holds the recorded ones. Playwright can also write down what the test sends:
 
 - **A trace** holds every request and response in full: the password, the tokens, the cookies and the sign-in response. The configuration that `npm init playwright` makes records one on the first retry (`trace: 'on-first-retry'`). Put `test.use({ trace: 'off' })` in the file to have none.
 - **The HTML and blob reports** hold the URL of each request, so also a secret in a query string, and the headers of a request that got no answer.
@@ -471,6 +474,7 @@ A script for k6, written from the same plan as the TypeScript script. How to sta
 - **A step that fails ends its round.** The clean-up of that round still runs. The failure is a failed check, and the message has the number, the method, the path without its query and the status, never the answer or a secret. An id that a step returned has a placeholder there.
 - **The end of the time:** no new round starts. Rounds under way get 30 seconds, with a clean-up 30 seconds for each call, to finish. After that, and after Ctrl-C, k6 cuts them off, and the code that deletes does not run.
 - **The lock** looks at every address of the chain, `BASE_URL_2` too, after your variables are read.
+- **Secrets.** A load test made in the panel holds the recorded session and secrets, as the other scripts of the panel do. One that `qadaddy generate --format k6` writes reads them from the environment. Do not upload one made in the panel to a k6 service.
 - **k6 before 2.0** sends no cookie marked `Secure` to `http://localhost`, so a sign-in on this computer can fail there.
 
 ## The mocks
@@ -479,7 +483,7 @@ A HAR file with the recorded answers, for the `routeFromHAR()` of Playwright 1.5
 
 - **What is in it:** for each request in the list its method and address and the body of a `POST`, and the status, the `Content-Type` and the text of the answer. No clicks, no dates, no cookies, no other header and no choices of the panel. Only a multipart `POST` keeps its own `Content-Type`, because Playwright needs the boundary in it. The same answers give the same file.
 - **One answer for each call,** the newest. A redirect is answered with what it led to, and a 304 as the 200 that the page saw.
-- **Secrets** are taken out [as in a saved file](#what-is-removed), also with **Redact secrets** off, also when a script would need them, and also from a file that was cleaned before. A page that gets a stand-in, such as a CSRF token, sends it back, so later calls with it in the address or the body are answered too.
+- **Secrets** are taken out [as in a saved file](#what-is-removed), also when a script would need them, and also from a file that was cleaned before. A page that gets a stand-in, such as a CSRF token, sends it back, so later calls with it in the address or the body are answered too.
 - **Not in it, and named with the reason:** a call that sent a secret which no earlier answer in the file gives, such as a sign-in. A call without an answer, or whose answer Chrome did not deliver. An answer that is no text: no secret can be looked for in it. A `POST` whose body the recording does not have, or whose JSON is not written as `JSON.stringify` writes it. A redirect whose end is not in the recording. The Server Actions and page fetches of Next.js.
 
 ## The OpenAPI draft
@@ -487,7 +491,7 @@ A HAR file with the recorded answers, for the `routeFromHAR()` of Playwright 1.5
 A JSON file in OpenAPI 3.1. What it is for is in [docs/outputs.md](../docs/outputs.md#as-a-draft-of-an-openapi-file). The secrets are taken out [as in a saved file](#what-is-removed) before anything is read, so a cleaned file gives the same draft as the recording. The same recordings give the same file, in any order.
 
 - **A part of a path is a value** when a ticked link leads to it, when it looks like an id or is a number, or when an answer or a request has it as the `id`, `key`, `name`, `slug` or user name of a record and a noun stands before it.
-- **It is fixed** when it is made of [ordinary words](lib/words.ts). An unusual word is also fixed when no noun stands before it, and it is in the names of the API's own fields, or an id follows it, or its answer is a list. What one call proves holds for all calls with the same start.
+- **It is fixed** when it is made of [ordinary words](lib/words.ts). An unusual word is also fixed when no noun stands before it, and it is in the names of the API's own fields, or an id follows it, or its answer is a list. The name of a program file at the end of a path is fixed too: letters, joined by `-` or `_`, and an ending such as `.php`, `.aspx`, `.jsp` or `.cgi`, so `/session_checker.php` and `/search.php` are two paths. What one call proves holds for all calls with the same start.
 - **Anything else is in doubt:** a parameter, named by its place. A parameter has the name of the noun before it: `roomId`, and `roomId2` when that one is taken.
 - **Kinds:** each kind that was seen, so `null` and a text give both. An object whose keys are ids, dates or the names of its records has `additionalProperties`, and the keys are not in the file. Parameters and form fields are texts. Below 20 levels nothing is described.
 - **Links** are the ticked ones into a path, a query parameter or a header. They stand under the status of the answer that gave the value. An id that both addresses have goes along as `$request.path`. A link into a body, or into the sign-in, has no place in OpenAPI and is named.

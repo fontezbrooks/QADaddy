@@ -132,14 +132,12 @@ test(
 );
 
 test(
-  "the panel writes the file that the command writes, also with Redact secrets off, and names the variables to fill in",
+  "the panel writes the file that the command writes, and names the variables to fill in",
   { skip },
   async () => {
     await withPanel(
       entriesIn(CSRF_TEXT, "the CSRF recording"),
       async (page, button) => {
-        await page.uncheck("#redact");
-
         const { text } = await exported(page, button);
 
         assert.equal(text, postmanOf(fromHar(CSRF_TEXT)).text);

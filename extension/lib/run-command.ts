@@ -86,8 +86,7 @@ export const runCommand = (
 ): string => {
   const isLoadTest = language === "k6";
   const names = new Set([
-    // A load test never holds a secret, so it always asks for them.
-    ...requiredNames(plan, redact || isLoadTest),
+    ...requiredNames(plan, redact),
     ...(isLoadTest ? lockNames(plan) : []),
     ...more,
     ...(token ? [token.name] : []),

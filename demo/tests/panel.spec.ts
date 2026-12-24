@@ -36,6 +36,8 @@ declare global {
   interface Window {
     /** Gives the panel the answer of the call that the test held back. */
     __late: () => void;
+    /** What Chrome's log of the open page holds when Start is pressed, see FAKE_CHROME. */
+    __earlier: unknown;
   }
 }
 
@@ -108,6 +110,65 @@ const record = async (
   await page.click("#toggle");
   return page;
 };
+
+test(
+  "Start also takes the calls the open page made before it, while it loaded, and not the page itself",
+  { skip },
+  async () => {
+    const page = await browser.newPage();
+    await page.addInitScript(FAKE_CHROME);
+    await page.goto(`${extension.base}/panel.html`);
+    try {
+      await page.evaluate(
+        ([load, early]) => {
+          const asCall = (item: typeof early) => ({
+            ...item,
+            pageref: "page_1",
+            time: 5,
+            getContent: (done: (text?: string) => void) =>
+              done(item.response?.content?.text),
+          });
+          window.__earlier = {
+            pages: [{ id: "page_1" }],
+            entries: [
+              { ...asCall(load), _resourceType: "document" },
+              asCall(early),
+            ],
+          };
+        },
+        [
+          entry(
+            "GET",
+            "/flashjobs",
+            { mimeType: "text/html", text: "<p></p>" },
+            0
+          ),
+          entry("POST", "/api/saved-search", {}, 1),
+        ] as const
+      );
+      await page.click("#toggle");
+      await page.evaluate(
+        (live) => {
+          window.__deliver({
+            ...live,
+            getContent: (done) => done(live.response?.content?.text),
+          });
+        },
+        entry("POST", "/api/search", {}, 30)
+      );
+      await page.click("#toggle");
+
+      const steps = page.locator("#steps li");
+      await steps.nth(1).waitFor();
+      const texts = await steps.allInnerTexts();
+      assert.equal(texts.length, 2);
+      assert.match(itemAt(texts, 0), /POST \/api\/saved-search/u);
+      assert.match(itemAt(texts, 1), /POST \/api\/search/u);
+    } finally {
+      await page.close();
+    }
+  }
+);
 
 test(
   "the panel strikes a Server Action and the page fetches through and writes the reason next to each",
@@ -276,7 +337,7 @@ test(
     try {
       const text = () => shownText(page.locator("#run"));
       const nodeRun =
-        "Save as chain.mts and run with Node 22.18 or newer (on Node 23: 23.6 or newer): QADADDY_AUTHORIZATION='...' node chain.mts";
+        "Save as chain.mts and run with Node 22.18 or newer (on Node 23: 23.6 or newer): node chain.mts";
 
       assert.equal(await text(), nodeRun);
       const shown = await page.locator("#output").inputValue();
@@ -293,8 +354,6 @@ test(
       ]);
       assert.ok(copy.y < run.y && run.y + run.height <= output.y);
 
-      await page.uncheck("#redact");
-      assert.match(await text(), /: node chain\.mts$/u);
       await page.check("input[name=language][value=bash]");
       assert.match(await text(), /: bash chain\.sh$/u);
       await page.click("#clear");
@@ -346,13 +405,7 @@ test(
       );
       assert.equal(
         await shownText(page.locator("#run")),
-        "Save as chain.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer: QADADDY_PASSWORD='...' npx playwright test chain.spec.ts"
-      );
-
-      await page.uncheck("#redact");
-      assert.match(
-        await shownText(page.locator("#run")),
-        /: npx playwright test chain\.spec\.ts$/u
+        "Save as chain.spec.ts in the test folder of your project and run with @playwright/test 1.50 or newer: npx playwright test chain.spec.ts"
       );
       assert.match(
         await output(),

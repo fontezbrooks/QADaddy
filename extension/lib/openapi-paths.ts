@@ -27,6 +27,9 @@ export interface Template {
 const DIGITS = /^\d+$/u;
 const WORDS = /^[a-z]+(?:[-_.][a-z]+)*$/iu;
 const WORD = /[A-Z]?[a-z]+|[A-Z]+(?![a-z])/gu;
+// The name of a program on the server, such as "search.php". The page has it in its own code: it names no record and no person.
+const PROGRAM_FILE =
+  /^[a-z]+(?:[-_][a-z]+)*\.(?:php|aspx?|jsp|cgi|pl|do|action|cfm|ashx|asmx)$/iu;
 
 // What the engine takes for an id everywhere, a short number, or what stands for a secret.
 const looksLikeId = (part: string): boolean =>
@@ -66,7 +69,8 @@ const wordsIn = (name: string): string[] =>
  * The path of each of `calls` as the file has it. What one call proves holds for the same part in all of them, so they are given together.
  * A part is a value when a link leads to it, when it looks like an id, or when a record has it as its name and a noun stands before it. It is
  * fixed when it is made of ordinary words. An unusual word is also fixed when no noun says whose id it could be, and the fields have it too, or an id
- * follows it, or its answer is a list: then it is a collection. Anything else is in doubt, and becomes a parameter.
+ * follows it, or its answer is a list: then it is a collection. The name of a program file at the end of a path is fixed too. Anything else
+ * is in doubt, and becomes a parameter.
  */
 export const templatesOf = (
   calls: PathCall[],
@@ -120,13 +124,14 @@ export const templatesOf = (
       );
     const values = keysWhere(isValue);
     const collections = keysWhere(isCollection);
-    return parts.map(({ template, part, hasNoun, word, key }) => {
+    return parts.map(({ call, template, part, hasNoun, word, key }) => {
       if (part === undefined) {
         return template;
       }
       const isFixed =
         part === "" ||
         isOrdinary(part) ||
+        (place === call.segments.length - 1 && PROGRAM_FILE.test(part)) ||
         (!hasNoun && isVocabulary(part)) ||
         collections.has(key);
       if (isFixed && !values.has(key)) {

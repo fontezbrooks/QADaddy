@@ -61,6 +61,8 @@ export interface Entry {
   startedDateTime?: string;
   time?: number;
   _resourceType?: string | undefined;
+  /** The page of a HAR log that the call belongs to. */
+  pageref?: string;
   isMerged?: true;
 }
 

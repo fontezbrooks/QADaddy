@@ -250,15 +250,10 @@ test("a trace header that holds a token all the same is a secret", () => {
 });
 
 test("with the secrets kept, the recorded value is the default of the variable", () => {
-  const { k6, ...scripts } = scriptsOf(
-    callWith({ apikey: "recorded-7q" }),
-    false
-  );
+  const scripts = scriptsOf(callWith({ apikey: "recorded-7q" }), false);
   for (const script of Object.values(scripts)) {
     assert.match(script, /QADADDY_APIKEY.*recorded-7q/u);
   }
-  // A load test never holds a secret.
-  assert.doesNotMatch(String(k6), /recorded-7q/u);
 });
 
 // bash, TypeScript and a YAML file all take such a name as it is.

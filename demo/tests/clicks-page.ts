@@ -94,7 +94,7 @@ const LANGUAGES = ["typescript", "bash", "playwright"];
 
 const FAKE_CHROME = `
   window.chrome = { runtime: { getManifest: () => ({ version: '0.1.0' }) }, devtools: {
-    network: { onRequestFinished: { addListener: (listener) => { window.__deliver = listener; }, removeListener: () => { window.__deliver = null; } } },
+    network: { onRequestFinished: { addListener: (listener) => { window.__deliver = listener; }, removeListener: () => { window.__deliver = null; } }, getHAR: (done) => done({ pages: [], entries: [] }) },
     inspectedWindow: { eval: (expression, done) => window.__eval(expression).then(({ value, failure }) => done?.(value, failure)) },
   } };
 `;

@@ -38,7 +38,7 @@ after(async () => {
 });
 
 test(
-  "Load test (k6) shows the script, its command and a warning, and never a secret, also when the secrets are shown",
+  "Load test (k6) shows the script, its command and a warning, and holds the recorded secrets as the other scripts of the panel do",
   { skip },
   async () => {
     const page = await browser.newPage();
@@ -62,17 +62,19 @@ test(
       const note = page.locator("#output-note");
       assert.equal(await shownText(note), "");
 
-      await page.getByLabel("Redact secrets").uncheck();
       const shown = await page.inputValue("#output");
       assert.ok(shown.includes(PASSWORD));
       await page.getByRole("radio", { name: "Load test (k6)" }).check();
 
       const script = await page.inputValue("#output");
-      assert.equal(script, loadScript(SHOP, { cleanUp: CLEAN_UP }));
-      assert.ok(!script.includes(PASSWORD));
+      assert.equal(
+        script,
+        loadScript(SHOP, { cleanUp: CLEAN_UP, redact: false })
+      );
+      assert.ok(script.includes(PASSWORD));
       assert.equal(
         await shownText(page.locator("#run")),
-        "Save as load.ts and run with k6 2.0 or newer: QADADDY_PASSWORD='...' QADADDY_LOAD_HOST='...' k6 run load.ts"
+        "Save as load.ts and run with k6 2.0 or newer: QADADDY_LOAD_HOST='...' k6 run load.ts"
       );
       assert.match(await shownText(note), /use a test system only/u);
     } finally {

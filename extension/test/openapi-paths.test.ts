@@ -229,3 +229,50 @@ test("the name of each parameter is told by its place", () => {
     "assetId",
   ]);
 });
+
+// ---------- the name of a program file on the server ----------
+
+test("the name of a program file at the end of a path is fixed, so two files are two paths", () => {
+  const calls = [
+    to("/session_checker.php"),
+    to("/aJaxsearchflashjob.php"),
+    to("/aJaxupdate_objectcounts.php"),
+    to("/api/search-jobs.aspx"),
+    to("/api/report.cgi"),
+  ];
+
+  assert.deepEqual(pathsOf(calls), [
+    "/session_checker.php",
+    "/aJaxsearchflashjob.php",
+    "/aJaxupdate_objectcounts.php",
+    "/api/search-jobs.aspx",
+    "/api/report.cgi",
+  ]);
+  assert.deepEqual(doubtsOf(calls), [[], [], [], [], []]);
+});
+
+for (const [what, call, path] of [
+  ["a link leads to", to("/flashjobs.php", 1), "/{id}"],
+  ["has a digit in its name", to("/files/a1b2c3.php"), "/files/{fileId}"],
+  ["has no letters before its ending", to("/files/_.php"), "/files/{fileId}"],
+  [
+    "is not at the end of the path",
+    to("/jobs.php/feed/42"),
+    "/{id}/feed/{feedId}",
+  ],
+  [
+    "has an ending of no program",
+    to("/files/flashjobs.txt"),
+    "/files/{fileId}",
+  ],
+] as const) {
+  test(`the name of a file that ${what} stays a parameter`, () => {
+    assert.deepEqual(pathsOf([call]), [path]);
+  });
+}
+
+test("a program file that a record names, behind a word that says what it is, stays a parameter", () => {
+  assert.deepEqual(pathsOf([to("/scripts/search.php")], ["search.php"]), [
+    "/scripts/{scriptId}",
+  ]);
+});

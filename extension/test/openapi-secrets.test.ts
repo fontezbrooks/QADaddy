@@ -315,3 +315,12 @@ test("a found secret that is an ordinary word takes no name out of the file", ()
     ["rooms"]
   );
 });
+
+test("a secret in the name of a program file is no part of a path", () => {
+  const { text } = draft(
+    read("/me", { headers: { Authorization: "Bearer markersecretwords" } }),
+    read("/markersecretwords.php")
+  );
+
+  assert.ok(!text.includes("marker"));
+});

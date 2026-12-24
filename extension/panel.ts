@@ -18,13 +18,7 @@ import {
 } from "./lib/codegen.ts";
 import { expected } from "./lib/correlate.ts";
 import { parseFields } from "./lib/fields.ts";
-import {
-  addEntry,
-  hiddenOrigins,
-  isApiEntry,
-  originOf,
-  parseOrigins,
-} from "./lib/har.ts";
+import { addEntry, hiddenOrigins, originOf, parseOrigins } from "./lib/har.ts";
 import { recorderCall } from "./lib/recorder.ts";
 import {
   browserTest,
@@ -47,6 +41,11 @@ import {
   withMark,
 } from "./panel-clean-up.ts";
 import { exportMocks } from "./panel-mocks.ts";
+import {
+  reloadAndRecord,
+  takeEarlierCalls,
+  takeRequest,
+} from "./panel-network.ts";
 import { exportOpenApi } from "./panel-openapi.ts";
 import {
   ui,
@@ -68,6 +67,7 @@ import {
   isGenerated,
 } from "./panel-parts.ts";
 import { exportPostman } from "./panel-postman.ts";
+import { isValuesOff, saveValues } from "./panel-values.ts";
 
 const TICK_MS = 1000;
 const RENDER_DELAY_MS = 100;
@@ -105,7 +105,7 @@ const NO_MESSAGE: Message = { text: "", isError: false };
 const REPEATED_ROWS =
   'A repeated row, such as one of two rooms with an "Add" button each, is found by the id of its record. The file keeps that id and nothing else of the row. When the row shows no id that an answer returned, the test can press in another row.';
 const LOAD_TEST =
-  "Many users repeat the chain at the same time and make real records: use a test system only. The script never holds a secret, also when Redact secrets is off.";
+  "Many users repeat the chain at the same time and make real records: use a test system only. Like the other scripts of the panel it holds the recorded session and secrets: do not share it, and do not upload it to a k6 service.";
 /** What is said under the command of an output. */
 const OUTPUT_NOTES = new Map([
   ["browser", REPEATED_ROWS],
@@ -155,33 +155,18 @@ const dropPendingRender = (): void => {
 
 // ---------- recording ----------
 
-const onRequestFinished = (request: chrome.devtools.network.Request): void => {
-  // origins are applied when rendering, so the filter can be changed afterwards
-  if (!isApiEntry(request)) {
+// Only a call of this recording is added: one of an earlier recording can arrive late.
+const keepEntry = (entry: Entry, session: object): void => {
+  if (session !== state.session) {
     return;
   }
+  state = { ...state, entries: addEntry(state.entries, entry) };
+  renderSoon();
+};
+
+const onRequestFinished = (request: chrome.devtools.network.Request): void => {
   const { session } = state;
-  request.getContent((text, encoding) => {
-    if (session !== state.session) {
-      return;
-    }
-    const entry: Entry = {
-      _resourceType: request._resourceType,
-      startedDateTime: request.startedDateTime,
-      time: request.time,
-      request: request.request,
-      response: {
-        ...request.response,
-        content: {
-          ...request.response.content,
-          text: text ?? undefined,
-          encoding: encoding || undefined,
-        },
-      },
-    };
-    state = { ...state, entries: addEntry(state.entries, entry) };
-    renderSoon();
-  });
+  takeRequest(request, (entry) => keepEntry(entry, session));
 };
 
 // One small `eval` puts the recorder into the page when it is not there, and returns the new events. That alone survives
@@ -260,7 +245,8 @@ const stopRecording = (): void => {
   }
 };
 
-const startRecording = (): void => {
+// `withEarlier`: also the calls the open page made before, which Reload and record does not want. False when nothing started.
+const startRecording = (withEarlier = true): boolean => {
   const text = ui.seconds.value.trim();
   const seconds = Number(text);
   if (text !== "" && !(Number.isFinite(seconds) && seconds > 0)) {
@@ -268,9 +254,10 @@ const startRecording = (): void => {
       error:
         "The timer must be a number of seconds greater than 0, or empty for no timer.",
     });
-    return;
+    return false;
   }
   chrome.devtools.network.onRequestFinished.addListener(onRequestFinished);
+  const listenedAt = Date.now();
   const stopAt = text === "" ? null : Date.now() + seconds * 1000;
   const timer = setInterval(
     () =>
@@ -299,9 +286,14 @@ const startRecording = (): void => {
     clicksError: "",
     isFinishing: false,
   });
+  const { session } = state;
+  if (withEarlier) {
+    takeEarlierCalls(listenedAt, (entry) => keepEntry(entry, session));
+  }
   if (ui.clicks.checked) {
     fetchClicks();
   }
+  return true;
 };
 
 // While recording, the list starts again on the page that is open now.
@@ -341,29 +333,19 @@ const currentRecording = (): Recording => {
   };
 };
 
-const savedMessage = (
-  name: string,
-  count: number,
-  { removed, isSameScript }: { removed: number; isSameScript: boolean }
-): Message => {
+const savedMessage = (name: string, count: number): Message => {
   const done = state.actions.length;
   const start = `Saved ${requestCount(count)}${done === 0 ? "" : ` and ${done} action${done === 1 ? "" : "s"}`} as ${name}.`;
-  if (!state.isCleaned && !ui.redact.checked) {
+  if (!state.isCleaned) {
     return {
       text: `${start} This file holds your password, cookies and tokens. Do not share it.`,
       isError: true,
     };
   }
-  const secrets = state.isCleaned
-    ? "Its secrets were removed before."
-    : `${removed} secret${removed === 1 ? " was" : "s were"} removed.`;
-  const text = `${start} ${secrets} Names, email addresses and other values are still in it.`;
-  return isSameScript
-    ? { text, isError: false }
-    : {
-        text: `${text} A step sends a removed secret as it was recorded. Scripts made from this file will send a stand-in there, or leave it out.`,
-        isError: true,
-      };
+  return {
+    text: `${start} Its secrets were removed before. Names, email addresses and other values are still in it.`,
+    isError: false,
+  };
 };
 
 const saveRecording = (): void => {
@@ -372,11 +354,12 @@ const saveRecording = (): void => {
     const name = fileName(recording);
     const har = toHar(recording, {
       version: chrome.runtime.getManifest().version,
-      redact: ui.redact.checked,
+      // The scripts made from it later need the session and the secrets. A cleaned file stays cleaned.
+      redact: false,
     });
     download(name, har.text);
     setState({
-      saved: savedMessage(name, chainOf(recording).steps.length, har),
+      saved: savedMessage(name, chainOf(recording).steps.length),
     });
   } catch (error) {
     setState({
@@ -574,15 +557,10 @@ const render = (): void => {
   ui.exportMocks.disabled = isBusy || steps.length === 0;
   ui.exportOpenApi.disabled = ui.exportMocks.disabled;
   ui.exportPostman.disabled = ui.exportMocks.disabled;
+  ui.reloadRecord.disabled = state.isRecording;
   ui.open.disabled = state.isRecording;
   ui.saved.textContent = state.saved.text;
   ui.saved.className = state.saved.isError ? "error" : "";
-  // Its stand-ins must not become the default values of a script.
-  ui.redact.disabled = state.isCleaned;
-  ui.redact.checked ||= state.isCleaned;
-  ui.redactNote.textContent = state.isCleaned
-    ? "The opened file has no secrets to show."
-    : "";
 
   ui.hidden.replaceChildren(
     ...hidden.map(({ origin, count }) =>
@@ -670,11 +648,13 @@ const render = (): void => {
   );
 
   const options = {
-    redact: ui.redact.checked,
+    // A script holds the recorded values, so that it runs as it is. The stand-ins of a cleaned file must not become its defaults.
+    redact: recording.isCleaned,
     skipFields: recording.skipFields,
     typed,
     cleanUp: cleaning.flatMap(({ index, isUsed }) => (isUsed ? [index] : [])),
   };
+  ui.saveValues.disabled = isValuesOff(ui.exportMocks.disabled, recording);
   const isBrowser = language === "browser";
 
   // A step that is sent needs a value only a left-out step returned: the script stops before its first request.
@@ -749,11 +729,16 @@ ui.exportOpenApi.addEventListener("click", () =>
 ui.exportPostman.addEventListener("click", () =>
   setState({ saved: exportPostman(currentRecording()) })
 );
+ui.saveValues.addEventListener("click", () =>
+  setState({ saved: saveValues(currentRecording()) })
+);
+ui.reloadRecord.addEventListener("click", () =>
+  reloadAndRecord(startRecording)
+);
 ui.open.addEventListener("click", () => ui.file.click());
 ui.file.addEventListener("change", openRecording);
 ui.copy.addEventListener("click", copyOutput);
 ui.origins.addEventListener("input", render);
-ui.redact.addEventListener("change", render);
 ui.visual.addEventListener("change", render);
 ui.accessibility.addEventListener("change", render);
 for (const box of [

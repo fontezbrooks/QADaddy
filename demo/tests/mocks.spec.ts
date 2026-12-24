@@ -50,7 +50,7 @@ let tried: string[] = [];
 let recording = "";
 let session = "";
 
-/** Records the room list, with a new room, as the panel saves it with Redact secrets off. */
+/** Records the room list, with a new room, as the panel saves it: with its secrets. */
 const record = async (): Promise<void> => {
   await withPage(
     { browser, extension },
@@ -63,7 +63,6 @@ const record = async (): Promise<void> => {
       await sleep(500);
       await toggle();
       await until(() => panel.locator("#save").isEnabled(), "the last click");
-      await panel.uncheck("#redact");
       recording = await save();
     }
   );

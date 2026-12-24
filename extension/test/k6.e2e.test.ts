@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, test } from "node:test";
 
+import { generateK6 } from "../lib/k6.ts";
+import { chainOf } from "../lib/recording.ts";
 import { ASSET, NOTE, ROOM } from "./clean-up-shared.ts";
 import { get, harEntry, itemAt, parse } from "./helpers.ts";
 import {
@@ -20,6 +22,7 @@ import {
 } from "./k6-shared.ts";
 import type { SiteCall } from "./k6-shared.ts";
 import { play } from "./k6-stand-in.ts";
+import { CASES } from "./session-shared.ts";
 import { call } from "./unique-shared.ts";
 
 afterEach(stopSites);
@@ -338,3 +341,20 @@ test("k6 counts the calls of a step under its method and path, with a placeholde
     [...names, ...names]
   );
 });
+
+for (const { what, name, value, recording } of CASES) {
+  test(`when ${what}, the load test made in the panel sends the session the browser had, with no file beside it`, async () => {
+    const cookies: unknown[] = [];
+    const base = await serve(({ headers }) => {
+      cookies.push(headers.cookie);
+      return { status: 200, body: { ok: true } };
+    });
+    const { steps, activeLinks } = chainOf(recording);
+
+    await play(generateK6(steps, activeLinks, { redact: false }), {
+      env: { BASE_URL: base },
+    });
+
+    assert.deepEqual(cookies, [`${name}=${value}`, `${name}=${value}`]);
+  });
+}

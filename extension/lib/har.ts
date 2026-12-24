@@ -131,6 +131,29 @@ export const startedAt = (entry: Entry): number => {
 export const endOf = (entry: Entry): number =>
   startedAt(entry) + (entry.time ?? 0);
 
+/**
+ * The entries of the page that is open now, from Chrome's log of it (getHAR()), that had their whole answer before `at`: the calls a page
+ * makes while it loads come before anybody can press Start. One that ended later is left to the listener, which gets it then. Nothing
+ * when the log does not say which page an entry belongs to.
+ */
+export const loadedBefore = (log: unknown, at: number): Entry[] => {
+  const pages = isObject(log) && Array.isArray(log.pages) ? log.pages : [];
+  const entries =
+    isObject(log) && Array.isArray(log.entries) ? log.entries : [];
+  const last: unknown = pages.at(-1);
+  const page = isObject(last) ? last.id : undefined;
+  if (typeof page !== "string") {
+    return [];
+  }
+  return entries.filter(
+    (entry): entry is Entry =>
+      isEntry(entry) &&
+      entry.pageref === page &&
+      (entry.response?.status ?? 0) > 0 &&
+      endOf(entry) < at
+  );
+};
+
 /** The entries that become steps, in the order they were sent. */
 export const selectEntries = (
   entries: unknown[],

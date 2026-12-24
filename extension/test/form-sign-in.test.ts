@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { correlate } from "../lib/correlate.ts";
 import { entryToStep, selectEntries, toSteps } from "../lib/har.ts";
@@ -12,6 +13,7 @@ import { HELPERS, SECOND_HELPERS, withPages } from "../lib/refusal-helpers.ts";
 import { findSignIn } from "../lib/sign-in.ts";
 import type { Entry } from "../lib/types.ts";
 import { takeEarlierCalls, takeRequest } from "../panel-network.ts";
+import type { Finished } from "../panel-network.ts";
 import { click, fill, open, password, textOf } from "./browser-recordings.ts";
 import {
   SESSION,
@@ -205,7 +207,37 @@ test("a step that is no page load reads its answer as before, even when it is HT
 
 // ---------- the panel ----------
 
-test("the panel keeps the last page load of the address with the form POST, and no other page load", () => {
+// The panel reads page loads in a queue: what it keeps is there once the promises of their answers have settled.
+const settled = (): Promise<void> => setImmediate();
+const byStart = (entries: Entry[]): Entry[] =>
+  entries.toSorted(
+    (a, b) =>
+      Date.parse(a.startedDateTime ?? "") - Date.parse(b.startedDateTime ?? "")
+  );
+/** What the panel keeps of `entries`, each handed to it as Chrome hands a finished call, in the order they were sent. */
+const panelKept = async (
+  entries: (Entry | undefined)[],
+  hand: (entry: Entry) => Finished = fromChrome
+): Promise<Entry[]> => {
+  const kept: Entry[] = [];
+  for (const entry of entries) {
+    if (entry !== undefined) {
+      takeRequest(hand(entry), (one) => kept.push(one));
+    }
+  }
+  await settled();
+  return byStart(kept);
+};
+/** A page of the address in a frame of the sign-in page: a page load too, with nothing that the form sends. */
+const framePage = (): Entry =>
+  harEntry({
+    url: `${SITE}/frames/help`,
+    resourceType: "document",
+    mimeType: "text/html",
+    response: "<p>Help</p>",
+  });
+
+test("the panel keeps the last page load of the address with the form POST, and no other page load", async () => {
   const [page, post, landing, rooms] = formRecording();
   const older = harEntry({
     url: `${SITE}/about`,
@@ -213,12 +245,7 @@ test("the panel keeps the last page load of the address with the form POST, and 
     mimeType: "text/html",
     response: "<p>About</p>",
   });
-  const kept: Entry[] = [];
-  for (const entry of [older, page, post, landing, rooms]) {
-    if (entry !== undefined) {
-      takeRequest(fromChrome(entry), (one) => kept.push(one));
-    }
-  }
+  const kept = await panelKept([older, page, post, landing, rooms]);
   assert.deepEqual(said(kept), [
     `GET ${SITE}/login`,
     `POST ${SITE}/login`,
@@ -232,8 +259,42 @@ test("the panel keeps the last page load of the address with the form POST, and 
   );
 });
 
+test("a page of the address that loads in a frame after the sign-in page does not take its place", async () => {
+  const [page, post] = formRecording();
+  const entries = [page, framePage(), post].flatMap((one) => one ?? []);
+  const kept = await panelKept(entries);
+  assert.deepEqual(said(selectEntries(entries)), [
+    `GET ${SITE}/login`,
+    `POST ${SITE}/login`,
+  ]);
+  assert.deepEqual(said(kept), [`GET ${SITE}/login`, `POST ${SITE}/login`]);
+});
+
+test("a form POST whose answer the panel gets before that of its page still comes with that page", async () => {
+  const [page, post] = formRecording();
+  const waiting: (() => void)[] = [];
+  const late = (entry: Entry): Finished => {
+    const finished = fromChrome(entry);
+    return {
+      ...finished,
+      getContent: (give) => {
+        waiting.push(() => finished.getContent(give));
+      },
+    };
+  };
+  const kept: Entry[] = [];
+  for (const entry of [page, post].flatMap((one) => one ?? [])) {
+    takeRequest(late(entry), (one) => kept.push(one));
+  }
+  for (const answer of waiting.toReversed()) {
+    answer();
+  }
+  await settled();
+  assert.deepEqual(said(kept), [`GET ${SITE}/login`, `POST ${SITE}/login`]);
+});
+
 /** What the panel keeps of the calls from before Start that Chrome's log has. */
-const earlierKept = (entries: Entry[]): Entry[] => {
+const earlierKept = async (entries: Entry[]): Promise<Entry[]> => {
   const log = {
     pages: [{ id: "page_1" }],
     entries: entries.map((entry) => ({ ...entry, pageref: "page_1" })),
@@ -250,24 +311,21 @@ const earlierKept = (entries: Entry[]): Entry[] => {
   } finally {
     Reflect.deleteProperty(globalThis, "chrome");
   }
-  return kept;
+  await settled();
+  return byStart(kept);
 };
 
-test("the calls from before Start that Chrome's log has go the same way", () => {
+test("the calls from before Start that Chrome's log has go the same way", async () => {
   const [page, post] = formRecording();
   assert.deepEqual(
-    said(earlierKept([page, post].flatMap((one) => one ?? []))),
+    said(await earlierKept([page, post].flatMap((one) => one ?? []))),
     [`GET ${SITE}/login`, `POST ${SITE}/login`]
   );
 });
 
-test("the panel keeps no form POST without a password, nor the page before it, from before Start or after", () => {
-  const kept: Entry[] = [];
-  for (const entry of searchForm()) {
-    takeRequest(fromChrome(entry), (one) => kept.push(one));
-  }
-  assert.deepEqual(said(kept), []);
-  assert.deepEqual(said(earlierKept(searchForm())), []);
+test("the panel keeps no form POST without a password, nor the page before it, from before Start or after", async () => {
+  assert.deepEqual(said(await panelKept(searchForm())), []);
+  assert.deepEqual(said(await earlierKept(searchForm())), []);
 });
 
 // ---------- the refusal test ----------

@@ -190,13 +190,36 @@ const cookiesSent = (step: Step): string[] =>
       value.split(";").map((pair) => (pair.split("=")[0] ?? "").trim())
     );
 
+// oxlint-disable-next-line no-use-before-define -- a function of this file, read when the entries are chosen
+const stepOf = (entry: Entry): Step => entryToStep(entry);
+
+/** True when the form sign-in `formStep` sends a value of the page load `page`: a field of its HTML (a CSRF token) or a cookie it set. */
+const suppliesForm = (page: Entry, formStep: Step): boolean => {
+  const pageStep = stepOf(page);
+  const values = new Set(
+    Object.values(pageInputs(pageStep.responseBody)).filter(isLinkable)
+  );
+  const sendsField = (formFields(formStep)?.fields ?? []).some(({ value }) =>
+    values.has(value)
+  );
+  return (
+    sendsField ||
+    cookiesSent(formStep).some((name) => pageStep.setCookies.includes(name))
+  );
+};
+
 /**
- * The page load that the form sign-in `form` came from: the last GET page load of its address before it, when the form sends a value of
- * that page, a field of its HTML (a CSRF token) or a cookie that it set. A replay needs that page then, to send a fresh value.
+ * The page load that the form sign-in `form` came from: of the GET page loads of its address before it, the last one whose value the form
+ * sends. A page that loaded in a frame after it sends nothing of its own, so it does not take its place. A replay needs that page, to send
+ * a fresh value.
  */
-const pageOf = (entries: unknown[], form: Entry): Entry | undefined => {
+export const sourcePage = (
+  entries: unknown[],
+  form: Entry
+): Entry | undefined => {
   const origin = originOf(form.request.url);
-  const page = entries
+  const formStep = stepOf(form);
+  return entries
     .filter(
       (entry): entry is Entry =>
         entry !== form &&
@@ -206,22 +229,7 @@ const pageOf = (entries: unknown[], form: Entry): Entry | undefined => {
         startedAt(entry) <= startedAt(form)
     )
     .toSorted((a, b) => startedAt(a) - startedAt(b))
-    .at(-1);
-  if (page === undefined) {
-    return undefined;
-  }
-  // oxlint-disable-next-line no-use-before-define -- functions of this file, read when the entries are chosen
-  const [pageStep, formStep] = [entryToStep(page), entryToStep(form)];
-  const values = new Set(
-    Object.values(pageInputs(pageStep.responseBody)).filter(isLinkable)
-  );
-  const sendsField = (formFields(formStep)?.fields ?? []).some(({ value }) =>
-    values.has(value)
-  );
-  const sendsCookie = cookiesSent(formStep).some((name) =>
-    pageStep.setCookies.includes(name)
-  );
-  return sendsField || sendsCookie ? page : undefined;
+    .findLast((page) => suppliesForm(page, formStep));
 };
 
 /** The entries that become steps, in the order they were sent: the calls of the API, and a form sign-in with the page it came from. */
@@ -234,7 +242,7 @@ export const selectEntries = (
   );
   const kept = new Set<unknown>([
     ...forms,
-    ...forms.flatMap((form) => pageOf(entries, form) ?? []),
+    ...forms.flatMap((form) => sourcePage(entries, form) ?? []),
   ]);
   return entries
     .filter(

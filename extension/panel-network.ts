@@ -1,5 +1,5 @@
 // What the panel takes of Chrome's network: a finished call with its answer, and the calls the open page made before Start. Which of them
-// are kept is decided in lib/har.ts. Of the page loads it takes only a form sign-in, with the page load before it on its address.
+// are kept is decided in lib/har.ts. Of the page loads it takes only a form sign-in, with the page load of its address that it took a value from.
 
 import { isObject } from "./lib/correlate.ts";
 import {
@@ -8,6 +8,7 @@ import {
   isPageLoad,
   loadedBefore,
   originOf,
+  sourcePage,
 } from "./lib/har.ts";
 import type { Entry } from "./lib/types.ts";
 
@@ -21,25 +22,55 @@ export type Finished = Pick<
   getContent: (give: (text: string | null, encoding: string) => void) => void;
 };
 
-// The last page load of each address, with its HTML. It is handed over only with a form sign-in of that address, which may have sent a
-// value of it (a token in a hidden field, a cookie). lib/har.ts decides whether it becomes a step. One page per address is held.
-const lastPages = new Map<string, Entry>();
+// The last page loads of each address, with their HTML, the newest last. They are handed over only with a form sign-in of that address,
+// which may have sent a value of one (a token in a hidden field, a cookie): sourcePage of lib/har.ts picks it. Frames load pages too, so
+// more than one is held, and no more than HELD_PAGES.
+const HELD_PAGES = 5;
+const heldPages = new Map<string, Entry[]>();
 
 const takePageLoad = (entry: Entry, keep: Keep): void => {
   const origin = originOf(entry.request.url) ?? "";
+  const held = heldPages.get(origin) ?? [];
   if (entry.request.method.toUpperCase() === "GET") {
-    lastPages.set(origin, entry);
+    heldPages.set(origin, [...held, entry].slice(-HELD_PAGES));
     return;
   }
   if (!isFormSignIn(entry)) {
     return;
   }
-  const page = lastPages.get(origin);
-  lastPages.delete(origin);
+  heldPages.delete(origin);
+  const page = sourcePage(held, entry);
   if (page !== undefined) {
     keep(page);
   }
   keep(entry);
+};
+
+// Page loads are handled in the order Chrome finished them, not in the order their answers come back: a form's answer can come before
+// that of the page it was sent from. Each takes a place in the line when it finishes, and waits there for the ones before it.
+interface Place {
+  readonly keep: Keep;
+  entry?: Entry;
+}
+const pagesInLine: Place[] = [];
+
+const handOnInLine = (): void => {
+  let [first] = pagesInLine;
+  while (first?.entry !== undefined) {
+    pagesInLine.shift();
+    takePageLoad(first.entry, first.keep);
+    [first] = pagesInLine;
+  }
+};
+
+/** A place in the line for the next page load: the function it returns hands its entry on when the pages before it are handed on. */
+const placeInLine = (keep: Keep): Keep => {
+  const place: Place = { keep };
+  pagesInLine.push(place);
+  return (entry) => {
+    place.entry = entry;
+    handOnInLine();
+  };
 };
 
 const isWanted = (entry: unknown): entry is Entry => {
@@ -47,14 +78,6 @@ const isWanted = (entry: unknown): entry is Entry => {
     return isApiEntry(entry);
   }
   return entry.request.method.toUpperCase() === "GET" || isFormSignIn(entry);
-};
-
-const handOn = (entry: Entry, keep: Keep): void => {
-  if (isPageLoad(entry)) {
-    takePageLoad(entry, keep);
-  } else {
-    keep(entry);
-  }
 };
 
 /**
@@ -65,26 +88,24 @@ export const takeRequest = (request: Finished, keep: Keep): void => {
   if (!isWanted(request)) {
     return;
   }
+  const give = isPageLoad(request) ? placeInLine(keep) : keep;
   const { startedDateTime, time } = request;
   const _resourceType = request._resourceType ?? undefined;
   request.getContent((text, encoding) => {
-    handOn(
-      {
-        _resourceType,
-        startedDateTime,
-        time,
-        request: request.request,
-        response: {
-          ...request.response,
-          content: {
-            ...request.response.content,
-            text: text ?? undefined,
-            encoding: encoding || undefined,
-          },
+    give({
+      _resourceType,
+      startedDateTime,
+      time,
+      request: request.request,
+      response: {
+        ...request.response,
+        content: {
+          ...request.response.content,
+          text: text ?? undefined,
+          encoding: encoding || undefined,
         },
       },
-      keep
-    );
+    });
   });
 };
 
@@ -99,7 +120,7 @@ export const takeEarlierCalls = (since: number, keep: Keep): void => {
       if (canGiveAnswer(entry)) {
         takeRequest(entry, keep);
       } else if (isPageLoad(entry)) {
-        takePageLoad(entry, keep);
+        placeInLine(keep)(entry);
       } else if (isApiEntry(entry)) {
         keep(entry);
       }

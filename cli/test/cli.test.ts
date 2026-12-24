@@ -283,6 +283,9 @@ test("run does not write over a file it did not make: it says so and starts noth
   }
 });
 
+// The password as a quoted value, also escaped in a JSON body; never a word of the checkout's path in playwright.config.mjs.
+const QUOTED_PASSWORD = /"demo-password\\?"/u;
+
 test("a test made from a file that holds its secrets holds them as the panel's does, and one made from a cleaned file has none on disk", async () => {
   for (const [text, isKept] of [
     [saved({}, { redact: false }), true],
@@ -299,7 +302,7 @@ test("a test made from a file that holds its secrets holds them as the panel's d
     );
 
     assert.equal(
-      files.some((file) => file.includes("demo-password")),
+      files.some((file) => QUOTED_PASSWORD.test(file)),
       isKept
     );
   }

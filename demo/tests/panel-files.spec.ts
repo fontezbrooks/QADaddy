@@ -9,7 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 
-import { fromHar, refusalTest } from "../../extension/lib/recording.ts";
+import { fromHar, refusalTest, toHar } from "../../extension/lib/recording.ts";
 import type { Entry } from "../../extension/lib/types.ts";
 import { entriesIn, get, itemAt, parse } from "../../extension/test/helpers.ts";
 import {
@@ -78,7 +78,7 @@ const API_CALLS = 15;
 const save = async (page: Page): Promise<{ name: string; text: string }> => {
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Save" }).click(),
+    page.getByRole("button", { name: "Save", exact: true }).click(),
   ]);
   return {
     name: download.suggestedFilename(),
@@ -144,10 +144,11 @@ test(
         assert.deepEqual(get(parse(text), "log", "_QADaddy", "origins"), [
           ORIGIN,
         ]);
-        assert.doesNotMatch(text, /demo-password|stats\.example/u);
+        assert.doesNotMatch(text, /stats\.example/u);
+        assert.match(text, /demo-password/u);
         assert.equal(
           await shownText(page.locator("#saved")),
-          "Saved 14 requests as localhost-3000.har.json. 4 secrets were removed. Names, email addresses and other values are still in it."
+          "Saved 14 requests as localhost-3000.har.json. This file holds your password, cookies and tokens. Do not share it."
         );
       }
     );
@@ -160,7 +161,7 @@ test(
   async () => {
     await withPanel([], async (page) => {
       const [saveButton, openButton] = [
-        page.getByRole("button", { name: "Save" }),
+        page.getByRole("button", { name: "Save", exact: true }),
         page.getByRole("button", { name: "Open", exact: true }),
       ];
       assert.equal(await saveButton.isDisabled(), true, "an empty list");
@@ -183,23 +184,17 @@ test(
   }
 );
 
-test(
-  "with Redact secrets off, Save keeps the secrets and warns in red",
-  { skip },
-  async () => {
-    await withPanel(CSRF_ENTRIES, async (page) => {
-      await page.uncheck("#redact");
+test("Save keeps the secrets and warns in red", { skip }, async () => {
+  await withPanel(CSRF_ENTRIES, async (page) => {
+    const { text } = await save(page);
 
-      const { text } = await save(page);
-
-      assert.ok(text.includes(QADADDY_PASSWORD));
-      assert.equal(
-        await shownText(page.locator("#saved.error")),
-        "Saved 15 requests as localhost-3000.har.json. This file holds your password, cookies and tokens. Do not share it."
-      );
-    });
-  }
-);
+    assert.ok(text.includes(QADADDY_PASSWORD));
+    assert.equal(
+      await shownText(page.locator("#saved.error")),
+      "Saved 15 requests as localhost-3000.har.json. This file holds your password, cookies and tokens. Do not share it."
+    );
+  });
+});
 
 test("a save that fails says so", { skip }, async () => {
   await withPanel(CSRF_ENTRIES, async (page) => {
@@ -208,7 +203,7 @@ test("a save that fails says so", { skip }, async () => {
         throw new Error("no room");
       };
     });
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
 
     assert.equal(
       await shownText(page.locator("#saved.error")),
@@ -216,32 +211,6 @@ test("a save that fails says so", { skip }, async () => {
     );
   });
 });
-
-test(
-  "Save warns in red when a removed secret is in a text that a step sends",
-  { skip },
-  async () => {
-    const call = entry("POST", "/graphql", {
-      headers: [{ name: "Authorization", value: "Bearer abc123def456" }],
-    });
-    const query = {
-      mimeType: "application/json",
-      text: '{"query":"mutation { rename(by: \\"abc123def456\\") }"}',
-    };
-    await withPanel(
-      [{ ...call, request: { ...call.request, postData: query } }],
-      async (page) => {
-        const { text } = await save(page);
-
-        assert.doesNotMatch(text, /abc123def456/u);
-        assert.match(
-          await shownText(page.locator("#saved.error")),
-          /A step sends a removed secret as it was recorded\. Scripts made from this file will send a stand-in there, or leave it out\.$/u
-        );
-      }
-    );
-  }
-);
 
 test(
   "Open brings back the steps, the origins, the unticked link and the same scripts",
@@ -312,23 +281,20 @@ test(
 );
 
 test(
-  "after opening a file without secrets, Redact secrets is ticked and locked until the next recording",
+  "a file whose secrets were taken out still opens, its scripts ask for them, and Save does not clean it twice",
   { skip },
   async () => {
     await withPanel(CSRF_ENTRIES, async (page) => {
-      const { text } = await save(page);
-      await page.uncheck("#redact");
+      const kept = await save(page);
+      // A file that an older version saved with its secrets taken out.
+      const { text } = toHar(fromHar(kept.text), {
+        version: "0.1.0",
+        redact: true,
+      });
+      assert.ok(!text.includes(QADADDY_PASSWORD));
       await open(page, text);
-      await page.locator("#redact:disabled").waitFor();
+      await page.getByText("Opened saved.har.json.").waitFor();
 
-      assert.equal(await page.locator("#redact").isChecked(), true);
-      const described = await page
-        .getByRole("checkbox", { name: "Redact secrets" })
-        .getAttribute("aria-describedby");
-      assert.equal(
-        await shownText(page.locator(`#${described}`)),
-        "The opened file has no secrets to show."
-      );
       assert.match(
         await page.locator("#output").inputValue(),
         /missing\("QADADDY_PASSWORD"\)/u
@@ -340,15 +306,6 @@ test(
         await shownText(page.locator("#saved")),
         "Saved 15 requests as localhost-3000.har.json. Its secrets were removed before. Names, email addresses and other values are still in it."
       );
-
-      await page.click("#toggle");
-      assert.equal(await page.locator("#redact").isDisabled(), false);
-      await page.click("#toggle");
-      await open(page, text);
-      await page.locator("#redact:disabled").waitFor();
-      await page.click("#clear");
-      assert.equal(await page.locator("#redact").isDisabled(), false);
-      assert.equal(await shownText(page.locator("#redact-note")), "");
     });
   }
 );
@@ -381,7 +338,6 @@ test(
         await page.locator("#saved.error", { hasText: message }).waitFor();
 
         assert.deepEqual(await stepTexts(page), steps);
-        assert.equal(await page.locator("#redact").isDisabled(), false);
       }
     });
   }
@@ -399,11 +355,6 @@ test(
 
         assert.equal(await page.locator("#steps li").count(), ELSEWHERE.length);
         assert.equal(await page.locator("#origins").inputValue(), "");
-        assert.equal(
-          await page.locator("#redact").isDisabled(),
-          false,
-          "its secrets are still in it"
-        );
         await page.click("#clear");
       }
     });
@@ -429,7 +380,7 @@ test(
       );
       await page.click("#toggle");
       await open(page, text);
-      await page.locator("#redact:disabled").waitFor();
+      await page.locator("#steps li").first().waitFor();
 
       await page.evaluate(() => window.__late());
       await sleep(300);
@@ -500,12 +451,14 @@ test(
 
       assert.equal(
         await page.locator("#output").inputValue(),
-        refusalTest(fromHar(JSON.stringify({ log: { entries: CSRF_ENTRIES } })))
-          .text
+        refusalTest(
+          fromHar(JSON.stringify({ log: { entries: CSRF_ENTRIES } })),
+          { redact: false }
+        ).text
       );
       assert.equal(
         await shownText(page.locator("#run code")),
-        "QADADDY_PASSWORD='...' QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts"
+        "QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts"
       );
       const notes = await page
         .getByRole("list", { name: "What the refusal test sends" })

@@ -128,12 +128,10 @@ test(
 );
 
 test(
-  "the mocks hold no secret, also with Redact secrets off",
+  "the mocks hold no secret, though the scripts of the panel do",
   { skip },
   async () => {
     await withPanel(CSRF_ENTRIES, async (page, button) => {
-      await page.uncheck("#redact");
-
       const { text } = await exported(page, button);
 
       assert.ok(entriesIn(text, "the mocks").length > 0);

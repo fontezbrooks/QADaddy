@@ -11,8 +11,8 @@ import nodePath from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { promisify } from "node:util";
 
-import { GENERATORS, chainOf, valuesOf } from "../lib/recording.ts";
-import { failureOf, listening, portOf } from "./helpers.ts";
+import { GENERATORS, chainOf } from "../lib/recording.ts";
+import { listening, portOf } from "./helpers.ts";
 import { CASES } from "./session-shared.ts";
 
 const run = promisify(execFile);
@@ -79,7 +79,7 @@ const SCRIPTS = [
 for (const { what, name, value, recording } of CASES) {
   for (const { language, file, command, skip } of SCRIPTS) {
     test(
-      `when ${what}, the ${language} script with Redact secrets off sends that session with nothing set`,
+      `when ${what}, the ${language} script made in the panel sends that session with nothing set and no file beside it`,
       {
         skip,
       },
@@ -95,80 +95,6 @@ for (const { what, name, value, recording } of CASES) {
         await run(command, [path], { env: bareEnvironment(), cwd: folder });
 
         assert.deepEqual(cookies, [`${name}=${value}`, `${name}=${value}`]);
-      }
-    );
-  }
-}
-
-const FILE = "qadaddy.postman_environment.json";
-
-for (const { what, name, value, recording } of CASES) {
-  for (const { language, file, command, skip } of SCRIPTS) {
-    // The script with Redact secrets on, and the file of saved values beside it when `withValues`.
-    const written = (withValues: boolean): string => {
-      const { steps, activeLinks } = chainOf(recording);
-      const folder = mkdtempSync(nodePath.join(dir, `${language}-`));
-      const path = nodePath.join(folder, file);
-      writeFileSync(
-        path,
-        GENERATORS[language](steps, activeLinks, {
-          redact: true,
-          readsValues: true,
-        })
-      );
-      if (withValues) {
-        writeFileSync(
-          nodePath.join(folder, FILE),
-          valuesOf(recording)?.text ?? ""
-        );
-      }
-      return path;
-    };
-
-    test(
-      `when ${what}, the ${language} script with Redact secrets on reads the session from ${FILE} beside it`,
-      {
-        skip,
-      },
-      async () => {
-        await run(command, [written(true)], {
-          env: bareEnvironment(),
-          cwd: tmpdir(),
-        });
-
-        assert.deepEqual(cookies, [`${name}=${value}`, `${name}=${value}`]);
-      }
-    );
-
-    test(
-      `when ${what}, the ${language} script with Redact secrets on takes QADADDY_COOKIE from the environment before the file`,
-      {
-        skip,
-      },
-      async () => {
-        await run(command, [written(true)], {
-          env: { ...bareEnvironment(), QADADDY_COOKIE: `${name}=from-env` },
-        });
-
-        assert.deepEqual(cookies, [`${name}=from-env`, `${name}=from-env`]);
-      }
-    );
-
-    test(
-      `when ${what}, the ${language} script with Redact secrets on and no file stops before it sends anything, and names the file`,
-      {
-        skip,
-      },
-      async () => {
-        const failed = String(
-          await failureOf(
-            run(command, [written(false)], { env: bareEnvironment() })
-          )
-        );
-
-        assert.match(failed, /QADADDY_COOKIE/u);
-        assert.ok(failed.includes(FILE));
-        assert.deepEqual(cookies, []);
       }
     );
   }

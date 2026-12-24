@@ -55,7 +55,6 @@ import type {
   Refusals,
   SignIn,
 } from "./refusals.ts";
-import { testReader } from "./saved-values.ts";
 import type {
   EndedText,
   EndingPart,
@@ -618,13 +617,11 @@ export const generateRefusalTest = (
     choices = NO_CHOICES,
     typed,
     again,
-    readsValues = false,
   }: {
     redact?: boolean;
     choices?: Choices;
     typed?: TypedValue[];
     again?: string | undefined;
-    readsValues?: boolean;
   } = {}
 ): RefusalTest => {
   if (steps.length === 0) {
@@ -663,11 +660,7 @@ export const generateRefusalTest = (
     .map((kind) => ABOUT_KIND[kind]);
   const hasOthers = second.calls > 0;
   const address = hasOthers ? firstAddress(context) : null;
-  const options = {
-    more: hasOthers ? SECOND_VARIABLES : [],
-    again,
-    isSaved: readsValues,
-  };
+  const options = { more: hasOthers ? SECOND_VARIABLES : [], again };
   const run = {
     file: runFile("refusals"),
     intro: runIntro("refusals", again),
@@ -698,7 +691,7 @@ export const generateRefusalTest = (
     testLine(alone, hasOthers),
     ...indent([
       timeLimit(plan.sent.length + calls.length + own.size),
-      ...tsVariables(plan, redact, "process.env", testReader(readsValues)),
+      ...tsVariables(plan, redact),
       ...endingLines(plan, hasOthers),
       ...tsNewValues(plan),
       ...(address === null
@@ -724,7 +717,7 @@ export const generateRefusalTest = (
     "});",
     ...HELPERS,
     ...(hasOthers ? SECOND_HELPERS.slice(1) : []),
-    ...tsMissing(plan, redact, testReader(readsValues)),
+    ...tsMissing(plan, redact),
     ...REFUSAL,
     ...(plan.expiring.length > 0
       ? expiryHelper("refusals", plan, redact, options)

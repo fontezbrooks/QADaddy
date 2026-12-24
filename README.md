@@ -162,10 +162,12 @@ It writes `.github/workflows/qadaddy.yml` and prints what to set on GitHub, unde
 
 ## What stays in a saved recording
 
-This is about files saved by the QADaddy panel with **Redact secrets** on, which is the default.
+The QADaddy panel saves a recording with its secrets: the passwords that were sent, cookies and tokens, so that a script made from it later still runs with the recorded session. The panel says so in red. Do not share such a file or commit it, and record with a test account. Only the value of a password field on the page is never read.
 
-- **Taken out:** passwords, cookies and tokens. Each is replaced by a stand-in such as `qadaddy-redacted-3`.
-- **Still there:** names, email addresses, ids, texts you typed, and everything else the API answered. So record with a test account.
+A file that an older version saved with its secrets taken out still opens, and the scripts made from it ask for each secret. The mocks, the OpenAPI draft, the collection for Postman and Bruno, and what the command line writes leave the secrets that QADaddy finds out too:
+
+- **Taken out:** passwords, cookies and tokens. Each is replaced by a stand-in or a variable without a value.
+- **Still there:** names, email addresses, ids, texts you typed, and everything else the API answered.
 - **Secrets that can be missed:**
   - one under a name that does not say so, such as `pin` or `code` in something you typed
   - one in the path of a URL

@@ -338,8 +338,6 @@ export interface HowToRun {
 export interface CommandOptions {
   more?: string[];
   again?: string | undefined;
-  /** The script reads its secrets from the file of saved values (saved-values.ts), so the command needs none of them. */
-  isSaved?: boolean;
 }
 
 // ---------- the Playwright tests ----------

@@ -75,7 +75,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   QADADDY_PASSWORD='demo-password' npx qadaddy run recordings/*.har.json -- --reporter=junit
   ```
 
-- **Only the script:** `generate` prints it, as a Playwright test or in another format. It is the text the panel shows with **Redact secrets** on:
+- **Only the script:** `generate` prints it, as a Playwright test or in another format. The secrets that QADaddy finds are left out of it and read from the environment, where the panel shows the recorded values:
 
   ```sh
   npx qadaddy generate recordings/rooms.har.json > chain.spec.ts

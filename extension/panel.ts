@@ -105,7 +105,7 @@ const NO_MESSAGE: Message = { text: "", isError: false };
 const REPEATED_ROWS =
   'A repeated row, such as one of two rooms with an "Add" button each, is found by the id of its record. The file keeps that id and nothing else of the row. When the row shows no id that an answer returned, the test can press in another row.';
 const LOAD_TEST =
-  "Many users repeat the chain at the same time and make real records: use a test system only. The script never holds a secret, also when Redact secrets is off.";
+  "Many users repeat the chain at the same time and make real records: use a test system only. Like the other scripts of the panel it holds the recorded session and secrets: do not share it, and do not upload it to a k6 service.";
 /** What is said under the command of an output. */
 const OUTPUT_NOTES = new Map([
   ["browser", REPEATED_ROWS],
@@ -333,29 +333,19 @@ const currentRecording = (): Recording => {
   };
 };
 
-const savedMessage = (
-  name: string,
-  count: number,
-  { removed, isSameScript }: { removed: number; isSameScript: boolean }
-): Message => {
+const savedMessage = (name: string, count: number): Message => {
   const done = state.actions.length;
   const start = `Saved ${requestCount(count)}${done === 0 ? "" : ` and ${done} action${done === 1 ? "" : "s"}`} as ${name}.`;
-  if (!state.isCleaned && !ui.redact.checked) {
+  if (!state.isCleaned) {
     return {
       text: `${start} This file holds your password, cookies and tokens. Do not share it.`,
       isError: true,
     };
   }
-  const secrets = state.isCleaned
-    ? "Its secrets were removed before."
-    : `${removed} secret${removed === 1 ? " was" : "s were"} removed.`;
-  const text = `${start} ${secrets} Names, email addresses and other values are still in it.`;
-  return isSameScript
-    ? { text, isError: false }
-    : {
-        text: `${text} A step sends a removed secret as it was recorded. Scripts made from this file will send a stand-in there, or leave it out.`,
-        isError: true,
-      };
+  return {
+    text: `${start} Its secrets were removed before. Names, email addresses and other values are still in it.`,
+    isError: false,
+  };
 };
 
 const saveRecording = (): void => {
@@ -364,11 +354,12 @@ const saveRecording = (): void => {
     const name = fileName(recording);
     const har = toHar(recording, {
       version: chrome.runtime.getManifest().version,
-      redact: ui.redact.checked,
+      // The scripts made from it later need the session and the secrets. A cleaned file stays cleaned.
+      redact: false,
     });
     download(name, har.text);
     setState({
-      saved: savedMessage(name, chainOf(recording).steps.length, har),
+      saved: savedMessage(name, chainOf(recording).steps.length),
     });
   } catch (error) {
     setState({
@@ -570,12 +561,6 @@ const render = (): void => {
   ui.open.disabled = state.isRecording;
   ui.saved.textContent = state.saved.text;
   ui.saved.className = state.saved.isError ? "error" : "";
-  // Its stand-ins must not become the default values of a script.
-  ui.redact.disabled = state.isCleaned;
-  ui.redact.checked ||= state.isCleaned;
-  ui.redactNote.textContent = state.isCleaned
-    ? "The opened file has no secrets to show."
-    : "";
 
   ui.hidden.replaceChildren(
     ...hidden.map(({ origin, count }) =>
@@ -663,12 +648,11 @@ const render = (): void => {
   );
 
   const options = {
-    redact: ui.redact.checked,
+    // A script holds the recorded values, so that it runs as it is. The stand-ins of a cleaned file must not become its defaults.
+    redact: recording.isCleaned,
     skipFields: recording.skipFields,
     typed,
     cleanUp: cleaning.flatMap(({ index, isUsed }) => (isUsed ? [index] : [])),
-    // The panel offers the file of these values (Save values), so a script that must not hold one reads it from there.
-    readsValues: true,
   };
   ui.saveValues.disabled = isValuesOff(ui.exportMocks.disabled, recording);
   const isBrowser = language === "browser";
@@ -755,7 +739,6 @@ ui.open.addEventListener("click", () => ui.file.click());
 ui.file.addEventListener("change", openRecording);
 ui.copy.addEventListener("click", copyOutput);
 ui.origins.addEventListener("input", render);
-ui.redact.addEventListener("change", render);
 ui.visual.addEventListener("change", render);
 ui.accessibility.addEventListener("change", render);
 for (const box of [

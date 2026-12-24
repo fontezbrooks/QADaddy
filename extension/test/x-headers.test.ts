@@ -97,15 +97,10 @@ test("a secret X- header without a value needs no variable: it is not sent, and 
 });
 
 test("with the secrets kept, the recorded value of an X- header is the default of its variable", () => {
-  const { k6, ...scripts } = scriptsOf(
-    callWith({ "X-Session-Id": "recorded-7q" }),
-    false
-  );
+  const scripts = scriptsOf(callWith({ "X-Session-Id": "recorded-7q" }), false);
   for (const script of Object.values(scripts)) {
     assert.match(script, /QADADDY_X_SESSION_ID.*recorded-7q/u);
   }
-  // A load test never holds a secret.
-  assert.doesNotMatch(String(k6), /recorded-7q/u);
 });
 
 test("two X- headers whose names become one variable get a variable each when their values differ", () => {

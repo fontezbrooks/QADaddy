@@ -54,7 +54,6 @@ export const ui = {
   open: button("open"),
   file: input("file"),
   saved: box("saved"),
-  redactNote: box("redact-note"),
   skipFields: input("skip-fields"),
   skipFieldsRow: box("skip-fields-row"),
   visual: input("visual"),
@@ -69,7 +68,6 @@ export const ui = {
   typed: box("typed"),
   typedNote: box("typed-note"),
   outputNote: box("output-note"),
-  redact: input("redact"),
   copy: button("copy"),
   saveValues: button("save-values"),
   copied: box("copied"),
@@ -368,7 +366,6 @@ export const generated = (
     skipFields: string[];
     typed: TypedValue[];
     cleanUp: number[];
-    readsValues: boolean;
   }
 ): { text: string; run: HowToRun | null; note: string } => {
   if (!isGenerated(language)) {

@@ -24,7 +24,6 @@ import {
 } from "./plan-fields.ts";
 import type { SecretAt } from "./plan-fields.ts";
 import { RUN, runCommand, runIntro, inComment } from "./run-command.ts";
-import { VALUES_FILE } from "./saved-values.ts";
 import { hasStandIn } from "./stand-ins.ts";
 import type {
   Blocked,
@@ -259,9 +258,6 @@ const baseOrigins = (steps: Step[]): string[] => [
   ...new Set(steps.filter((step) => !isLeftOut(step)).map(originOf)),
 ];
 
-// Where the cookie is when the script must not hold it. Nobody copies it from the browser.
-const FROM_FILE = `With Redact secrets on, click Save values and put ${VALUES_FILE} beside the script: it reads the cookie from there.`;
-
 /** A note for the panel when the script will send the session the browser had as QADADDY_COOKIE, or '' when it will not. */
 export const cookieNote = (steps: Step[]): string => {
   const sent = withoutLeftOut(steps);
@@ -284,8 +280,8 @@ export const cookieNote = (steps: Step[]): string => {
   // A sign-in that is a Server Action sets the cookie in a step the script cannot send.
   const setter = lostCookieSetter(sent);
   return setter === -1
-    ? `No sign-in call was recorded before the session was used, so the script sends the session cookie that the browser had, as ${needed}. ${FROM_FILE}`
-    : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script sends the cookie that the browser had then, as ${needed}. ${FROM_FILE}`;
+    ? `No sign-in call was recorded before the session was used, so the script sends the session cookie that the browser had, as ${needed}.`
+    : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script sends the cookie that the browser had then, as ${needed}.`;
 };
 
 const stepAt = (steps: Step[], index: number): Step =>
@@ -707,10 +703,7 @@ export const howToRun = (
   language: Output,
   steps: Step[],
   links: Link[],
-  {
-    redact = true,
-    readsValues = false,
-  }: { redact?: boolean; readsValues?: boolean } = {}
+  { redact = true }: { redact?: boolean } = {}
 ): HowToRun | null => {
   if (steps.every(isLeftOut)) {
     return null;
@@ -718,15 +711,7 @@ export const howToRun = (
   return {
     file: RUN[language].file,
     intro: runIntro(language),
-    command: runCommand(
-      language,
-      buildPlan(steps, links, redact),
-      redact,
-      null,
-      {
-        isSaved: readsValues,
-      }
-    ),
+    command: runCommand(language, buildPlan(steps, links, redact), redact),
   };
 };
 

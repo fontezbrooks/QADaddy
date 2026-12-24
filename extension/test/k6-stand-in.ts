@@ -2,13 +2,7 @@
 // is refused, a failed call is thrown or logged with its address, and a call without a jar uses the one that the user has for the whole round.
 
 import { randomUUID } from "node:crypto";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before } from "node:test";
@@ -113,20 +107,12 @@ interface Play {
   env?: Record<string, string>;
   users?: number;
   rounds?: number;
-  /** Files beside the script, by name, which its open() reads as k6 does: relative to the script, and only while it starts. */
-  beside?: Record<string, string>;
 }
-
-// k6's open(): a path relative to the script, and an error for a file that is not there.
-const opener =
-  (folder: string) =>
-  (name: string): string =>
-    readFileSync(path.join(folder, name), "utf-8");
 
 /** Loads the script once for each user, as k6 does, and lets all users do their rounds at the same time. Without a round it is only loaded. */
 export const play = async (
   script: string,
-  { env = {}, users = 1, rounds = 1, beside = {} }: Play = {}
+  { env = {}, users = 1, rounds = 1 }: Play = {}
 ): Promise<Played> => {
   const notes: K6Notes = {
     checks: [],
@@ -145,16 +131,9 @@ export const play = async (
   try {
     const modules: unknown[] = [];
     for (let user = 0; user < users; user += 1) {
-      const folder = path.join(dir, randomUUID());
-      mkdirSync(folder);
-      for (const [name, text] of Object.entries(beside)) {
-        writeFileSync(path.join(folder, name), text);
-      }
-      const file = path.join(folder, "load.mts");
+      const file = path.join(dir, `${randomUUID()}.mts`);
       writeFileSync(file, script);
-      Object.assign(globalThis, { open: opener(folder) });
       modules.push(await import(pathToFileURL(file).href));
-      Reflect.deleteProperty(globalThis, "open");
     }
     const options = recordOf(get(modules[0], "options"), "the options");
     notes.throws = options.throw === true;

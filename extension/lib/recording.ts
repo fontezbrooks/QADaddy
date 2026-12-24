@@ -34,7 +34,7 @@ import { removeSecrets } from "./redact.ts";
 import { generateRefusalTest } from "./refusal-test.ts";
 import type { RefusalTest } from "./refusal-test.ts";
 import { NO_CHOICES, hasChoices, readChoices } from "./refusals.ts";
-import { VALUES_FILE, savedValues, valuesFile } from "./saved-values.ts";
+import { savedValues, valuesFile } from "./saved-values.ts";
 import { findTypedValues } from "./typed-values.ts";
 import type {
   Action,
@@ -316,12 +316,7 @@ export const refusalTest = (
   {
     redact = true,
     again,
-    readsValues = false,
-  }: {
-    redact?: boolean;
-    again?: string | undefined;
-    readsValues?: boolean;
-  } = {}
+  }: { redact?: boolean; again?: string | undefined } = {}
 ): RefusalTest => {
   const { steps, activeLinks } = chainOf(recording);
   return generateRefusalTest(steps, activeLinks, {
@@ -329,7 +324,6 @@ export const refusalTest = (
     choices: recording.refusals,
     typed: tickedValues(recording),
     again,
-    readsValues,
   });
 };
 
@@ -507,7 +501,10 @@ export const fromHar = (text: string): Recording => {
   };
 };
 
-/** The file of the recorded values that the scripts read when they must not hold them (saved-values.ts), or null when there is none. */
+/**
+ * The environment for the collection of a recording (saved-values.ts): the recorded values of the variables that it names without a value,
+ * and the origin of each address. It has the name of the collection, and its file is named like the collection's. Null when there is none.
+ */
 export const valuesOf = (
   recording: Recording
 ): { name: string; text: string } | null => {
@@ -516,8 +513,20 @@ export const valuesOf = (
     return null;
   }
   const { steps, activeLinks } = chainOf(recording);
+  const plan = buildPlan(steps, activeLinks, true, typedValues(recording));
+  const [first] = plan.bases;
   const text = valuesFile(
-    savedValues(buildPlan(steps, activeLinks, true, typedValues(recording)))
+    `QADaddy ${first === undefined ? "" : new URL(first.origin).host}`,
+    plan.bases,
+    savedValues(plan)
   );
-  return text === null ? null : { name: VALUES_FILE, text };
+  return text === null
+    ? null
+    : {
+        name: fileName(recording).replace(
+          /\.har\.json$/u,
+          ".postman_environment.json"
+        ),
+        text,
+      };
 };

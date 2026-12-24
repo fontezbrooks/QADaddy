@@ -1,5 +1,6 @@
-// "Save values" in the panel: the recorded values that a script must not hold, in a file that the scripts read beside them and that
-// Postman, newman and Bruno import as an environment. What is in it is decided in lib/saved-values.ts.
+// "Save Postman values" in the panel: the environment for the collection of Export Postman, with the recorded values of the variables that the
+// collection names without a value. Postman, newman and Bruno import it. The scripts of the panel hold their values and do not read it.
+// What is in it is decided in lib/saved-values.ts.
 
 import { valuesOf } from "./lib/recording.ts";
 import type { Recording } from "./lib/types.ts";
@@ -13,13 +14,13 @@ export const saveValues = (
     const file = valuesOf(recording);
     if (file === null) {
       return {
-        text: "No script of this recording needs a value that it does not hold.",
+        text: "The collection of this recording needs no value that it does not hold.",
         isError: false,
       };
     }
     download(file.name, file.text);
     return {
-      text: `Saved ${file.name}. It holds the session cookie that the browser sent and the other secrets the scripts would ask for. Put it beside the script, or import it into Postman or Bruno as an environment. Do not share it, and add ${file.name} to .gitignore.`,
+      text: `Saved ${file.name}, the environment for the collection of Export Postman. It holds the session cookie that the browser sent, the other secrets that the collection names, and the address of each origin, so that each cookie goes only to its own origin. Import it into Postman or Bruno with that collection. Do not share it, and add ${file.name} to .gitignore.`,
       isError: true,
     };
   } catch (error) {
@@ -30,6 +31,6 @@ export const saveValues = (
   }
 };
 
-/** True when Save values is off: when the other exports are (`isOff`), and when no script needs a value it does not hold. */
+/** True when Save Postman values is off: when the other exports are (`isOff`), and when the collection needs no value that it does not hold. */
 export const isValuesOff = (isOff: boolean, recording: Recording): boolean =>
   isOff || valuesOf(recording) === null;

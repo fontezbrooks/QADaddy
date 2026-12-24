@@ -6,10 +6,9 @@ import { randomUUID } from "node:crypto";
 import { afterEach, test } from "node:test";
 
 import { generateK6 } from "../lib/k6.ts";
-import { chainOf, valuesOf } from "../lib/recording.ts";
-import { VALUES_FILE } from "../lib/saved-values.ts";
+import { chainOf } from "../lib/recording.ts";
 import { ASSET, NOTE, ROOM } from "./clean-up-shared.ts";
-import { failureOf, get, harEntry, itemAt, parse } from "./helpers.ts";
+import { get, harEntry, itemAt, parse } from "./helpers.ts";
 import {
   CLEAN_UP,
   MAIL,
@@ -344,7 +343,7 @@ test("k6 counts the calls of a step under its method and path, with a placeholde
 });
 
 for (const { what, name, value, recording } of CASES) {
-  test(`when ${what}, the load test made in the panel reads the session from ${VALUES_FILE} beside it`, async () => {
+  test(`when ${what}, the load test made in the panel sends the session the browser had, with no file beside it`, async () => {
     const cookies: unknown[] = [];
     const base = await serve(({ headers }) => {
       cookies.push(headers.cookie);
@@ -352,29 +351,10 @@ for (const { what, name, value, recording } of CASES) {
     });
     const { steps, activeLinks } = chainOf(recording);
 
-    await play(generateK6(steps, activeLinks, { readsValues: true }), {
+    await play(generateK6(steps, activeLinks, { redact: false }), {
       env: { BASE_URL: base },
-      beside: { [VALUES_FILE]: valuesOf(recording)?.text ?? "" },
     });
 
     assert.deepEqual(cookies, [`${name}=${value}`, `${name}=${value}`]);
   });
 }
-
-test("the load test made in the panel without the file of saved values stops before it sends anything", async () => {
-  const cookies: unknown[] = [];
-  const base = await serve(({ headers }) => {
-    cookies.push(headers.cookie);
-    return { status: 200 };
-  });
-  const { steps, activeLinks } = chainOf(itemAt(CASES, 2).recording);
-
-  const failure = await failureOf(
-    play(generateK6(steps, activeLinks, { readsValues: true }), {
-      env: { BASE_URL: base },
-    })
-  );
-
-  assert.ok(String(failure).includes(VALUES_FILE));
-  assert.deepEqual(cookies, []);
-});

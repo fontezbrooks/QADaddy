@@ -346,7 +346,7 @@ test("the name of a step has no sign that k6 reads in its own way, and the names
 
 // ---------- secrets ----------
 
-test("a secret is never in the script, also when the panel does not redact: it is read from the variable of the other scripts", () => {
+test("a secret is read from the variable of the other scripts, unless the panel keeps the recorded values", () => {
   const token = jwt({ exp: 1 });
   const entries = [
     ...SHOP,
@@ -354,7 +354,12 @@ test("a secret is never in the script, also when the panel does not redact: it i
       headers: { Authorization: `Bearer ${token}`, "X-Api-Key": "marker-x-1" },
     }),
   ];
-  for (const redact of [true, false, undefined]) {
+  const { steps, activeLinks } = chainOf({
+    entries,
+    origins: [],
+    untickedLinks: [],
+  });
+  for (const redact of [true, undefined]) {
     const script = loadScript(entries, { redact, cleanUp: CLEAN_UP });
 
     for (const secret of [PASSWORD, TOKEN, token, "marker-"]) {
@@ -363,15 +368,27 @@ test("a secret is never in the script, also when the panel does not redact: it i
     for (const name of ["PASSWORD", "AUTHORIZATION", "X_API_KEY"]) {
       assert.ok(script.includes(`__ENV.QADADDY_${name} ?? missing(`), name);
     }
+    assert.match(
+      String(
+        howToRun(
+          "k6",
+          steps,
+          activeLinks,
+          redact === undefined ? {} : { redact }
+        )?.command
+      ),
+      /QADADDY_PASSWORD='\.\.\.'/u
+    );
   }
-  const { steps, activeLinks } = chainOf({
-    entries,
-    origins: [],
-    untickedLinks: [],
-  });
-  assert.match(
+  const kept = loadScript(entries, { redact: false, cleanUp: CLEAN_UP });
+
+  for (const secret of [PASSWORD, token, "marker-key-123456", "marker-x-1"]) {
+    assert.ok(kept.includes(secret), secret);
+  }
+  assert.ok(!kept.includes("missing("));
+  assert.doesNotMatch(
     String(howToRun("k6", steps, activeLinks, { redact: false })?.command),
-    /QADADDY_PASSWORD='\.\.\.'/u
+    /QADADDY_PASSWORD=/u
   );
 });
 

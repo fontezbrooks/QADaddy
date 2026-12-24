@@ -349,22 +349,21 @@ test(
 );
 
 test(
-  "the password is in no locator, not in the saved file and not in the browser test, with Redact secrets on or off",
+  "the password is in no locator, no recorded click and not in the browser test, also with the secrets of the calls kept",
   { skip },
   async () => {
     const { text, file } = await recordChain();
     const recording = fromHar(file);
 
-    assert.equal(file.includes(PASSWORD), false);
     assert.equal(text.includes(PASSWORD), false);
     assert.equal(JSON.stringify(recording.actions).includes(PASSWORD), false);
     assert.equal(
-      browserTest(recording, { redact: true }).text,
+      browserTest(recording, { redact: false }).text,
       text,
       "the reopened file gives the same test"
     );
     assert.equal(
-      browserTest(recording, { redact: false }).text.includes(PASSWORD),
+      browserTest(recording, { redact: true }).text.includes(PASSWORD),
       false
     );
   }
@@ -400,7 +399,7 @@ test(
         await panel.check("input[name=language][value=playwright]");
         assert.match(
           await shownText(panel.locator("#note")),
-          /the script will need QADADDY_COOKIE/u,
+          /the script sends the session cookie that the browser had, as QADADDY_COOKIE\./u,
           "the API test has a variable for that"
         );
         assert.equal(await shownText(panel.locator("#output-note")), "");

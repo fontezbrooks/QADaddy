@@ -69,92 +69,86 @@ const withPage = (
 
 // ---------- B4: the password is never read ----------
 
-for (const isRedacted of [true, false]) {
-  test(
-    `after signing in on the demo with Redact secrets ${isRedacted ? "on" : "off"}, the password is in no list, no storage and nothing the page handed over`,
-    { skip },
-    async () => {
-      await withPage(
-        `${app.base}/sign-in`,
-        async ({
-          page,
-          panel,
-          evals,
-          written,
-          hold,
-          recorded,
-          begin,
-          toggle,
-          list,
-          seen,
-          save,
-          outputs,
-        }) => {
-          await panel.locator("#redact").setChecked(isRedacted);
-          await begin();
-          // Typed, and the page is loaded again before the panel could read it: now it goes through the page's storage.
-          hold(true);
-          await page.getByLabel("Password").click();
-          await page.keyboard.type(PASSWORD);
-          await page.getByLabel("Email").click();
-          await page.reload();
-          hold(false);
-          await seen('Type the value of QADADDY_PASSWORD in "Password"');
-          await recorded();
-          await signIn(page);
-          await create(page, "Boardroom", "Create room");
-          await seen('Click "Create room"');
-          await page.getByRole("button", { name: "Sign out" }).click();
-          await page.waitForURL("**/sign-in");
-          await until(async () => {
-            const listed = await list();
-            return listed
-              .flatMap(([, calls]) => calls)
-              .some((call) => call === "POST /api/auth/sign-out");
-          }, "the sign-out");
-          await toggle();
-          await sleep(SETTLE_MS);
+test(
+  "after signing in on the demo, the password is in no list, no storage and nothing the page handed over",
+  { skip },
+  async () => {
+    await withPage(
+      `${app.base}/sign-in`,
+      async ({
+        page,
+        panel,
+        evals,
+        written,
+        hold,
+        recorded,
+        begin,
+        toggle,
+        list,
+        seen,
+        save,
+        outputs,
+      }) => {
+        await begin();
+        // Typed, and the page is loaded again before the panel could read it: now it goes through the page's storage.
+        hold(true);
+        await page.getByLabel("Password").click();
+        await page.keyboard.type(PASSWORD);
+        await page.getByLabel("Email").click();
+        await page.reload();
+        hold(false);
+        await seen('Type the value of QADADDY_PASSWORD in "Password"');
+        await recorded();
+        await signIn(page);
+        await create(page, "Boardroom", "Create room");
+        await seen('Click "Create room"');
+        await page.getByRole("button", { name: "Sign out" }).click();
+        await page.waitForURL("**/sign-in");
+        await until(async () => {
+          const listed = await list();
+          return listed
+            .flatMap(([, calls]) => calls)
+            .some((call) => call === "POST /api/auth/sign-out");
+        }, "the sign-out");
+        await toggle();
+        await sleep(SETTLE_MS);
 
-          assert.match(
-            await written(),
-            /^qadaddy-recorder .*"isPassword":true/u,
-            "the recorder did use the storage"
-          );
-          assert.doesNotMatch(await written(), new RegExp(PASSWORD, "u"));
-          assert.ok(
-            evals.some(({ value }) =>
-              JSON.stringify(value ?? "").includes("isPassword")
-            )
-          );
-          assert.doesNotMatch(JSON.stringify(evals), new RegExp(PASSWORD, "u"));
-          assert.doesNotMatch(
-            await panel.locator("#steps").innerHTML(),
-            new RegExp(PASSWORD, "u")
-          );
-          const inStorage = await page.evaluate(() =>
-            JSON.stringify([{ ...sessionStorage }, { ...localStorage }])
-          );
-          assert.equal(inStorage, "[{},{}]");
+        assert.match(
+          await written(),
+          /^qadaddy-recorder .*"isPassword":true/u,
+          "the recorder did use the storage"
+        );
+        assert.doesNotMatch(await written(), new RegExp(PASSWORD, "u"));
+        assert.ok(
+          evals.some(({ value }) =>
+            JSON.stringify(value ?? "").includes("isPassword")
+          )
+        );
+        assert.doesNotMatch(JSON.stringify(evals), new RegExp(PASSWORD, "u"));
+        assert.doesNotMatch(
+          await panel.locator("#steps").innerHTML(),
+          new RegExp(PASSWORD, "u")
+        );
+        const inStorage = await page.evaluate(() =>
+          JSON.stringify([{ ...sessionStorage }, { ...localStorage }])
+        );
+        assert.equal(inStorage, "[{},{}]");
 
-          const file = await save();
-          const actions = savedActions(file);
-          assert.ok(
-            actions.some((action) => get(action, "secret") === "PASSWORD")
-          );
-          assert.doesNotMatch(
-            JSON.stringify(actions),
-            new RegExp(PASSWORD, "u")
-          );
-          // With the secrets kept, the recorded request of the sign-in holds it, in the file and in the script, as before.
-          assert.equal(file.includes(PASSWORD), !isRedacted);
-          const texts = await outputs();
-          const whole = `${await panel.locator("html").innerHTML()}${texts.join("")}`;
-          assert.equal(whole.includes(PASSWORD), !isRedacted);
-        }
-      );
-    }
-  );
-}
+        const file = await save();
+        const actions = savedActions(file);
+        assert.ok(
+          actions.some((action) => get(action, "secret") === "PASSWORD")
+        );
+        assert.doesNotMatch(JSON.stringify(actions), new RegExp(PASSWORD, "u"));
+        // The panel keeps the secrets: the recorded request of the sign-in holds it, in the file and in the script.
+        assert.ok(file.includes(PASSWORD));
+        const texts = await outputs();
+        const whole = `${await panel.locator("html").innerHTML()}${texts.join("")}`;
+        assert.ok(whole.includes(PASSWORD));
+      }
+    );
+  }
+);
 
 test(
   "a password in a field that is no longer, or never was, of the type password is not read either",
@@ -287,9 +281,7 @@ test(
             await seen('Click "Stay"');
           }
           await toggle();
-          const redacted = await outputs();
-          await panel.uncheck("#redact");
-          results.push([...redacted, ...(await outputs())]);
+          results.push(await outputs());
           const noted = await actions();
           assert.equal(
             noted.some((text) => text.startsWith("Click")),
@@ -300,7 +292,7 @@ test(
     }
 
     const [on, off] = [itemAt(results, 0), itemAt(results, 1)];
-    assert.equal(on.length, 6);
+    assert.equal(on.length, 3);
     assert.ok(on.every((text) => text.length > 1000));
     assert.deepEqual(on, off);
   }
@@ -557,7 +549,7 @@ test(
         const text = await save();
         assert.match(
           await shownText(panel.locator("#saved")),
-          /^Saved 1 request and 2 actions as 127\.0\.0\.1-\d+\.har\.json\. 0 secrets were removed\./u
+          /^Saved 1 request and 2 actions as 127\.0\.0\.1-\d+\.har\.json\. This file holds your password, cookies and tokens\./u
         );
         await panel.click("#clear");
         assert.deepEqual(await list(), []);

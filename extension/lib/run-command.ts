@@ -82,12 +82,11 @@ export const runCommand = (
   plan: Plan,
   redact: boolean,
   token: ExpiringToken | null = null,
-  { more = [], again, isSaved = false }: CommandOptions = {}
+  { more = [], again }: CommandOptions = {}
 ): string => {
   const isLoadTest = language === "k6";
   const names = new Set([
-    // A load test never holds a secret, so it always asks for them, unless it reads them from the file of saved values.
-    ...(isSaved ? [] : requiredNames(plan, redact || isLoadTest)),
+    ...requiredNames(plan, redact),
     ...(isLoadTest ? lockNames(plan) : []),
     ...more,
     ...(token ? [token.name] : []),

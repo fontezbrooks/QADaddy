@@ -152,7 +152,7 @@ Each recording is one test. Scripts you already have keep working as they are, w
 - **Secrets are found by the name of the field, not by its value.** A secret under a plain name (`key`, `pin`), in a URL path or inside an uploaded file is not redacted. Check the script before sharing it.
 - **No file uploads.** A multipart body is replayed as text, which breaks a binary file.
 - **The browser test can press in the wrong row** when the row holds no id that an answer returned. It was tried in Chromium only.
-- **It signs in only when the sign-in was recorded.** Otherwise the script reads a live session cookie from `QADADDY_COOKIE`.
+- **It signs in only when the sign-in was recorded.** Otherwise the script reads a live session cookie from `QADADDY_COOKIE`. Or sign in once with [`qadaddy sign-in`](../docs/command-line.md#sign-in-once): it saves the session in `.qadaddy/session.json`, `qadaddy run` sends its cookies as `QADADDY_COOKIE`, and the Playwright test and the clicks test of `run` load it. The session runs out, and `generate` and `ci` do not use it.
 
 All the limits: [docs/limits.md](../docs/limits.md).
 

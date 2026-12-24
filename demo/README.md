@@ -354,6 +354,7 @@ curl -s -b "$JAR" -X POST "$BASE/api/rooms/$ROOM_ID/assets" -H "$JSON" -H "X-CSR
 - `tests/locators.spec.ts`: the rules for finding an element again, checked with the real Playwright on small pages
 - `tests/browser.spec.ts`: records a chain on this site, and runs the browser test that the panel writes from it. `tests/browser-sites.spec.ts` and `tests/timing.spec.ts` do so on small sites
 - `tests/browser-rows.spec.ts`, `tests/browser-names.spec.ts`: the same on small pages with rows, and with calls of one name
+- `tests/browser-form-sign-in.spec.ts`: the same on a small site whose sign-in form reloads the page: the test checks the form's page loads, and fails at the step when one answers another status or does not come
 - `tests/browser-project.ts`: the Playwright project that these run the test in
 - `tests/panel-page.ts`: the Chromium and the small server that these use
 - `tests/replay.spec.ts`, `tests/replay-keys.spec.ts`: runs the scripts generated from the recorded fixtures against this site

@@ -330,6 +330,37 @@ test("a page that BASE_URL moves keeps its fragment, the route of a site that ro
   assert.equal(ran.opened, "http://127.0.0.1:4100/#/login");
 });
 
+// A test system can be mounted under a path. The scripts send to BASE_URL followed by the recorded path, so sign-in opens the same place.
+const MOUNTED = opensAt(
+  "https://recorded.example/sign-in?x=1",
+  "https://recorded.example"
+);
+for (const [base, page] of [
+  ["https://staging.example/app", "https://staging.example/app/sign-in?x=1"],
+  ["https://staging.example/app/", "https://staging.example/app/sign-in?x=1"],
+  ["https://staging.example", "https://staging.example/sign-in?x=1"],
+  ["https://staging.example/", "https://staging.example/sign-in?x=1"],
+] as const) {
+  test(`BASE_URL=${base} opens ${page}`, async () => {
+    const ran = await signIn(MOUNTED, { env: { BASE_URL: base } });
+
+    assert.equal(ran.code, 0, ran.stderr);
+    assert.equal(ran.opened, page);
+  });
+}
+
+test("sign-in and the script both put the recorded path after the whole BASE_URL", async () => {
+  const ran = await signIn(MOUNTED, {
+    env: { BASE_URL: "https://staging.example/app" },
+  });
+  const script = await cli(["generate", path.join(ran.folder, FILE)], {
+    cwd: ran.folder,
+  });
+
+  assert.equal(ran.opened, "https://staging.example/app/sign-in?x=1");
+  assert.match(script.stdout, /`\$\{BASE_URL\}\/api\/rooms`/u);
+});
+
 test("sign-in shows the first page without the user name and password that its address holds", async () => {
   const page = "http://made-up-user:made-up-secret-9@localhost:3000/sign-in";
   const ran = await signIn(opensAt(page), {

@@ -27,6 +27,8 @@ export interface Chromium {
   launch: (options?: { headless: boolean }) => Promise<Browser>;
 }
 
+const ENDING_SLASHES = /\/+$/u;
+
 const QUIT =
   "The browser was quit before its window was closed, so nothing was saved. Close the window, not the browser.";
 
@@ -48,8 +50,11 @@ export const firstPage = (
   const url = new URL(page);
   const base = addresses.find(({ origin }) => origin === url.origin);
   const moved = base === undefined ? undefined : env[base.name];
+  // BASE_URL and then the recorded path, as the scripts join them, so a base under a path keeps it. Its own slash at the end is dropped.
   return moved
-    ? new URL(`${url.pathname}${url.search}${url.hash}`, moved).href
+    ? new URL(
+        `${moved.replace(ENDING_SLASHES, "")}${url.pathname}${url.search}${url.hash}`
+      ).href
     : url.href;
 };
 

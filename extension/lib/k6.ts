@@ -330,7 +330,7 @@ const USER = [
 /**
  * A load test for k6. `typed` are the typed values: a ticked one gets an ending that is new in each round. `cleanUp` are the indexes of the
  * steps that run as clean-up, see clean-up.ts. With `redact` (the default) the values of secrets are left out and read from the variables of the
- * other scripts. The panel keeps them, as in its other scripts; the command line leaves them out.
+ * other scripts. The panel and the command line keep them for a file that holds them, as in their other scripts.
  */
 export const generateK6 = (
   steps: Step[],

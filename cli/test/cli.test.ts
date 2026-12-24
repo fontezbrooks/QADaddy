@@ -69,7 +69,7 @@ test("generate follows the choices in the file: the origins, the unticked links 
   assert.notEqual(stdout, scriptOf(all, "playwright"));
 });
 
-test("a file that holds its secrets gives scripts without them", async () => {
+test("a file that holds its secrets gives scripts that hold them, as in the panel", async () => {
   const folder = makeProject();
   const file = write(folder, "kept.har.json", saved({}, { redact: false }));
   assert.match(
@@ -83,7 +83,7 @@ test("a file that holds its secrets gives scripts without them", async () => {
     });
 
     assert.equal(code, 0);
-    assert.doesNotMatch(stdout, /demo-password|session_token=/u);
+    assert.match(stdout, /demo-password/u, format);
   }
 });
 
@@ -268,16 +268,24 @@ test("run does not write over a file it did not make: it says so and starts noth
   }
 });
 
-test("a test made from a file that holds its secrets has none on disk", async () => {
-  const folder = makeProject();
-  write(folder, "kept.har.json", saved({}, { redact: false }));
-  await cli(["run", "kept.har.json"], { cwd: folder });
+test("a test made from a file that holds its secrets holds them as the panel's does, and one made from a cleaned file has none on disk", async () => {
+  for (const [text, isKept] of [
+    [saved({}, { redact: false }), true],
+    [saved(), false],
+  ] as const) {
+    const folder = makeProject();
+    write(folder, "a.har.json", text);
+    await cli(["run", "a.har.json"], {
+      cwd: folder,
+      env: { QADADDY_PASSWORD: "x" },
+    });
+    const files = readdirSync(path.join(folder, ".qadaddy")).map((name) =>
+      readFileSync(path.join(folder, ".qadaddy", name), "utf-8")
+    );
 
-  for (const name of readdirSync(path.join(folder, ".qadaddy"))) {
-    assert.doesNotMatch(
-      readFileSync(path.join(folder, ".qadaddy", name), "utf-8"),
-      /demo-password|session_token=/u,
-      name
+    assert.equal(
+      files.some((file) => file.includes("demo-password")),
+      isKept
     );
   }
 });

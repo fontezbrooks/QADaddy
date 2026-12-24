@@ -67,7 +67,7 @@ const countRecords = async (): Promise<number> => {
   return count;
 };
 
-/** Runs the load test of a session on the site, and gives how many records it left behind. */
+/** Runs the load test of a session on the site, and gives how many records it left behind. A file that holds the password needs no variable. */
 const load = async (options: Parameters<typeof recordSession>[2]) => {
   const recording = path.join(dir, "session.har.json");
   writeFileSync(recording, await recordSession(app.base, DEMO_USER, options));
@@ -81,7 +81,7 @@ const load = async (options: Parameters<typeof recordSession>[2]) => {
     run("k6", ["run", "--no-color", "--quiet", file], {
       env: {
         ...cleanEnv,
-        ...PASSWORD_ONLY,
+        ...(options?.isKept ? {} : PASSWORD_ONLY),
         QADADDY_LOAD_USERS: "3",
         QADADDY_LOAD_TIME: "3s",
         K6_NO_USAGE_REPORT: "true",
@@ -100,10 +100,10 @@ const load = async (options: Parameters<typeof recordSession>[2]) => {
 };
 
 test(
-  "each round makes its own records and deletes them, so the site has as many as before",
+  "each round signs in with the recorded password, makes its own records and deletes them, so the site has as many as before",
   { skip },
   async () => {
-    const { code, printed, rounds, left } = await load({});
+    const { code, printed, rounds, left } = await load({ isKept: true });
 
     assert.equal(code, 0, printed);
     assert.ok(rounds >= 3, printed);

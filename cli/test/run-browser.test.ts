@@ -173,7 +173,7 @@ test("run --browser names a value that is not set before it starts a browser, al
     assert.deepEqual([code, stdout], [2, ""]);
     assert.equal(
       stderr,
-      "qadaddy: Not set in the environment: QADADDY_PASSWORD. A recorded secret is never in a test.\n"
+      "qadaddy: Not set in the environment: QADADDY_PASSWORD. The test needs a value for each.\n"
     );
     assert.equal(
       existsSync(path.join(folder, "launched.txt")) ||

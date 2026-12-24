@@ -63,13 +63,18 @@ test("a mark without effect is named with the reason", async () => {
   assert.match(stderr, /Step 7, DELETE \/rooms\/\*, does not run as clean-up/u);
 });
 
-test("a file that holds its password gives a load test without it", async () => {
-  const text = saved({ entries: SHOP, untickedLinks: [] }, { redact: false });
-  assert.ok(text.includes(PASSWORD));
+test("a file that holds its password gives a load test with it as the default, as the panel does, and a cleaned file one without it", async () => {
+  const kept = saved({ entries: SHOP, untickedLinks: [] }, { redact: false });
+  const cleaned = saved({ entries: SHOP, untickedLinks: [] });
+  assert.ok(kept.includes(PASSWORD));
 
-  const { stdout } = await generate(text);
+  const [withIt, without] = await Promise.all([
+    generate(kept),
+    generate(cleaned),
+  ]);
 
-  assert.ok(!stdout.includes("marker-"));
+  assert.ok(withIt.stdout.includes(PASSWORD));
+  assert.ok(!without.stdout.includes("marker-"));
 });
 
 test("the help says what it is for and that qadaddy does not start it, and the message about an unknown format names it", async () => {

@@ -1,7 +1,7 @@
 // The panel has no "Redact secrets" switch: a script that it makes holds the session and the secrets that were recorded, and runs with no
 // file beside it. A recording opened from a cleaned file still makes scripts that ask for them. The collection, the mocks and the OpenAPI
-// draft hold no found secret, as before. The command line is not the panel: it leaves the secrets out (script-hashes.test.ts). All values
-// are made up.
+// draft hold no found secret, as before. The command line makes the same scripts (cli/test/recorded-values.test.ts). All values are made
+// up.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

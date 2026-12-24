@@ -120,9 +120,10 @@ const addressesOf = (recording: Recording): Address[] => {
     .map(({ name, origin }) => ({ name, origin }));
 };
 
-// { text, needed }: the script, and the variables it cannot do without. Secrets are read from the environment, also when the
-// file still holds them. A refusal test has more: its `calls`, its `notes` and what it needs a second account for, `second`.
-// `again` is the command line of a run, which the test then names in place of a file to save.
+// { text, needed }: the script, and the variables it cannot do without. As in the panel, a variable has the recorded value as its default,
+// and one that is set wins; a file that an older version cleaned has no value to give, so its script asks for each. A refusal test has
+// more: its `calls`, its `notes` and what it needs a second account for, `second`. `again` is the command line of a run, which the test
+// then names in place of a file to save.
 const scriptOf = (
   recording: Recording,
   format: Format,
@@ -133,7 +134,7 @@ const scriptOf = (
     const script =
       format === "browser"
         ? browserTest(recording, { again, ...extras })
-        : refusalTest(recording, { again });
+        : refusalTest(recording, { redact: recording.isCleaned, again });
     if (script.run === null) {
       throw new Error(script.text.replace("// ", "").trim());
     }
@@ -145,7 +146,7 @@ const scriptOf = (
   }
   return {
     text: GENERATORS[format](steps, activeLinks, {
-      redact: true,
+      redact: recording.isCleaned,
       skipFields: recording.skipFields,
       typed: tickedValues(recording),
       cleanUp: usedCleanUps(recording),
@@ -339,7 +340,7 @@ const checkVariables = (tests: Test[]): void => {
   );
   if (missing.length > 0) {
     throw new Error(
-      `Not set in the environment: ${missing.join(", ")}. A recorded secret is never in a test.`
+      `Not set in the environment: ${missing.join(", ")}. The test needs a value for each.`
     );
   }
 };

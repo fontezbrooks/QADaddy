@@ -174,8 +174,7 @@ for (const [what, text] of [
           },
         ],
         []
-      ),
-      false
+      )
     ),
   ],
 ] as const) {

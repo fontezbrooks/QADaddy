@@ -243,11 +243,11 @@ for (const [flags, variables] of KINDS) {
 const MARKER = "http://internal-system.test:4999";
 // The SHA-256 of what `run` wrote for this recording before its commands had BASE_URL (9b9fc86), made again for the prefix QADADDY_.
 const WRITTEN: Record<string, string> = {
-  run: "689b5af863efcb9f02d28b600784a32967b0d21eaa681634829e8267594bfc23",
+  run: "e42ffa9b4a0ed1bc86766ec7283ff082f3eeb28dd8d5f64c2138cbaf794c7b7e",
   "run --refusals":
-    "fa380c1da998f825f228fad1b4d95278efe6f925a75c6d2081a099bcc259b69c",
+    "8daa19975a5d0bda7600c4abcceda1163aa7f23df66f41c6a33e400aafb6c006",
   "run --browser":
-    "db95b7f2cd3120378c727b0b8677be5cec561577f527d229b50a2904e253c43a",
+    "58f005b3d9aee1a5592c6ae028add74f6b3d89c2dfcb005aa1a221f5c672522b",
 };
 const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
@@ -509,11 +509,11 @@ test(
 // its command for a new token now has the second user in it, see refusals.test.ts.
 const PRINTED = {
   playwright:
-    "5f861e6fe803a691201b94e24383d88cf34d774778dd24f2b087f16c5f2f59b8",
-  browser: "4d22f1ea60e6c5fc285f57482b4fd81bbaf355bc45f488882466a095075ead68",
+    "6706e800d488312c29bdc6684e61ca3d5e5ec6970b38c4e073cf8c3c23db39e9",
+  browser: "284d0f692967e225746bb3d9cbf6ee77ba395ae57dab95ea331b69dccb26d5e8",
   typescript:
-    "d6e761128fd04479e2a5756126d3858be525fe693fac2c31525e8b4472559c5c",
-  bash: "7b14d94bf5912ecca37897b84c2190c108cc327f7864fbd7cf00ddad2e91acfa",
+    "34f35210410c6ebb835fe02afc4a324525cc7793f32a16551eaf4355045d5f2e",
+  bash: "31071c83316ca3041e51db7147f7e8ed8de2acdeed1a4e39d24e0c4136b62b37",
 };
 
 for (const [format, hash] of Object.entries(PRINTED)) {
@@ -533,7 +533,7 @@ for (const [format, hash] of Object.entries(PRINTED)) {
 // `generate` knows of no run. The refusal test is as 9b9fc86 printed it.
 for (const [format, hash] of Object.entries({
   ...PRINTED,
-  refusals: "42247fb2476ac1b2c94ba9fa4f1a4950a385eec29e3e70e20d93041a86a7b349",
+  refusals: "7baca0c2b55fd63490453612014ad0b4107420db2600343b3c4af2a222795010",
 })) {
   test(`generate --format ${format} prints the same as before, also with BASE_URL set`, async () => {
     const args = [CLI, "generate", "rooms.har.json", "--format", format];

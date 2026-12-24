@@ -29,6 +29,7 @@ import type { SecretAt } from "./plan.ts";
 import {
   REASON_ONLY,
   REFUSAL,
+  signInHelper,
   around,
   expiryHelper,
   needsBytes,
@@ -718,6 +719,7 @@ export const generateRefusalTest = (
     ...HELPERS,
     ...(hasOthers ? SECOND_HELPERS.slice(1) : []),
     ...tsMissing(plan, redact),
+    ...signInHelper(plan),
     ...REFUSAL,
     ...(plan.expiring.length > 0
       ? expiryHelper("refusals", plan, redact, options)

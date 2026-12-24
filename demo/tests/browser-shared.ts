@@ -29,6 +29,8 @@ export interface Chain {
   list: clicksPage.ListedActions;
   run: string;
   note: string;
+  /** The line above the script that names the step that signs in. */
+  signIn: string;
   hint: string;
   hasSkipFields: boolean;
 }

@@ -81,6 +81,7 @@ const PACKED = [
     "cli/workflow",
     "extension/lib/types",
     "extension/lib/plan",
+    "extension/lib/sign-in",
     "extension/lib/headers",
     "extension/lib/k6",
     "extension/lib/left-behind",

@@ -21,6 +21,7 @@ import {
   saved,
   clicked,
   browserTextOf,
+  signsIn,
 } from "./tool.ts";
 
 const POLL_MS = 50;
@@ -40,7 +41,9 @@ for (const fixture of readdirSync(FIXTURES)) {
     ] satisfies [string[], string][]) {
       const { code, stdout, stderr } = await cli(["generate", file, ...args]);
 
-      assert.deepEqual([code, stderr], [0, ""], format);
+      // The demo's recordings start at its sign-in; the clock room has none.
+      const said = fixture.startsWith("demo-") ? signsIn(file, false) : "";
+      assert.deepEqual([code, stderr], [0, said], format);
       assert.equal(
         stdout,
         scriptOf(readFileSync(file, "utf-8"), format),
@@ -108,7 +111,11 @@ test("generate --format browser prints the browser test that the panel shows: wi
       { cwd: folder }
     );
 
-    assert.deepEqual([code, stderr], [0, ""], name);
+    assert.deepEqual(
+      [code, stderr],
+      [0, signsIn(name, name === "cleaned.har.json")],
+      name
+    );
     assert.equal(stdout, browserTextOf(text), name);
     assert.match(stdout, /test\('repeats the recorded clicks'/u);
     assert.doesNotMatch(stdout, /session_token=/u, name);

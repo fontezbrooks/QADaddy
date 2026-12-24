@@ -33,6 +33,7 @@ import {
 import { recordsOf } from "./left-behind.ts";
 import { neededText, neededValues, title } from "./playwright.ts";
 import { LOAD_HOST, LOCAL_HOSTS, calledBases } from "./run-command.ts";
+import { refusedAdvice, refusedSignIn } from "./sign-in.ts";
 import type { Link, Plan, PlannedStep, Step, TypedValue } from "./types.ts";
 
 // How long k6 waits for one answer, and for the last round of a test without a clean-up, which is also its own standard.
@@ -123,9 +124,10 @@ const jarOf = (jar: string | null): string =>
 /** What call() gets in front of the request. Without a jar of its own, a call starts with an empty one. */
 const countedAs = (
   step: Exclude<PlannedStep, { leftOut: string }>,
-  name: string
+  name: string,
+  plan?: Plan
 ): string =>
-  `{ name: ${JSON.stringify(name)}, recorded: ${step.status}, jar: ${jarOf(step.jar)} }`;
+  `{ name: ${JSON.stringify(name)}, recorded: ${step.status}, jar: ${jarOf(step.jar)}${step.name === plan?.signIn?.name ? ", signIn: true" : ""} }`;
 
 const asText = (expression: string): string => `String(${expression})`;
 
@@ -148,7 +150,7 @@ const stepLines = (
   );
   const isSeen = cleaning.keptAt(index).some(({ value }) => value.isMade);
   const args = [
-    countedAs(step, name),
+    countedAs(step, name, plan),
     JSON.stringify(step.method),
     tsUrl(step, plan),
     tsHeaders(step, plan, asText),
@@ -252,12 +254,46 @@ const options = (
   ];
 };
 
+// What call() does when the server refuses the step that signs in: it says why, with the variable of the password and never a value.
+const refusedLines = ({ signIn }: Plan): string[] =>
+  signIn === null
+    ? []
+    : [
+        "  if (signIn && (status === 401 || status === 403)) {",
+        "    check(null, { [name]: () => false });",
+        `    throw new Error(\`${refusedSignIn(signIn.number)} \${status}. \` + ${JSON.stringify(refusedAdvice(signIn.passwords))});`,
+        "  }",
+      ];
+
+const callLines = (plan: Plan): string[] => {
+  const isSignIn = plan.signIn !== null;
+  const lines = CALL.flatMap((line) => {
+    if (line === CALL_TYPE) {
+      return [
+        isSignIn ? CALL_TYPE.replace(" };", "; signIn?: boolean };") : line,
+      ];
+    }
+    if (line === CALL_HEAD) {
+      return [isSignIn ? CALL_HEAD.replace("jar }", "jar, signIn }") : line];
+    }
+    return line === CALL_CHECK ? [...refusedLines(plan), line] : [line];
+  });
+  return lines;
+};
+
+const CALL_TYPE =
+  "type Counted = { name: string; recorded: number; jar: any };";
+const CALL_HEAD =
+  "async function call({ name, recorded, jar }: Counted, method: string, url: string, headers: Record<string, string>, body: unknown, seen = { status: 0 }): Promise<any> {";
+const CALL_CHECK =
+  "  if (status === 0 || (status !== recorded && (status < 200 || status > 299))) {";
+
 const CALL = [
-  "type Counted = { name: string; recorded: number; jar: any };",
+  CALL_TYPE,
   "",
   "// Sends one request and returns the parsed answer. It passes with a success or with the recorded status, and throws otherwise, so the round ends there.",
   "// A redirect is not followed: its target is the next step. No message holds the address or the answer: both can hold a secret.",
-  "async function call({ name, recorded, jar }: Counted, method: string, url: string, headers: Record<string, string>, body: unknown, seen = { status: 0 }): Promise<any> {",
+  CALL_HEAD,
   "  const payload = body === undefined || typeof body === 'string' ? body : JSON.stringify(body);",
   "  const responseCallback = http.expectedStatuses({ min: 200, max: 299 }, recorded);",
   "  let response: any;",
@@ -271,7 +307,7 @@ const CALL = [
   "  }",
   "  const status = response?.status ?? 0;",
   "  seen.status = status;",
-  "  if (status === 0 || (status !== recorded && (status < 200 || status > 299))) {",
+  CALL_CHECK,
   "    check(null, { [name]: () => false });",
   `    throw new Error(\`Step \${name}: got \${status || \`no answer\${reason}\`}.\`);`,
   "  }",
@@ -378,7 +414,7 @@ export const generateK6 = (
     ...lock(plan),
     ...SETTINGS,
     ...options(names, cleaning, plan),
-    ...CALL,
+    ...callLines(plan),
     ...(cleans ? [...keptHelpers(cleaning, UNUSABLE), ...REMOVE] : []),
     "// One round of one user: the recorded chain. Nothing in it is shared with another round or another user.",
     "async function round(): Promise<void> {",

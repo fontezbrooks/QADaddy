@@ -28,7 +28,7 @@ const GENERATORS = {
 };
 const recorded = recordOf(read("./script-hashes.json"), "the recorded hashes");
 const BROWSER_HASH =
-  "41e1672b567a42a413316082a3867a41db427d890304aa3d53a234d9ca25ce03";
+  "1fb2f620a3f87927e2db47abed6b783eeb12c97604fee4b966f43b575ae5c70f";
 
 /** { typescript: { redacted, kept }, bash: { redacted, kept }, playwright: { redacted, kept } } for one recording, every address kept. */
 const hashesOf = (fixture: string) => {

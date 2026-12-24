@@ -16,6 +16,7 @@ import type { CleanUpPlan, PlannedCleanUp } from "./clean-up-plan.ts";
 import {
   EMPTY,
   buildPlan,
+  escapeTemplate,
   inComment,
   intro,
   jsAccess,
@@ -38,6 +39,7 @@ import {
 } from "./codegen.ts";
 import { expected, isObject, parseJson } from "./correlate.ts";
 import { FIELD_CHANGES, responseShapes } from "./fields.ts";
+import { refusedAdvice, refusedSignIn } from "./sign-in.ts";
 import type {
   CommandOptions,
   Link,
@@ -119,6 +121,7 @@ export const statusCheck = (step: SentStep, plan: Plan): string => {
     step.headers.some(({ secret }) => secret === name)
   );
   const message = [
+    ...(step.name === plan.signIn?.name ? ["refusedSignIn(response)"] : []),
     "await refusal(response)",
     ...tokens.map(
       ({ name }) => `expiredToken(response, ${JSON.stringify(name)}, ${name})`
@@ -300,6 +303,19 @@ export const expiryHelper = (
   "}",
 ];
 
+/** The helper that says why the sign-in failed when the server refused it: the step, the status and the variable of the password, never a value. */
+export const signInHelper = ({ signIn }: Plan): string[] =>
+  signIn === null
+    ? []
+    : [
+        "// Says why the sign-in failed when the server refused it. Empty when it did not.",
+        "function refusedSignIn(response: { status(): number }): string {",
+        "  if (![401, 403].includes(response.status())) return '';",
+        `  return \`${refusedSignIn(signIn.number)} \${response.status()}. ${escapeTemplate(refusedAdvice(signIn.passwords))}\\n\`;`,
+        "}",
+        "",
+      ];
+
 export const REFUSAL = [
   "// What the server answered to a request it refused. Empty for a success: that answer can hold a token.",
   "async function refusal(response: APIResponse): Promise<string> {",
@@ -400,6 +416,7 @@ export const generatePlaywright = (
     ...missing,
     ...(cleans ? testHelpers(cleaning) : []),
     ...(shapes.some((shape) => shape !== null) ? FIELD_CHANGES : []),
+    ...signInHelper(plan),
     ...REFUSAL,
     ...(plan.expiring.length > 0
       ? expiryHelper("playwright", plan, redact, { again })

@@ -68,7 +68,7 @@ test("a secret-named form field becomes a URL-encoded environment variable in bo
   );
   assert.ok(
     ts.includes(
-      `await call("POST", \`\${BASE_URL}/login\`, { "Content-Type": "${FORM}" }, \`grant_type=password&username=sam%40example.com&password=\${encodeURIComponent(QADADDY_PASSWORD)}&scope=read\`);`
+      `await call("POST", \`\${BASE_URL}/login\`, { "Content-Type": "${FORM}" }, \`grant_type=password&username=sam%40example.com&password=\${encodeURIComponent(QADADDY_PASSWORD)}&scope=read\`).catch(refusedSignIn);`
     )
   );
   assert.ok(ts.includes("QADADDY_PASSWORD='...' node chain.mts"));

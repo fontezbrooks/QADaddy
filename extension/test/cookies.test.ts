@@ -202,7 +202,7 @@ test("a chain that starts with a sign-in uses a cookie jar and never asks for QA
     );
     assert.ok(
       bash.includes(
-        `R1=$(call -X POST "\${BASE_URL}/api/auth/sign-in/email" \\\n  -b "$JAR" -c "$JAR" \\\n  -H 'Content-Type: application/json' \\\n  -H "Origin: \${BASE_URL}" \\\n  --data-raw "$BODY")`
+        `R1=$(sign_in -X POST "\${BASE_URL}/api/auth/sign-in/email" \\\n  -b "$JAR" -c "$JAR" \\\n  -H 'Content-Type: application/json' \\\n  -H "Origin: \${BASE_URL}" \\\n  --data-raw "$BODY")`
       )
     );
     assert.ok(
@@ -311,7 +311,7 @@ test("each origin has its own jar or its own QADADDY_COOKIE variable: a cookie n
 
   assert.ok(
     bash.includes(
-      `R1=$(call -X POST "\${BASE_URL}/login" \\\n  -b "$JAR" -c "$JAR")`
+      `R1=$(sign_in -X POST "\${BASE_URL}/login" \\\n  -b "$JAR" -c "$JAR")`
     )
   );
   assert.ok(
@@ -399,7 +399,7 @@ test("the panel note appears only when the script will need QADADDY_COOKIE", () 
   assert.equal(cookieNote([]), "");
   assert.match(
     cookieNote(loadDemoSteps().filter((candidate) => !isSignIn(candidate))),
-    /No sign-in call was recorded.*sends the session cookie that the browser had, as QADADDY_COOKIE\.$/u
+    /No sign-in call was recorded.*sends the session cookie that the browser had, as QADADDY_COOKIE\. That cookie runs out: record again from the sign-in page\.$/u
   );
 });
 

@@ -88,6 +88,14 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
 
   The formats are `playwright`, `typescript`, `bash`, `browser`, `refusals`, `k6`, `mocks`, `openapi` and `postman`. `k6` is a [load test](outputs.md#as-a-load-test), for a test system only. `qadaddy run` does not start it: k6 does, with `k6 run load.ts`. `mocks` is no script but a file of recorded answers, for [page tests of your own](outputs.md#as-mocks-for-a-page-test). What cannot be in it is named on stderr, and a recording in which no call can be answered ends with 2. `openapi` is a [draft of the description of the API](outputs.md#as-a-draft-of-an-openapi-file), and the only format that takes several recordings. What it leaves out, and each part of a path that is in doubt, is named on stderr. When no call can be described, it ends with 2. `postman` is a [collection for Postman and Bruno](outputs.md#as-a-collection-for-postman-and-bruno). The variables that need a value and what is not in it are named on stderr. When no call can be sent, or one needs a value that nothing gives, it ends with 2.
 
+  For the scripts and tests, `generate` also names the call that signs in on stderr, in the words of the panel. stdout holds only the script:
+
+  ```text
+  qadaddy: recordings/rooms.har.json: Step 1 signs in: POST /api/auth/sign-in/email. Each run signs in again with the recorded user name and password.
+  ```
+
+  A recording without a sign-in, whose script sends the cookie that the browser had, gets the panel's note on that cookie there instead, which ends with `That cookie runs out: record again from the sign-in page.` The browser test keeps its cookies in the browser and gets no such note. `run` prints neither line: what it prints stays as it was.
+
 `run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. Only the pictures of `--visual` and the known problems of `--accessibility` lie next to the recording. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
 
 ## How the pages look

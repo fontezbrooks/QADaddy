@@ -28,6 +28,7 @@ import {
   shellQuote,
   shellWord,
 } from "./shell.ts";
+import { refusedAdvice, refusedSignIn } from "./sign-in.ts";
 import type {
   Json,
   JsonPath,
@@ -209,7 +210,7 @@ const bashStep = (
     `echo ${shellQuote(`${index + 1}. ${label(step, plan)}`)} >&2`,
     ...step.notSent.map((line) => `# ${inComment(line)}`),
     ...setup,
-    `R${index + 1}=$(call ${args.join(" \\\n  ")})`,
+    `R${index + 1}=$(${step.name === plan.signIn?.name ? "sign_in" : "call"} ${args.join(" \\\n  ")})`,
     ...keeps,
     ...extracted.map(
       (ref) =>
@@ -250,6 +251,26 @@ const bashExpiringCall = (
   '  if [[ -n $at ]]; then echo "The token in $1 expired at $at. $3" >&2; fi',
   "}",
 ];
+
+// `call` for the step that signs in: it needs the status, so curl writes that on a last line. A refusal is told in words: the step, the
+// status and the variable of the password, never a value.
+const bashSignIn = ({ signIn }: Plan, head: string): string[] =>
+  signIn === null
+    ? []
+    : [
+        "",
+        "# Sends the sign-in as call does. When the server refuses it, says why before the script stops.",
+        "sign_in() {",
+        "  local out status",
+        `  out=$(curl -sS ${head}--fail-with-body -w '\\n%{http_code}' "$@") || {`,
+        `    status=\${out##*$'\\n'}`,
+        `    echo "Request failed: \${out%$'\\n'*}" >&2`,
+        `    if [[ $status == 401 || $status == 403 ]]; then echo "${refusedSignIn(signIn.number)} $status. "${shellQuote(refusedAdvice(signIn.passwords))} >&2; fi`,
+        "    exit 1",
+        "  }",
+        `  printf '%s\\n' "\${out%$'\\n'*}"`,
+        "}",
+      ];
 
 // od and /dev/urandom are on every Mac and every Linux, and uuidgen is not.
 const bashNewValues = (plan: Plan): string[] => [
@@ -347,6 +368,7 @@ export const generateBash = (
           "  printf '%s\\n' \"$out\"",
           "}",
         ]),
+    ...bashSignIn(plan, head),
     ...(plan.needsUrlencode
       ? [
           "",

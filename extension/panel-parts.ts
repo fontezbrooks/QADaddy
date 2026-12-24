@@ -65,6 +65,7 @@ export const ui = {
   links: box("links"),
   unlinked: box("unlinked"),
   note: box("note"),
+  signIn: box("sign-in"),
   typed: box("typed"),
   typedNote: box("typed-note"),
   outputNote: box("output-note"),

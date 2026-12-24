@@ -19,8 +19,9 @@ import { parseArgs } from "node:util";
 
 import type { Accessibility } from "../extension/lib/browser-accessibility.ts";
 import type { BrowserTest } from "../extension/lib/browser-test.ts";
-import { buildPlan } from "../extension/lib/codegen.ts";
+import { buildPlan, cookieNote } from "../extension/lib/codegen.ts";
 import { expected } from "../extension/lib/correlate.ts";
+import { signInNote } from "../extension/lib/plan.ts";
 import {
   GENERATORS,
   browserTest,
@@ -187,6 +188,25 @@ const sayCleanUp = (
   sayLines(notes.map((note) => `${file}: ${note}`));
 };
 
+/**
+ * Says on stderr which step signs in, in the words of the panel. For a script that sends the cookie the browser had, also the panel's
+ * note on it. The browser test keeps its cookies in the browser, so that note is not about it.
+ */
+const saySignIn = (
+  file: string,
+  recording: Recording,
+  format: Format
+): void => {
+  const { steps, activeLinks } = chainOf(recording);
+  const notes = [
+    signInNote(steps, activeLinks, recording.isCleaned),
+    format === "browser" ? "" : cookieNote(steps),
+  ];
+  sayLines(
+    notes.filter((note) => note !== "").map((note) => `${file}: ${note}`)
+  );
+};
+
 /** Throws when something is asked for that needs a page, together with a test that opens none. */
 const checkExtras = (
   { visual, accessibility }: { visual: boolean; accessibility: boolean },
@@ -249,6 +269,7 @@ const generate = (args: string[]): void => {
     isVisual: values.visual,
     accessibility: values.accessibility ? {} : undefined,
   });
+  saySignIn(file, recording, format);
   sayCleanUp(file, recording, format);
   process.stdout.write(text);
 };

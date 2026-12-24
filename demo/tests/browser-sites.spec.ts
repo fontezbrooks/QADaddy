@@ -171,6 +171,7 @@ const recordChain = (): Promise<Chain> =>
           list: await list(),
           run: await shownText(panel.locator("#run")),
           note: await shownText(panel.locator("#note")),
+          signIn: await shownText(panel.locator("#sign-in")),
           hint: await shownText(panel.locator("#output-note")),
           hasSkipFields: await panel.locator("#skip-fields").isVisible(),
         };

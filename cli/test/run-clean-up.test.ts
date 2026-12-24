@@ -16,7 +16,7 @@ import {
   there,
 } from "../../extension/test/helpers.ts";
 import { call } from "../../extension/test/unique-shared.ts";
-import { clicked, cli, makeProject, saved, write } from "./tool.ts";
+import { clicked, cli, makeProject, saved, signsIn, write } from "./tool.ts";
 
 const FILE = "room.har.json";
 const FORMATS = ["playwright", "typescript", "bash", "k6"];
@@ -109,13 +109,13 @@ for (const [format, name] of [
     const marked = await generated([key]);
 
     assert.equal(marked.stdout, plain.stdout);
-    assert.equal(plain.stderr, "");
+    assert.equal(plain.stderr, signsIn(FILE));
     assert.equal(
       marked.stderr,
-      `qadaddy: room.har.json: The marks for clean-up do not count in the ${name} test. It deletes nothing after a failure.\n`
+      `${signsIn(FILE)}qadaddy: room.har.json: The marks for clean-up do not count in the ${name} test. It deletes nothing after a failure.\n`
     );
     const wrong = await generated(["0:DELETE", "x"]);
-    assert.equal(wrong.stderr, "");
+    assert.equal(wrong.stderr, signsIn(FILE));
   });
 }
 

@@ -318,6 +318,15 @@ export interface Plan {
   needsUrlencode: boolean;
   /** The variable for the ending that is new in each run, or "" when nothing is ticked. */
   ending: string;
+  /** The step that signs in, see sign-in.ts, or null when none does. */
+  signIn: PlannedSignIn | null;
+}
+/** The step that signs in: the `name` of its step, its `number`, the `rule` that found it, and the variables of the `passwords` it sends. */
+export interface PlannedSignIn {
+  name: string;
+  number: number;
+  rule: "password" | "cookie" | "token";
+  passwords: string[];
 }
 
 /** The scripts and tests that QADaddy writes. */

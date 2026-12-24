@@ -94,6 +94,10 @@ const SCHEME = /^[a-z][a-z\d+.-]*:/iu;
 const QUERY = /\?[\s\S]*$/u;
 const FILE_NAME = /[^/]*$/u;
 
+/** An address without its query. */
+export const withoutQuery = (address: string): string =>
+  address.replace(QUERY, "");
+
 /**
  * Where a form with `action` posts to from the page `page` (its path and query): the path and query of that address. The host is left
  * out, as a replay sends to its own base URL. A plain reading that each output's helper does the same way: no action is the page, a
@@ -145,7 +149,7 @@ const nearest = (among: Placed[], place: number): Placed | undefined => {
  */
 const chosenInputs = (
   forms: PageForm[],
-  page: string,
+  { page, pathOnly }: FoundForms,
   { place, action, names }: FormFinder
 ): Record<string, string> | undefined => {
   const placed = forms.slice(1).map((form, index) => ({ at: index + 1, form }));
@@ -155,9 +159,11 @@ const chosenInputs = (
       : among.filter(({ form }) =>
           names.every((name) => Object.hasOwn(form.inputs, name))
         );
-  const byAddress = placed.filter(
-    ({ form }) => addressOf(form.action, page) === action
-  );
+  const addressOfForm = (form: PageForm): string => {
+    const address = addressOf(form.action, page);
+    return pathOnly === true ? withoutQuery(address) : address;
+  };
+  const byAddress = placed.filter(({ form }) => addressOfForm(form) === action);
   const byNames = named(byAddress.length > 0 ? byAddress : placed);
   return nearest(byNames.length > 0 ? byNames : byAddress, place)?.form.inputs;
 };
@@ -173,8 +179,9 @@ export const pageInputs = (html: string | null): Record<string, string>[] =>
  */
 export const foundInputs = (
   html: string | null,
-  { page, forms: finders }: FoundForms
+  found: FoundForms
 ): (Record<string, string> | undefined)[] => {
+  const { forms: finders } = found;
   const forms = pageForms(html);
   const length = Math.max(
     forms.length,
@@ -183,7 +190,7 @@ export const foundInputs = (
   return Array.from({ length }, (_, place) => {
     const finder = finders.find((one) => one.place === place);
     return (
-      (finder && chosenInputs(forms, page, finder)) ?? forms[place]?.inputs
+      (finder && chosenInputs(forms, found, finder)) ?? forms[place]?.inputs
     );
   });
 };
@@ -202,7 +209,7 @@ export const inputsOfHelper = (isTyped: boolean): string[] => {
     "// The fields of each form of a page by name, read as QADaddy read the recorded page: the first input of each name in a form wins.",
     "// With `found`, a form that a later step reads is found by the address it posts to, else by the names of the fields that were sent,",
     "// else by its recorded place; of several, the one nearest that place. A recorded place past the forms of the page is tried too.",
-    `function inputsOf(html${typed(": unknown")}, found${typed(`?: { page: string; forms: ${FINDER}[] }`)})${typed(": Record<string, string>[]")} {`,
+    `function inputsOf(html${typed(": unknown")}, found${typed(`?: { page: string; pathOnly?: true; forms: ${FINDER}[] }`)})${typed(": Record<string, string>[]")} {`,
     `  const named${typed(": Record<string, string>")} = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };`,
     `  const decoded = (text${typed(": string")}) => text.replace(/&(?:#(\\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/giu, (whole${typed(": string")}, decimal${typed("?: string")}, hex${typed("?: string")}, name${typed("?: string")}) => {`,
     "    if (name !== undefined) return named[name.toLowerCase()] ?? whole;",
@@ -239,7 +246,9 @@ export const inputsOfHelper = (isTyped: boolean): string[] => {
     `  const hasAll = (inputs${typed(": Record<string, string>")}, names${typed(": string[]")}) => names.length > 0 && names.every((name) => Object.prototype.hasOwnProperty.call(inputs, name));`,
     `  const chosen = ({ place, action, names }${typed(`: ${FINDER}`)}, page${typed(": string")}) => {`,
     "    const placed = forms.slice(1);",
-    "    const byAddress = placed.filter((form) => address(form.action, page) === action);",
+    "    // Without the secrets, the recorded addresses hold no query, so neither does the one of a live form.",
+    `    const addressOfForm = (form${typed(": (typeof forms)[number]")}) => found?.pathOnly === true ? address(form.action, page).replace(/\\?[\\s\\S]*$/u, '') : address(form.action, page);`,
+    "    const byAddress = placed.filter((form) => addressOfForm(form) === action);",
     "    const byNames = (byAddress.length > 0 ? byAddress : placed).filter((form) => hasAll(form.inputs, names));",
     `    let best${typed(": (typeof forms)[number] | undefined")};`,
     "    for (const form of byNames.length > 0 ? byNames : byAddress) {",
@@ -282,7 +291,7 @@ export const INPUTS_OF_BASH = [
   "    # Of the forms in the list, the one nearest $place: the later one when two are as near.",
   "    def nearest($place): reduce .[] as $next (null; if . == null or distance($next.at; $place) <= distance(.at; $place) then $next else . end);",
   "    def chosen($forms; $page): .place as $place | .action as $action | .names as $names | $forms[1:] as $placed",
-  "      | [$placed[] | select((.action | address($page)) == $action)] as $by_address",
+  '      | [$placed[] | select((.action | address($page) | if $found.pathOnly == true then sub("\\\\?[\\\\s\\\\S]*\\\\z"; "") else . end) == $action)] as $by_address',
   "      | [(if ($by_address | length) > 0 then $by_address else $placed end)[] | select(($names | length) > 0 and (.inputs as $i | all($names[]; . as $n | $i | has($n))))] as $by_names",
   "      | (if ($by_names | length) > 0 then $by_names else $by_address end) | nearest($place) | if . == null then null else .inputs end;",
   String.raw`    [splits("<form\\b"; "i")] | to_entries | map(.key as $at | .value as $form | {at: $at, action: (if $at == 0 then null else $form | capture("\\A(?<head>[^>]*)").head | attribute("action") | if . == null then null else decoded end end), inputs: ($form | reduce scan("<input\\b[^>]*>"; "i") as $tag ({}; ($tag | attribute("name")) as $name | if $name == null then . else ($name | decoded) as $key | if has($key) then . else . + {($key): ($tag | attribute("value") // "" | decoded)} end end))}) as $forms`,

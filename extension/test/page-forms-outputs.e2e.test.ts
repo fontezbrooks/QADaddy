@@ -307,6 +307,7 @@ test("with the secrets left out, the plan finds the form by the path of its page
 
   assert.deepEqual(buildPlan(steps, activeLinks, true).steps[0]?.forms, {
     page: "/login",
+    pathOnly: true,
     forms: [{ place: 2, action: "/login", names: ["form_token", "password"] }],
   });
 });
@@ -326,6 +327,7 @@ test("with the secrets left out, the plan finds a form with a secret in its own 
 
   assert.deepEqual(buildPlan(steps, activeLinks, true).steps[0]?.forms, {
     page: "/login",
+    pathOnly: true,
     forms: [
       { place: 2, action: "/session", names: ["form_token", "password"] },
     ],

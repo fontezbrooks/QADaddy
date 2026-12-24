@@ -134,6 +134,8 @@ export interface FormFinder {
 /** The finders of the forms of a page load that later steps read, with the recorded path and query of the page (the path alone without the secrets). */
 export interface FoundForms {
   page: string;
+  /** Without the secrets: the page and each action hold no query, so the address of a live form is compared without its query too. */
+  pathOnly?: true;
   forms: FormFinder[];
 }
 /** A value that only the answer of a left-out step gave. */

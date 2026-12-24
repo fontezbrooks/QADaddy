@@ -151,6 +151,20 @@ export const FORM_CASES: FormCase[] = [
     token: "sign-in",
   },
   {
+    title:
+      "without the secrets, the query of a live address is not compared, so a form of the bare path does not win over the sign-in",
+    html: `${news(' action="/login"', "news")}${signIn(' action="/login?mode=sign-in"', "sign-in")}`,
+    found: { ...found(2, "/login"), pathOnly: true },
+    token: "sign-in",
+  },
+  {
+    title:
+      "without the secrets and without names, of the forms of the path, the one at the recorded place is taken",
+    html: `${news(' action="/login"', "news")}${signIn(' action="/login?mode=sign-in"', "sign-in")}`,
+    found: { ...found(2, "/login", "/login", []), pathOnly: true },
+    token: "sign-in",
+  },
+  {
     title: "a recorded place past the forms of the page has no form",
     html: news(' action="/news"', "news"),
     found: found(3, "/login", "/login", ["password"]),

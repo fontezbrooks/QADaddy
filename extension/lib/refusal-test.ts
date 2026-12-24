@@ -25,16 +25,19 @@ import {
   optionalAccess,
 } from "./codegen.ts";
 import { expected } from "./correlate.ts";
+import { inputsOfHelper } from "./page-inputs.ts";
 import type { SecretAt } from "./plan.ts";
 import {
   REASON_ONLY,
   REFUSAL,
   signInHelper,
   around,
+  bodyLine,
   expiryHelper,
   needsBytes,
   neededValues,
   notSentLines,
+  readsPage,
   requestCall,
   requestLines,
   statusCheck,
@@ -42,7 +45,7 @@ import {
   title,
   valueCheck,
 } from "./playwright.ts";
-import { HELPERS, SECOND_HELPERS } from "./refusal-helpers.ts";
+import { HELPERS, SECOND_HELPERS, withPages } from "./refusal-helpers.ts";
 import {
   DEFAULT_STATUSES,
   KINDS,
@@ -189,7 +192,7 @@ const callCode = (index: number, context: Context): string => {
   const { call } = context.refusals.calls.find(
     (one) => one.index === index
   ) ?? { call: itemAt(context.names, index) };
-  return `{ step: ${index + 1}, call: ${quote(call)}, isWrite: ${!isRead(step)}${isGraphql(step) ? ", isGraphql: true" : ""}${context.refusals.isAlsoBefore(index) ? ", isAlsoBefore: true" : ""} }`;
+  return `{ step: ${index + 1}, call: ${quote(call)}, isWrite: ${!isRead(step)}${isGraphql(step) ? ", isGraphql: true" : ""}${context.refusals.isAlsoBefore(index) ? ", isAlsoBefore: true" : ""}${step.isPageLoad ? ", isPage: true" : ""} }`;
 };
 
 const ONCE = ["...ONCE"];
@@ -396,7 +399,8 @@ const stepLines = (
   const attempts = refusals.calls.filter((call) => call.index === index);
   const needed = neededValues(index, plan);
   const isAnySuccess =
-    step.status < 200 || (step.status >= 300 && step.status < 400);
+    !step.isPageLoad &&
+    (step.status < 200 || (step.status >= 300 && step.status < 400));
   const [isRight, isWrong, wanted] = isAnySuccess
     ? ["response.ok()", "!response.ok()", "a success"]
     : [
@@ -433,10 +437,7 @@ const stepLines = (
         ]
       : []),
     ...(needed.length > 0
-      ? [
-          "const body = await response.json().catch(() => null);",
-          ...needed.map((value) => valueCheck(value)),
-        ]
+      ? [bodyLine(step), ...needed.map((value) => valueCheck(value))]
       : []),
     ...second.after,
     ...(needed.length > 0 ? ["return body;"] : []),
@@ -450,6 +451,21 @@ const stepLines = (
 };
 
 // ---------- the helpers of the test ----------
+
+const hasPages = (plan: Plan): boolean =>
+  plan.sent.some(({ isPageLoad }) => isPageLoad);
+
+// The helpers that report, and those of the second user when it does a step. A page load changes some of them, see withPages().
+const helperLines = (plan: Plan, hasOthers: boolean): string[] => {
+  const helpers = [...HELPERS, ...(hasOthers ? SECOND_HELPERS.slice(1) : [])];
+  return hasPages(plan) ? withPages(helpers) : helpers;
+};
+
+// inputsOf() reads the page of a page load, for the first user when a later step sends a field of it, and for the second user.
+const pageHelper = (plan: Plan, hasOthers: boolean): string[] =>
+  hasPages(plan) && (hasOthers || readsPage(plan))
+    ? [...inputsOfHelper(true), ""]
+    : [];
 
 const statusesCode = (statuses: Choices["statuses"]): string =>
   `const REFUSED = { ${KINDS.map(({ id, mark }) => `${quote(mark)}: [${(statuses[id] ?? DEFAULT_STATUSES[id]).join(", ")}]`).join(", ")} };`;
@@ -716,8 +732,7 @@ export const generateRefusalTest = (
         : []),
     ]),
     "});",
-    ...HELPERS,
-    ...(hasOthers ? SECOND_HELPERS.slice(1) : []),
+    ...helperLines(plan, hasOthers),
     ...tsMissing(plan, redact),
     ...signInHelper(plan),
     ...REFUSAL,
@@ -725,6 +740,7 @@ export const generateRefusalTest = (
       ? expiryHelper("refusals", plan, redact, options)
       : []),
     ...REASON_ONLY,
+    ...pageHelper(plan, hasOthers),
   ].join("\n");
   return {
     text,

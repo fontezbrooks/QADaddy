@@ -11,6 +11,7 @@ import {
 import type { CodeCall } from "./clean-up-code.ts";
 import { cleanUpIntro, planCleanUp } from "./clean-up-plan.ts";
 import type { CleanUpPlan, PlannedCleanUp } from "./clean-up-plan.ts";
+import { inputsOfHelper } from "./page-inputs.ts";
 import {
   EMPTY,
   ENDING_COMMENT,
@@ -280,7 +281,7 @@ const tsStep = (
   return [
     `  // ${index + 1}. ${inComment(label(step, plan))}`,
     ...step.notSent.map((line) => `  // ${inComment(line)}`),
-    `  const ${step.name} = await call(${args.join(", ")})${step.name === plan.signIn?.name ? ".catch(refusedSignIn)" : ""};`,
+    `  const ${step.name} = await ${step.isPageLoad ? "load" : "call"}(${args.join(", ")})${step.name === plan.signIn?.name ? ".catch(refusedSignIn)" : ""};`,
     ...scriptKeeps(cleaning, index, step.name),
   ];
 };
@@ -397,6 +398,30 @@ const tsExpiry = (plan: Plan, redact: boolean): string[] => [
   "",
 ];
 
+// A page load as the browser sent it, for a sign-in form that reloads the page: see tsStep. Only in a script that has one.
+const tsLoad = (plan: Plan, hasJars: boolean): string[] => [
+  "// Sends a page load as the browser did. Its redirect is its answer and is not followed: the browser asked for the next page itself.",
+  "// Returns the fields of the forms of the page, so that a later step sends what a form holds. Throws on an HTTP error so the chain stops there.",
+  "async function load(method: string, url: string, headers: Record<string, string>, body?: string): Promise<Record<string, string>> {",
+  ...(hasJars
+    ? [
+        "  const target = new URL(url);",
+        "  const cookie = cookiesFor(target);",
+        "  const response = await fetch(url, { method, headers: cookie === '' ? headers : { ...headers, Cookie: cookie }, body, redirect: 'manual' });",
+        "  keepCookies(target, response.headers.getSetCookie());",
+      ]
+    : [
+        "  const response = await fetch(url, { method, headers, body, redirect: 'manual' });",
+      ]),
+  "  const text = await response.text();",
+  `  if (response.status >= 400) throw Object.assign(new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : "url"}} failed with \${response.status}: \${text}\`), { status: response.status });`,
+  "  return inputsOf(text);",
+  "}",
+  "",
+  ...inputsOfHelper(true),
+  "",
+];
+
 // Turns the refusal of the step that signs in into words: the step, the status and the variable of the password, never a value.
 const tsSignIn = ({ signIn }: Plan): string[] =>
   signIn === null
@@ -486,6 +511,9 @@ export const generateTypeScript = (
     "  }",
     "}",
     "",
+    ...(plan.sent.some(({ isPageLoad }) => isPageLoad)
+      ? tsLoad(plan, jars.length > 0)
+      : []),
     ...tsSignIn(plan),
     ...(cleans ? scriptHelpers(cleaning) : []),
     "export async function runChain() {",

@@ -1,8 +1,14 @@
 // What the panel takes of Chrome's network: a finished call with its answer, and the calls the open page made before Start. Which of them
-// are kept is decided in lib/har.ts.
+// are kept is decided in lib/har.ts. Of the page loads it takes only a form sign-in, with the page load before it on its address.
 
 import { isObject } from "./lib/correlate.ts";
-import { isApiEntry, loadedBefore } from "./lib/har.ts";
+import {
+  isApiEntry,
+  isFormSignIn,
+  isPageLoad,
+  loadedBefore,
+  originOf,
+} from "./lib/har.ts";
 import type { Entry } from "./lib/types.ts";
 
 type Keep = (entry: Entry) => void;
@@ -15,28 +21,70 @@ export type Finished = Pick<
   getContent: (give: (text: string | null, encoding: string) => void) => void;
 };
 
-/** Hands `keep` the entry of a finished call of the API with its answer. Origins are applied when rendering, so the filter can change. */
+// The last page load of each address, with its HTML. It is handed over only with a form sign-in of that address, which may have sent a
+// value of it (a token in a hidden field, a cookie). lib/har.ts decides whether it becomes a step. One page per address is held.
+const lastPages = new Map<string, Entry>();
+
+const takePageLoad = (entry: Entry, keep: Keep): void => {
+  const origin = originOf(entry.request.url) ?? "";
+  if (entry.request.method.toUpperCase() === "GET") {
+    lastPages.set(origin, entry);
+    return;
+  }
+  if (!isFormSignIn(entry)) {
+    return;
+  }
+  const page = lastPages.get(origin);
+  lastPages.delete(origin);
+  if (page !== undefined) {
+    keep(page);
+  }
+  keep(entry);
+};
+
+const isWanted = (entry: unknown): entry is Entry => {
+  if (!isPageLoad(entry)) {
+    return isApiEntry(entry);
+  }
+  return entry.request.method.toUpperCase() === "GET" || isFormSignIn(entry);
+};
+
+const handOn = (entry: Entry, keep: Keep): void => {
+  if (isPageLoad(entry)) {
+    takePageLoad(entry, keep);
+  } else {
+    keep(entry);
+  }
+};
+
+/**
+ * Hands `keep` the entry of a finished call of the API with its answer, and a form sign-in with the page load before it. Origins are
+ * applied when rendering, so the filter can change.
+ */
 export const takeRequest = (request: Finished, keep: Keep): void => {
-  if (!isApiEntry(request)) {
+  if (!isWanted(request)) {
     return;
   }
   const { startedDateTime, time } = request;
   const _resourceType = request._resourceType ?? undefined;
   request.getContent((text, encoding) => {
-    keep({
-      _resourceType,
-      startedDateTime,
-      time,
-      request: request.request,
-      response: {
-        ...request.response,
-        content: {
-          ...request.response.content,
-          text: text ?? undefined,
-          encoding: encoding || undefined,
+    handOn(
+      {
+        _resourceType,
+        startedDateTime,
+        time,
+        request: request.request,
+        response: {
+          ...request.response,
+          content: {
+            ...request.response.content,
+            text: text ?? undefined,
+            encoding: encoding || undefined,
+          },
         },
       },
-    });
+      keep
+    );
   });
 };
 
@@ -50,6 +98,8 @@ export const takeEarlierCalls = (since: number, keep: Keep): void => {
     for (const entry of loadedBefore(log, since)) {
       if (canGiveAnswer(entry)) {
         takeRequest(entry, keep);
+      } else if (isPageLoad(entry)) {
+        takePageLoad(entry, keep);
       } else if (isApiEntry(entry)) {
         keep(entry);
       }

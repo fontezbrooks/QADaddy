@@ -110,6 +110,7 @@ const PACKED = [
     "extension/lib/browser-accessibility",
     "extension/lib/browser-code",
     "extension/lib/page-ends",
+    "extension/lib/page-inputs",
     "extension/lib/browser-calls",
     "extension/lib/plan-fields",
     "extension/lib/run-command",

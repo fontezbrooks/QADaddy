@@ -331,7 +331,13 @@ const itemsOf = (ready: Ready[], whole: Whole) => {
         start: at === 0 ? start : undefined,
       }),
       after: afterScript(
-        { status: step.status, wanted, newest, refused: refusedOf(step, plan) },
+        {
+          status: step.status,
+          wanted,
+          newest,
+          refused: refusedOf(step, plan),
+          ...(step.isPageLoad ? { isPage: true } : {}),
+        },
         next
       ),
     });

@@ -4,6 +4,7 @@ import { HEAD_OPTION, bashCleanUp, bashKeeps } from "./clean-up-bash.ts";
 import type { BashCall } from "./clean-up-bash.ts";
 import { cleanUpIntro, planCleanUp } from "./clean-up-plan.ts";
 import { expected } from "./correlate.ts";
+import { INPUTS_OF_BASH } from "./page-inputs.ts";
 import {
   EMPTY,
   ENDING_COMMENT,
@@ -211,6 +212,9 @@ const bashStep = (
     ...step.notSent.map((line) => `# ${inComment(line)}`),
     ...setup,
     `R${index + 1}=$(${step.name === plan.signIn?.name ? "sign_in" : "call"} ${args.join(" \\\n  ")})`,
+    ...(step.isPageLoad && extracted.length > 0
+      ? [`R${index + 1}=$(inputs_of <<<"$R${index + 1}")`]
+      : []),
     ...keeps,
     ...extracted.map(
       (ref) =>
@@ -375,6 +379,9 @@ export const generateBash = (
           "# Percent-encodes a value for use in a URL.",
           "urlencode() { jq -rn --arg v \"$1\" '$v|@uri'; }",
         ]
+      : []),
+    ...(refs.some(({ step }) => plan.steps[step]?.isPageLoad)
+      ? ["", ...INPUTS_OF_BASH]
       : []),
     ...(plan.newValues.length > 0 ? ["", ...bashNewValues(plan)] : []),
     ...(plan.ending === "" ? [] : ["", ...bashEnding(plan)]),

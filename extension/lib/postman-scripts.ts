@@ -6,6 +6,7 @@
 // - Only a script that throws holds a request back and can still say what comes next. In Postman that takes skipRequest().
 // - It runs no second script when no answer came. So the next request looks whether one is open.
 
+import { inputsOfHelper } from "./page-inputs.ts";
 import { variableOf } from "./postman-text.ts";
 import type { RequestText } from "./postman-text.ts";
 import type { NewValue } from "./types.ts";
@@ -190,6 +191,16 @@ const ANSWER = [
   '  return isText || (typeof value === "number" && Math.abs(value) <= Number.MAX_SAFE_INTEGER) ? String(value) : "";',
   "};",
 ];
+// The answer of a page load is a page, and what a later request sends of it is a field of its forms. Postman reads the text with
+// text(); Bruno has json() give the text of an answer that is no JSON.
+const PAGE_ANSWER = [
+  ...inputsOfHelper(false),
+  "let answer = null;",
+  'try { answer = inputsOf(typeof bru === "undefined" ? pm.response.text() : pm.response.json()); } catch (error) { answer = null; }',
+  ...ANSWER.slice(2),
+];
+const answerLines = (isPage: true | undefined): string[] =>
+  isPage ? PAGE_ANSWER : ANSWER;
 const statusTest = (title: string): string =>
   `pm.test(${json(title)}, () => { if (!isRight) { throw new Error("got " + (status || "no answer")); } });`;
 const IS_SUCCESS = "(status >= 200 && status < 300)";
@@ -207,6 +218,8 @@ export interface Expected {
   newest: Wanted[];
   /** For the request that signs in: the message when it is refused, before and after its status. Names, never a value. */
   refused?: { head: string; advice: string } | undefined;
+  /** A page load: its own status is the answer, as its redirect is not followed, and its answer is a page. */
+  isPage?: true;
 }
 
 /** A refused sign-in fails with its message and ends the run: no later request has a session. Last, so that no other next request wins. */
@@ -238,10 +251,11 @@ const finding = (wanted: Wanted[], next: string | null): string[] => [
 
 /** The script after a request of the chain. A redirect, a 304 and a call without an answer were recorded under other conditions, so there a success will do too. */
 export const afterScript = (
-  { status, wanted, newest, refused }: Expected,
+  { status, wanted, newest, refused, isPage }: Expected,
   next: string | null
 ): string[] => {
-  const canDiffer = status < 200 || (status >= 300 && status < 400);
+  const canDiffer =
+    !isPage && (status < 200 || (status >= 300 && status < 400));
   const isRecorded = `status === ${status}`;
   const title =
     status === 0
@@ -255,7 +269,7 @@ export const afterScript = (
     `const isRight = ${canDiffer ? condition : isRecorded};`,
     `if (status !== 0) { keep(${json(OPEN)}, ""); }`,
     statusTest(title),
-    ...(wanted.length + newest.length === 0 ? [] : ANSWER),
+    ...(wanted.length + newest.length === 0 ? [] : answerLines(isPage)),
     ...renewing(newest),
     ...(wanted.length === 0
       ? [`if (!isRight) { pm.execution.setNextRequest(${json(next)}); }`]

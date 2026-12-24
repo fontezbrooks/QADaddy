@@ -75,9 +75,14 @@ export interface CallOptions {
   method?: string;
   headers?: Record<string, unknown>;
   data?: unknown;
+  maxRedirects?: number;
 }
-/** What a test gets for a call: a response, or whatever a test of the stand-in makes. */
-export type Reply = (call: SentCall, index: number) => unknown;
+/** What a test gets for a call: a response, or whatever a test of the stand-in makes. `options` are the ones the test gave the call. */
+export type Reply = (
+  call: SentCall,
+  index: number,
+  options?: CallOptions
+) => unknown;
 
 let dir: string;
 
@@ -205,7 +210,7 @@ export const play = (
         }
       }
       sent.push(call);
-      const answered = await reply(call, sent.length - 1);
+      const answered = await reply(call, sent.length - 1, options);
       return answered;
     };
   const methods = ["get", "post", "put", "patch", "delete", "head"];

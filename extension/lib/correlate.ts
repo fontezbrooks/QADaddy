@@ -1,5 +1,6 @@
 // Pure: finds values in later requests that came from earlier responses.
 
+import { pageInputs } from "./page-inputs.ts";
 import type {
   Blocked,
   FormBody,
@@ -83,6 +84,12 @@ export const parseJson = (text: unknown): Json | undefined => {
     return undefined;
   }
 };
+
+/** What a later step can take a value from: the JSON of an answer, or the fields of the forms of a page load, by their names. */
+export const answerOf = (step: Step): Json | undefined =>
+  step.isPageLoad
+    ? pageInputs(step.responseBody)
+    : parseJson(step.responseBody);
 
 /** Every leaf of a JSON value with its path, e.g. [{ value: 'x', path: ['data', 0, 'id'] }]. */
 export const leaves = (
@@ -334,7 +341,7 @@ export const correlate = (
         unlinked.push(target);
       }
     }
-    for (const { value, path } of leaves(parseJson(step.responseBody))) {
+    for (const { value, path } of leaves(answerOf(step))) {
       if (isLinkable(value) && !firstSeen.has(String(value))) {
         firstSeen.set(String(value), {
           fromStep: index,

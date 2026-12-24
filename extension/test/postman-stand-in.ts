@@ -222,6 +222,11 @@ export const playCollection = async (
                       ? body
                       : parse(JSON.stringify(body));
                   },
+                  // Bruno turns text() into JSON.stringify(res.getBody()): the text of a page comes back in quotes.
+                  text: () =>
+                    typeof body === "string" && !isBruno
+                      ? body
+                      : JSON.stringify(body),
                 },
         },
         ...(isBruno

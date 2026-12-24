@@ -1,5 +1,6 @@
-// What the panel takes of Chrome's network (panel-network.ts), followed into the outputs. A page load or a form that the browser sends to
-// sign in is no call of the API: the panel does not take it, and the calls after it send the session that the browser had.
+// What the panel takes of Chrome's network (panel-network.ts), followed into the outputs. A form that the browser sends to sign in, with a
+// full page load, is taken with the page load before it when the form sent a cookie of that page; every other page load is not. The
+// replay of such a form in each output is in form-sign-in.e2e.test.ts.
 
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
@@ -10,13 +11,11 @@ import {
   chainOf,
   openApiOf,
   postmanOf,
-  refusalTest,
   toHar,
 } from "../lib/recording.ts";
 import type { Entry } from "../lib/types.ts";
 import { takeEarlierCalls, takeRequest } from "../panel-network.ts";
-import type { Finished } from "../panel-network.ts";
-import { harEntry } from "./helpers.ts";
+import { fromChrome, harEntry } from "./helpers.ts";
 import { FROM_NETWORK } from "./openapi-shared.ts";
 import { FORM, recordingOf } from "./redact-shared.ts";
 
@@ -61,54 +60,6 @@ const check = (second: number): Entry =>
     text: "ok",
   });
 
-// An entry as Chrome hands it to the listener, with every field of HAR 1.2: it gives its answer only through getContent.
-const fromChrome = ({
-  _resourceType,
-  startedDateTime = "",
-  time = 0,
-  request,
-  response,
-}: Entry): Finished => {
-  const { mimeType = "", text } = response?.content ?? {};
-  return {
-    _resourceType: _resourceType === "document" ? "document" : "xhr",
-    startedDateTime,
-    time,
-    request: {
-      method: request.method,
-      url: request.url,
-      httpVersion: "HTTP/1.1",
-      cookies: [],
-      headers: request.headers ?? [],
-      queryString: [],
-      headersSize: -1,
-      bodySize: -1,
-      ...(request.postData
-        ? {
-            postData: {
-              mimeType: request.postData.mimeType ?? "",
-              text: request.postData.text ?? "",
-            },
-          }
-        : {}),
-    },
-    response: {
-      status: response?.status ?? 200,
-      statusText: "",
-      httpVersion: "HTTP/1.1",
-      cookies: [],
-      headers: response?.headers ?? [],
-      content: { size: 0, mimeType },
-      redirectURL: "",
-      headersSize: -1,
-      bodySize: -1,
-    },
-    getContent: (give) => {
-      give(text ?? null, "");
-    },
-  };
-};
-
 /** What the panel keeps of `entries`, each handed to it as Chrome hands a finished call. */
 const captured = (entries: Entry[]): Entry[] => {
   const kept: Entry[] = [];
@@ -119,7 +70,12 @@ const captured = (entries: Entry[]): Entry[] => {
 };
 const inPage = (entry: Entry): Entry => ({ ...entry, pageref: "page_1" });
 const SIGN_IN_RECORDING = [pageLoad, signInForm(), check(2), check(3)];
-const PATHS = ["/session_checker.php", "/session_checker.php"];
+const PATHS = [
+  "/flashjobs",
+  "/login",
+  "/session_checker.php",
+  "/session_checker.php",
+];
 const pathsOf = (entries: Entry[]): string[] =>
   entries.map(({ request }) => new URL(request.url).pathname);
 
@@ -127,7 +83,7 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "chrome");
 });
 
-test("a page load and a form sign-in are not taken, and every output sends or names the session that the calls after them sent", () => {
+test("a form sign-in is taken with the page load that set the cookie it sent, and every output signs in with it", () => {
   const kept = captured(SIGN_IN_RECORDING);
   const recording = recordingOf(kept);
 
@@ -136,24 +92,28 @@ test("a page load and a form sign-in are not taken, and every output sends or na
     ...Object.values(GENERATORS).map((generate) =>
       generate(steps, activeLinks)
     ),
-    refusalTest(recording).text,
+    // the refusal test has no record to ask for here: it says so, and names no step
     postmanOf(recording).text,
     openApiOf([recording]).text,
     toHar(recording, { version: "1" }).text,
   ];
 
   assert.deepEqual(pathsOf(kept), PATHS);
-  assert.ok(cookieNote(steps).includes("QADADDY_COOKIE"));
-  assert.ok(openApiOf([recording]).text.includes("cookie-PHPSESSID"));
+  assert.equal(cookieNote(steps), "");
   for (const output of outputs) {
-    assert.ok(!output.includes("/login"));
-    assert.ok(!output.includes(PASSWORD));
-    assert.ok(!output.includes(PAGE_TEXT));
+    assert.ok(output.includes("/login"));
+    assert.ok(!output.includes("QADADDY_COOKIE"));
   }
 });
 
-test("a form whose answer sets no cookie is not taken either", () => {
-  assert.deepEqual(captured([signInForm({ setsCookie: false })]), []);
+test("a form that sends a password is taken also when its answer sets no cookie", () => {
+  assert.deepEqual(pathsOf(captured([signInForm({ setsCookie: false })])), [
+    "/login",
+  ]);
+});
+
+test("a page load with no form sign-in after it is not taken", () => {
+  assert.deepEqual(captured([pageLoad, check(2)]).length, 1);
 });
 
 test("Start takes only the calls of the API from before it, also from a log whose entries cannot give their answer", () => {
@@ -179,5 +139,5 @@ test("Start takes only the calls of the API from before it, also from a log whos
   takeEarlierCalls(since, (entry) => kept.push(entry));
 
   assert.deepEqual(pathsOf(kept), PATHS);
-  assert.ok(postmanOf(recordingOf(kept)).text.includes("QADADDY_COOKIE"));
+  assert.ok(postmanOf(recordingOf(kept)).text.includes("/login"));
 });

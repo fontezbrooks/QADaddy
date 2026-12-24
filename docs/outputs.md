@@ -131,7 +131,7 @@ It types the recorded password into the sign-in page. A `QADADDY_PASSWORD` that 
 
 When someone breaks `POST /api/rooms`, the test fails at `Click "Create room"` and says what was wrong with the call behind it.
 
-![The panel with Browser test chosen, after a sign-in, a new clock and a new room on the demo site. Above the test stand the command that runs it, with a place for QADADDY_PASSWORD, and a line that says how a repeated row is found](panel-browser-test.png)
+![The panel with Browser test chosen, after a sign-in, a new clock and a new room on the demo site. Above the test stand the command that runs it, with no variable to set, and a line that says how a repeated row is found. In the test, QADADDY_PASSWORD has the recorded password as its default. The recorded token under Detected links is covered](panel-browser-test.png)
 
 **What is missing for now:**
 

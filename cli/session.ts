@@ -1,0 +1,186 @@
+// The session that `qadaddy sign-in` saves, in the storageState format of Playwright, and what `qadaddy run` takes from it: the Cookie
+// header for each address whose script sends the recorded cookie today, as QADADDY_COOKIE, QADADDY_COOKIE_2 and so on. A variable that is
+// set wins. An address that has a cookie jar signs in by itself and gets nothing from here. The file can act as the user: it is written for
+// the owner only, and git ignores its folder.
+
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import nodePath from "node:path";
+
+import type { PlannedBase } from "../extension/lib/types.ts";
+import { codeOf, messageOf } from "./errors.ts";
+
+export const FOLDER = ".qadaddy";
+export const SESSION = nodePath.join(FOLDER, "session.json");
+const OWNER_ONLY = 0o600;
+const SECOND = 1000;
+// A line of a .gitignore that already keeps the folder out of git.
+const IGNORED = new Set([".qadaddy", ".qadaddy/", "/.qadaddy", "/.qadaddy/"]);
+
+export const AGAIN = "Sign in again with qadaddy sign-in.";
+const BROKEN = `${SESSION} is not a session that qadaddy sign-in saved. ${AGAIN}`;
+
+/** What is used of a cookie in a storageState file. `expires` is in seconds, and -1 for one that ends with the browser. */
+export interface SavedCookie {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  expires: number;
+}
+/** An address of a script: its variable, the recorded origin and the variable of its recorded cookie, or null when it has a jar. */
+export type Address = Pick<PlannedBase, "name" | "origin" | "cookie">;
+/** What a run takes from the session: the variables and the lines that say so. */
+export interface FromSession {
+  env: Record<string, string>;
+  lines: string[];
+}
+
+/** The fields of a JSON object, or none for any other value. */
+const fieldsOf = (value: unknown): Map<string, unknown> =>
+  new Map(
+    typeof value === "object" && value !== null ? Object.entries(value) : []
+  );
+
+const isCookie = (value: unknown): value is SavedCookie => {
+  const fields = fieldsOf(value);
+  return (
+    ["name", "value", "domain", "path"].every(
+      (key) => typeof fields.get(key) === "string"
+    ) && typeof fields.get("expires") === "number"
+  );
+};
+
+const cookiesOf = (state: unknown): SavedCookie[] => {
+  const cookies = fieldsOf(state).get("cookies");
+  if (!Array.isArray(cookies) || !cookies.every(isCookie)) {
+    throw new Error(BROKEN);
+  }
+  return cookies;
+};
+
+/** The cookies of the saved session, or null when there is none. Throws when the file is not one that sign-in wrote. */
+export const readSession = (): SavedCookie[] | null => {
+  let text: string;
+  try {
+    text = readFileSync(SESSION, "utf-8");
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") {
+      return null;
+    }
+    throw new Error(`${SESSION} could not be read: ${messageOf(error)}`, {
+      cause: error,
+    });
+  }
+  try {
+    return cookiesOf(JSON.parse(text));
+  } catch {
+    throw new Error(BROKEN);
+  }
+};
+
+// As a browser does: a domain with a dot in front is also of its subdomains, one without is of that host only.
+const isFor = (domain: string, host: string): boolean =>
+  domain.startsWith(".")
+    ? host === domain.slice(1) || host.endsWith(domain)
+    : host === domain;
+
+/** The Cookie header that a browser would send to this address: the cookies of its host that have not run out, the longest path first. */
+export const cookieHeader = (
+  cookies: SavedCookie[],
+  address: string,
+  now: number
+): string => {
+  const { hostname } = new URL(address);
+  return cookies
+    .filter(
+      ({ domain, expires }) =>
+        isFor(domain, hostname) && (expires === -1 || expires * SECOND > now)
+    )
+    .toSorted((one, other) => other.path.length - one.path.length)
+    .map(({ name, value }) => `${name}=${value}`)
+    .join("; ");
+};
+
+/**
+ * The variables of the recorded cookies that the session gives, for the tests of a run, and a line for each. Only a variable that is not
+ * set is given: an empty one counts as not set, as GitHub Actions gives '' for a secret that is not set.
+ */
+export const fromSession = (
+  tests: { file: string; addresses: Address[] }[],
+  cookies: SavedCookie[],
+  env: NodeJS.ProcessEnv,
+  now: number
+): FromSession => {
+  const found = tests.flatMap(({ file, addresses }) =>
+    addresses.flatMap(({ name, origin, cookie }) =>
+      cookie === null || env[cookie]
+        ? []
+        : [
+            {
+              file,
+              name,
+              cookie,
+              header: cookieHeader(cookies, env[name] || origin, now),
+            },
+          ]
+    )
+  );
+  return {
+    env: Object.fromEntries(
+      found
+        .filter(({ header }) => header !== "")
+        .map(({ cookie, header }) => [cookie, header])
+    ),
+    lines: found.map(({ file, name, cookie, header }) =>
+      header === ""
+        ? `${file}: The saved session in ${SESSION} has no cookie for ${name} that has not run out. ${AGAIN}`
+        : `${file}: ${cookie} comes from the saved session in ${SESSION}.`
+    ),
+  };
+};
+
+export const SESSION_REFUSED = `The tests sent the saved session of ${SESSION}. If the server refused it with 401 or 403, it has run out: sign in again with qadaddy sign-in.`;
+
+/** What the saved session gives the tests of a run. The browser test reads no cookie variable, so it gets nothing. */
+export const usedSession = (
+  tests: { file: string; addresses: Address[] }[],
+  isBrowser: boolean
+): FromSession & { isUsed: boolean } => {
+  const cookies = isBrowser ? null : readSession();
+  if (cookies === null) {
+    return { env: {}, lines: [], isUsed: false };
+  }
+  const given = fromSession(tests, cookies, process.env, Date.now());
+  return { ...given, isUsed: Object.keys(given.env).length > 0 };
+};
+
+/** Adds the folder to the .gitignore of the current folder, unless a line of it already keeps the folder out. */
+export const ignoreInGit = (): void => {
+  const file = ".gitignore";
+  const text = existsSync(file) ? readFileSync(file, "utf-8") : "";
+  if (text.split(/\r?\n/u).some((line) => IGNORED.has(line.trim()))) {
+    return;
+  }
+  const start = text === "" || text.endsWith("\n") ? "" : "\n";
+  writeFileSync(file, `${text}${start}${FOLDER}/\n`);
+};
+
+/** Writes the session for the owner only, into the folder, which keeps itself out of git too. */
+export const writeSession = (state: unknown): void => {
+  mkdirSync(FOLDER, { recursive: true });
+  const own = nodePath.join(FOLDER, ".gitignore");
+  if (!existsSync(own)) {
+    writeFileSync(own, "*\n");
+  }
+  writeFileSync(SESSION, `${JSON.stringify(state, null, 2)}\n`, {
+    mode: OWNER_ONLY,
+  });
+  // the mode above is only for a new file
+  chmodSync(SESSION, OWNER_ONLY);
+};

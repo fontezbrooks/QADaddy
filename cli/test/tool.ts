@@ -57,13 +57,42 @@ if (process.env.FAKE_WAIT) {
 }
 `;
 
-// What the tool asks of Playwright itself: to start a browser once. FAKE_LAUNCH is what goes wrong then.
+// What the tool asks of Playwright itself: to start a browser once, and for sign-in a page that the person closes. FAKE_LAUNCH is what goes
+// wrong at the start. launched.txt holds the options of the start, opened.txt the page, closed.txt that the browser was closed. The page
+// closes as soon as it is opened, and the context then has the storageState FAKE_STATE. FAKE_QUIT quits the browser in place of closing the
+// page, and FAKE_GOTO is what goes wrong when the page is opened.
 const FAKE_LIBRARY = `
 const { writeFileSync } = require('node:fs');
-const launch = async () => {
-  writeFileSync('launched.txt', 'x');
+const { EventEmitter } = require('node:events');
+const contextOf = (browser) => {
+  const context = new EventEmitter();
+  const pages = [];
+  context.pages = () => [...pages];
+  context.storageState = async () => JSON.parse(process.env.FAKE_STATE ?? '{"cookies":[],"origins":[]}');
+  context.newPage = async () => {
+    const page = new EventEmitter();
+    page.goto = async (url) => {
+      writeFileSync('opened.txt', url);
+      if (process.env.FAKE_GOTO) throw new Error(process.env.FAKE_GOTO);
+      setTimeout(() => {
+        if (process.env.FAKE_QUIT) return browser.emit('disconnected');
+        pages.splice(pages.indexOf(page), 1);
+        page.emit('close', page);
+      }, 10);
+    };
+    pages.push(page);
+    context.emit('page', page);
+    return page;
+  };
+  return context;
+};
+const launch = async (options) => {
+  writeFileSync('launched.txt', JSON.stringify(options ?? {}));
   if (process.env.FAKE_LAUNCH) throw new Error(process.env.FAKE_LAUNCH);
-  return { close: async () => {} };
+  const browser = new EventEmitter();
+  browser.newContext = async () => contextOf(browser);
+  browser.close = async () => writeFileSync('closed.txt', 'x');
+  return browser;
 };
 module.exports = { chromium: { launch, executablePath: () => process.env.FAKE_HEADED ?? __filename } };
 `;

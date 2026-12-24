@@ -24,7 +24,7 @@ These must stay true after every change. People and automatic reviews check agai
 - Secrets stay out of the code, the history, logs and error messages. A secret that got out is replaced, not only deleted.
 - The panel and the commands send a recording to nobody. Only a script or test that the user starts sends the recorded calls.
 - The check of certificates stays on, in the tool and in every script that it writes.
-- `.qadaddy/session.json`, the session that `qadaddy sign-in` saves, can act as the user on the site until the session ends. It is written for its owner only (mode 600), git ignores its folder, and no command prints a value of it. `qadaddy run` sends a cookie of it only to an address whose host the cookie is for, and only in place of the recorded cookie.
+- `.qadaddy/session.json`, the session that `qadaddy sign-in` saves, can act as the user on the site until the session ends. It is written for its owner only (mode 600), git ignores its folder, and no command prints a value of it. `qadaddy run` sends a cookie of it only to an address whose host the cookie is for: as `QADADDY_COOKIE` only in place of the recorded cookie, and as the `storageState` of the Playwright test and the clicks test, by the cookie rules of Playwright, only for a recording that has no sign-in that they can replay. `qadaddy generate` and `qadaddy ci` never put the file or its path into a script.
 
 ### Build and dependencies
 

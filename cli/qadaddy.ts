@@ -39,6 +39,7 @@ import { commandOf } from "./command.ts";
 import { codeOf, messageOf } from "./errors.ts";
 import { MADE as MADE_FAILURE } from "./failure-text.ts";
 import { writeFailures } from "./failure.ts";
+import { checkExtras, testFormat } from "./options.ts";
 import { pictureRun } from "./pictures.ts";
 import type { PictureRun } from "./pictures.ts";
 import {
@@ -57,6 +58,7 @@ import {
   SESSION_REFUSED,
   checkSessionPlace,
   ignoreInGit,
+  sessionPath,
   usedSession,
   writeSession,
 } from "./session.ts";
@@ -95,8 +97,9 @@ const HELP = `${USAGE}
                     and it never writes over a file. Each run makes real records, so use a test system only.
   sign-in           opens a browser at the first page of the recording. Sign in there in any way the site offers, then close the window:
                     the session is saved in .qadaddy/session.json, and .qadaddy/ is added to .gitignore. run then sends its cookies as
-                    QADADDY_COOKIE where a recording has no sign-in that it can replay. A QADADDY_COOKIE that is set wins. The file can act
-                    as you, so keep it to yourself. It ends with 0 when the session is saved, and with 2 when it is not.
+                    QADADDY_COOKIE where a recording has no sign-in that it can replay, and its Playwright test and clicks test load it as
+                    storageState. A QADADDY_COOKIE that is set wins. The file can act as you, so keep it to yourself. It ends with 0 when
+                    the session is saved, and with 2 when it is not.
 
 A run ends with 0 when all tests pass, 1 when one fails, and 2 when the command itself is wrong.`;
 // Playwright ends with 1 when a test fails
@@ -114,10 +117,11 @@ const isFormat = (format: string): format is Format =>
   format === "browser" ||
   format === "refusals";
 
-/** What a browser test does besides the clicks. */
+/** What a browser test does besides the clicks, and the saved session that `run` gives it and the Playwright test. */
 interface Extras {
   isVisual?: boolean;
   accessibility?: Accessibility | undefined;
+  session?: string | undefined;
 }
 /** `needed` are the variables that the script cannot do without. */
 type Script = { text: string; needed: string[] } | BrowserTest | RefusalTest;
@@ -176,6 +180,7 @@ const scriptOf = (
       typed,
       cleanUp: usedCleanUps(recording),
       again,
+      session: extras.session,
     }),
     // what the script would stop at, so that the run stops before it starts
     needed: requiredNames(buildPlan(steps, activeLinks, redact, typed), redact),
@@ -207,24 +212,6 @@ const sayCleanUp = (
     Object.hasOwn(GENERATORS, format) ? undefined : other
   );
   sayLines(notes.map((note) => `${file}: ${note}`));
-};
-
-/** Throws when something is asked for that needs a page, together with a test that opens none. */
-const checkExtras = (
-  { visual, accessibility }: { visual: boolean; accessibility: boolean },
-  isBrowser: boolean,
-  option: string
-): void => {
-  if (visual && !isBrowser) {
-    throw new Error(
-      `--visual compares pictures of the pages, so it goes with ${option} only.`
-    );
-  }
-  if (accessibility && !isBrowser) {
-    throw new Error(
-      `--accessibility looks for problems on the pages, so it goes with ${option} only.`
-    );
-  }
 };
 
 // ---------- generate ----------
@@ -539,34 +526,6 @@ const playWatched = async (
   return code;
 };
 
-/** The kind of test that the options of a run ask for. Throws when they do not go together. */
-const testFormat = (chosen: {
-  browser: boolean;
-  refusals: boolean;
-  twice: boolean;
-  visual: boolean;
-  accessibility: boolean;
-  "accept-problems": boolean;
-}): Format => {
-  const { browser, refusals, twice } = chosen;
-  if (browser && refusals) {
-    throw new Error("Use --browser or --refusals, not both.");
-  }
-  if (twice && (browser || refusals)) {
-    throw new Error(
-      `--twice runs the API test, so it cannot be used with --${browser ? "browser" : "refusals"}.`
-    );
-  }
-  checkExtras(chosen, browser, "--browser");
-  if (chosen["accept-problems"] && !chosen.accessibility) {
-    throw new Error(
-      "--accept-problems writes down what --accessibility finds, so it goes with --accessibility only."
-    );
-  }
-  const apiFormat = refusals ? "refusals" : "playwright";
-  return browser ? "browser" : apiFormat;
-};
-
 /** Only the option lets a test write down the known problems, and not a variable that is left in the terminal. */
 const acceptEnv = (isAccepting: boolean): NodeJS.ProcessEnv => ({
   ...process.env,
@@ -602,6 +561,7 @@ const run = async (args: string[]): Promise<void> => {
   const tests = nameTests(files).map((test) => ({
     ...test,
     ...readScript(test.file, format, commandOf([test.file], kind, options), {
+      session: sessionPath(),
       isVisual: values.visual,
       accessibility: values.accessibility
         ? { known: knownFrom(FOLDER, test.file) }

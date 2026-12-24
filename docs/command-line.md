@@ -123,7 +123,7 @@ qadaddy: recordings/rooms.har.json: QADADDY_COOKIE comes from the saved session 
 - **Recordings of more than one site in one run** read the same variables. So a variable comes from the saved session only when it gives each recording that reads it the same cookies; otherwise none gets it, and the line says to run them one at a time.
 - **A recording that signs in by itself** still signs in on each run, with its password, cookie or token. It gets nothing from the saved session, and `sign-in` says so.
 - **When it runs out,** the run uses the recorded cookie again and says that the saved session has no cookie that has not run out. A server can also end a session early: after a failed run that sent the saved session, `run` says to sign in again when the server refused it with 401 or 403.
-- **The browser test** keeps its own cookies and does not use the saved session yet.
+- **The Playwright test and the clicks test load the whole file** as Playwright's `storageState`, with its cookies and its `localStorage`, for a recording that has no sign-in they can replay: the Playwright test when it sends the recorded cookie and no step signs in, the clicks test of `run --browser` when the recording started signed in. That clicks test then does not start signed out. A request that sends its own `Cookie` header, such as the recorded cookie or `QADADDY_COOKIE`, gets no cookie of the file. The first lines of the test say that it loads the file. `generate` and `ci` never load it: their tests run where the file is not.
 - **A file that is no session** that `sign-in` saved ends the run with 2 before a test starts. Remove it, then sign in again: `sign-in` does not write over it.
 
 > [!WARNING]

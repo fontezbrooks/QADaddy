@@ -104,6 +104,7 @@ test("the build makes the folder that Chrome loads and the tool, with nothing in
     "cli/failure-text",
     "cli/happened",
     "cli/masked-plan",
+    "cli/options",
     "cli/pictures",
     "cli/playwright",
     "cli/print",

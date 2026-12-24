@@ -40,7 +40,8 @@ import {
 import { expected, isObject, parseJson } from "./correlate.ts";
 import { FIELD_CHANGES, responseShapes } from "./fields.ts";
 import { inputsOfHelper } from "./page-inputs.ts";
-import { refusedAdvice, refusedSignIn } from "./sign-in.ts";
+import { sessionLines } from "./saved-session.ts";
+import { findSignIn, refusedAdvice, refusedSignIn } from "./sign-in.ts";
 import type {
   CommandOptions,
   Link,
@@ -359,7 +360,7 @@ const ownNames = (typed: TypedValue[]): string[] =>
     isTicked && isFieldName ? [value] : []
   );
 
-/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. `typed` are the typed values: a ticked one gets an ending that is new in each run. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. `again` is the command line that made the test, when one did. */
+/** One @playwright/test test that replays the chain. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `skipFields` are the paths of response fields that are not checked. `typed` are the typed values: a ticked one gets an ending that is new in each run. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. `again` is the command line that made the test, when one did. `session` is the path of the session that `qadaddy sign-in` saved: a recording that sends the recorded cookie and has no sign-in starts with it. */
 export const generatePlaywright = (
   steps: Step[],
   links: Link[],
@@ -369,12 +370,14 @@ export const generatePlaywright = (
     typed = [],
     cleanUp = [],
     again,
+    session,
   }: {
     redact?: boolean;
     skipFields?: string[];
     typed?: TypedValue[];
     cleanUp?: number[];
     again?: string | undefined;
+    session?: string | undefined;
   } = {}
 ): string => {
   if (steps.length === 0) {
@@ -399,6 +402,12 @@ export const generatePlaywright = (
       ? ["declare const Buffer: { from(text: string): any };"]
       : []),
     "",
+    ...sessionLines(
+      findSignIn(steps, links) === null &&
+        plan.bases.some(({ cookie }) => cookie !== null)
+        ? session
+        : undefined
+    ),
     ...(cleans ? testHook(cleaning) : []),
     "test('replays the recorded chain', async ({ request }) => {",
     ...(plan.sent.length > CALLS_WITHOUT_LIMIT

@@ -193,10 +193,10 @@ test("no password, token or cookie is in the test, and with Redact secrets on in
     text,
     /const QADADDY_EMAIL = process\.env\.QADADDY_EMAIL \?\? "ann@example\.com";/u
   );
-  // With the secrets kept, what was typed into a password field is asked for all the same.
+  // With the secrets kept, as for a file that holds them, the test types the password that the sign-in sent, unless one is set.
   assert.match(
     browserTest(CHAIN, { redact: false }).text,
-    /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? missing\("QADADDY_PASSWORD"\);/u
+    /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? "correct-horse-battery";/u
   );
 });
 

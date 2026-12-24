@@ -236,7 +236,13 @@ test("no secret tells calls apart, also one under a plain name that was typed in
       { redact }
     );
     assert.deepEqual(toldApart(text), []);
-    assert.doesNotMatch(text, /9-8-7-6/u);
+    // with the secrets kept, the recorded value is only the default of its variable
+    assert.deepEqual(
+      text.split("\n").filter((line) => line.includes("9-8-7-6")),
+      redact
+        ? []
+        : ['  const QADADDY_PIN = process.env.QADADDY_PIN ?? "9-8-7-6";']
+    );
   }
 });
 

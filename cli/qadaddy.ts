@@ -133,7 +133,11 @@ const scriptOf = (
   if (format === "browser" || format === "refusals") {
     const script =
       format === "browser"
-        ? browserTest(recording, { again, ...extras })
+        ? browserTest(recording, {
+            redact: recording.isCleaned,
+            again,
+            ...extras,
+          })
         : refusalTest(recording, { redact: recording.isCleaned, again });
     if (script.run === null) {
       throw new Error(script.text.replace("// ", "").trim());

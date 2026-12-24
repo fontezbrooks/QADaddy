@@ -193,6 +193,15 @@ const writtenIn = (folder: string): string =>
     .flatMap(filesUnder)
     .map((file) => readFileSync(file, "latin1"))
     .join("\n");
+// The tests that the tool wrote hold the recorded password as the default of QADADDY_PASSWORD, and after a failure Playwright copies lines
+// of the test into error-context.md. No other line that a run writes holds it.
+const PASSWORD_DEFAULT = `const QADADDY_PASSWORD = process.env.QADADDY_PASSWORD ?? ${JSON.stringify(PASSWORD)};`;
+const otherPasswordLines = (folder: string): string[] =>
+  writtenIn(folder)
+    .split("\n")
+    .filter(
+      (line) => line.includes(PASSWORD) && !line.includes(PASSWORD_DEFAULT)
+    );
 
 test(
   "two recordings run twice in a browser with only QADADDY_PASSWORD and BASE_URL set, and the password is in no output, report or file",
@@ -215,7 +224,9 @@ test(
       assert.match(printed, /2 passed/u);
       const written = writtenIn(folder);
       assert.match(written, /<!DOCTYPE html>/iu, "the HTML report is there");
-      assert.ok(!(printed + written + reportOf(folder)).includes(PASSWORD));
+      assert.ok(!(printed + reportOf(folder)).includes(PASSWORD));
+      assert.deepEqual(otherPasswordLines(folder), []);
+      assert.ok(written.includes(PASSWORD_DEFAULT), "the test types it");
     }
   }
 );
@@ -264,6 +275,36 @@ test(
         "wrong-password"
       )
     );
+  }
+);
+
+test(
+  "with nothing set, the test types the recorded password and passes; a QADADDY_PASSWORD that is set wins",
+  { skip },
+  async () => {
+    const folder = makeProject({
+      clocks: await record(app, (page) =>
+        create(page, "Desk clock", "Create asset")
+      ),
+    });
+
+    const recorded = await runTool(folder, ["clocks.har.json"], {
+      BASE_URL: app.base,
+    });
+    const wrong = await runTool(folder, ["clocks.har.json"], {
+      QADADDY_PASSWORD: "wrong-made-up-value",
+      BASE_URL: app.base,
+    });
+
+    assert.equal(recorded.code, 0, recorded.printed);
+    assert.match(recorded.printed, /1 passed/u);
+    assert.ok(!recorded.printed.includes(PASSWORD));
+    assert.equal(wrong.code, 1, wrong.printed);
+    assert.match(
+      wrong.printed,
+      /› Click "Sign in"|› Type the value of QADADDY_PASSWORD/u
+    );
+    assert.match(wrong.printed, /The server answered 401/u);
   }
 );
 
@@ -358,7 +399,8 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
         const areGone = () =>
           started.every((pid) => processes()[pid] === undefined);
         await until(areGone, "the end of all of them");
-        assert.ok(!(printed + writtenIn(folder)).includes(PASSWORD));
+        assert.ok(!printed.includes(PASSWORD));
+        assert.deepEqual(otherPasswordLines(folder), []);
       } finally {
         await silent.stop();
       }

@@ -177,7 +177,7 @@ test(
 
     assert.match(
       shown,
-      /^Save as clicks\.spec\.ts in the test folder of your project .*QADADDY_PASSWORD='\.\.\.' npx playwright test clicks\.spec\.ts$/u
+      /^Save as clicks\.spec\.ts in the test folder of your project [^']*:\s+npx playwright test clicks\.spec\.ts$/u
     );
     assert.equal(note, "");
     assert.match(
@@ -186,11 +186,8 @@ test(
     );
     assert.equal(hasSkipFields, true);
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      const { code, printed } = await play(
-        folder,
-        { QADADDY_PASSWORD: PASSWORD },
-        ["--reporter=json"]
-      );
+      // as copied: it types the recorded password, with nothing set
+      const { code, printed } = await play(folder, {}, ["--reporter=json"]);
 
       assert.equal(code, 0, printed);
       const steps = stepsOf(printed);
@@ -349,13 +346,18 @@ test(
 );
 
 test(
-  "the password is in no locator, no recorded click and not in the browser test, also with the secrets of the calls kept",
+  "the password is in no locator and no recorded click, and the browser test holds it only as the default of QADADDY_PASSWORD, from the sign-in call",
   { skip },
   async () => {
     const { text, file } = await recordChain();
     const recording = fromHar(file);
 
-    assert.equal(text.includes(PASSWORD), false);
+    assert.deepEqual(
+      text.split("\n").filter((line) => line.includes(PASSWORD)),
+      [
+        `  const QADADDY_PASSWORD = process.env.QADADDY_PASSWORD ?? ${JSON.stringify(PASSWORD)};`,
+      ]
+    );
     assert.equal(JSON.stringify(recording.actions).includes(PASSWORD), false);
     assert.equal(
       browserTest(recording, { redact: false }).text,

@@ -119,7 +119,12 @@ test(
               ["Revoke", 1],
             ]
           );
-          assert.equal(browserTest(fromHar(await save())).text, text);
+          // as the panel makes it: with the recorded password of a file that holds it
+          const saved = fromHar(await save());
+          assert.equal(
+            browserTest(saved, { redact: saved.isCleaned }).text,
+            text
+          );
         }
       );
       const { code, printed } = await play(

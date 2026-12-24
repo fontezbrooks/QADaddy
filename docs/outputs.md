@@ -110,8 +110,10 @@ Copy it into the test folder of a Playwright project as `clicks.spec.ts`. It nee
 
 ```sh
 npx playwright install chromium
-QADADDY_PASSWORD='demo-password' npx playwright test clicks.spec.ts
+npx playwright test clicks.spec.ts
 ```
+
+It types the recorded password into the sign-in page. A `QADADDY_PASSWORD` that you set wins, for another account or a password that changed. A test made from a file that an older version saved with its secrets taken out asks for it, and the command above it names it.
 
 When someone breaks `POST /api/rooms`, the test fails at `Click "Create room"` and says what was wrong with the call behind it.
 

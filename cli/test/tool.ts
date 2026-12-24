@@ -186,13 +186,21 @@ export const clicked = (
   ];
   return saved({ actions, ...more }, options);
 };
+// The command line makes it as the panel does: with the recorded values for a file that holds them.
 export const browserTextOf = (
   text: string,
   again?: string,
   isVisual = false,
   accessibility?: Accessibility
-): string =>
-  browserTest(fromHar(text), { again, isVisual, accessibility }).text;
+): string => {
+  const recording = fromHar(text);
+  return browserTest(recording, {
+    redact: recording.isCleaned,
+    again,
+    isVisual,
+    accessibility,
+  }).text;
+};
 
 // ---------- run --refusals ----------
 

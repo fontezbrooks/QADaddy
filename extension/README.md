@@ -214,7 +214,7 @@ Record with a test account. The panel says on every save that names, email addre
 
 ### What is removed
 
-The panel keeps the secrets in a saved file, so that a script made from it later runs with the recorded session. A file that an older version saved with its secrets taken out still opens, and its scripts ask for each secret. In such a file, and always in [a file of mocks](#the-mocks) and in the browser test that the command line writes, each secret is replaced by a stand-in such as `qadaddy-redacted-3`. The same secret gets the same stand-in everywhere. That is how an opened file still shows that the token in step 10 came from step 6.
+The panel keeps the secrets in a saved file, so that a script made from it later runs with the recorded session. A file that an older version saved with its secrets taken out still opens, and its scripts ask for each secret. In such a file, and always in [a file of mocks](#the-mocks), each secret is replaced by a stand-in such as `qadaddy-redacted-3`. The same secret gets the same stand-in everywhere. That is how an opened file still shows that the token in step 10 came from step 6.
 
 - **Cookies:** every value, in `Cookie` and `Set-Cookie`. The names, `Path` and the expiry stay, unless a name has a found secret in it.
 - **Request headers:** `Authorization` (the scheme word stays), every other header that a script reads from a variable (see [Request headers](#request-headers)), and headers that no script sends with such a name.
@@ -291,11 +291,11 @@ When a check can fail although nothing is wrong:
 
 ### What Playwright stores
 
-A test file made in the panel, or by `qadaddy run` from a file that holds its secrets, holds the recorded ones. The browser test that the command line writes holds none. Playwright can also write down what the test sends:
+A test file made in the panel, or by `qadaddy run` from a file that holds its secrets, holds the recorded ones; the browser test holds the recorded password. Playwright can also write down what the test sends:
 
 - **A trace** holds every request and response in full: the password, the tokens, the cookies and the sign-in response. The configuration that `npm init playwright` makes records one on the first retry (`trace: 'on-first-retry'`). Put `test.use({ trace: 'off' })` in the file to have none.
 - **The HTML and blob reports** hold the URL of each request, so also a secret in a query string, and the headers of a request that got no answer.
-- The list, line, dot, GitHub, JUnit and JSON reports, and `error-context.md` in `test-results/`, hold what the run prints.
+- The list, line, dot, GitHub, JUnit and JSON reports, and `error-context.md` in `test-results/`, hold what the run prints. `error-context.md` also holds the lines of the test around the failure, so a recorded value that stands there too.
 
 ### What the command line tool writes
 
@@ -409,7 +409,7 @@ In every other case the call stays in the test. Two cases stay that this cannot 
 
 ## The browser test
 
-One file, `clicks.spec.ts`, with one `test(...)` that opens the page you started on and has one `test.step(...)` per action, in the words of the list. It needs a recording with **Record clicks** on and `@playwright/test` 1.50 or newer with its Chromium. The page sends its calls itself, so cookies, tokens and bodies are its own work. The only variables are the addresses (`BASE_URL` is the page, `BASE_URL_2` for example its API at another address) and the secrets you typed, such as `QADADDY_PASSWORD`. `QADADDY_EMAIL` has the recorded address as its default.
+One file, `clicks.spec.ts`, with one `test(...)` that opens the page you started on and has one `test.step(...)` per action, in the words of the list. It needs a recording with **Record clicks** on and `@playwright/test` 1.50 or newer with its Chromium. The page sends its calls itself, so cookies, tokens and bodies are its own work. The only variables are the addresses (`BASE_URL` is the page, `BASE_URL_2` for example its API at another address) and the secrets you typed, such as `QADADDY_PASSWORD`, with the recorded value as default: the one the sign-in call sent, or else the one typed. One that you set wins. From a file that an older version saved with its secrets taken out, the test asks for each. `QADADDY_EMAIL` has the recorded address as its default.
 
 **How an element is found.** The recorder chooses this in the page at the moment of the click, or of the first key. The first rule that finds exactly one element wins:
 

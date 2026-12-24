@@ -66,6 +66,8 @@ export interface TestInput {
   steps: Step[];
   links: Link[];
   typedSecrets?: string[] | undefined;
+  /** What was typed as a secret, by the name of its variable, when the test may hold it. */
+  typedValues?: ReadonlyMap<string, string> | undefined;
 }
 
 // ---------- the plan ----------
@@ -82,22 +84,21 @@ const pageStep = ({ page }: { page: string }): Step => ({
   leftOut: null,
 });
 
-// What was typed as a secret is asked for when the test runs. The address of a sign-in has the recorded one as its default.
+// What was typed as a secret, with its recorded value: the one a recorded call sent, else the one that was typed (`typedValues`). "" when
+// neither is known, as in a file that an older version cleaned. The address of a sign-in has the recorded one as its default, also where
+// secrets are asked for.
 const typedVariables = (
-  actions: Action[],
-  steps: Step[],
-  links: Link[]
+  { actions, steps, links }: Pick<TestInput, "actions" | "steps" | "links">,
+  typedValues: ReadonlyMap<string, string>
 ): PlannedSecret[] => {
   const { secrets } = buildPlan(steps, links, true);
   return [...new Set(actions.flatMap(({ secret }) => secret ?? []))].map(
     (name) => {
-      const address = secrets.find(
-        (secret) => secret.name === name && secret.optional
-      );
+      const sent = secrets.find((secret) => secret.name === name);
       return {
         name,
-        value: address?.value ?? "",
-        optional: address !== undefined,
+        value: sent?.value ?? typedValues.get(name) ?? "",
+        optional: sent?.optional === true,
       };
     }
   );
@@ -307,6 +308,7 @@ export const planTest = ({
   steps,
   links,
   typedSecrets = [],
+  typedValues = new Map(),
 }: TestInput): TestPlan => {
   const pages = actions.filter(isOpen);
   const ids = actions.flatMap((action) =>
@@ -421,7 +423,7 @@ export const planTest = ({
             sources: sourcesOf(link),
           };
     });
-  const ownSecrets = typedVariables(actions, steps, links);
+  const ownSecrets = typedVariables({ actions, steps, links }, typedValues);
   const secrets = [
     ...ownSecrets,
     ...plan.secrets.filter(

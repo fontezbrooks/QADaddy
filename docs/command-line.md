@@ -94,9 +94,39 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   qadaddy: recordings/rooms.har.json: Step 1 signs in: POST /api/auth/sign-in/email. Each run signs in again with the recorded user name and password.
   ```
 
-  A recording without a sign-in, whose script sends the cookie that the browser had, gets the panel's note on that cookie there instead, which ends with `That cookie runs out: record again from the sign-in page.` The browser test keeps its cookies in the browser and gets no such note. `run` prints neither line: what it prints stays as it was.
+  A recording without a sign-in, whose script sends the cookie that the browser had, gets the panel's note on that cookie there instead, which ends with `That cookie runs out: record again from the sign-in page.` The browser test keeps its cookies in the browser and gets no such note. `run` prints neither line: what it prints stays as it was, apart from the lines about a [saved session](#sign-in-once).
 
 `run` writes the tests into a folder `.qadaddy/` next to your `package.json`, which git ignores. The settings of your own `playwright.config.ts` are not used. Only the pictures of `--visual` and the known problems of `--accessibility` lie next to the recording. What is in the folder is in [extension/README.md](../extension/README.md#what-the-command-line-tool-writes).
+
+## Sign in once
+
+Some sign-ins cannot be replayed: a one-time code, a link by mail, a passkey, a sign-in through another site, or a recording that you started after you signed in. The script then sends the session cookie that the browser had, as `QADADDY_COOKIE`, and that cookie runs out. Instead of copying a new one by hand, sign in once:
+
+```sh
+npx qadaddy sign-in recordings/rooms.har.json
+```
+
+It opens the browser of Playwright, with a window, at the first page of the recording: the page of its first click, or else the first address it sends to. `BASE_URL` moves it, as it moves the calls. Sign in there in any way the site offers, then close the window. The session is saved when the window closes, in `.qadaddy/session.json`, in the `storageState` format of Playwright. The command also adds `.qadaddy/` to the `.gitignore` of the folder, once. It needs the browser of Playwright: `npx playwright install chromium`. It ends with 0 when the session is saved, and with 2 when it is not, for example when the browser was quit before its window was closed.
+
+```text
+qadaddy: Sign in at http://localhost:3000/sign-in in the window that opens, in any way the site offers. Then close the window: the session is saved when it closes.
+qadaddy: Saved the session in .qadaddy/session.json. It can act as you, so keep it to yourself: git ignores it. qadaddy run sends it where a recording has no sign-in that it can replay.
+```
+
+From then on `qadaddy run` and `qadaddy run --refusals`, `--twice` too, send the cookies of that session for each address whose script would send the recorded cookie: those of its host that have not run out. It says so for each recording, without the value:
+
+```text
+qadaddy: recordings/rooms.har.json: QADADDY_COOKIE comes from the saved session in .qadaddy/session.json.
+```
+
+- **A `QADADDY_COOKIE` that you set wins** over the saved session. An empty one counts as not set.
+- **A recording that signs in by itself** still signs in on each run, with its password, cookie or token. It gets nothing from the saved session, and `sign-in` says so.
+- **When it runs out,** the run uses the recorded cookie again and says that the saved session has no cookie that has not run out. A server can also end a session early: after a failed run that sent the saved session, `run` says to sign in again when the server refused it with 401 or 403.
+- **The browser test** keeps its own cookies and does not use the saved session yet.
+- **A file that is no session** that `sign-in` saved ends the run with 2 before a test starts.
+
+> [!WARNING]
+> `.qadaddy/session.json` can act as you on the site until the session ends. Only you may read it, and git ignores it. Do not share it or copy it into a repository. See [limits](limits.md).
 
 ## How the pages look
 
@@ -328,7 +358,7 @@ It never writes over a file. When the workflow is there already, it changes noth
 - **Records:** each run creates them, also the daily one. The command says how many stay behind, as far as the recording shows it. Calls with the mark **Use as clean-up** [delete them again](../extension/README.md#clean-up-after-a-run), but only in the API test.
 - **Two recordings that count their addresses in another order,** such as one of a page with its API elsewhere and one of the page alone, cannot share a job. The command says so and writes nothing. Write the workflow for one of them, and copy a job for the other.
 - **A variable that a test can do without,** such as `QADADDY_ROOM_ID` in a browser test, is not in the file. Add it under `env:`, next to the others.
-- **A recording that begins after the sign-in** needs a live session in `QADADDY_COOKIE`, and that one runs out. Record from the sign-in page.
+- **A recording that begins after the sign-in** needs a live session in `QADADDY_COOKIE`, and that one runs out. Record from the sign-in page. [`qadaddy sign-in`](#sign-in-once) does not help here: nobody signs in by hand on GitHub, and its file stays on your computer.
 
 **After a failure.** The summary of the run names the test and the step, with what came back. It is not shown at a line of your code, because the test file is made new in each run and is not in the repository. The results are also kept for 7 days as a JUnit file, under **Artifacts**.
 

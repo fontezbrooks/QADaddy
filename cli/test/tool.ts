@@ -28,6 +28,14 @@ import { itemAt, endOf, get, stringOf } from "../../extension/test/helpers.ts";
 
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export const CLI = path.join(ROOT, "dist/cli/qadaddy.js");
+
+/** The line that `generate` says on stderr for a recording that starts at its sign-in, in the words of the panel. */
+export const signsIn = (
+  file: string,
+  isCleaned = true,
+  call = "POST /api/auth/sign-in/email"
+): string =>
+  `qadaddy: ${file}: Step 1 signs in: ${call}. Each run signs in again with ${isCleaned ? "the password from QADADDY_PASSWORD" : "the recorded user name and password"}.\n`;
 export const FIXTURES = path.join(ROOT, "extension/test/fixtures");
 export const CSRF = path.join(FIXTURES, "demo-csrf-chain.har.json");
 

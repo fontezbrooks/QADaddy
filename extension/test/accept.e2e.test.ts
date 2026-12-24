@@ -217,25 +217,25 @@ const KINDS: Record<string, Kind> = {
   bash: {
     textOf: (entries) => scriptOf("bash", entries),
     run: (entries) => start("bash", scriptOf("bash", entries)),
-    sha256: "ab1a55f47c1e689f0a6a977a4dcd256cc8a250788cbf94276f086ad3b22ca84a",
+    sha256: "be5165ca394a30a0771b7de3d4a5bbc2a335439615840b375500a04cecc6cae6",
     skip: missingTools.length > 0 ? `needs ${missingTools.join(", ")}` : false,
   },
   TypeScript: {
     textOf: (entries) => scriptOf("typescript", entries),
     run: (entries) => start(process.execPath, scriptOf("typescript", entries)),
-    sha256: "6b204dab9b35f3591c703724bb02aecc38bfc9c43a2e7ed0f40e3c84d7f12a36",
+    sha256: "9a25d890e0e984e57a717bc85a574ed729110c54022958178153699658a6257b",
     skip: false,
   },
   Playwright: {
     textOf: (entries) => scriptOf("playwright", entries),
     run: (entries) => playTest(scriptOf("playwright", entries)),
-    sha256: "65f319aa7c18ee64035502273570e47420974ca1ef9c40d26a4128d3d7481a79",
+    sha256: "deab2f9e6d5e5f6b75c683297b80d28e5ea36ad1cf5fb19d393b52e86d300f39",
     skip: false,
   },
   refusal: {
     textOf: (entries) => refusalTest(recordingOf(entries)).text,
     run: playRefusals,
-    sha256: "f9ed131718686fc49ba49ef02c082ebd05b0ad60ddb638b5d186c54ad3b13432",
+    sha256: "ee873bf0d7c99a8a9a155dfd72c83da2f5b79136843583804dc5af43807fe05e",
     skip: false,
   },
 };
@@ -357,10 +357,10 @@ test('a file that an older QADaddy saved, with "*/*" or no Accept in each call, 
 
   assert.deepEqual(hashes, {
     typescript:
-      "ab3d8e7eff0a9cf30851623e5b65f4c16fb3305a48ea82c2063dc0a119cf182c",
-    bash: "46b7b0ae40360aac58ce5cf12bd2a48ed5d34508eed72ea7e1070447f66062ba",
+      "99bdc0d72c48977c8a871983e5b0939af868f105344840ed2916cd4e16670ccd",
+    bash: "1d6581e1879498be08a4d2a71ef741d525f19eff372d6af9ebcd5b2cacbe6775",
     playwright:
-      "5e064b5a18ab798e7b8806c0a9f897078e50bb849fec1f8569e2f44d2ceeb9c5",
+      "0e1d5768b1b57116d69237f43fcd09b7dbf28a522910500bd571eacb24ebe84a",
   });
 });
 

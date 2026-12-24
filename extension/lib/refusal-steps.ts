@@ -5,7 +5,6 @@ import { childOf, isGraphql, isRead, itemAt } from "./browser-plan.ts";
 import { PASSWORD_FIELD, SECRET_FIELD, requestFields } from "./codegen.ts";
 import {
   SCHEME,
-  expected,
   formFields,
   isIdLike,
   leaves,
@@ -13,6 +12,7 @@ import {
   safeDecode,
 } from "./correlate.ts";
 import { ASP_NET_TOKEN, CSRF, isSecretWhateverValue } from "./headers.ts";
+import { passwordStep, passwordsOf } from "./sign-in.ts";
 import type {
   Json,
   JsonPath,
@@ -235,32 +235,18 @@ const typed = (step: Step): RequestField[] =>
       where !== "query" && typeof value === "string" && value !== ""
   );
 
-const passwordsOf = (step: Step): RequestField[] =>
-  typed(step).filter(({ keys }) =>
-    keys.some((key) => PASSWORD_FIELD.test(key))
-  );
-
 const accountOf = (step: Step): RequestField | undefined =>
   typed(step).find(({ keys }) => ACCOUNT_FIELD.test(keys.at(-1) ?? ""));
 
-// A sign-in sends a password and an address. Without the address nobody else can be signed in.
+// The step that the panel names by rule 1 of sign-in.ts. It needs an address too: without it nobody else can be signed in.
 const findSignIn = (steps: Step[]): SignIn | null => {
-  const index = steps.findIndex(
-    (step) =>
-      hasWorked(step) &&
-      step.status > 0 &&
-      passwordsOf(step).length > 0 &&
-      accountOf(step) !== undefined
-  );
-  if (index === -1) {
+  const index = passwordStep(steps);
+  const step = steps[index];
+  const account = step === undefined ? undefined : accountOf(step);
+  if (step === undefined || account === undefined) {
     return null;
   }
-  const step = itemAt(steps, index);
-  return {
-    index,
-    account: expected(accountOf(step), "the user name of a sign-in"),
-    passwords: passwordsOf(step),
-  };
+  return { index, account, passwords: passwordsOf(step) };
 };
 
 const cookieNames = (step: Step): string[] =>

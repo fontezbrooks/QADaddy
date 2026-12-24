@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { fromHar, refusalTest } from "../../extension/lib/recording.ts";
 import { get, harEntry, parse, there } from "../../extension/test/helpers.ts";
-import { makeProject, cli, write, saved, SECOND } from "./tool.ts";
+import { makeProject, cli, write, saved, SECOND, signsIn } from "./tool.ts";
 
 // ---------- run --refusals ----------
 
@@ -21,7 +21,7 @@ test("generate --format refusals prints the refusal test of the panel, with the 
 
     const { isCleaned } = fromHar(text);
 
-    assert.deepEqual([code, stderr], [0, ""]);
+    assert.deepEqual([code, stderr], [0, signsIn("a.har.json", isCleaned)]);
     assert.equal(
       stdout,
       refusalTest(fromHar(text), { redact: isCleaned }).text

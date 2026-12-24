@@ -280,6 +280,16 @@ export const maskPlan = (
     hasUrlSecret: plan.hasUrlSecret,
     needsUrlencode: plan.needsUrlencode,
     ending: plan.ending,
+    signIn:
+      plan.signIn === null
+        ? null
+        : {
+            ...plan.signIn,
+            name: planned[plan.signIn.number - 1]?.name ?? "",
+            passwords: plan.signIn.passwords.map((name) =>
+              variableOf(name, nameOf)
+            ),
+          },
   };
   return { plan: masked, cleaning: maskCleaning(cleaning, masked, nameOf) };
 };

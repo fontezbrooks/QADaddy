@@ -31,6 +31,7 @@ import {
   runCommand,
   runIntro,
 } from "./plan.ts";
+import { refusedAdvice, refusedSignIn } from "./sign-in.ts";
 import type {
   Json,
   JsonBody,
@@ -279,7 +280,7 @@ const tsStep = (
   return [
     `  // ${index + 1}. ${inComment(label(step, plan))}`,
     ...step.notSent.map((line) => `  // ${inComment(line)}`),
-    `  const ${step.name} = await call(${args.join(", ")});`,
+    `  const ${step.name} = await call(${args.join(", ")})${step.name === plan.signIn?.name ? ".catch(refusedSignIn)" : ""};`,
     ...scriptKeeps(cleaning, index, step.name),
   ];
 };
@@ -396,6 +397,21 @@ const tsExpiry = (plan: Plan, redact: boolean): string[] => [
   "",
 ];
 
+// Turns the refusal of the step that signs in into words: the step, the status and the variable of the password, never a value.
+const tsSignIn = ({ signIn }: Plan): string[] =>
+  signIn === null
+    ? []
+    : [
+        "// Says why the sign-in failed when the server refused it. The script stops there either way.",
+        "function refusedSignIn(error: { status?: number }): never {",
+        "  if (error.status === 401 || error.status === 403) {",
+        `    throw new Error(\`${refusedSignIn(signIn.number)} \${error.status}. \` + ${JSON.stringify(refusedAdvice(signIn.passwords))}, { cause: error });`,
+        "  }",
+        "  throw error;",
+        "}",
+        "",
+      ];
+
 /** A TypeScript script exporting `runChain()`. With `redact` (the default) the values of secret headers, query parameters, JSON body fields and form fields are left out. `cleanUp` are the indexes of the steps that run as clean-up, see clean-up.ts. */
 export const generateTypeScript = (
   steps: Step[],
@@ -462,7 +478,7 @@ export const generateTypeScript = (
         ]),
     ...(cleans ? ["  seen.status = response.status;"] : []),
     "  const text = await response.text();",
-    `  if (!response.ok) throw new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : "url"}} failed with \${response.status}: \${text}${expires ? `\${[401, 403].includes(response.status) ? expiredToken(headers) : ''}` : ""}\`);`,
+    `  if (!response.ok) ${plan.signIn === null ? "throw new Error(" : "throw Object.assign(new Error("}\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : "url"}} failed with \${response.status}: \${text}${expires ? `\${[401, 403].includes(response.status) ? expiredToken(headers) : ''}` : ""}\`${plan.signIn === null ? ")" : "), { status: response.status })"};`,
     "  try {",
     "    return JSON.parse(text);",
     "  } catch {",
@@ -470,6 +486,7 @@ export const generateTypeScript = (
     "  }",
     "}",
     "",
+    ...tsSignIn(plan),
     ...(cleans ? scriptHelpers(cleaning) : []),
     "export async function runChain() {",
     ...[...tsEnding(plan, "console.error"), ...tsNewValues(plan)].map(

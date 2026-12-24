@@ -11,7 +11,7 @@ import {
 } from "../../extension/test/clean-up-shared.ts";
 import { PASSWORD, SHOP } from "../../extension/test/k6-shared.ts";
 import { call } from "../../extension/test/unique-shared.ts";
-import { cli, makeProject, saved, scriptOf, write } from "./tool.ts";
+import { cli, makeProject, saved, scriptOf, signsIn, write } from "./tool.ts";
 
 const FILE = "room.har.json";
 const generate = (text: string) => {
@@ -28,7 +28,10 @@ test("it prints the load test that the panel shows, and nothing else", async () 
 
   const { code, stdout, stderr } = await generate(text);
 
-  assert.deepEqual([code, stderr], [0, ""]);
+  assert.deepEqual(
+    [code, stderr],
+    [0, signsIn("room.har.json", true, "POST /sign-in")]
+  );
   assert.equal(stdout, scriptOf(text, "k6"));
   assert.match(stdout, /^import http from 'k6\/http';$/mu);
   assert.doesNotMatch(stdout, new RegExp(`${ROOM}|${ASSET}`, "u"));
@@ -44,7 +47,7 @@ test("it follows the marks for clean-up and the ticked values in the file", asyn
     })
   );
 
-  assert.equal(stderr, "");
+  assert.equal(stderr, signsIn("room.har.json", true, "POST /sign-in"));
   assert.match(stdout, /Steps 7 and 8 are the clean-up/u);
   assert.match(stdout, /Each round deletes the 2 records that it makes\./u);
   assert.match(stdout, /name: `Board room \$\{ENDING\}`/u);

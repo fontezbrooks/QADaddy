@@ -19,6 +19,7 @@ import {
 import { expected } from "./lib/correlate.ts";
 import { parseFields } from "./lib/fields.ts";
 import { addEntry, hiddenOrigins, originOf, parseOrigins } from "./lib/har.ts";
+import { signInNote } from "./lib/plan.ts";
 import { recorderCall } from "./lib/recorder.ts";
 import {
   browserTest,
@@ -695,6 +696,7 @@ const render = (): void => {
   const { run } = script;
   renderRefusals(refusals);
   ui.note.textContent = script.note;
+  ui.signIn.textContent = signInNote(steps, activeLinks, recording.isCleaned);
   ui.outputNote.textContent =
     run === null ? "" : (OUTPUT_NOTES.get(language) ?? "");
   // the outputs that check fields

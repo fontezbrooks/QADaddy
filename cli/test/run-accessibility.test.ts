@@ -14,7 +14,14 @@ import { test } from "node:test";
 
 import { BROKEN_LISTS } from "../../extension/test/broken-problems.ts";
 import { get, parse } from "../../extension/test/helpers.ts";
-import { browserTextOf, cli, clicked, makeProject, write } from "./tool.ts";
+import {
+  browserTextOf,
+  cli,
+  clicked,
+  makeProject,
+  signsIn,
+  write,
+} from "./tool.ts";
 
 const CHECK = ["run", "--browser", "--accessibility"];
 const run = (
@@ -105,7 +112,7 @@ test("generate --format browser --accessibility prints the test with scans and n
       { cwd: folder }
     );
 
-    assert.deepEqual([code, stderr], [0, ""]);
+    assert.deepEqual([code, stderr], [0, signsIn("rooms.har.json")]);
     assert.equal(
       stdout,
       browserTextOf(clicked(), undefined, false, accessibility)

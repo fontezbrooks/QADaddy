@@ -61,6 +61,7 @@ import { CLOCK_SLACK_MS, endOf, originOf, startedAt } from "./har.ts";
 import {
   fieldCheck,
   neededValues,
+  signInHelper,
   statusCheck,
   valueCheck,
 } from "./playwright.ts";
@@ -740,6 +741,7 @@ export const generateBrowserTest = ({
       ? [
           ...ANSWERS_TO,
           ...(read.length > 0 ? KEEP_ANSWERS : []),
+          ...signInHelper(plan),
           ...refusalHelper(
             read.length > 0 ? "textOf(response)" : "response.text()"
           ),

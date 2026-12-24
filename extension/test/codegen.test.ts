@@ -109,7 +109,7 @@ test("a secret-named JSON body field becomes an environment variable in both lan
   );
   assert.ok(
     ts.includes(
-      `await call("POST", \`\${BASE_URL}/login\`, { "Content-Type": "application/json" }, { email: QADADDY_EMAIL, password: QADADDY_PASSWORD });`
+      `await call("POST", \`\${BASE_URL}/login\`, { "Content-Type": "application/json" }, { email: QADADDY_EMAIL, password: QADADDY_PASSWORD }).catch(refusedSignIn);`
     )
   );
   assert.ok(ts.includes("QADADDY_PASSWORD='...' node chain.mts"));
@@ -347,7 +347,7 @@ test("only non-empty strings are secrets, and a variable never takes a name bash
 
   assert.ok(
     ts.includes(
-      `\`\${BASE_URL}/chat?token=\`, {}, { max_tokens: 1024, rememberPassword: true, secret: null, password: "", pwd: QADADDY_SECRET_PWD, "2fa_token": QADADDY_SECRET_2FA_TOKEN });`
+      `\`\${BASE_URL}/chat?token=\`, {}, { max_tokens: 1024, rememberPassword: true, secret: null, password: "", pwd: QADADDY_SECRET_PWD, "2fa_token": QADADDY_SECRET_2FA_TOKEN }).catch(refusedSignIn);`
     )
   );
   assert.deepEqual(bash.match(/^[A-Z_0-9]+(?==\$\{[A-Z_0-9]+:\?)/gmu), [

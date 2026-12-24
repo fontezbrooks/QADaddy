@@ -160,6 +160,7 @@ const recordChain = (): Promise<Chain> =>
           list: await list(),
           run: await shownText(panel.locator("#run")),
           note: await shownText(panel.locator("#note")),
+          signIn: await shownText(panel.locator("#sign-in")),
           hint: await shownText(panel.locator("#output-note")),
           hasSkipFields: await panel.locator("#skip-fields").isVisible(),
         };
@@ -172,7 +173,14 @@ test(
   "a chain recorded on the demo: each locator finds the one element that was used, and the browser test passes on its first run and on the next",
   { skip },
   async () => {
-    const { text, run: shown, note, hint, hasSkipFields } = await recordChain();
+    const {
+      text,
+      run: shown,
+      note,
+      signIn: line,
+      hint,
+      hasSkipFields,
+    } = await recordChain();
     const folder = makeProject(text);
 
     assert.match(
@@ -180,6 +188,11 @@ test(
       /^Save as clicks\.spec\.ts in the test folder of your project [^']*:\s+npx playwright test clicks\.spec\.ts$/u
     );
     assert.equal(note, "");
+    assert.match(
+      line,
+      /^Step \d+ signs in: POST \/api\/auth\/sign-in\/email\. Each run signs in again with the recorded user name and password\.$/u,
+      "the panel names the sign-in above the script"
+    );
     assert.match(
       hint,
       /is found by the id of its record\. The file keeps that id and nothing else of the row\./u
@@ -401,8 +414,13 @@ test(
         await panel.check("input[name=language][value=playwright]");
         assert.match(
           await shownText(panel.locator("#note")),
-          /the script sends the session cookie that the browser had, as QADADDY_COOKIE\./u,
-          "the API test has a variable for that"
+          /the script sends the session cookie that the browser had, as QADADDY_COOKIE\. That cookie runs out: record again from the sign-in page\.$/u,
+          "the API test has a variable for that, and it runs out"
+        );
+        assert.equal(
+          await shownText(panel.locator("#sign-in")),
+          "",
+          "no sign-in was recorded"
         );
         assert.equal(await shownText(panel.locator("#output-note")), "");
 

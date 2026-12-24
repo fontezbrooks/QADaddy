@@ -35,6 +35,7 @@ import type {
   NamedRecord,
   Plan,
   PlannedSecret,
+  PlannedSignIn,
   PlanPart,
   RowPart,
   Step,
@@ -298,6 +299,19 @@ const lastingLinks = (
   };
 };
 
+// The sign-in of the recorded calls, when its call is checked. The plan of the checked calls cannot find it: it has no bodies.
+const checkedSignIn = (
+  steps: Step[],
+  links: Link[],
+  isPlanned: (index: number) => boolean,
+  nameOf: (index: number) => string
+): PlannedSignIn | null => {
+  const { signIn } = buildPlan(steps, links, true);
+  return signIn !== null && isPlanned(signIn.number - 1)
+    ? { ...signIn, name: nameOf(signIn.number - 1) }
+    : null;
+};
+
 /**
  * The plan of plan.ts for the checked calls, the opened pages and the ids of the rows. Those two stand after the steps, so
  * that the steps keep their numbers. Only ids in addresses are linked: the page itself fills its headers and bodies.
@@ -496,5 +510,6 @@ export const planTest = ({
     ),
     secrets,
     unsure,
+    signIn: checkedSignIn(steps, links, isPlanned, nameOf),
   };
 };

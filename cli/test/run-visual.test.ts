@@ -14,7 +14,14 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { get, listOf, parse } from "../../extension/test/helpers.ts";
-import { browserTextOf, cli, clicked, makeProject, write } from "./tool.ts";
+import {
+  browserTextOf,
+  cli,
+  clicked,
+  makeProject,
+  signsIn,
+  write,
+} from "./tool.ts";
 
 const PICTURE = "01-sign-in-end";
 const ON = `chromium-${process.platform}.png`;
@@ -110,7 +117,7 @@ test("generate --format browser --visual prints the test with pictures, and with
       { cwd: folder }
     );
 
-    assert.deepEqual([code, stderr], [0, ""]);
+    assert.deepEqual([code, stderr], [0, signsIn("rooms.har.json")]);
     assert.equal(stdout, browserTextOf(clicked(), undefined, isVisual));
   }
 });

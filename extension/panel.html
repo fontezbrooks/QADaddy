@@ -158,6 +158,7 @@
         white-space: pre-line;
       }
       #clicks-note,
+      #sign-in,
       #output-note {
         margin: 4px 0 0;
       }
@@ -166,6 +167,7 @@
       #clicks-note:empty,
       #typed-note:empty,
       #clean-up-note:empty,
+      #sign-in:empty,
       #output-note:empty,
       #statuses-error:empty {
         display: none;
@@ -297,6 +299,7 @@
     <ul id="typed"></ul>
 
     <h2>Script</h2>
+    <p id="sign-in" class="muted" role="status" aria-live="polite"></p>
     <div class="output-bar">
       <label class="inline"
         ><input type="radio" name="language" value="typescript" checked />

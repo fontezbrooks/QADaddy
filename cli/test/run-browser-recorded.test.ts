@@ -8,7 +8,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { browserTest, fromHar } from "../../extension/lib/recording.ts";
-import { cli, clicked, makeProject, write } from "./tool.ts";
+import { cli, clicked, makeProject, signsIn, write } from "./tool.ts";
 
 const DEFAULT =
   /const QADADDY_PASSWORD = process\.env\.QADADDY_PASSWORD \?\? "demo-password";/u;
@@ -23,7 +23,7 @@ test("generate --format browser prints the clicks test of the panel for a file w
     { cwd: folder }
   );
 
-  assert.deepEqual([code, stderr], [0, ""]);
+  assert.deepEqual([code, stderr], [0, signsIn("kept.har.json", false)]);
   assert.equal(stdout, browserTest(fromHar(text), { redact: false }).text);
   assert.match(stdout, DEFAULT);
   assert.doesNotMatch(stdout, /missing\("QADADDY_PASSWORD"\)/u);

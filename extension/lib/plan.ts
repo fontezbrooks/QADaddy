@@ -24,6 +24,7 @@ import {
 } from "./plan-fields.ts";
 import type { SecretAt } from "./plan-fields.ts";
 import { RUN, runCommand, runIntro, inComment } from "./run-command.ts";
+import { findSignIn } from "./sign-in.ts";
 import { hasStandIn } from "./stand-ins.ts";
 import type {
   Blocked,
@@ -33,6 +34,7 @@ import type {
   Output,
   Place,
   Plan,
+  PlannedSignIn,
   PlannedBase,
   PlannedHeader,
   PlannedStep,
@@ -279,9 +281,19 @@ export const cookieNote = (steps: Step[]): string => {
   }
   // A sign-in that is a Server Action sets the cookie in a step the script cannot send.
   const setter = lostCookieSetter(sent);
-  return setter === -1
-    ? `No sign-in call was recorded before the session was used, so the script sends the session cookie that the browser had, as ${needed}.`
-    : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script sends the cookie that the browser had then, as ${needed}.`;
+  const why =
+    setter === -1
+      ? `No sign-in call was recorded before the session was used, so the script sends the session cookie that the browser had, as ${needed}.`
+      : `Step ${setter + 1}, which set a cookie, is left out of the script, so the script sends the cookie that the browser had then, as ${needed}.`;
+  return `${why} ${COOKIE_RUNS_OUT}`;
+};
+
+const COOKIE_RUNS_OUT =
+  "That cookie runs out: record again from the sign-in page.";
+const AGAIN: Record<PlannedSignIn["rule"], string> = {
+  password: "Each run signs in again with the recorded user name and password.",
+  cookie: "Each run sends it again and uses the cookie it answers.",
+  token: "Each run sends it again and uses the token it answers.",
 };
 
 const stepAt = (steps: Step[], index: number): Step =>
@@ -453,6 +465,20 @@ type HeaderLink = Extract<Link, { where: "header" }>;
 const isLinkLost = (link: Link, steps: Step[]): boolean =>
   link.where === "header" &&
   hasStandIn(stepAt(steps, link.toStep).headers[link.at]?.name ?? "");
+
+// The variables of the password fields that step `index` sends, each once.
+const passwordVariables = (fields: SecretField[], index: number): string[] => {
+  const inBody = new RegExp(`^${index}:(body|form):`, "u");
+  return [
+    ...new Set(
+      fields
+        .filter(
+          ({ key, name }) => inBody.test(key) && PASSWORD_FIELD.test(name)
+        )
+        .map(({ name }) => name)
+    ),
+  ];
+};
 
 export const buildPlan = (
   allSteps: Step[],
@@ -653,6 +679,7 @@ export const buildPlan = (
     step.url.some((part) => typeof part !== "string" && part.encoded === true)
   );
   const found = blockers(allSteps, allLinks);
+  const call = findSignIn(steps, links);
   const blocked =
     found.length === 0
       ? []
@@ -669,7 +696,34 @@ export const buildPlan = (
     hasUrlSecret,
     needsUrlencode: hasUrlSecret || fillsForm || fillsQuery,
     ending: ticked.length > 0 ? ENDING : "",
+    signIn:
+      call === null
+        ? null
+        : {
+            name: expected(planned[call.index], "the sign-in step").name,
+            number: call.index + 1,
+            rule: call.rule,
+            passwords: passwordVariables(fields, call.index),
+          },
   };
+};
+
+/** The line for the panel and the command that names the step that signs in, or '' when none does. `redact`: the file was cleaned. */
+export const signInNote = (
+  steps: Step[],
+  links: Link[],
+  redact = false
+): string => {
+  const { signIn } = buildPlan(steps, links, redact);
+  if (signIn === null) {
+    return "";
+  }
+  const { number, rule, passwords } = signIn;
+  const again =
+    rule === "password" && redact && passwords.length > 0
+      ? `Each run signs in again with the password from ${passwords.join(" and ")}.`
+      : AGAIN[rule];
+  return `Step ${number} signs in: ${plainLabel(stepAt(steps, number - 1))}. ${again}`;
 };
 
 export const stepRefs = (

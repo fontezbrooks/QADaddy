@@ -32,7 +32,7 @@ const QUIT =
 
 /**
  * The page to sign in at: the one of the first recorded click, or else the first address that is sent to. Its origin is the one of the run:
- * BASE_URL, BASE_URL_2 and so on move it, as they move the calls.
+ * BASE_URL, BASE_URL_2 and so on move it, as they move the calls. `addresses` are all of the plan, also a page that gets no call itself.
  */
 export const firstPage = (
   recording: Recording,
@@ -50,6 +50,13 @@ export const firstPage = (
   const moved = base === undefined ? undefined : env[base.name];
   return moved ? new URL(`${url.pathname}${url.search}`, moved).href : url.href;
 };
+
+// The query and the fragment of an address, which can hold a token or a code.
+const QUERY = /(?<address>https?:\/\/[^\s?#"'`]*)[?#][^\s"'`]*/gu;
+
+/** The text with each address in it cut before its query and fragment, so that what is said shows no secret of them. */
+export const shownAddresses = (text: string): string =>
+  text.replaceAll(QUERY, "$<address>");
 
 /** Whether `run` sends the saved session for the recording: only where its script would send the recorded cookie. */
 export const usesSession = (addresses: Address[]): boolean =>
@@ -81,10 +88,10 @@ export const signIn = async (
     try {
       await window.goto(page);
     } catch (error) {
-      throw new Error(
-        `${page} could not be opened: ${messageOf(error).split("\n")[0]}`,
-        { cause: error }
-      );
+      const why = messageOf(error).split("\n")[0] ?? "";
+      throw new Error(shownAddresses(`${page} could not be opened: ${why}`), {
+        cause: error,
+      });
     }
     return await saved;
   } finally {

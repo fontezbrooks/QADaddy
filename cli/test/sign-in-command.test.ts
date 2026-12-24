@@ -7,6 +7,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import { harEntry } from "../../extension/test/helpers.ts";
 import { call, harOf } from "./failing.ts";
 import { clicked, cli, makeProject, write } from "./tool.ts";
 
@@ -261,4 +262,52 @@ test("sign-in of a recording with no page and no call says so and starts nothing
     `qadaddy: ${FILE}: There is no page in this file to sign in at.\n`
   );
   assert.equal(existsSync(path.join(folder, "launched.txt")), false);
+});
+
+// ---------- what it shows of the page, and where the page is ----------
+
+const AT = "2026-12-14T18:00:00.000Z";
+/** A recording whose clicks begin on this page, made after the sign-in, with its calls to `api`. */
+const opensAt = (page: string, api = "http://localhost:3000"): string =>
+  harOf(
+    [
+      harEntry({
+        url: `${api}/api/rooms`,
+        headers: {
+          Cookie: "sid=made-up-recorded-1",
+          Origin: new URL(page).origin,
+        },
+        response: { rooms: [] },
+        second: 1,
+      }),
+    ],
+    { actions: [{ at: AT, page, kind: "open" }] },
+    { redact: false }
+  );
+
+test("sign-in opens the whole first page, and shows it without its query or fragment, which can hold a secret", async () => {
+  const page =
+    "http://localhost:3000/sign-in?token=made-up-secret-7#code=made-up-secret-8";
+  const ran = await signIn(opensAt(page), {
+    env: { FAKE_GOTO: `page.goto: net::ERR_ABORTED at ${page}` },
+  });
+
+  assert.equal(ran.opened, page);
+  assert.ok(!ran.stderr.includes("made-up-secret"), ran.stderr);
+  assert.equal(
+    ran.stderr.trimEnd().split("\n").at(-1),
+    "qadaddy: http://localhost:3000/sign-in could not be opened: page.goto: net::ERR_ABORTED at http://localhost:3000/sign-in"
+  );
+});
+
+test("a page whose site gets no call, only named in the Origin header, is moved by its own BASE_URL", async () => {
+  const ran = await signIn(opensAt("http://app.example.test/rooms"), {
+    env: {
+      BASE_URL: "http://127.0.0.1:4000",
+      BASE_URL_2: "http://127.0.0.1:4100",
+    },
+  });
+
+  assert.equal(ran.code, 0, ran.stderr);
+  assert.equal(ran.opened, "http://127.0.0.1:4100/rooms");
 });

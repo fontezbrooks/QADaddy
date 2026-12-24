@@ -65,7 +65,7 @@ import {
   writeSession,
 } from "./session.ts";
 import type { Address } from "./session.ts";
-import { firstPage, signIn, usesSession } from "./sign-in.ts";
+import { firstPage, shownAddresses, signIn, usesSession } from "./sign-in.ts";
 import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
@@ -745,14 +745,18 @@ const signInCommand = async (args: string[]): Promise<void> => {
     throw new Error(USAGE);
   }
   const { page, addresses } = fromFile(file, (recording) => {
-    const own = addressesOf(recording);
-    return { addresses: own, page: firstPage(recording, own, process.env) };
+    const { steps, activeLinks } = chainOf(recording);
+    const { bases } = buildPlan(steps, activeLinks, true);
+    return {
+      addresses: addressesOf(recording),
+      page: firstPage(recording, bases, process.env),
+    };
   });
   findPlaywright();
   await checkBrowser(["--headed"]);
   ignoreInGit();
   sayLines([
-    `Sign in at ${page} in the window that opens, in any way the site offers. Then close the window: the session is saved when it closes.`,
+    `Sign in at ${shownAddresses(page)} in the window that opens, in any way the site offers. Then close the window: the session is saved when it closes.`,
     ...(usesSession(addresses)
       ? []
       : [

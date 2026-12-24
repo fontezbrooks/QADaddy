@@ -293,14 +293,17 @@ Do not let it change the test in `.qadaddy/`: the next run makes that file again
 
    Set this on GitHub first, in the repository under Settings, Secrets and variables, Actions:
      Variable BASE_URL (recorded as http://localhost:3000)
-     Secret   QADADDY_PASSWORD
+     Secret   QADADDY_PASSWORD (optional: the run takes the recorded value unless it is set)
    BASE_URL is the address of a test system that GitHub can reach, without a slash at the end. Each run makes real records there.
 
    Then commit .github/workflows/qadaddy.yml, package.json, package-lock.json and the recordings.
    ```
 
-2. Set these values on GitHub. The command does not do it: it sends nothing.
+2. Set these values on GitHub. The command does not do it: it sends nothing. A secret marked optional is one that the recording holds: leave it unset and the run takes the recorded value, or set it to send another one. A recording that an older version saved with its secrets taken out needs each of its secrets, and they are not marked.
 3. Commit the files. `npm ci` in the workflow then installs the same version of `qadaddy` as you have.
+
+> [!WARNING]
+> A committed recording shows its password, cookies and tokens to whoever can read the repository: in a public repository, to everyone. The command says so for each recording that holds them. Commit only a recording of a test account on a test system.
 
 It never writes over a file. When the workflow is there already, it changes nothing and ends with 2. To add a recording later, add its line and its variables by hand, or move the file away and run the command again. A recording outside the repository is refused, because GitHub would not have it.
 
@@ -308,11 +311,12 @@ It never writes over a file. When the workflow is there already, it changes noth
 
 - The time of day is the line `cron` in the file, in UTC: first the minute, then the hour. GitHub can be late, mostly at the start of an hour.
 - The daily run and the button work only when the file is on the default branch. In a public repository GitHub stops the daily run after 60 days without activity.
-- A push by Dependabot gets no secrets of Actions, so its run stops and names them. Set them under **Dependabot** too, or take its branches out: `push: { branches-ignore: ["dependabot/**"] }`.
+- A push by Dependabot gets no secrets of Actions. Its run takes the recorded values, or stops and names a secret that a recording without its secrets needs. Set them under **Dependabot** too, or take its branches out: `push: { branches-ignore: ["dependabot/**"] }`.
 
 **What it runs.** The API test, and the browser test as a job of its own when a recording has clicks in it. One run at a time, and the browser test after the API test, because they use the same test system.
 
-- **A value that is not set:** the job names it and sends nothing.
+- **A value that a test needs and that is not set:** the job names it and sends nothing. That is `BASE_URL`, and each secret of a recording that an older version saved with its secrets taken out.
+- **A secret that the recording holds:** GitHub gives an empty value for one that is not set, so the job leaves it out and the test takes the recorded value. One that is set wins.
 - **Records:** each run creates them, also the daily one. The command says how many stay behind, as far as the recording shows it. Calls with the mark **Use as clean-up** [delete them again](../extension/README.md#clean-up-after-a-run), but only in the API test.
 - **Two recordings that count their addresses in another order,** such as one of a page with its API elsewhere and one of the page alone, cannot share a job. The command says so and writes nothing. Write the workflow for one of them, and copy a job for the other.
 - **A variable that a test can do without,** such as `QADADDY_ROOM_ID` in a browser test, is not in the file. Add it under `env:`, next to the others.

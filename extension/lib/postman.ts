@@ -415,6 +415,18 @@ const finalWhole = (
   return wholeOf(steps, links, typed, cleanUp);
 };
 
+/** Runs `make`, and takes the secrets out of the message of the Error it throws: it names the calls that are left out. */
+const hidingIn = <T>(hide: (text: string) => string, make: () => T): T => {
+  try {
+    return make();
+  } catch (error) {
+    throw new Error(
+      hide(error instanceof Error ? error.message : String(error)),
+      { cause: error }
+    );
+  }
+};
+
 /**
  * The collection of a chain. `typed` are the typed values: a ticked one gets an ending that is new in each run. `cleanUp` are the indexes of
  * the steps that run as clean-up, see clean-up.ts. Throws an Error with the reason when there is nothing that a collection can send.
@@ -425,7 +437,7 @@ export const generatePostman = (
   choices: Choices
 ): Collection => {
   const { redact = true, hide = (text: string) => text } = choices;
-  const whole = finalWhole(recorded, links, choices);
+  const whole = hidingIn(hide, () => finalWhole(recorded, links, choices));
   const { plan, cleaning } = whole;
   const ready = readyOf(whole);
   const items = itemsOf(ready, whole);
@@ -448,12 +460,15 @@ export const generatePostman = (
     variable: variablesOf(whole, hasBrace, redact),
   };
   const empty = emptySecrets(plan, redact);
+  const text = `${JSON.stringify(collection, null, 2)}\n`;
   return {
-    text: `${JSON.stringify(collection, null, 2)}\n`,
+    text,
     count: items.length,
     notes,
-    hasSecrets: plan.secrets.some(
-      ({ name, optional }) => !optional && !empty.includes(name)
-    ),
+    // A secret can also stay as it was recorded, in a path or a name.
+    hasSecrets:
+      plan.secrets.some(
+        ({ name, optional }) => !optional && !empty.includes(name)
+      ) || hide(text) !== text,
   };
 };

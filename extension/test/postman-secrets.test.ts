@@ -150,3 +150,42 @@ test("a file saved with its secrets gives the collection of the recording that t
   assert.equal(postmanOf(saved).text, postmanOf(recording).text);
   assert.ok(parse(postmanOf(saved).text));
 });
+
+/** A Server Action that sends the token in its path and its header: the collection leaves it out and names it. */
+const action = (second: number): Entry =>
+  harEntry({
+    method: "POST",
+    url: `${API}/page/${TOKEN}`,
+    headers: { "Next-Action": "abc", Authorization: `Bearer ${TOKEN}` },
+    body: "[]",
+    second,
+  });
+
+/** The message of the Error that postmanOf throws for these calls, or "" when it throws none. */
+const failureOf = (entries: Entry[]): string => {
+  try {
+    postmanOf(recordingOf(entries));
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return "";
+};
+
+test("when no call can be sent, the message that says why hides the secrets too (Codex P1 on PR 104)", () => {
+  const message = failureOf([action(1)]);
+
+  assert.match(message, /POST \/page\/\{recorded value\}/u);
+  assert.ok(!holds(message, TOKEN), message);
+});
+
+test("a secret that stays only in a path makes the collection one that holds secrets (Codex P2 on PR 104)", () => {
+  const { hasSecrets, text } = postmanOf(
+    recordingOf([
+      action(1),
+      harEntry({ url: `${API}/invites/${TOKEN}/pages`, second: 2 }),
+    ])
+  );
+
+  assert.ok(text.includes(TOKEN));
+  assert.equal(hasSecrets, true);
+});

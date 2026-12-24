@@ -478,7 +478,7 @@ A script for k6, written from the same plan as the TypeScript script. How to sta
 - **A step that fails ends its round.** The clean-up of that round still runs. The failure is a failed check, and the message has the number, the method, the path without its query and the status, never the answer or a secret. An id that a step returned has a placeholder there.
 - **The end of the time:** no new round starts. Rounds under way get 30 seconds, with a clean-up 30 seconds for each call, to finish. After that, and after Ctrl-C, k6 cuts them off, and the code that deletes does not run.
 - **The lock** looks at every address of the chain, `BASE_URL_2` too, after your variables are read.
-- **Secrets.** A load test made in the panel holds the recorded session and secrets, as the other scripts of the panel do. One that `qadaddy generate --format k6` writes reads them from the environment. Do not upload one made in the panel to a k6 service.
+- **Secrets.** A load test made in the panel or by `qadaddy generate --format k6` holds the recorded session and secrets, as the other scripts do, and a variable that you set wins. Only one made from a file that an older version saved with its secrets taken out reads them from the environment alone. Do not upload one that holds them to a k6 service.
 - **k6 before 2.0** sends no cookie marked `Secure` to `http://localhost`, so a sign-in on this computer can fail there.
 
 ## The mocks

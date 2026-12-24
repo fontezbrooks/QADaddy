@@ -48,7 +48,7 @@ R5=$(call -X POST "${BASE_URL}/api/rooms/${R4_DATA_ID}/assets" \
   --data-raw "$BODY")
 ```
 
-The room id in the last URL and the asset id in its body come from the two responses before it, and the CSRF token each write sends in a header comes from the `GET /api/csrf` response. The password is left out and read from the `QADADDY_PASSWORD` environment variable, and the session cookie the sign-in sets is kept in `$JAR` and sent on the later steps.
+The room id in the last URL and the asset id in its body come from the two responses before it, and the CSRF token each write sends in a header comes from the `GET /api/csrf` response. The password is not in the steps: `QADADDY_PASSWORD` holds it, with the recorded password as its default, and a `QADADDY_PASSWORD` that you set wins. A file that an older version saved with its secrets taken out has no password to give, so its script stops and asks for `QADADDY_PASSWORD`. The session cookie the sign-in sets is kept in `$JAR` and sent on the later steps.
 
 ## The demo site
 

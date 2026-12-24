@@ -234,6 +234,18 @@ test("a failed run that used the saved session says that a refusal means it ran 
   );
 });
 
+test("a failed run in which a QADADDY_COOKIE that is set wins says nothing of the saved session: that cookie was sent", async () => {
+  const own = "sid=made-up-own-5";
+  const ran = await runWith(afterSignIn(), stateOf([cookie()]), {
+    env: { QADADDY_COOKIE: own },
+    status: 401,
+  });
+
+  assert.equal(ran.code, 1);
+  assert.equal(ran.cookie, own);
+  assert.doesNotMatch(ran.stderr, /saved session|sign in again/iu);
+});
+
 test("a failed run that did not use the saved session says nothing of it", async () => {
   const ran = await runWith(afterSignIn(), null, { status: 401 });
 

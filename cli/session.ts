@@ -174,10 +174,13 @@ export const fromSession = (
 };
 
 export const SESSION_REFUSED = `The tests sent the saved session of ${SESSION}. If the server refused it with 401 or 403, it has run out: sign in again with qadaddy sign-in.`;
+export const BROWSER_SESSION_REFUSED = `If a page of the clicks test asked to sign in, or the server refused it with 401 or 403, the saved session of ${SESSION} has run out: sign in again with qadaddy sign-in.`;
 
 /**
- * What the saved session gives the tests of a run, as variables. Throws when the file is not one that sign-in wrote. The browser test reads
- * no cookie variable, so it gets none, and its file is read only when a test loads it as storageState.
+ * What the saved session gives the tests of a run, as variables, and whether a test uses it. Throws when the file is not one that sign-in
+ * wrote. The browser test reads no cookie variable, so it gets none, and its file is read, and used, only when a test loads it as
+ * storageState. The Playwright test loads it too, but each of its calls sends a Cookie header of its own, so it uses the session only
+ * through the variables.
  */
 export const usedSession = (
   tests: { file: string; addresses: Address[]; isSessionLoaded?: boolean }[],
@@ -187,7 +190,7 @@ export const usedSession = (
     !isBrowser || tests.some(({ isSessionLoaded }) => isSessionLoaded);
   const cookies = isRead ? readSession() : null;
   if (cookies === null || isBrowser) {
-    return { env: {}, lines: [], isUsed: false };
+    return { env: {}, lines: [], isUsed: cookies !== null };
   }
   const given = fromSession(tests, cookies, process.env, Date.now());
   return { ...given, isUsed: Object.keys(given.env).length > 0 };

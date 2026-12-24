@@ -53,6 +53,7 @@ import { fromFile, saySignIn, sayLines } from "./read.ts";
 import { BOX, makeBox } from "./sealed.ts";
 import type { Box } from "./sealed.ts";
 import {
+  BROWSER_SESSION_REFUSED,
   FOLDER,
   SESSION,
   SESSION_REFUSED,
@@ -610,7 +611,7 @@ const run = async (args: string[]): Promise<void> => {
     );
     if (ended.code === FAILED && session.isUsed && !isRefusalTold) {
       isRefusalTold = true;
-      sayLines([SESSION_REFUSED]);
+      sayLines([values.browser ? BROWSER_SESSION_REFUSED : SESSION_REFUSED]);
     }
     return ended;
   };
@@ -684,11 +685,14 @@ const signInCommand = async (args: string[]): Promise<void> => {
   if (file === undefined || positionals.length > 1) {
     throw new Error(USAGE);
   }
-  const { page, addresses } = fromFile(file, (recording) => {
+  const { page, isUsed } = fromFile(file, (recording) => {
     const { steps, activeLinks } = chainOf(recording);
     const { bases } = buildPlan(steps, activeLinks, true);
     return {
-      addresses: addressesOf(recording),
+      // the Playwright test through the recorded cookie, or the clicks test of run --browser as storageState
+      isUsed:
+        usesSession(addressesOf(recording)) ||
+        browserTest(recording, { session: SESSION }).isSessionLoaded,
       page: firstPage(recording, bases, process.env),
     };
   });
@@ -698,7 +702,7 @@ const signInCommand = async (args: string[]): Promise<void> => {
   ignoreInGit();
   sayLines([
     `Sign in at ${shownAddresses(page)} in the window that opens, in any way the site offers. Then close the window: the session is saved when it closes.`,
-    ...(usesSession(addresses)
+    ...(isUsed
       ? []
       : [
           `${file}: The script of this recording sends no recorded cookie, so qadaddy run does not send the saved session for it.`,

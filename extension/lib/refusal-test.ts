@@ -186,13 +186,17 @@ const ownValues = (
     ]),
   ].filter((code) => code.startsWith("own."));
 
+// What finds the forms of a page load that a later step reads, for inputsOf().
+const formsCode = (step: PlannedStep | undefined): string =>
+  step?.forms === undefined ? "" : `, forms: ${JSON.stringify(step.forms)}`;
+
 // What a refused call is, for the report: { step: 13, call: "POST /api/rooms/*/assets", isWrite: true }
 const callCode = (index: number, context: Context): string => {
   const step = itemAt(context.steps, index);
   const { call } = context.refusals.calls.find(
     (one) => one.index === index
   ) ?? { call: itemAt(context.names, index) };
-  return `{ step: ${index + 1}, call: ${quote(call)}, isWrite: ${!isRead(step)}${isGraphql(step) ? ", isGraphql: true" : ""}${context.refusals.isAlsoBefore(index) ? ", isAlsoBefore: true" : ""}${step.isPageLoad ? ", isPage: true" : ""} }`;
+  return `{ step: ${index + 1}, call: ${quote(call)}, isWrite: ${!isRead(step)}${isGraphql(step) ? ", isGraphql: true" : ""}${context.refusals.isAlsoBefore(index) ? ", isAlsoBefore: true" : ""}${step.isPageLoad ? ", isPage: true" : ""}${formsCode(context.plan.steps[index])} }`;
 };
 
 const ONCE = ["...ONCE"];

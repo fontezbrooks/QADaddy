@@ -10,6 +10,7 @@ import {
   safeDecode,
 } from "./correlate.ts";
 import { isSecretWhateverValue, isSendable, ruleOf } from "./headers.ts";
+import { formsOf } from "./page-forms.ts";
 import {
   PREFIX,
   PASSWORD_FIELD,
@@ -678,6 +679,7 @@ export const buildPlan = (
       notSent,
       body: planBody(step, stepLinks, secretAt, piecesAt),
       ...(step.isPageLoad ? { isPageLoad: true } : {}),
+      ...formsOf(steps, links, index, redact),
     };
   });
   // A secret in a URL must be percent-encoded, and the URL must then stay out of error messages.

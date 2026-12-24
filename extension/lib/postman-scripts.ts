@@ -9,7 +9,7 @@
 import { inputsOfHelper } from "./page-inputs.ts";
 import { variableOf } from "./postman-text.ts";
 import type { RequestText } from "./postman-text.ts";
-import type { NewValue } from "./types.ts";
+import type { FoundForms, NewValue } from "./types.ts";
 
 /** The variable with the name of the request that waits for its answer. */
 export const OPEN = "qadaddy_open";
@@ -193,14 +193,15 @@ const ANSWER = [
 ];
 // The answer of a page load is a page, and what a later request sends of it is a field of its forms. Postman reads the text with
 // text(); Bruno has json() give the text of an answer that is no JSON.
-const PAGE_ANSWER = [
+// `found` is what finds the forms that a later request sends a field of, see inputsOf().
+const pageAnswer = (found: FoundForms | undefined): string[] => [
   ...inputsOfHelper(false),
   "let answer = null;",
-  'try { answer = inputsOf(typeof bru === "undefined" ? pm.response.text() : pm.response.json()); } catch (error) { answer = null; }',
+  `try { answer = inputsOf(typeof bru === "undefined" ? pm.response.text() : pm.response.json()${found === undefined ? "" : `, ${json(found)}`}); } catch (error) { answer = null; }`,
   ...ANSWER.slice(2),
 ];
-const answerLines = (isPage: true | undefined): string[] =>
-  isPage ? PAGE_ANSWER : ANSWER;
+const answerLines = ({ isPage, forms: found }: Expected): string[] =>
+  isPage ? pageAnswer(found) : ANSWER;
 const statusTest = (title: string): string =>
   `pm.test(${json(title)}, () => { if (!isRight) { throw new Error("got " + (status || "no answer")); } });`;
 const IS_SUCCESS = "(status >= 200 && status < 300)";
@@ -220,6 +221,8 @@ export interface Expected {
   refused?: { head: string; advice: string } | undefined;
   /** A page load: its own status is the answer, as its redirect is not followed, and its answer is a page. */
   isPage?: true;
+  /** A page load that a later request sends a field of a form of: what finds that form. */
+  forms?: FoundForms;
 }
 
 /** A refused sign-in fails with its message and ends the run: no later request has a session. Last, so that no other next request wins. */
@@ -251,9 +254,10 @@ const finding = (wanted: Wanted[], next: string | null): string[] => [
 
 /** The script after a request of the chain. A redirect, a 304 and a call without an answer were recorded under other conditions, so there a success will do too. */
 export const afterScript = (
-  { status, wanted, newest, refused, isPage }: Expected,
+  expected: Expected,
   next: string | null
 ): string[] => {
+  const { status, wanted, newest, refused, isPage } = expected;
   const canDiffer =
     !isPage && (status < 200 || (status >= 300 && status < 400));
   const isRecorded = `status === ${status}`;
@@ -269,7 +273,7 @@ export const afterScript = (
     `const isRight = ${canDiffer ? condition : isRecorded};`,
     `if (status !== 0) { keep(${json(OPEN)}, ""); }`,
     statusTest(title),
-    ...(wanted.length + newest.length === 0 ? [] : answerLines(isPage)),
+    ...(wanted.length + newest.length === 0 ? [] : answerLines(expected)),
     ...renewing(newest),
     ...(wanted.length === 0
       ? [`if (!isRight) { pm.execution.setNextRequest(${json(next)}); }`]

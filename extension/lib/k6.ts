@@ -177,10 +177,13 @@ const stepLines = (
 
 // The answer of a page load is a page: a later step reads the fields of its forms.
 const pageRead = (
-  { isPageLoad }: SentStep,
+  { isPageLoad, forms }: SentStep,
   isRead: boolean,
   sent: string
-): string => (isPageLoad && isRead ? `inputsOf(${sent})` : sent);
+): string =>
+  isPageLoad && isRead
+    ? `inputsOf(${sent}${forms === undefined ? "" : `, ${JSON.stringify(forms)}`})`
+    : sent;
 
 const cleanUpCall = (
   planned: PlannedCleanUp,

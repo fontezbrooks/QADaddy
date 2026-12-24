@@ -144,7 +144,7 @@ const REDIRECTS = /^maxRedirects:|^\.\.\.ONCE$/u;
 /** The line that reads the answer as `body`: JSON, or the fields of the forms of a page. */
 export const bodyLine = (step: SentStep): string =>
   step.isPageLoad
-    ? "const body = inputsOf(await response.text());"
+    ? `const body = inputsOf(await response.text()${step.forms === undefined ? "" : `, ${JSON.stringify(step.forms)}`});`
     : "const body = await response.json().catch(() => null);";
 
 /** Whether a step reads the answer of a page load: then the script needs inputsOf(). */

@@ -26,7 +26,7 @@ import {
   formSite,
   formsSent,
 } from "./form-sign-in-shared.ts";
-import type { FormAnswer, FormRequest } from "./form-sign-in-shared.ts";
+import type { Extra, FormAnswer, FormRequest } from "./form-sign-in-shared.ts";
 import {
   endOf,
   get,
@@ -253,8 +253,8 @@ test("TypeScript: a form whose answer sets no cookie is sent the same way, by a 
 // ---------- Playwright, in its stand-in ----------
 
 /** Answers as Playwright's request context would, with one cookie jar: a redirect is followed unless maxRedirects is 0. */
-const playwrightSite = (token: boolean) => {
-  const formsite = formSite({ token });
+const playwrightSite = (token: boolean, extra: Extra = "none") => {
+  const formsite = formSite({ token, extra });
   const options: (CallOptions | undefined)[] = [];
   let sid: string | undefined;
   const ask = (request: Omit<FormRequest, "sid">): FormAnswer => {
@@ -315,8 +315,8 @@ for (const token of TOKENS) {
 
 // ---------- the refusal test, in its stand-in ----------
 
-const refusalSite = (token: boolean) => {
-  const formsite = formSite({ token });
+const refusalSite = (token: boolean, extra: Extra = "none") => {
+  const formsite = formSite({ token, extra });
   return {
     seen: formsite.seen,
     answerTo: (call: SiteCall): SiteAnswer => {
@@ -421,8 +421,8 @@ for (const token of TOKENS) {
 
 // ---------- the collection, in Postman's and Bruno's stand-in ----------
 
-const collectionSite = (token: boolean) => {
-  const formsite = formSite({ token });
+const collectionSite = (token: boolean, extra: Extra = "none") => {
+  const formsite = formSite({ token, extra });
   const reply = ({ method, url, headers, body }: PostmanCall): PostmanReply => {
     const given = formsite.answer({
       method,
@@ -472,6 +472,85 @@ for (const tool of TOOLS) {
         played.failures.join("\n")
       );
       assert.ok(!played.failures.join("\n").includes(WRONG));
+    });
+  }
+}
+
+// ---------- a form that the site adds before the sign-in form ----------
+// The recording has the sign-in form as the second form of its page. The site now has another form first, with a token of the same name
+// that the sign-in refuses: each output reads the sign-in form all the same, by its address, or by its field names when that changed.
+
+const EXTRAS: Exclude<Extra, "none">[] = ["address", "names"];
+const foundBy = (extra: Extra): string =>
+  extra === "address" ? "by its address" : "by the names of its fields";
+
+for (const extra of EXTRAS) {
+  for (const { name, skip, start } of SCRIPTS) {
+    test(
+      `${name}: with a form added before the sign-in form, the sign-in form is found ${foundBy(extra)} and its token signs in`,
+      { skip },
+      async () => {
+        site = formSite({ extra });
+
+        const { code, stderr } = await start(true);
+
+        assert.equal(code, 0, stderr);
+        assert.deepEqual(routesOf(site.seen), routesFor(true));
+      }
+    );
+  }
+
+  test(`Playwright: with a form added before the sign-in form, the sign-in form is found ${foundBy(extra)}`, async () => {
+    const { steps, links } = chainFor(true);
+    const replay = playwrightSite(true, extra);
+
+    const { error } = await play(
+      generatePlaywright(steps, links, { redact: false }),
+      { reply: replay.reply }
+    );
+
+    assert.equal(error, null, error === null ? "" : messageOf(error));
+    assert.deepEqual(routesOf(replay.site.seen), routesFor(true));
+  });
+
+  test(`refusal test: with a form added before the sign-in form, both users find the sign-in form ${foundBy(extra)}`, async () => {
+    const recording = recordingOf(formRecording({ token: true, rooms: true }));
+
+    const { problems } = await runRefusals(
+      refusalTest(recording, { redact: false }).text,
+      refusalSite(true, extra),
+      { env: BOTH }
+    );
+
+    assert.deepEqual(problems, []);
+  });
+
+  test(`load test: with a form added before the sign-in form, a round finds the sign-in form ${foundBy(extra)} and passes`, async () => {
+    site = formSite({ extra });
+    const { steps, links } = chainFor(true);
+
+    const { rates, said } = await playLoad(
+      generateK6(steps, links, { redact: false }),
+      { env: { BASE_URL: base } }
+    );
+
+    assert.equal(said, "");
+    assert.deepEqual(rates, { rounds_passed: [true] });
+  });
+
+  for (const tool of TOOLS) {
+    test(`collection in ${tool}: with a form added before the sign-in form, the sign-in form is found ${foundBy(extra)}`, async () => {
+      const { site: formsite, reply } = collectionSite(true, extra);
+      const { text } = postmanOf(recordingOf(formRecording()));
+
+      const played = await playCollection(text, {
+        tool,
+        reply,
+        set: { BASE_URL: "https://forms.test" },
+      });
+
+      assert.deepEqual(played.failures, []);
+      assert.deepEqual(routesOf(formsite.seen), routesFor(true));
     });
   }
 }

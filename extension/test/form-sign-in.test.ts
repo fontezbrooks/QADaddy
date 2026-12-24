@@ -360,7 +360,9 @@ test("each change of the refusal test's helpers for a page load still finds the 
   assert.equal(changed.length, 3);
   assert.ok(changed.some((line) => line.includes("isPage?: true")));
   assert.ok(
-    changed.some((line) => line.includes("inputsOf(await response.text())"))
+    changed.some((line) =>
+      line.includes("inputsOf(await response.text(), call.forms)")
+    )
   );
 });
 

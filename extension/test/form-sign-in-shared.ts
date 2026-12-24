@@ -127,11 +127,45 @@ const FORM_TYPE_SENT = /^application\/x-www-form-urlencoded\b/u;
 const ROOM_PATH = /^\/api\/rooms\/(?<id>[^/]+)$/u;
 
 /**
+ * A form that the site adds before the forms of the recorded page, with a hidden token of the same name that the sign-in refuses. With
+ * "address" it has the fields of the sign-in form too, and only its address tells them apart. With "names" it has no password field, and
+ * the sign-in form posts to another address than it did, so only the names of its fields tell them apart.
+ */
+export type Extra = "none" | "address" | "names";
+
+const extraForm = (extra: Extra, value: string): string => {
+  const password =
+    extra === "address" ? '<input name="password" type="password">' : "";
+  return extra === "none"
+    ? ""
+    : `<form method="post" action="/news"><input type="hidden" name="form_token" value="${value}"><input name="email" type="email">${password}<button>Join</button></form>`;
+};
+
+/** The page of the site: the recorded page, with the extra form before its forms, and the sign-in form moved for "names". */
+const sitePage = (
+  hidden: string,
+  register: string,
+  extra: Extra,
+  news: string
+): string => {
+  const page = formPage(hidden, register).replace(
+    "<body>",
+    `<body>${extraForm(extra, news)}`
+  );
+  return extra === "names"
+    ? page.replace('action="/login"', 'action="/login?next=%2F"')
+    : page;
+};
+
+/**
  * The site of the recording: GET /login gives a page with a new token when `token` is on (each good once), POST /login takes the form
  * only form-encoded, with a token it gave out and a right password, and answers 303 to / with a new session. The rooms need a session and
- * belong to its user. `seen` notes each request.
+ * belong to its user. `seen` notes each request. `extra` adds a form before the forms of the page.
  */
-export const formSite = ({ token = true } = {}) => {
+export const formSite = ({
+  token = true,
+  extra = "none",
+}: { token?: boolean; extra?: Extra } = {}) => {
   const users = new Map([
     ["sam@example.com", PASSWORD],
     [SECOND.email, SECOND.password],
@@ -152,7 +186,15 @@ export const formSite = ({ token = true } = {}) => {
     const hidden = token
       ? `<input type="hidden" name="form_token" value="${fresh}">`
       : "";
-    return { status: 200, body: formPage(hidden, madeUp("register")) };
+    return {
+      status: 200,
+      body: sitePage(
+        hidden,
+        madeUp("register"),
+        extra,
+        extra === "none" ? "" : madeUp("news")
+      ),
+    };
   };
   const signIn = ({ type, body }: FormRequest): FormAnswer => {
     if (!FORM_TYPE_SENT.test(type)) {

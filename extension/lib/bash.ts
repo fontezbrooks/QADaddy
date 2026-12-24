@@ -213,7 +213,9 @@ const bashStep = (
     ...setup,
     `R${index + 1}=$(${step.name === plan.signIn?.name ? "sign_in" : "call"} ${args.join(" \\\n  ")})`,
     ...(step.isPageLoad && extracted.length > 0
-      ? [`R${index + 1}=$(inputs_of <<<"$R${index + 1}")`]
+      ? [
+          `R${index + 1}=$(inputs_of${step.forms === undefined ? "" : ` ${shellQuote(JSON.stringify(step.forms))}`} <<<"$R${index + 1}")`,
+        ]
       : []),
     ...keeps,
     ...extracted.map(

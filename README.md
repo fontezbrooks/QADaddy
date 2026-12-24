@@ -95,10 +95,11 @@ QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx qadaddy run --refusals record
 Repeat the recorded clicks in a browser:
 
 ```sh
-QADADDY_PASSWORD='...' npx qadaddy run --browser recordings/*.har.json
+npx qadaddy run --browser recordings/*.har.json
 ```
 
 - **The recording** needs clicks in it: tick **Record clicks** in the QADaddy panel and begin at the sign-in page. A file without clicks ends the command with code 2.
+- **The password:** the test types the recorded one into the sign-in page. A `QADADDY_PASSWORD` that you set wins. A file that an older version saved with its secrets taken out has none, so the command names it and ends with code 2 before it starts a browser.
 - **Another database:** a record that was there before the recording has a variable at the top of the test, such as `QADADDY_ROOM_ID`. Without it the test looks for the recorded record. `npx qadaddy generate <file> --format browser` shows the names. All files of one command read the same variables, so run two files that both have a `QADADDY_ROOM_ID` one after the other.
 - **With a window:** `npx qadaddy run --browser recordings/rooms.har.json -- --headed`.
 - **How the pages look:** `npx qadaddy run --browser --visual recordings/rooms.har.json` takes a picture at the end of each page. The first run puts the pictures into `recordings/rooms.har.json-pictures/` and ends with 1. Look at each one, then commit the folder. Later runs compare, and end with 1 when a page looks different. When the new look is right, add `-- --update-snapshots` once. **Personal data can be in a picture.** Passwords, ids and the values of the `QADADDY_` variables are covered. Make the pictures on the system that runs the tests: Linux draws a page differently than a Mac.
@@ -164,7 +165,7 @@ It writes `.github/workflows/qadaddy.yml` and prints what to set on GitHub, unde
 
 The QADaddy panel saves a recording with its secrets: the passwords that were sent, cookies and tokens, so that a script made from it later still runs with the recorded session. The panel says so in red. Do not share such a file or commit it, and record with a test account. Only the value of a password field on the page is never read.
 
-The scripts and tests that `qadaddy run` and `qadaddy generate` make from such a file hold them too, as those of the panel do, apart from the browser test. A file that an older version saved with its secrets taken out still opens, and the scripts made from it ask for each secret. The mocks, the OpenAPI draft, the collection for Postman and Bruno, and the browser test leave the secrets that QADaddy finds out too:
+The scripts and tests that `qadaddy run` and `qadaddy generate` make from such a file hold them too, as those of the panel do; the browser test types the recorded password. A file that an older version saved with its secrets taken out still opens, and the scripts made from it ask for each secret. The mocks, the OpenAPI draft and the collection for Postman and Bruno leave the secrets that QADaddy finds out too:
 
 - **Taken out:** passwords, cookies and tokens. Each is replaced by a stand-in or a variable without a value.
 - **Still there:** names, email addresses, ids, texts you typed, and everything else the API answered.

@@ -34,10 +34,10 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
 
   ```sh
   npx playwright install chromium
-  QADADDY_PASSWORD='demo-password' npx qadaddy run --browser recordings/*.har.json
+  npx qadaddy run --browser recordings/*.har.json
   ```
 
-  A file without clicks ends it with 2, and so does a value that is not set, such as `QADADDY_PASSWORD`, or a missing browser. Then nothing is started.
+  The test types the recorded password into the sign-in page, and a `QADADDY_PASSWORD` that you set wins. A file without clicks ends it with 2, and so does a missing browser. So does a file that an older version saved with its secrets taken out, when a value such as `QADADDY_PASSWORD` is not set. Then nothing is started.
 
 - **How the pages look:** `--browser --visual` also compares [pictures of the pages](#how-the-pages-look).
 - **Accessibility:** `--browser --accessibility` also looks for [accessibility problems](#accessibility-problems) on each page.
@@ -67,7 +67,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   It ends with 0 only when every recording that ran passed both times. A second run that gets no answer, hits the time limit or gets a 408, 429 or 5xx ends with 1 too, and is not called "works once". A recording that fails already the first time is not run again: an invite that you accepted while you recorded is used up, so set the test system back first. `--twice` cannot be used with `--browser` or `--refusals`.
 
 - **Another database:** a room that was there before the recording has a variable at the top of the browser test, such as `QADADDY_ROOM_ID`. Set it to the id of a room in that database. Without it the test looks for the recorded one.
-- **Variables:** each secret of a recording is a variable, such as `QADADDY_PASSWORD`, with the recorded value as its default, as in the panel. One that you set wins. A file that an older version saved with its secrets taken out has no value to give, so its tests ask for each, and the browser test always asks for the password. All recordings of one command read the same ones, so two accounts need two commands, one after the other.
+- **Variables:** each secret of a recording is a variable, such as `QADADDY_PASSWORD`, with the recorded value as its default, as in the panel. One that you set wins. A file that an older version saved with its secrets taken out has no value to give, so its tests ask for each, the browser test too. All recordings of one command read the same ones, so two accounts need two commands, one after the other.
 - **The names begin with `QADADDY_`,** so that a test never sends something else your computer has set, such as a `GITHUB_TOKEN`. Scripts and tests you already have keep working as they are, with the old names without `QADADDY_`. A script you make new, a `qadaddy run` and the secrets of a workflow need the new names: put `QADADDY_` in front of each name you set today, but not of `BASE_URL`. An older version of `qadaddy` asks for the old names, and its message says which.
 - **Options for Playwright** go after `--`:
 

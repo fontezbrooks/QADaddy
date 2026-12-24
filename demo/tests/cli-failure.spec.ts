@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -99,8 +100,10 @@ const play = async (
     })
   );
   const folder = path.join(cwd, ".qadaddy");
+  // a run that stops before it starts writes nothing
+  const names = existsSync(folder) ? readdirSync(folder) : [];
   const files = Object.fromEntries(
-    readdirSync(folder)
+    names
       .filter((name) => name.endsWith(".failure.md"))
       .map((name) => [name, readFileSync(path.join(folder, name), "utf-8")])
   );
@@ -320,11 +323,14 @@ test("a call of the clean-up that fails is named as such", async () => {
 });
 
 test("a variable that is not set and a certificate that is not trusted", async () => {
-  const unset = fileOf(
-    await play(app.base, { env: { QADADDY_PASSWORD: undefined } })
+  // the recording was saved with its secrets taken out: the command names the variable before it starts the test
+  const unset = await play(app.base, { env: { QADADDY_PASSWORD: undefined } });
+  assert.deepEqual([unset.code, unset.stdout, unset.files], [2, "", {}]);
+  assert.match(
+    unset.stderr,
+    /^qadaddy: Not set in the environment: QADADDY_PASSWORD\. The test needs a value for each\.\n$/u
   );
-  assert.match(unset, /failed before its first step\. It sent nothing/u);
-  assert.match(unset, /The variable QADADDY_PASSWORD is not set\./u);
+  assert.equal(existsSync(path.join(unset.cwd, ".qadaddy")), false);
 
   const server = await ownCertificate(dir);
   try {

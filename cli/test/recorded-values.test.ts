@@ -115,19 +115,21 @@ test("a QADADDY_PASSWORD that is set wins over the recorded one: a wrong one fai
   assert.ok(!text.includes(RECORDED_PASSWORD));
 });
 
-test("run of a file that an older version cleaned stops before its first step and names the variable", async () => {
-  const text = fileOf(
-    await runAgainst(signInChecks, {
-      recordings: { "rooms.har.json": harOf(CHAIN) },
-      env: { QADADDY_PASSWORD: undefined },
-    })
-  );
+test("run of a file that an older version cleaned stops before it starts and names the variable", async () => {
+  const folder = makeProject();
+  write(folder, "rooms.har.json", harOf(CHAIN));
 
-  assert.match(section(text, 1), /failed before its first step/u);
+  const { code, stdout, stderr } = await cli(["run", "rooms.har.json"], {
+    cwd: folder,
+    env: { QADADDY_PASSWORD: undefined },
+  });
+
+  assert.deepEqual([code, stdout], [2, ""]);
   assert.match(
-    section(text, 1),
-    /^The variable QADADDY_PASSWORD is not set\.$/mu
+    stderr,
+    /^qadaddy: Not set in the environment: QADADDY_PASSWORD\./u
   );
+  assert.equal(existsSync(path.join(folder, ".qadaddy")), false);
 });
 
 test("the test that run writes for a file with its secrets reads each variable with the recorded value as default", async () => {

@@ -19,7 +19,11 @@ import { parseArgs } from "node:util";
 
 import type { Accessibility } from "../extension/lib/browser-accessibility.ts";
 import type { BrowserTest } from "../extension/lib/browser-test.ts";
-import { buildPlan, cookieNote } from "../extension/lib/codegen.ts";
+import {
+  buildPlan,
+  cookieNote,
+  requiredNames,
+} from "../extension/lib/codegen.ts";
 import { expected } from "../extension/lib/correlate.ts";
 import { signInNote } from "../extension/lib/plan.ts";
 import {
@@ -149,15 +153,18 @@ const scriptOf = (
   if (steps.every(({ leftOut }) => leftOut)) {
     throw new Error("There are no requests to replay in this file.");
   }
+  const { isCleaned: redact } = recording;
+  const typed = tickedValues(recording);
   return {
     text: GENERATORS[format](steps, activeLinks, {
-      redact: recording.isCleaned,
+      redact,
       skipFields: recording.skipFields,
-      typed: tickedValues(recording),
+      typed,
       cleanUp: usedCleanUps(recording),
       again,
     }),
-    needed: [],
+    // what the script would stop at, so that the run stops before it starts
+    needed: requiredNames(buildPlan(steps, activeLinks, redact, typed), redact),
   };
 };
 

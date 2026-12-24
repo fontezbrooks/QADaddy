@@ -104,7 +104,7 @@ test("run --browser ends with the exit code of Playwright, and run without it ne
     await fieldOf(
       cli(["run", "a.har.json"], {
         cwd: folder,
-        env: { FAKE_LAUNCH: NO_BROWSER },
+        env: { QADADDY_PASSWORD: "x", FAKE_LAUNCH: NO_BROWSER },
       }),
       "code"
     ),

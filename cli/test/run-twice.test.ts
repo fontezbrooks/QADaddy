@@ -567,7 +567,11 @@ test("no secret is in what the tool says or leaves behind: not the password, the
     [{}, { "invite.spec.ts": answered(409, '{"token":"marker-in-answer"}') }],
     {
       folder: project(["invite"], entries),
-      env: { QADADDY_PASSWORD: "marker-in-environment" },
+      env: {
+        QADADDY_PASSWORD: "marker-in-environment",
+        QADADDY_AUTHORIZATION: "marker-in-environment-2",
+        QADADDY_TOKEN: "marker-in-environment-3",
+      },
     }
   );
 

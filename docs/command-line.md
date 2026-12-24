@@ -24,7 +24,7 @@
 3. Start the site the recording was made on, and run them all:
 
    ```sh
-   QADADDY_PASSWORD='demo-password' npx qadaddy run recordings/*.har.json
+   npx qadaddy run recordings/*.har.json
    ```
 
 Each recording is one test. The command ends with Playwright's exit code: 0 when all pass, 1 when one fails. When the command itself is wrong, it starts nothing, says why in one line and ends with 2.
@@ -45,7 +45,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
 - **What must be refused:** `--refusals` runs the [refusal test](outputs.md#as-a-refusal-test). It sends calls that should be refused, so use a test system only, with accounts made for testing:
 
   ```sh
-  QADADDY_PASSWORD='demo-password' QADADDY_EMAIL_2='second@example.com' QADADDY_PASSWORD_2='...' npx qadaddy run --refusals recordings/*.har.json
+  QADADDY_EMAIL_2='second@example.com' QADADDY_PASSWORD_2='...' npx qadaddy run --refusals recordings/*.har.json
   ```
 
   Without `QADADDY_EMAIL_2` and `QADADDY_PASSWORD_2` it says what it did not test. With the same account twice it ends with 2.
@@ -53,7 +53,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
 - **Can it run again:** `--twice` runs the API tests, waits for the end, and runs them once more from the start. It names each step that passed the first time and failed the second. Both runs create their records, so use a test system only:
 
   ```sh
-  QADADDY_PASSWORD='demo-password' npx qadaddy run --twice recordings/*.har.json
+  npx qadaddy run --twice recordings/*.har.json
   ```
 
   On the demo site, a guest who accepts an invite twice gets this:
@@ -67,15 +67,15 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   It ends with 0 only when every recording that ran passed both times. A second run that gets no answer, hits the time limit or gets a 408, 429 or 5xx ends with 1 too, and is not called "works once". A recording that fails already the first time is not run again: an invite that you accepted while you recorded is used up, so set the test system back first. `--twice` cannot be used with `--browser` or `--refusals`.
 
 - **Another database:** a room that was there before the recording has a variable at the top of the browser test, such as `QADADDY_ROOM_ID`. Set it to the id of a room in that database. Without it the test looks for the recorded one.
-- **Variables:** each recording asks for the ones it needs, such as `QADADDY_PASSWORD`. All recordings of one command read the same ones, so two accounts need two commands, one after the other.
+- **Variables:** each secret of a recording is a variable, such as `QADADDY_PASSWORD`, with the recorded value as its default, as in the panel. One that you set wins. A file that an older version saved with its secrets taken out has no value to give, so its tests ask for each, and the browser test always asks for the password. All recordings of one command read the same ones, so two accounts need two commands, one after the other.
 - **The names begin with `QADADDY_`,** so that a test never sends something else your computer has set, such as a `GITHUB_TOKEN`. Scripts and tests you already have keep working as they are, with the old names without `QADADDY_`. A script you make new, a `qadaddy run` and the secrets of a workflow need the new names: put `QADADDY_` in front of each name you set today, but not of `BASE_URL`. An older version of `qadaddy` asks for the old names, and its message says which.
 - **Options for Playwright** go after `--`:
 
   ```sh
-  QADADDY_PASSWORD='demo-password' npx qadaddy run recordings/*.har.json -- --reporter=junit
+  npx qadaddy run recordings/*.har.json -- --reporter=junit
   ```
 
-- **Only the script:** `generate` prints it, as a Playwright test or in another format. The secrets that QADaddy finds are left out of it and read from the environment, where the panel shows the recorded values:
+- **Only the script:** `generate` prints it, as a Playwright test or in another format. It is the script that the panel shows for the same file: each secret that QADaddy finds is read from the environment, with the recorded value as its default. Only a file that an older version saved with its secrets taken out gives a script that stops without them. The mocks, the OpenAPI draft, the collection and the browser test leave them out:
 
   ```sh
   npx qadaddy generate recordings/rooms.har.json > chain.spec.ts

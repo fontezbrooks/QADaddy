@@ -26,18 +26,18 @@ npx playwright install chromium
 
 A recording is a HAR file, the usual format for recorded browser traffic. Put yours into a folder such as `recordings/`. There are two ways to get one:
 
-- **Save** in the QADaddy panel for Chrome DevTools. It takes the secrets out of the file. The panel is not on npm: [build it from the repository](https://github.com/fontezbrooks/QADaddy#install).
-- The export of Chrome's Network tab. It has no clicks in it, so it gives no browser test. Every `fetch` and XHR call in it is replayed, also those to other addresses. `qadaddy` does not take secrets out of such a file, so do not commit it as it is.
+- **Save** in the QADaddy panel for Chrome DevTools. It keeps the passwords, cookies and tokens that were sent, so the tests run with them. The panel is not on npm: [build it from the repository](https://github.com/fontezbrooks/QADaddy#install).
+- The export of Chrome's Network tab. It has no clicks in it, so it gives no browser test. Every `fetch` and XHR call in it is replayed, also those to other addresses. `qadaddy` does not take secrets out of such a file, and its tests use them, so do not commit it as it is.
 
 ## Commands
 
 Run recordings. Each file is one test:
 
 ```sh
-QADADDY_PASSWORD='...' npx qadaddy run recordings/*.har.json
+npx qadaddy run recordings/*.har.json
 ```
 
-- **Variables:** a secret is read from the environment, not from the recording. When one is missing, the test names it. All files of one command read the same variables.
+- **Variables:** each secret is a variable, such as `QADADDY_PASSWORD`, whose default is the value in the recording, as in the panel. One that you set wins, for another account or a password that changed. A file that an older version saved with its secrets taken out has no value to give: then the test names each variable that is not set. All files of one command read the same variables.
 - **The names begin with `QADADDY_`,** so that a test never sends something else your computer has set, such as a `GITHUB_TOKEN`. Scripts and tests you already have keep working as they are, with the old names without `QADADDY_`. A script you make new, a `qadaddy run` and the secrets of a workflow need the new names: put `QADADDY_` in front of each name you set today, but not of `BASE_URL`.
 - **Another address:** set `BASE_URL`, for example `BASE_URL='https://staging.example.com'`, without a slash at the end. Use a test system, because each run creates real records.
 - **Records that delete themselves:** to leave nothing behind, also delete the records while you record, mark those `DELETE` calls in the panel with "use as clean-up", and save. A run then sends them after the last step, also when a step failed, and only for records that the same run made. One that fails is named with its path and makes the run fail. A delete by `POST` or GraphQL cannot be marked.
@@ -60,7 +60,7 @@ qadaddy: recordings/rooms.har.json failed. For the AI tool that you use, .qadadd
 Check that a recording can run again and again:
 
 ```sh
-QADADDY_PASSWORD='...' npx qadaddy run --twice recordings/*.har.json
+npx qadaddy run --twice recordings/*.har.json
 ```
 
 - **What it does:** it runs the API tests, and when that run has ended it runs them once more. The second run starts anew: no cookie, id or token of the first one is in it.
@@ -80,7 +80,7 @@ Random failures are something else. Use Playwright's retries for those: `-- --re
 Check that the API refuses what it must refuse:
 
 ```sh
-QADADDY_PASSWORD='...' QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx qadaddy run --refusals recordings/*.har.json
+QADADDY_EMAIL_2='...' QADADDY_PASSWORD_2='...' npx qadaddy run --refusals recordings/*.har.json
 ```
 
 - **What it sends:** the recorded calls, and next to them calls that should be refused. Without sign-in: no cookie, no token, no key. Without the CSRF token: signed in, but a write without its token. As another user: a second account signs in, makes its own records, and then asks for those of the first.
@@ -124,7 +124,7 @@ The formats are `playwright` (the default), `typescript`, `bash`, `browser`, `re
 `k6` is a load test: many users repeat the recorded chain at the same time, each with records of its own. Start it with [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) 2.0 or newer, which is not part of `qadaddy`:
 
 ```sh
-QADADDY_LOAD_USERS=50 QADADDY_LOAD_TIME=2m QADADDY_PASSWORD='demo-password' k6 run load.ts
+QADADDY_LOAD_USERS=50 QADADDY_LOAD_TIME=2m k6 run load.ts
 ```
 
 Without the first two variables it is 5 users for 30 seconds. The test fails when fewer than 99% of the calls are faster than 3 seconds, or when more than 1% of the checks fail. **Use a test system only**: it makes many real records. `DELETE` calls that are marked with "use as clean-up" delete them after each round, but not after Ctrl-C. For a site on another computer, name its host in `QADADDY_LOAD_HOST`, or nothing is sent.
@@ -164,7 +164,7 @@ It writes `.github/workflows/qadaddy.yml` and prints what to set on GitHub, unde
 
 The QADaddy panel saves a recording with its secrets: the passwords that were sent, cookies and tokens, so that a script made from it later still runs with the recorded session. The panel says so in red. Do not share such a file or commit it, and record with a test account. Only the value of a password field on the page is never read.
 
-A file that an older version saved with its secrets taken out still opens, and the scripts made from it ask for each secret. The mocks, the OpenAPI draft, the collection for Postman and Bruno, and what the command line writes leave the secrets that QADaddy finds out too:
+The scripts and tests that `qadaddy run` and `qadaddy generate` make from such a file hold them too, as those of the panel do, apart from the browser test. A file that an older version saved with its secrets taken out still opens, and the scripts made from it ask for each secret. The mocks, the OpenAPI draft, the collection for Postman and Bruno, and the browser test leave the secrets that QADaddy finds out too:
 
 - **Taken out:** passwords, cookies and tokens. Each is replaced by a stand-in or a variable without a value.
 - **Still there:** names, email addresses, ids, texts you typed, and everything else the API answered.

@@ -141,7 +141,7 @@ Each recording is one test. Scripts you already have keep working as they are, w
 | **[On every push](../docs/command-line.md#on-every-push)** | Writes the workflow that runs the recordings with GitHub Actions, and names what to set there. |
 | **[Ids and tokens](../docs/what-it-handles.md)** | Takes them from earlier answers of the same run, and puts them into the address, the query, the body or a header. |
 | **[Sign-in](../docs/what-it-handles.md)** | Signs in by itself when the sign-in was recorded, and keeps the cookies. |
-| **[Secrets](../docs/what-it-handles.md)** | Leaves passwords, tokens and keys that it finds by name out of the script, and reads them from the environment. |
+| **[Secrets](../docs/what-it-handles.md)** | Makes each password, token and key that it finds by name a variable, with the recorded value as its default. One that you set wins. |
 
 ## Limits
 

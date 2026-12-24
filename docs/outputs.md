@@ -6,11 +6,11 @@ Choose one of the six above the script in the panel. [Mocks](#as-mocks-for-a-pag
 
 Needs Node 22.18 or newer (on Node 23: 23.6 or newer), and `curl` and `jq` for the bash script.
 
-Save the script as `chain.mts` or `chain.sh` and run it with the password. The panel shows the command above the script. It signs in by itself and asks the site for the CSRF token of its new session:
+Save the script as `chain.mts` or `chain.sh` and run it. The panel shows the command above the script. It signs in by itself with the recorded password, which a `QADADDY_PASSWORD` that you set replaces, and asks the site for the CSRF token of its new session:
 
 ```sh
-QADADDY_PASSWORD='demo-password' bash chain.sh
-QADADDY_PASSWORD='demo-password' node chain.mts
+bash chain.sh
+node chain.mts
 ```
 
 Above the script the panel names the call that signs in, and what each run does with it:
@@ -77,7 +77,7 @@ Save it as `chain.spec.ts` in the test folder of a project that has `@playwright
 mkdir chain-test && cd chain-test
 npm init -y && npm install -D @playwright/test
 # save the test here as chain.spec.ts
-QADADDY_PASSWORD='demo-password' npx playwright test chain.spec.ts
+npx playwright test chain.spec.ts
 ```
 
 When the site stops returning `assetIds`, the status is still 201, but the test fails at step 4 and says `data.assetIds is missing`. Values are never compared, so new ids and dates are fine. To leave a field out, type its path into **Fields not to check** above the test, for example `data.assetIds`. [All the rules](../extension/README.md#field-checks).
@@ -155,7 +155,7 @@ Choose **Refusal test** to check that the API refuses what it must refuse. You g
 | Another user, signed in with a second account, asks for a record that the run has just made | One user can read or change what belongs to another |
 
 ```sh
-QADADDY_PASSWORD='demo-password' QADADDY_EMAIL_2='second@example.com' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts
+QADADDY_EMAIL_2='second@example.com' QADADDY_PASSWORD_2='...' npx playwright test refusals.spec.ts
 ```
 
 **Use it on a test system only, with two accounts made for testing that share nothing.** A call that should be refused and is not does its work. Writes that name no record, such as one that saves a setting, are left out. A setting that has an id of its own can still be changed: in a recording it looks like a new record. On the demo site, make the second account on the sign-in page.
@@ -187,13 +187,13 @@ Choose **Load test (k6)** to see what the site does when many users work at the 
 The script runs with [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) 2.0 or newer, a free tool of Grafana. QADaddy does not bring it along and does not start it. On a Mac, `brew install k6` gets it. Save the script as `load.ts` and start it:
 
 ```sh
-QADADDY_PASSWORD='demo-password' k6 run load.ts
+k6 run load.ts
 ```
 
 That is 5 users for 30 seconds. You change it when you start it, not in the script:
 
 ```sh
-QADADDY_LOAD_USERS=50 QADADDY_LOAD_TIME=2m QADADDY_PASSWORD='demo-password' k6 run load.ts
+QADADDY_LOAD_USERS=50 QADADDY_LOAD_TIME=2m k6 run load.ts
 ```
 
 | Variable | What it sets | Without it |

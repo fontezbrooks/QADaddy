@@ -121,6 +121,21 @@ export interface Source {
   fromType: string;
 }
 export type Link = Target & Source;
+/**
+ * What finds a form of a page load at run time, when the page has more or fewer forms than when it was recorded: `place` is its
+ * number on the recorded page (1 is the first form), `action` the address it posted to (path and query, see addressOf() in
+ * page-inputs.ts), and `names` the fields that the recorded POST sent and the form had.
+ */
+export interface FormFinder {
+  place: number;
+  action: string;
+  names: string[];
+}
+/** The finders of the forms of a page load that later steps read, with the recorded path and query of the page. */
+export interface FoundForms {
+  page: string;
+  forms: FormFinder[];
+}
 /** A value that only the answer of a left-out step gave. */
 export type Blocked = Target & Pick<Source, "fromStep">;
 
@@ -274,6 +289,8 @@ export interface SentStep {
   body: PlannedBody | null;
   /** A page load: its redirect is its answer and is not followed, and its answer is a page, read with inputsOf(). Only there then. */
   isPageLoad?: true;
+  /** A page load that later steps read a form of: what finds each such form on the page. Only there then. */
+  forms?: FoundForms;
   leftOut?: undefined;
 }
 /** `leftOut` is the line that says which step it is and why. */
@@ -282,6 +299,7 @@ export interface LeftOutStep {
   leftOut: string;
   hidden: null;
   isPageLoad?: undefined;
+  forms?: undefined;
   url: PlanPart[];
   headers: PlannedHeader[];
   body: null;

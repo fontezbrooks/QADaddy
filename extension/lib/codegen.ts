@@ -277,6 +277,13 @@ const tsStep = (
     tsUrl(step, plan),
     tsHeaders(step, plan),
     ...(isSeen ? [body[0] ?? "undefined", "seen"] : body),
+    // A page load that a later step reads a form of: what finds that form, see inputsOf().
+    ...(step.forms === undefined
+      ? []
+      : [
+          ...(body.length === 0 ? ["undefined"] : []),
+          JSON.stringify(step.forms),
+        ]),
   ];
   return [
     `  // ${index + 1}. ${inComment(label(step, plan))}`,
@@ -402,7 +409,7 @@ const tsExpiry = (plan: Plan, redact: boolean): string[] => [
 const tsLoad = (plan: Plan, hasJars: boolean): string[] => [
   "// Sends a page load as the browser did. Its redirect is its answer and is not followed: the browser asked for the next page itself.",
   "// Returns the fields of the forms of the page, so that a later step sends what a form holds. Throws on an HTTP error so the chain stops there.",
-  "async function load(method: string, url: string, headers: Record<string, string>, body?: string): Promise<Record<string, string>> {",
+  "async function load(method: string, url: string, headers: Record<string, string>, body?: string, found?: Parameters<typeof inputsOf>[1]): Promise<Record<string, string>> {",
   ...(hasJars
     ? [
         "  const target = new URL(url);",
@@ -415,7 +422,7 @@ const tsLoad = (plan: Plan, hasJars: boolean): string[] => [
       ]),
   "  const text = await response.text();",
   `  if (response.status >= 400) throw Object.assign(new Error(\`\${method} \${${plan.hasUrlSecret ? "url.split('?')[0]" : "url"}} failed with \${response.status}: \${text}\`), { status: response.status });`,
-  "  return inputsOf(text);",
+  "  return inputsOf(text, found);",
   "}",
   "",
   ...inputsOfHelper(true),

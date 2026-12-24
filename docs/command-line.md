@@ -75,7 +75,7 @@ Each recording is one test. The command ends with Playwright's exit code: 0 when
   npx qadaddy run recordings/*.har.json -- --reporter=junit
   ```
 
-- **Only the script:** `generate` prints it, as a Playwright test or in another format. It is the script that the panel shows for the same file: each secret that QADaddy finds is read from the environment, with the recorded value as its default. Only a file that an older version saved with its secrets taken out gives a script that stops without them. The mocks, the OpenAPI draft, the collection and the browser test leave them out:
+- **Only the script:** `generate` prints it, as a Playwright test or in another format. It is the script that the panel shows for the same file: each secret that QADaddy finds is read from the environment, with the recorded value as its default. Only a file that an older version saved with its secrets taken out gives a script that stops without them. So does the collection, whose variables hold the recorded values. The mocks, the OpenAPI draft and the browser test leave them out:
 
   ```sh
   npx qadaddy generate recordings/rooms.har.json > chain.spec.ts

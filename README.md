@@ -142,7 +142,7 @@ await page.routeFromHAR("rooms.mocks.har", {
 
 With `"abort"` a call that is not in the file fails, and does not go to the real API. The answers are as old as the recording, and a `POST` is answered only when its body is exactly the same. Secrets that were found are never in the file. Names, email addresses and all else that the API answered are. A call that cannot be answered is named on stderr. [The whole test, and the limits](https://github.com/fontezbrooks/QADaddy/blob/main/docs/outputs.md#as-mocks-for-a-page-test).
 
-`postman` is a collection that Postman and Bruno import. Each secret that was found is an empty variable in it, and other recorded values stay, so read the file before you share it. [How to run it](https://github.com/fontezbrooks/QADaddy/blob/main/docs/outputs.md#as-a-collection-for-postman-and-bruno).
+`postman` is a collection that Postman and Bruno import. Like the scripts, its variables hold the recorded password, cookie and tokens, so it runs with `npx newman run` and no other file; do not share it. A variable that you set wins over each, and a refused sign-in stops the run and says so. [How to run it](https://github.com/fontezbrooks/QADaddy/blob/main/docs/outputs.md#as-a-collection-for-postman-and-bruno).
 
 ## On every push
 
@@ -169,9 +169,9 @@ It writes `.github/workflows/qadaddy.yml` and prints what to set on GitHub, unde
 
 The QADaddy panel saves a recording with its secrets: the passwords that were sent, cookies and tokens, so that a script made from it later still runs with the recorded session. The panel says so in red. Do not share such a file or commit it, and record with a test account. Only the value of a password field on the page is never read.
 
-The scripts and tests that `qadaddy run` and `qadaddy generate` make from such a file hold them too, as those of the panel do; the browser test types the recorded password. A file that an older version saved with its secrets taken out still opens, and the scripts made from it ask for each secret. The mocks, the OpenAPI draft and the collection for Postman and Bruno leave the secrets that QADaddy finds out too:
+The scripts and tests that `qadaddy run` and `qadaddy generate` make from such a file hold them too, as those of the panel do; the browser test types the recorded password. A file that an older version saved with its secrets taken out still opens, and the scripts made from it ask for each secret. So does the collection for Postman and Bruno. The mocks and the OpenAPI draft leave the secrets that QADaddy finds out:
 
-- **Taken out:** passwords, cookies and tokens. Each is replaced by a stand-in or a variable without a value.
+- **Taken out:** passwords, cookies and tokens. Each is replaced by a stand-in, or left out.
 - **Still there:** names, email addresses, ids, texts you typed, and everything else the API answered.
 - **Secrets that can be missed:**
   - one under a name that does not say so, such as `pin` or `code` in something you typed

@@ -105,7 +105,7 @@ With `--visual` the browser test takes a picture at the end of each page and one
 1. Run it once. It makes the pictures, names them and ends with 1, because there was nothing to compare with:
 
    ```sh
-   QADADDY_PASSWORD='demo-password' npx qadaddy run --browser --visual recordings/rooms.har.json
+   npx qadaddy run --browser --visual recordings/rooms.har.json
    ```
 
 2. Look at each picture in `recordings/rooms.har.json-pictures/`. When they are right, commit the folder.
@@ -113,7 +113,7 @@ With `--visual` the browser test takes a picture at the end of each page and one
 4. When the new look is right, take it over, look at the new pictures and commit them:
 
    ```sh
-   QADADDY_PASSWORD='demo-password' npx qadaddy run --browser --visual recordings/rooms.har.json -- --update-snapshots
+   npx qadaddy run --browser --visual recordings/rooms.har.json -- --update-snapshots
    ```
 
 Without `--update-snapshots` no picture is ever replaced, and none is deleted. A picture that is missing fails the run, also on GitHub.
@@ -191,7 +191,7 @@ With `--accessibility` the browser test looks for accessibility problems on each
 2. Run it. A site without problems is green the first time, and no file is written:
 
    ```sh
-   QADADDY_PASSWORD='demo-password' npx qadaddy run --browser --accessibility recordings/rooms.har.json
+   npx qadaddy run --browser --accessibility recordings/rooms.har.json
    ```
 
 3. A problem that is not known yet ends the run with 1. It says the rule, a link that explains it, and the place:
@@ -210,7 +210,7 @@ With `--accessibility` the browser test looks for accessibility problems on each
 4. Repair it. When it has to wait, write it down as known, look at the file and commit it:
 
    ```sh
-   QADADDY_PASSWORD='demo-password' npx qadaddy run --browser --accessibility --accept-problems recordings/rooms.har.json
+   npx qadaddy run --browser --accessibility --accept-problems recordings/rooms.har.json
    ```
 
 From then on a known problem is not red, and each new one is. A known problem that is gone is named and is not red: take it out of the file, or accept again. No run writes the file without `--accept-problems`, and a test that fails before its end writes none.

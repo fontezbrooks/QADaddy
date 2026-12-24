@@ -47,7 +47,7 @@ test("run --refusals writes one refusal test per file, starts the Playwright of 
 
     assert.deepEqual(
       [code, stderr],
-      [exit, `qadaddy: a.har.json: ${NUMBERS}\n`]
+      [exit, `qadaddy: a.har.json: ${NUMBERS}\n${signsIn("a.har.json")}`]
     );
     assert.deepEqual(get(parse(stdout), "args"), [
       "test",
@@ -88,7 +88,7 @@ test("run --refusals without a second account runs the other tests and says what
     assert.equal(code, 0);
     assert.equal(
       stderr,
-      `qadaddy: a.har.json: ${NUMBERS}\nqadaddy: a.har.json: NOT tested as another user: 3 calls. Set ${names} to a second test account.\n`
+      `qadaddy: a.har.json: ${NUMBERS}\nqadaddy: a.har.json: NOT tested as another user: 3 calls. Set ${names} to a second test account.\n${signsIn("a.har.json")}`
     );
   }
 });
@@ -124,7 +124,7 @@ test("run --refusals without a second account speaks of one call when there is o
 
   assert.match(
     stderr,
-    /: NOT tested as another user: 1 call\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2 to a second test account\.\n$/u
+    /: NOT tested as another user: 1 call\. Set QADADDY_EMAIL_2 and QADADDY_PASSWORD_2 to a second test account\.\nqadaddy: a\.har\.json: Step 1 signs in: POST \/login\. Each run signs in again with the password from QADADDY_PASSWORD\.\n$/u
   );
 });
 
@@ -152,7 +152,8 @@ test("run --refusals says when a recording has no sign-in for a second user, and
   );
 
   assert.equal(code, 0);
-  const [missing, lateNumbers, late, numbers, another, end] =
+  // late.har.json has no sign-in, so only lost.har.json gets the line
+  const [missing, lateNumbers, late, numbers, another, signIn, end] =
     stderr.split("\n");
   assert.match(
     there(missing, "the first line"),
@@ -179,6 +180,7 @@ test("run --refusals says when a recording has no sign-in for a second user, and
       `What is not tested, and why, is at the top of ${path.join(".qadaddy", "lost.spec.ts")}.`
     )
   );
+  assert.equal(`${signIn}\n`, signsIn("lost.har.json"));
   assert.equal(end, "");
 });
 
@@ -266,7 +268,7 @@ test("run --refusals takes the recorded address for the first user when it is in
 
   assert.deepEqual(
     [other.code, other.stderr],
-    [0, `qadaddy: a.har.json: ${NUMBERS}\n`]
+    [0, `qadaddy: a.har.json: ${NUMBERS}\n${signsIn("a.har.json")}`]
   );
   assert.deepEqual(
     [same.code, same.stderr],

@@ -28,6 +28,7 @@ import {
   filesIn,
   harOf,
   playerProject,
+  SIGNS_IN,
   runAgainst,
   section,
   thirdIs,
@@ -47,16 +48,16 @@ test("a recording whose test fails gets one file next to its test, and one line 
   assert.match(files[FILE] ?? "", /404 Not Found/u);
   assert.equal(
     stderr,
-    `qadaddy: rooms.har.json failed. For the AI tool that you use, ${path.join(".qadaddy", FILE)} holds what is known about it. It shows no values, only names of fields, parts of addresses and kinds. Read it before you pass it on.\n`
+    `${SIGNS_IN}qadaddy: rooms.har.json failed. For the AI tool that you use, ${path.join(".qadaddy", FILE)} holds what is known about it. It shows no values, only names of fields, parts of addresses and kinds. Read it before you pass it on.\n`
   );
   assert.deepEqual(left, []);
 });
 
-test("a run that passes writes no file, says nothing new and leaves nothing behind", async () => {
+test("a run that passes writes no file, says only which step signs in and leaves nothing behind", async () => {
   const { code, stdout, stderr, files, left } = await runAgainst(asRecorded());
 
   assert.equal(code, 0, stdout);
-  assert.deepEqual([stdout, stderr], ["passed rooms.spec.ts\n", ""]);
+  assert.deepEqual([stdout, stderr], ["passed rooms.spec.ts\n", SIGNS_IN]);
   assert.deepEqual([files, left], [{}, []]);
 });
 
@@ -147,7 +148,7 @@ test("a test that passes when it is tried again leaves no file, and one that nev
   });
   const passed = await runAgainst(flaky, { args: ["--", "--retries=2"] });
   assert.equal(passed.code, 0, passed.stdout);
-  assert.deepEqual([passed.files, passed.stderr], [{}, ""]);
+  assert.deepEqual([passed.files, passed.stderr], [{}, SIGNS_IN]);
 
   tries = 0;
   const never = asRecorded(({ path: url }) => {
@@ -497,7 +498,7 @@ test("a file of a person at that path is not written over: one line says so, and
   assert.equal(filesIn(folder)[FILE], "# My own notes");
   assert.match(
     stderr,
-    /^qadaddy: \S*rooms\.failure\.md was not written: there is a file of this name that qadaddy did not make\. The result of the test is the same\.\n$/u
+    /^qadaddy: rooms\.har\.json: Step 1 signs in: [^\n]+\nqadaddy: \S*rooms\.failure\.md was not written: there is a file of this name that qadaddy did not make\. The result of the test is the same\.\n$/u
   );
 });
 
@@ -545,7 +546,7 @@ test("answers that cannot be read back change nothing but one line", async () =>
   assert.deepEqual([ran.files, ran.left], [{}, []]);
   assert.match(
     ran.stderr,
-    /^qadaddy: No file for an AI tool was written: [^\n]+\. The result of the tests is the same\.\n$/u
+    /^qadaddy: rooms\.har\.json: Step 1 signs in: [^\n]+\nqadaddy: No file for an AI tool was written: [^\n]+\. The result of the tests is the same\.\n$/u
   );
 });
 
@@ -562,7 +563,7 @@ test("without a temporary folder the tests run as always, and a failed one says 
     assert.deepEqual(files, {});
     const line =
       "qadaddy: No file for an AI tool was written: ENOENT. The result of the tests is the same.\n";
-    assert.equal(stderr, expected === 0 ? "" : line);
+    assert.equal(stderr, expected === 0 ? SIGNS_IN : `${SIGNS_IN}${line}`);
   }
 });
 
@@ -573,7 +574,8 @@ test("an answer in a form that nobody can read does not stop the file", async ()
   );
 
   assert.equal(code, 1);
-  assert.equal(stderr.split("\n").length, 2, stderr);
+  assert.ok(stderr.startsWith(SIGNS_IN), stderr);
+  assert.equal(stderr.split("\n").length, 3, stderr);
 });
 
 test("a recording of another tool with calls that no script can send gets its file too", async () => {

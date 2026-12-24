@@ -3,6 +3,7 @@
 // set wins. An address that has a cookie jar signs in by itself and gets nothing from here. The file can act as the user: it is written for
 // the owner only, and git ignores its folder.
 
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -20,8 +21,10 @@ export const FOLDER = ".qadaddy";
 export const SESSION = nodePath.join(FOLDER, "session.json");
 const OWNER_ONLY = 0o600;
 const SECOND = 1000;
-// A line of a .gitignore that already keeps the folder out of git.
-const IGNORED = new Set([".qadaddy", ".qadaddy/", "/.qadaddy", "/.qadaddy/"]);
+// How `git check-ignore` ends: the file is ignored, or it is not. Anything else means Git cannot say, as outside a repository.
+const GIT_IGNORES = 0;
+const GIT_SEES = 1;
+const GIT_TIME = 10 * SECOND;
 
 export const AGAIN = "Sign in again with qadaddy sign-in.";
 const BROKEN = `${SESSION} is not a session that qadaddy sign-in saved. Remove it, then sign in with qadaddy sign-in.`;
@@ -181,11 +184,33 @@ export const usedSession = (
   return { ...given, isUsed: Object.keys(given.env).length > 0 };
 };
 
-/** Adds the folder to the .gitignore of the current folder, unless a line of it already keeps the folder out. */
+/**
+ * Whether Git ignores the session file, asked in the current folder: null when Git cannot say. Git itself weighs every rule, also a later
+ * `!` line, `.git/info/exclude` and the person's own ignore file. `--no-index` judges a file that was added by force by the rules too.
+ */
+const isIgnoredByGit = (): boolean | null => {
+  const { status } = spawnSync(
+    "git",
+    // with / also on Windows, as Git reads it
+    ["check-ignore", "--quiet", "--no-index", "--", `${FOLDER}/session.json`],
+    { stdio: "ignore", timeout: GIT_TIME }
+  );
+  if (status === GIT_IGNORES) {
+    return true;
+  }
+  return status === GIT_SEES ? false : null;
+};
+
+/** Adds the folder to the .gitignore of the current folder, unless Git already ignores the session. */
 export const ignoreInGit = (): void => {
   const file = ".gitignore";
+  const ignored = isIgnoredByGit();
+  if (ignored === true) {
+    return;
+  }
   const text = existsSync(file) ? readFileSync(file, "utf-8") : "";
-  if (text.split(/\r?\n/u).some((line) => IGNORED.has(line.trimEnd()))) {
+  // With no answer from Git, as outside a repository, the line is added once.
+  if (ignored === null && text.split(/\r?\n/u).includes(`${FOLDER}/`)) {
     return;
   }
   // A link could lead to any file of the computer.

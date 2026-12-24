@@ -3,6 +3,7 @@
 // it. The stand-in for Playwright in tool.ts closes the page at once, as the person would. All values are made up.
 
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -59,17 +60,47 @@ const AFTER = harOf(
 const read = (folder: string, name: string): string =>
   readFileSync(path.join(folder, name), "utf-8");
 
+/** Keeps the Git settings of the person who runs the tests, and any repository around the folder, out of a test. */
+const ownGit = (folder: string): Record<string, string | undefined> => ({
+  GIT_CONFIG_GLOBAL: path.join(folder, "no-gitconfig"),
+  GIT_CONFIG_NOSYSTEM: "1",
+  XDG_CONFIG_HOME: path.join(folder, "no-config"),
+  GIT_CEILING_DIRECTORIES: path.dirname(folder),
+  GIT_DIR: undefined,
+  GIT_WORK_TREE: undefined,
+  GIT_INDEX_FILE: undefined,
+});
+const git = (folder: string, args: string[]): void => {
+  execFileSync("git", args, {
+    cwd: folder,
+    env: { ...process.env, ...ownGit(folder) },
+    stdio: "ignore",
+  });
+};
+/** A new project that is a Git repository of its own. */
+const gitProject = (): string => {
+  const folder = makeProject();
+  git(folder, ["init", "--quiet"]);
+  return folder;
+};
+/** Whether Git, asked itself, ignores the saved session. */
+const isIgnored = (folder: string): boolean =>
+  spawnSync("git", ["check-ignore", "--quiet", "--", ".qadaddy/session.json"], {
+    cwd: folder,
+    env: { ...process.env, ...ownGit(folder) },
+  }).status === 0;
+
 /** Signs in with the recording in a new project, or in `folder`. */
 const signIn = async (
   recording: string,
   {
     env = {},
     folder = makeProject(),
-  }: { env?: Record<string, string>; folder?: string } = {}
+  }: { env?: Record<string, string | undefined>; folder?: string } = {}
 ) => {
   const ran = await cli(["sign-in", write(folder, FILE, recording)], {
     cwd: folder,
-    env: { FAKE_STATE: JSON.stringify(STATE), ...env },
+    env: { ...ownGit(folder), FAKE_STATE: JSON.stringify(STATE), ...env },
   });
   const opened = path.join(folder, "opened.txt");
   return {
@@ -114,7 +145,7 @@ test("only the owner may read the saved session", async () => {
   );
 });
 
-test("sign-in adds .qadaddy/ to .gitignore once, also when it runs again, and the folder ignores itself", async () => {
+test("outside a Git repository, sign-in adds .qadaddy/ to .gitignore once, also when it runs again, and the folder ignores itself", async () => {
   const first = await signIn(AFTER);
   const again = await signIn(AFTER, { folder: first.folder });
 
@@ -131,24 +162,70 @@ test("sign-in adds the line on a line of its own to a .gitignore that has no lin
   assert.equal(read(folder, ".gitignore"), "node_modules\n.qadaddy/\n");
 });
 
-test("sign-in adds its line to a .gitignore whose only .qadaddy/ has spaces in front, which Git keeps as part of the pattern", async () => {
-  const folder = makeProject();
-  write(folder, ".gitignore", "  .qadaddy/\n");
-  await signIn(AFTER, { folder });
+test("when git cannot be found, sign-in adds its line, as nothing says the folder is ignored", async () => {
+  const folder = gitProject();
+  write(folder, ".gitignore", "/.qadaddy\n");
+  const ran = await signIn(AFTER, { folder, env: { PATH: "" } });
 
-  assert.equal(read(folder, ".gitignore"), "  .qadaddy/\n.qadaddy/\n");
+  assert.equal(ran.code, 0, ran.stderr);
+  assert.equal(read(folder, ".gitignore"), "/.qadaddy\n.qadaddy/\n");
 });
 
-// Git drops spaces at the end of a pattern, so these lines keep the folder out.
-for (const line of [".qadaddy", "/.qadaddy/", ".qadaddy/   "]) {
-  test(`sign-in leaves a .gitignore that already has ${JSON.stringify(line)} as it is`, async () => {
-    const folder = makeProject();
-    write(folder, ".gitignore", `dist\r\n${line}\r\n`);
-    await signIn(AFTER, { folder });
+// In a repository, Git itself says whether the session is ignored.
+for (const [name, text] of [
+  ["a later !.qadaddy/ that brings the folder back", ".qadaddy/\n!.qadaddy/\n"],
+  ["only .qadaddy/ with a tab at its end, which Git keeps", ".qadaddy/\t\n"],
+  ["only .qadaddy/ with spaces in front, which Git keeps", "  .qadaddy/\n"],
+] as const) {
+  test(`in a Git repository, sign-in adds its line to a .gitignore with ${name}, and Git then ignores the session`, async () => {
+    const folder = gitProject();
+    write(folder, ".gitignore", text);
+    // a .gitignore of the folder that keeps only other files out, as Codex found
+    write(folder, ".qadaddy/.gitignore", "*.spec.ts\n");
+    const ran = await signIn(AFTER, { folder });
 
-    assert.equal(read(folder, ".gitignore"), `dist\r\n${line}\r\n`);
+    assert.equal(ran.code, 0, ran.stderr);
+    assert.equal(read(folder, ".gitignore"), `${text}.qadaddy/\n`);
+    assert.ok(isIgnored(folder));
   });
 }
+
+// Git drops spaces at the end of a pattern, so these lines keep the folder out.
+for (const line of [
+  ".qadaddy/",
+  ".qadaddy",
+  "/.qadaddy/",
+  ".qadaddy/   ",
+  "*.json",
+]) {
+  test(`in a Git repository, sign-in leaves a .gitignore that already has ${JSON.stringify(line)} as it is`, async () => {
+    const folder = gitProject();
+    write(folder, ".gitignore", `dist\n${line}\n`);
+    await signIn(AFTER, { folder });
+
+    assert.equal(read(folder, ".gitignore"), `dist\n${line}\n`);
+  });
+}
+
+test("in a Git repository, sign-in writes no .gitignore when .git/info/exclude already keeps the folder out", async () => {
+  const folder = gitProject();
+  write(folder, ".git/info/exclude", ".qadaddy/\n");
+  const ran = await signIn(AFTER, { folder });
+
+  assert.equal(ran.code, 0, ran.stderr);
+  assert.equal(existsSync(path.join(folder, ".gitignore")), false);
+  assert.ok(isIgnored(folder));
+});
+
+test("in a Git repository, sign-in adds its line once, also when the saved session was added to git by force", async () => {
+  const folder = gitProject();
+  await signIn(AFTER, { folder });
+  git(folder, ["add", "--force", ".qadaddy/session.json"]);
+  const again = await signIn(AFTER, { folder });
+
+  assert.equal(again.code, 0, again.stderr);
+  assert.equal(read(folder, ".gitignore"), ".qadaddy/\n");
+});
 
 test("a recording with no clicks opens its first address, and BASE_URL moves it", async () => {
   const recorded = await signIn(AFTER);

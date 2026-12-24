@@ -101,8 +101,8 @@ Record, copy, run, on the demo site in `demo/`. The bash script needs `curl` and
 7. Save the script under the name that the panel shows above it, and run it with the command next to that name. For the two scripts that is:
 
    ```sh
-   QADADDY_PASSWORD='demo-password' bash chain.sh
-   QADADDY_PASSWORD='demo-password' node chain.mts
+   bash chain.sh
+   node chain.mts
    ```
 
 Run it again and you get a second clock and a second room with new ids. How to run each of the six, and what can go wrong: [docs/outputs.md](../docs/outputs.md).
@@ -113,7 +113,7 @@ Click **Save** in the panel, and put the file into a folder `recordings/` of the
 
 ```sh
 npm install -D qadaddy @playwright/test
-QADADDY_PASSWORD='demo-password' npx qadaddy run recordings/*.har.json
+npx qadaddy run recordings/*.har.json
 ```
 
 Each recording is one test. Scripts you already have keep working as they are, with names without `QADADDY_`. What you make new needs [the new ones](../docs/command-line.md). Another address, a run on every push, and the install without npm: [docs/command-line.md](../docs/command-line.md).
@@ -194,7 +194,7 @@ All code is TypeScript. A JavaScript file fails the tests (`test/repo.test.ts`).
 
 Some tests pack the tool with `npm pack`, install it in a temporary folder without the network, and check what is in the package. The tests that run a generated script need `bash`, `curl` and `jq`, and are skipped without them. One set starts the TypeScript script with the lowest Node version it names: it looks for Node 22.18.0 where nvm installs it (`nvm install 22.18.0`), or at `LOWEST_NODE_BIN`, and is skipped when it is not there.
 
-GitHub runs the same tests on each pull request and on each push to `main`, on Node 22.18.0 and on Node 26 (`.github/workflows/test.yml`). The set for the lowest Node version runs in the first of the two.
+GitHub runs the same tests on each pull request and on each push to `main`, on Node 22.18.0 and on Node 26 (`.github/workflows/test.yml`). The set for the lowest Node version runs in the first of the two. The Node 26 job also installs `demo/` and checks the types of its tests (`cd demo && npx tsc -p tests`).
 
 The tests for `demo/` need an install of their own, next to the one in the root, and are run separately. They build `dist/` first. They include the end-to-end check: the scripts and the Playwright tests generated from a recording of the demo run against the built site.
 

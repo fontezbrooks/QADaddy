@@ -30,12 +30,12 @@ Needs Chrome 110 or newer, and Node 22.18 or newer to build it. The extension as
    - `step N body .assetId ← step K response .data.id` (the clock id)
    - `step N header "X-CSRF-Token" ← step J response .data.csrfToken`, once for each of the three writes
 9. Choose **TypeScript**, **bash** or **Playwright test**, click **Copy**, and save the script as `chain.mts`, `chain.sh` or, in the test folder of a Playwright project, `chain.spec.ts`. For the other three see [The browser test](#the-browser-test), [The refusal test](#the-refusal-test) and [The load test](#the-load-test).
-10. Run it with the command shown above the script. The password is redacted, so pass it in. The script signs in by itself and takes the CSRF token from its own `GET /api/csrf` call:
+10. Run it with the command shown above the script. The script signs in by itself with the recorded password, which a `QADADDY_PASSWORD` that you set replaces, and takes the CSRF token from its own `GET /api/csrf` call:
 
 ```sh
-QADADDY_PASSWORD='demo-password' bash chain.sh
-QADADDY_PASSWORD='demo-password' node chain.mts
-QADADDY_PASSWORD='demo-password' npx playwright test chain.spec.ts
+bash chain.sh
+node chain.mts
+npx playwright test chain.spec.ts
 ```
 
 `node` needs to be 22.18 or newer (on Node 23: 23.6 or newer). `npx ts-node` does not work: it fails with TypeScript 7. The Playwright test needs `@playwright/test` 1.50 or newer in the project, and no browser.

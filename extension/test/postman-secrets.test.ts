@@ -213,3 +213,32 @@ test("a short secret of digits is hidden where it is a whole part of an address,
     notes.join("\n")
   );
 });
+
+test("a short password that a path names is hidden in the notes, and makes the collection one that holds secrets (Codex P2 on PR 104)", () => {
+  const short = "hunter";
+  const { notes } = said(
+    [
+      harEntry({ url: `${API}/rooms`, second: 1 }),
+      harEntry({
+        method: "POST",
+        url: `${API}/page/password=${short}`,
+        headers: { "Next-Action": "abc" },
+        body: "[]",
+        second: 2,
+      }),
+    ],
+    []
+  );
+  const kept = postmanOf(
+    recordingOf([harEntry({ url: `${API}/x/password=${short}` })])
+  );
+
+  assert.ok(
+    notes.some((note) =>
+      note.startsWith("2. Left out: POST /page/password={recorded value} (")
+    ),
+    notes.join("\n")
+  );
+  assert.ok(kept.text.includes(short));
+  assert.equal(kept.hasSecrets, true);
+});

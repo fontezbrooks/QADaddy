@@ -496,11 +496,14 @@ const inLongerText = (secrets: Secrets): Convert =>
     ),
     nothing
   );
-/** Hides a shorter id-like secret, such as a number, where it is a whole part of an address or a name: there the clean-up replaces it too. */
+/**
+ * Hides a shorter secret where it is a whole part of an address or a name, behind "/", "?", "&" or "=", also in the JSON of a file: there the clean-up replaces it too,
+ * an id-like one such as a number by its value, and a password by the name in front of it. Elsewhere a short one could be an ordinary word.
+ */
 const asWholePart = (secrets: Secrets): Convert => {
   const short = [...secrets]
     .filter(
-      ([value, { isTyped }]) => !isLong(value, isTyped) && isLinkable(value)
+      ([value, { isTyped }]) => String(value) !== "" && !isLong(value, isTyped)
     )
     .map(([value]) => escapePattern(encodePercent(String(value))))
     .toSorted((a, b) => b.length - a.length);
@@ -508,7 +511,7 @@ const asWholePart = (secrets: Secrets): Convert => {
     return same;
   }
   const whole = new RegExp(
-    String.raw`(?<=^|[\s/?&=(])(?:${short.join("|")})(?=$|[\s/?&=).,])`,
+    String.raw`(?<=[/?&=])(?:${short.join("|")})(?=$|[\s/?&=;).,"])`,
     "gu"
   );
   return (text) => text.replaceAll(whole, HIDDEN);

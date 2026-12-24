@@ -60,9 +60,10 @@ if (process.env.FAKE_WAIT) {
 // What the tool asks of Playwright itself: to start a browser once, and for sign-in a page that the person closes. FAKE_LAUNCH is what goes
 // wrong at the start. launched.txt holds the options of the start, opened.txt the page, closed.txt that the browser was closed. The page
 // closes as soon as it is opened, and the context then has the storageState FAKE_STATE. FAKE_QUIT quits the browser in place of closing the
-// page, and FAKE_GOTO is what goes wrong when the page is opened.
+// page, and FAKE_GOTO is what goes wrong when the page is opened. FAKE_LINK puts a link to it in the place of the session while the
+// window is open.
 const FAKE_LIBRARY = `
-const { writeFileSync } = require('node:fs');
+const { mkdirSync, symlinkSync, writeFileSync } = require('node:fs');
 const { EventEmitter } = require('node:events');
 const contextOf = (browser) => {
   const context = new EventEmitter();
@@ -76,6 +77,10 @@ const contextOf = (browser) => {
       if (process.env.FAKE_GOTO) throw new Error(process.env.FAKE_GOTO);
       setTimeout(() => {
         if (process.env.FAKE_QUIT) return browser.emit('disconnected');
+        if (process.env.FAKE_LINK) {
+          mkdirSync('.qadaddy', { recursive: true });
+          symlinkSync(process.env.FAKE_LINK, '.qadaddy/session.json');
+        }
         pages.splice(pages.indexOf(page), 1);
         page.emit('close', page);
       }, 10);

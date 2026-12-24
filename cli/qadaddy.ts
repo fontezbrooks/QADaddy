@@ -60,6 +60,7 @@ import {
   FOLDER,
   SESSION,
   SESSION_REFUSED,
+  checkSessionPlace,
   ignoreInGit,
   usedSession,
   writeSession,
@@ -752,6 +753,7 @@ const signInCommand = async (args: string[]): Promise<void> => {
       page: firstPage(recording, bases, process.env),
     };
   });
+  checkSessionPlace();
   findPlaywright();
   await checkBrowser(["--headed"]);
   ignoreInGit();

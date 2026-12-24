@@ -3,7 +3,14 @@
 // it. The stand-in for Playwright in tool.ts closes the page at once, as the person would. All values are made up.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -335,4 +342,168 @@ test("sign-in shows the first page without the user name and password that its a
     ran.stderr.trimEnd().split("\n").at(-1),
     "qadaddy: http://localhost:3000/sign-in could not be opened: page.goto: net::ERR_ABORTED at http://localhost:3000/sign-in"
   );
+});
+
+// ---------- what is in the place of the session ----------
+
+const KEEP = "made-up notes of the person\n";
+/** Says that sign-in stopped before the browser opened, and before it wrote anything. */
+const assertRefused = (
+  ran: { code: unknown; stderr: string; folder: string },
+  line: string
+): void => {
+  assert.deepEqual([ran.code, ran.stderr], [2, `qadaddy: ${line}\n`]);
+  assert.equal(existsSync(path.join(ran.folder, "launched.txt")), false);
+  assert.equal(existsSync(path.join(ran.folder, ".gitignore")), false);
+};
+
+test("sign-in refuses a link in the place of the session before the browser opens, and leaves the file it leads to as it was", async () => {
+  const folder = makeProject();
+  const elsewhere = path.join(makeProject(), "notes.txt");
+  write(path.dirname(elsewhere), "notes.txt", KEEP);
+  mkdirSync(path.join(folder, ".qadaddy"));
+  symlinkSync(elsewhere, path.join(folder, ".qadaddy/session.json"));
+  const ran = await signIn(AFTER, { folder });
+
+  assertRefused(
+    ran,
+    ".qadaddy/session.json is a link, not a file that qadaddy made. Remove it first."
+  );
+  assert.equal(readFileSync(elsewhere, "utf-8"), KEEP);
+  assert.ok(
+    lstatSync(path.join(folder, ".qadaddy/session.json")).isSymbolicLink()
+  );
+});
+
+test("sign-in refuses a link to no file in the place of the session, and makes no file where it leads", async () => {
+  const folder = makeProject();
+  const nowhere = path.join(makeProject(), "made-by-the-link.json");
+  mkdirSync(path.join(folder, ".qadaddy"));
+  symlinkSync(nowhere, path.join(folder, ".qadaddy/session.json"));
+  const ran = await signIn(AFTER, { folder });
+
+  assertRefused(
+    ran,
+    ".qadaddy/session.json is a link, not a file that qadaddy made. Remove it first."
+  );
+  assert.equal(existsSync(nowhere), false);
+});
+
+test("sign-in refuses a folder in the place of the session", async () => {
+  const folder = makeProject();
+  mkdirSync(path.join(folder, ".qadaddy/session.json"), { recursive: true });
+  const ran = await signIn(AFTER, { folder });
+
+  assertRefused(
+    ran,
+    ".qadaddy/session.json is something else, not a file that qadaddy made. Remove it first."
+  );
+});
+
+for (const text of [KEEP, "null", "[]", '{"cookies":[]}', '{"origins":[]}']) {
+  test(`sign-in refuses a file that is no saved session, ${JSON.stringify(text)}, and leaves it as it was`, async () => {
+    const folder = makeProject();
+    write(folder, ".qadaddy/session.json", text);
+    const ran = await signIn(AFTER, { folder });
+
+    assertRefused(
+      ran,
+      ".qadaddy/session.json is not a session that qadaddy sign-in saved, so it is not written over. Remove it first."
+    );
+    assert.equal(read(folder, ".qadaddy/session.json"), text);
+  });
+}
+
+test("sign-in replaces a session that it saved before", async () => {
+  const folder = makeProject();
+  const old = {
+    cookies: [{ ...STATE.cookies[0], value: "made-up-old-2" }],
+    origins: [],
+  };
+  write(folder, ".qadaddy/session.json", JSON.stringify(old));
+  const ran = await signIn(AFTER, { folder });
+
+  assert.equal(ran.code, 0, ran.stderr);
+  assert.deepEqual(JSON.parse(read(folder, ".qadaddy/session.json")), STATE);
+});
+
+test("sign-in refuses a link in the place of its folder, and writes nothing where it leads", async () => {
+  const folder = makeProject();
+  const elsewhere = makeProject();
+  symlinkSync(elsewhere, path.join(folder, ".qadaddy"));
+  const ran = await signIn(AFTER, { folder });
+
+  assertRefused(
+    ran,
+    ".qadaddy is a link, not a folder that qadaddy made. Remove it first."
+  );
+  assert.equal(existsSync(path.join(elsewhere, "session.json")), false);
+  assert.equal(existsSync(path.join(elsewhere, ".gitignore")), false);
+});
+
+test("sign-in refuses a file in the place of its folder", async () => {
+  const folder = makeProject();
+  write(folder, ".qadaddy", KEEP);
+  const ran = await signIn(AFTER, { folder });
+
+  assertRefused(
+    ran,
+    ".qadaddy is something else, not a folder that qadaddy made. Remove it first."
+  );
+  assert.equal(read(folder, ".qadaddy"), KEEP);
+});
+
+test("sign-in refuses a link in the place of the .gitignore of its folder, and makes no file where it leads", async () => {
+  const folder = makeProject();
+  const nowhere = path.join(makeProject(), "made-by-the-link");
+  mkdirSync(path.join(folder, ".qadaddy"));
+  symlinkSync(nowhere, path.join(folder, ".qadaddy/.gitignore"));
+  const ran = await signIn(AFTER, { folder });
+
+  assertRefused(
+    ran,
+    ".qadaddy/.gitignore is a link, not a file that qadaddy made. Remove it first."
+  );
+  assert.equal(existsSync(nowhere), false);
+});
+
+test("sign-in leaves a .gitignore of its folder that the person wrote as it is", async () => {
+  const folder = makeProject();
+  write(folder, ".qadaddy/.gitignore", "*.json\n");
+  const ran = await signIn(AFTER, { folder });
+
+  assert.equal(ran.code, 0, ran.stderr);
+  assert.equal(read(folder, ".qadaddy/.gitignore"), "*.json\n");
+});
+
+test("sign-in refuses a .gitignore of the project that is a link before the browser opens, and leaves the file it leads to as it was", async () => {
+  const folder = makeProject();
+  const elsewhere = path.join(makeProject(), "ignored.txt");
+  write(path.dirname(elsewhere), "ignored.txt", KEEP);
+  symlinkSync(elsewhere, path.join(folder, ".gitignore"));
+  const ran = await signIn(AFTER, { folder });
+
+  assert.deepEqual(
+    [ran.code, ran.stderr],
+    [
+      2,
+      "qadaddy: .gitignore is a link, and qadaddy writes through none. Add the line .qadaddy/ to it yourself, then sign in again.\n",
+    ]
+  );
+  assert.equal(existsSync(path.join(folder, "launched.txt")), false);
+  assert.equal(readFileSync(elsewhere, "utf-8"), KEEP);
+});
+
+test("sign-in checks the place of the session again when the window closes, and writes through no link that came while it was open", async () => {
+  const elsewhere = path.join(makeProject(), "notes.txt");
+  write(path.dirname(elsewhere), "notes.txt", KEEP);
+  const ran = await signIn(AFTER, { env: { FAKE_LINK: elsewhere } });
+
+  assert.equal(ran.code, 2);
+  assert.equal(
+    ran.stderr.trimEnd().split("\n").at(-1),
+    "qadaddy: .qadaddy/session.json is a link, not a file that qadaddy made. Remove it first."
+  );
+  assert.ok(existsSync(path.join(ran.folder, "closed.txt")));
+  assert.equal(readFileSync(elsewhere, "utf-8"), KEEP);
 });

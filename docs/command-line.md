@@ -106,7 +106,7 @@ Some sign-ins cannot be replayed: a one-time code, a link by mail, a passkey, a 
 npx qadaddy sign-in recordings/rooms.har.json
 ```
 
-It opens the browser of Playwright, with a window, at the first page of the recording: the page of its first click, or else the first address it sends to. `BASE_URL` moves it, as it moves the calls. Sign in there in any way the site offers, then close the window. The session is saved when the window closes, in `.qadaddy/session.json`, in the `storageState` format of Playwright. The command also adds `.qadaddy/` to the `.gitignore` of the folder, once. It needs the browser of Playwright: `npx playwright install chromium`. It ends with 0 when the session is saved, and with 2 when it is not, for example when the browser was quit before its window was closed.
+It opens the browser of Playwright, with a window, at the first page of the recording: the page of its first click, or else the first address it sends to. `BASE_URL` moves it, as it moves the calls. Sign in there in any way the site offers, then close the window. The session is saved when the window closes, in `.qadaddy/session.json`, in the `storageState` format of Playwright. The command also adds `.qadaddy/` to the `.gitignore` of the folder, once. It needs the browser of Playwright: `npx playwright install chromium`. Signing in again replaces a session that `sign-in` saved. A link in the place of `.qadaddy`, `.qadaddy/.gitignore` or `.qadaddy/session.json`, or a file there that is no saved session, ends it with 2 before the browser opens, and the line says which one, with `Remove it first.`; so does a `.gitignore` of the folder that is a link and has no line `.qadaddy/` yet. It ends with 0 when the session is saved, and with 2 when it is not, for example when the browser was quit before its window was closed.
 
 ```text
 qadaddy: Sign in at http://localhost:3000/sign-in in the window that opens, in any way the site offers. Then close the window: the session is saved when it closes.
@@ -124,7 +124,7 @@ qadaddy: recordings/rooms.har.json: QADADDY_COOKIE comes from the saved session 
 - **A recording that signs in by itself** still signs in on each run, with its password, cookie or token. It gets nothing from the saved session, and `sign-in` says so.
 - **When it runs out,** the run uses the recorded cookie again and says that the saved session has no cookie that has not run out. A server can also end a session early: after a failed run that sent the saved session, `run` says to sign in again when the server refused it with 401 or 403.
 - **The browser test** keeps its own cookies and does not use the saved session yet.
-- **A file that is no session** that `sign-in` saved ends the run with 2 before a test starts.
+- **A file that is no session** that `sign-in` saved ends the run with 2 before a test starts. Remove it, then sign in again: `sign-in` does not write over it.
 
 > [!WARNING]
 > `.qadaddy/session.json` can act as you on the site until the session ends. Only you may read it, and git ignores it. Do not share it or copy it into a repository. See [limits](limits.md).

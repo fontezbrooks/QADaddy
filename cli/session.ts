@@ -6,6 +6,7 @@
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -23,7 +24,8 @@ const SECOND = 1000;
 const IGNORED = new Set([".qadaddy", ".qadaddy/", "/.qadaddy", "/.qadaddy/"]);
 
 export const AGAIN = "Sign in again with qadaddy sign-in.";
-const BROKEN = `${SESSION} is not a session that qadaddy sign-in saved. ${AGAIN}`;
+const BROKEN = `${SESSION} is not a session that qadaddy sign-in saved. Remove it, then sign in with qadaddy sign-in.`;
+const FOREIGN = `${SESSION} is not a session that qadaddy sign-in saved, so it is not written over. Remove it first.`;
 
 /** What is used of a cookie in a storageState file. `expires` is in seconds, and -1 for one that ends with the browser. */
 export interface SavedCookie {
@@ -186,12 +188,59 @@ export const ignoreInGit = (): void => {
   if (text.split(/\r?\n/u).some((line) => IGNORED.has(line.trim()))) {
     return;
   }
+  // A link could lead to any file of the computer.
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error(
+      `${file} is a link, and qadaddy writes through none. Add the line ${FOLDER}/ to it yourself, then sign in again.`
+    );
+  }
   const start = text === "" || text.endsWith("\n") ? "" : "\n";
   writeFileSync(file, `${text}${start}${FOLDER}/\n`);
 };
 
+/**
+ * Whether there is something in the place, which must then be a folder or a file of its own: not a link, which could lead out of the
+ * folder. Throws for anything else.
+ */
+const isThere = (place: string, kind: "folder" | "file"): boolean => {
+  const found = lstatSync(place, { throwIfNoEntry: false });
+  if (found === undefined) {
+    return false;
+  }
+  if (kind === "folder" ? found.isDirectory() : found.isFile()) {
+    return true;
+  }
+  const what = found.isSymbolicLink() ? "a link" : "something else";
+  throw new Error(
+    `${place} is ${what}, not a ${kind} that qadaddy made. Remove it first.`
+  );
+};
+
+/** Whether the file reads as the storageState of Playwright, as sign-in saves it. One that cannot be read is not. */
+const isSaved = (): boolean => {
+  try {
+    const fields = fieldsOf(JSON.parse(readFileSync(SESSION, "utf-8")));
+    return ["cookies", "origins"].every((key) =>
+      Array.isArray(fields.get(key))
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** Throws when sign-in would write through a link, or over a file that it did not make. A session that it saved is replaced. */
+export const checkSessionPlace = (): void => {
+  isThere(FOLDER, "folder");
+  isThere(nodePath.join(FOLDER, ".gitignore"), "file");
+  if (isThere(SESSION, "file") && !isSaved()) {
+    throw new Error(FOREIGN);
+  }
+};
+
 /** Writes the session for the owner only, into the folder, which keeps itself out of git too. */
 export const writeSession = (state: unknown): void => {
+  // again, as the place can have changed while the window was open
+  checkSessionPlace();
   mkdirSync(FOLDER, { recursive: true });
   const own = nodePath.join(FOLDER, ".gitignore");
   if (!existsSync(own)) {

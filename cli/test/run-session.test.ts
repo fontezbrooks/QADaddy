@@ -22,7 +22,7 @@ const SAVED = "made-up-saved-9";
 const LIVE = "made-up-live-3";
 const USED = `qadaddy: ${FILE}: QADADDY_COOKIE comes from the saved session in .qadaddy/session.json.`;
 const BROKEN =
-  "qadaddy: .qadaddy/session.json is not a session that qadaddy sign-in saved. Sign in again with qadaddy sign-in.";
+  "qadaddy: .qadaddy/session.json is not a session that qadaddy sign-in saved. Remove it, then sign in with qadaddy sign-in.";
 
 /** A cookie as Playwright saves it in a storageState file. */
 const cookie = (

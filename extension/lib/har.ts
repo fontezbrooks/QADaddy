@@ -197,7 +197,9 @@ const stepOf = (entry: Entry): Step => entryToStep(entry);
 const suppliesForm = (page: Entry, formStep: Step): boolean => {
   const pageStep = stepOf(page);
   const values = new Set(
-    Object.values(pageInputs(pageStep.responseBody)).filter(isLinkable)
+    pageInputs(pageStep.responseBody)
+      .flatMap((form) => Object.values(form))
+      .filter(isLinkable)
   );
   const sendsField = (formFields(formStep)?.fields ?? []).some(({ value }) =>
     values.has(value)

@@ -486,6 +486,7 @@ const PAGES = [
   "no page at all",
   `<input name="data-name" value="1"><input data-name="2" name="real" value="&lt;&gt;&apos;&AMP;&#X41;">`,
   `<input name="half" value="&#55296;&#xDFFF;"><input\tname="tab"\nvalue="line"><input name="emoji" value="&#128512;\u{1F600}">`,
+  `<input name="q" value="outside"><FORM action="/a"><input name="t" value="one"></form><form\naction="/b"><input name="t" value="two"><formation><input name="t" value="three"><form>`,
 ];
 
 test("TypeScript: the page helper reads each page as the recorder does", async () => {

@@ -11,9 +11,15 @@ export const TOKEN = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
 export const SESSION = "made-up-session-9f8e7d6c";
 const FORM_TYPE = "application/x-www-form-urlencoded";
 
-/** The HTML of the page with the form. `hidden` is written into the form as it is. */
-export const formPage = (hidden: string): string =>
-  `<!doctype html><html><body><form method="post" action="/login">${hidden}<input name="email" type="email" value="sam@example.com"><input name="password" type="password"><button>Sign in</button></form></body></html>`;
+// A form of the same page before the sign-in, with a token of its own under the same name: the sign-in form must not send this one.
+export const REGISTER_TOKEN = "f0e1d2c3-b4a5-4968-8776-655443322110";
+
+/** The HTML of the page with the form, after a form to register. `hidden` is written into the sign-in form as it is. */
+export const formPage = (
+  hidden: string,
+  registerToken = REGISTER_TOKEN
+): string =>
+  `<!doctype html><html><body><form method="post" action="/register"><input type="hidden" name="form_token" value="${registerToken}"><input name="email" type="email"><button>Register</button></form><form method="post" action="/login">${hidden}<input name="email" type="email" value="sam@example.com"><input name="password" type="password"><button>Sign in</button></form></body></html>`;
 
 export const TOKEN_INPUT = `<input type="hidden" name="form_token" value="${TOKEN}">`;
 
@@ -146,7 +152,7 @@ export const formSite = ({ token = true } = {}) => {
     const hidden = token
       ? `<input type="hidden" name="form_token" value="${fresh}">`
       : "";
-    return { status: 200, body: formPage(hidden) };
+    return { status: 200, body: formPage(hidden, madeUp("register")) };
   };
   const signIn = ({ type, body }: FormRequest): FormAnswer => {
     if (!FORM_TYPE_SENT.test(type)) {

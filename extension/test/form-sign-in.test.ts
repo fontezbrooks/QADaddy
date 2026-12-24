@@ -75,12 +75,12 @@ test("without a token from the page, only the form POST is kept", () => {
   ]);
 });
 
-test("the token the form sends is linked to the hidden field of the page load, by its name", () => {
+test("the token the form sends is linked to the hidden field of its own form on the page load, by its name", () => {
   const steps = toSteps(formRecording());
   const { links } = correlate(steps);
   const token = links.find(({ value }) => value === TOKEN);
   assert.equal(token?.fromStep, 0);
-  assert.deepEqual(token?.fromPath, ["form_token"]);
+  assert.deepEqual(token?.fromPath, [2, "form_token"]);
   assert.equal(token?.toStep, 1);
   assert.equal(token?.where, "form");
 });
@@ -164,16 +164,30 @@ test("a form POST of a multipart body with a password is kept as well", () => {
 
 test("the inputs of a page are read by name, with quotes of either kind and the usual entities", () => {
   const html = `<form><INPUT type=hidden name=plain value=a1b2c3d4e5f6><input name='single' value='x&amp;y'><input value="&quot;q&quot; &lt;&gt; &#39;s&#x27;" name="both"><input name="empty"><input name="plain" value="second"></form>`;
-  assert.deepEqual(pageInputs(html), {
-    plain: "a1b2c3d4e5f6",
-    single: "x&y",
-    both: `"q" <> 's'`,
-    empty: "",
-  });
+  assert.deepEqual(pageInputs(html), [
+    {},
+    {
+      plain: "a1b2c3d4e5f6",
+      single: "x&y",
+      both: `"q" <> 's'`,
+      empty: "",
+    },
+  ]);
+});
+
+test("each form of a page keeps its own inputs, also of a name that another form has, after the inputs outside any form", () => {
+  const html = `<input name="q" value="outside"><FORM action="/register"><input name="form_token" value="made-up-r"></form><p>Or</p><form action="/login"><input name="form_token" value="made-up-s"><input name="email"></form><formation><input name="later" value="x">`;
+  assert.deepEqual(pageInputs(html), [
+    { q: "outside" },
+    { form_token: "made-up-r" },
+    { form_token: "made-up-s", email: "", later: "x" },
+  ]);
 });
 
 test("an input named __proto__ is an ordinary field, and nothing else changes", () => {
-  const inputs = pageInputs(`<input name="__proto__" value="made-up-1">`);
+  const [inputs = {}] = pageInputs(
+    `<input name="__proto__" value="made-up-1">`
+  );
   assert.equal(
     Object.getOwnPropertyDescriptor(inputs, "__proto__")?.value,
     "made-up-1"
@@ -182,8 +196,8 @@ test("an input named __proto__ is an ordinary field, and nothing else changes", 
 });
 
 test("a page with no inputs, or no text at all, has none", () => {
-  assert.deepEqual(pageInputs("<p>Hello</p>"), {});
-  assert.deepEqual(pageInputs(null), {});
+  assert.deepEqual(pageInputs("<p>Hello</p>"), [{}]);
+  assert.deepEqual(pageInputs(null), [{}]);
 });
 
 test("an entity past the last character, or of half of one, stays as it is written", () => {
@@ -191,7 +205,7 @@ test("an entity past the last character, or of half of one, stays as it is writt
     pageInputs(
       `<input name="t" value="a&#99999999;b&#x41;&#55296;&#xDFFF;&#128512;">`
     ),
-    { t: "a&#99999999;bA&#55296;&#xDFFF;\u{1F600}" }
+    [{ t: "a&#99999999;bA&#55296;&#xDFFF;\u{1F600}" }]
   );
 });
 

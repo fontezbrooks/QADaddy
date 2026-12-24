@@ -466,8 +466,13 @@ const isLinkLost = (link: Link, steps: Step[]): boolean =>
   link.where === "header" &&
   hasStandIn(stepAt(steps, link.toStep).headers[link.at]?.name ?? "");
 
-// The variables of the password fields that step `index` sends, each once.
-const passwordVariables = (fields: SecretField[], index: number): string[] => {
+// The variables of the password fields that step `index` sends, each once: as `nameSecrets` named them, so a second password
+// that differs from an earlier one is QADADDY_PASSWORD_2.
+const passwordVariables = (
+  fields: SecretField[],
+  index: number,
+  variables: Map<string, string>
+): string[] => {
   const inBody = new RegExp(`^${index}:(body|form):`, "u");
   return [
     ...new Set(
@@ -475,7 +480,7 @@ const passwordVariables = (fields: SecretField[], index: number): string[] => {
         .filter(
           ({ key, name }) => inBody.test(key) && PASSWORD_FIELD.test(name)
         )
-        .map(({ name }) => name)
+        .map(({ key, name }) => variables.get(key) ?? name)
     ),
   ];
 };
@@ -703,7 +708,7 @@ export const buildPlan = (
             name: expected(planned[call.index], "the sign-in step").name,
             number: call.index + 1,
             rule: call.rule,
-            passwords: passwordVariables(fields, call.index),
+            passwords: passwordVariables(fields, call.index, variables),
           },
   };
 };

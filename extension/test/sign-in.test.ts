@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { generateTypeScript } from "../lib/codegen.ts";
 import { correlate } from "../lib/correlate.ts";
 import { buildPlan, cookieNote, signInNote } from "../lib/plan.ts";
 import { readSteps } from "../lib/refusal-steps.ts";
@@ -182,6 +183,32 @@ test("the plan names the sign-in step and the variable of its password; a cleane
     rule: "token",
     passwords: [],
   });
+});
+
+test("after a refused try with another password, the sign-in names the variable that its own password got, in the line and in the script", () => {
+  const steps = [
+    passwordStep(
+      "/api/login",
+      { email: "a@b.test", password: "made-up-old" },
+      401
+    ),
+    passwordStep("/api/login", { email: "a@b.test", password: "made-up-new" }),
+    withCookie,
+  ];
+  const links = linksOf(steps);
+
+  assert.deepEqual(buildPlan(steps, links, true).signIn?.passwords, [
+    "QADADDY_PASSWORD_2",
+  ]);
+  assert.equal(
+    lineOf(steps, true),
+    "Step 2 signs in: POST /api/login. Each run signs in again with the password from QADADDY_PASSWORD_2."
+  );
+  assert.ok(
+    generateTypeScript(steps, links).includes(
+      '"The recorded password may have changed: set QADADDY_PASSWORD_2, or record again."'
+    )
+  );
 });
 
 test("what a refused sign-in advises names the variable of the password, never a value, and says to record again without one", () => {

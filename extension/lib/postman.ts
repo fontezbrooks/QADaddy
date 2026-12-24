@@ -24,6 +24,7 @@ import type { Before, RunStart, Wanted } from "./postman-scripts.ts";
 import { BRACE, namesOf, requestText } from "./postman-text.ts";
 import type { Names, RequestText } from "./postman-text.ts";
 import { calledBases } from "./run-command.ts";
+import { refusedAdvice, refusedSignIn } from "./sign-in.ts";
 import { standInsIn } from "./stand-ins.ts";
 import type {
   KeptValue,
@@ -36,11 +37,15 @@ import type {
   TypedValue,
 } from "./types.ts";
 
-/** `text` is the file, `count` the number of requests in it, and `notes` are lines about what is not in it and what it needs. */
+/**
+ * `text` is the file, `count` the number of requests in it, and `notes` are lines about what is not in it and what it needs. `hasSecrets`:
+ * a variable holds a recorded secret, so the file is not for sharing.
+ */
 export interface Collection {
   text: string;
   count: number;
   notes: string[];
+  hasSecrets: boolean;
 }
 
 /** The plan of the chain and of its clean-up, with the names of the variables. */
@@ -62,6 +67,12 @@ const NOT_JSON =
   "its body says that it is JSON and is not, and Bruno changes such a body";
 const BRACES_IN_NAME =
   "its method or the name of a header has double braces, and Postman and Bruno read a variable there";
+/**
+ * Postman and Bruno fill in {{name}} in the value of a variable, Bruno also from the environment of the computer ({{process.env.HOME}}). The
+ * collection writes no "{" before a variable that could join one, so a value is safe unless it has two braces in a row, or a brace at its
+ * start or end that a recorded text beside it could complete.
+ */
+const MAKES_VARIABLE = /\{\{|\}\}|^[{}]|[{}]$/u;
 /** The names that a collection uses itself, and the one under which Bruno gives the environment of the computer. */
 const OWN_NAME =
   /\bprocess\b|BASE_URL|QADADDY_|qadaddy_|(?:json|number|url)_of_|newest_/u;
@@ -279,6 +290,18 @@ const readyOf = ({ plan, cleaning, names }: Whole): Ready[] => {
   return [...chain, ...cleans];
 };
 
+/** The message of a refused sign-in, for the request that signs in. */
+const refusedOf = (
+  { name }: SentStep,
+  { signIn }: Plan
+): { head: string; advice: string } | undefined =>
+  signIn === null || signIn.name !== name
+    ? undefined
+    : {
+        head: refusedSignIn(signIn.number),
+        advice: refusedAdvice(signIn.passwords),
+      };
+
 const itemsOf = (ready: Ready[], whole: Whole) => {
   const { plan, names } = whole;
   const start: RunStart = {
@@ -307,17 +330,36 @@ const itemsOf = (ready: Ready[], whole: Whole) => {
         own: wanted.map(({ name }) => name),
         start: at === 0 ? start : undefined,
       }),
-      after: afterScript({ status: step.status, wanted, newest }, next),
+      after: afterScript(
+        { status: step.status, wanted, newest, refused: refusedOf(step, plan) },
+        next
+      ),
     });
   });
 };
 
-const notesOf = (ready: Ready[], plan: Plan): string[] => {
-  const needed = requiredNames(plan, true);
+/** The secrets that the collection holds with no value: all of a file that an older version cleaned, and those that would make a variable. */
+const emptySecrets = ({ secrets }: Plan, redact: boolean): string[] =>
+  secrets
+    .filter(
+      ({ value, optional }) =>
+        !optional && (redact || MAKES_VARIABLE.test(value))
+    )
+    .map(({ name }) => name);
+const bracesNote = (name: string): string =>
+  `${name} has no value: the recorded one has braces that Postman and Bruno would read as a variable, also one of your computer, and send to the site.`;
+
+const notesOf = (
+  ready: Ready[],
+  plan: Plan,
+  { redact, hide }: Shown
+): string[] => {
+  const empty = emptySecrets(plan, redact);
   return [
-    ...(needed.length === 0
+    ...(redact ? [] : empty.map(bracesNote)),
+    ...(empty.length === 0
       ? []
-      : [`Give ${inList(needed)} a value before a run.`]),
+      : [`Give ${inList(empty)} a value before a run.`]),
     ...plan.steps.flatMap((step) => step.leftOut ?? []),
     ...plan.steps.flatMap((step, index) =>
       step.leftOut === undefined
@@ -328,28 +370,37 @@ const notesOf = (ready: Ready[], plan: Plan): string[] => {
       standInNote(index + 1, before.text)
     ),
     ...sharedHosts(plan),
-  ].map(inComment);
+  ].map((note) => inComment(hide(note)));
 };
 
-/** The variables with their values. Only an address and what is no secret have one. */
+/** The variables with their values: each secret has its recorded one, apart from those that `emptySecrets` names. */
 const variablesOf = (
   { plan, names }: Whole,
-  hasBrace: boolean
-): { key: string; value: string }[] => [
-  ...plan.bases.map(({ name, origin }) => ({ key: name, value: origin })),
-  ...plan.secrets.map(({ name, value, optional }) => ({
-    key: name,
-    value: optional ? value : "",
-  })),
-  ...[...madeNames(plan), ...names.all, OPEN].map((key) => ({
-    key,
-    value: "",
-  })),
-  ...(hasBrace ? [{ key: BRACE, value: "{" }] : []),
-];
+  hasBrace: boolean,
+  redact: boolean
+): { key: string; value: string }[] => {
+  const empty = new Set(emptySecrets(plan, redact));
+  return [
+    ...plan.bases.map(({ name, origin }) => ({ key: name, value: origin })),
+    ...plan.secrets.map(({ name, value }) => ({
+      key: name,
+      value: empty.has(name) ? "" : value,
+    })),
+    ...[...madeNames(plan), ...names.all, OPEN].map((key) => ({
+      key,
+      value: "",
+    })),
+    ...(hasBrace ? [{ key: BRACE, value: "{" }] : []),
+  ];
+};
 
-/** What a collection is made from: the typed values and the indexes of the steps that run as clean-up. */
-interface Choices {
+/** How the collection treats the recorded secrets. `redact`: the file was cleaned by an older version, so they are stand-ins and get no value. `hide` takes each secret out of a note. */
+interface Shown {
+  redact: boolean;
+  hide: (text: string) => string;
+}
+/** What a collection is made from: the typed values and the indexes of the steps that run as clean-up, and how it shows its secrets. */
+interface Choices extends Partial<Shown> {
   typed: TypedValue[];
   cleanUp: number[];
 }
@@ -364,15 +415,17 @@ const finalWhole = (
   return wholeOf(steps, links, typed, cleanUp);
 };
 
-/**
- * The plan that the collection of these steps replays, with its origins and the names of its secrets. The environment of Save values is made
- * from it, so that each BASE_URL and secret in it is the one the collection reads. Throws like generatePostman.
- */
-export const collectionPlan = (
-  recorded: Step[],
-  links: Link[],
-  choices: Choices
-): Plan => finalWhole(recorded, links, choices).plan;
+/** Runs `make`, and takes the secrets out of the message of the Error it throws: it names the calls that are left out. */
+const hidingIn = <T>(hide: (text: string) => string, make: () => T): T => {
+  try {
+    return make();
+  } catch (error) {
+    throw new Error(
+      hide(error instanceof Error ? error.message : String(error)),
+      { cause: error }
+    );
+  }
+};
 
 /**
  * The collection of a chain. `typed` are the typed values: a ticked one gets an ending that is new in each run. `cleanUp` are the indexes of
@@ -383,11 +436,12 @@ export const generatePostman = (
   links: Link[],
   choices: Choices
 ): Collection => {
-  const whole = finalWhole(recorded, links, choices);
+  const { redact = true, hide = (text: string) => text } = choices;
+  const whole = hidingIn(hide, () => finalWhole(recorded, links, choices));
   const { plan, cleaning } = whole;
   const ready = readyOf(whole);
   const items = itemsOf(ready, whole);
-  const notes = notesOf(ready, plan);
+  const notes = notesOf(ready, plan, { redact, hide });
   const hasBrace = JSON.stringify(items).includes(`{{${BRACE}}}`);
   const [first] = plan.bases;
   const collection = {
@@ -403,11 +457,18 @@ export const generatePostman = (
       schema: SCHEMA,
     },
     item: items,
-    variable: variablesOf(whole, hasBrace),
+    variable: variablesOf(whole, hasBrace, redact),
   };
+  const empty = emptySecrets(plan, redact);
+  const text = `${JSON.stringify(collection, null, 2)}\n`;
   return {
-    text: `${JSON.stringify(collection, null, 2)}\n`,
+    text,
     count: items.length,
     notes,
+    // A secret can also stay as it was recorded, in a path or a name.
+    hasSecrets:
+      plan.secrets.some(
+        ({ name, optional }) => !optional && !empty.includes(name)
+      ) || hide(text) !== text,
   };
 };

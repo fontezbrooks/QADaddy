@@ -132,7 +132,7 @@ test(
 );
 
 test(
-  "the panel writes the file that the command writes, and names the variables to fill in",
+  "the panel writes the file that the command writes, holds the recorded values, and says not to share it",
   { skip },
   async () => {
     await withPanel(
@@ -141,10 +141,12 @@ test(
         const { text } = await exported(page, button);
 
         assert.equal(text, postmanOf(fromHar(CSRF_TEXT)).text);
+        const shown = await shownText(page.locator("#saved.error"));
         assert.match(
-          await shownText(page.locator("#saved")),
-          /^Exported \d+ requests [^\n]+\nGive QADADDY_[^\n]+ a value before a run\./u
+          shown,
+          /^Exported \d+ requests [^\n]+ This file holds your password, cookies and tokens\. Do not share it\./u
         );
+        assert.doesNotMatch(shown, /a value before a run|demo-password/u);
       }
     );
   }

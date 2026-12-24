@@ -5,11 +5,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { openApiOf, postmanOf, valuesOf } from "../lib/recording.ts";
+import { openApiOf, postmanOf } from "../lib/recording.ts";
 import type { Entry, Recording } from "../lib/types.ts";
-import { get, harEntry, listOf, parse } from "./helpers.ts";
+import { get, harEntry, parse } from "./helpers.ts";
 import { FROM_NETWORK, pathsIn } from "./openapi-shared.ts";
-import { ran } from "./postman-shared.ts";
+import { ran, variablesIn } from "./postman-shared.ts";
 import { TOOLS } from "./postman-stand-in.ts";
 import { recordingOf } from "./redact-shared.ts";
 
@@ -20,15 +20,6 @@ const SENT = {
   Cookie: "PHPSESSID=fake-session-2; _ga=fake-analytics",
   "X-Requested-With": "XMLHttpRequest",
 };
-
-/** The values of a file of saved values, by name. */
-const valuesIn = (text: string): Record<string, string> =>
-  Object.fromEntries(
-    listOf(get(parse(text), "values"), "the values").map((one) => [
-      String(get(one, "key")),
-      String(get(one, "value")),
-    ])
-  );
 
 const xhr = (
   second: number,
@@ -84,7 +75,7 @@ const RECORDING: Recording = {
   origins: [SITE],
 };
 
-test("the collection replays every call of the site, the three equal ones three times, and the file of saved values holds the session", () => {
+test("the collection replays every call of the site, the three equal ones three times, and holds the session that the browser had", () => {
   const { text, count } = postmanOf(RECORDING);
   const items = get(parse(text), "item");
 
@@ -100,11 +91,7 @@ test("the collection replays every call of the site, the three equal ones three 
       "6. POST /aJaxsearchflashjob.php",
     ]
   );
-  assert.ok(!text.includes("fake-session-2"));
-  assert.equal(
-    valuesIn(valuesOf(RECORDING)?.text ?? "{}").QADADDY_COOKIE,
-    SENT.Cookie
-  );
+  assert.equal(variablesIn(parse(text)).QADADDY_COOKIE, SENT.Cookie);
 });
 
 test("the OpenAPI draft has a path for each file", () => {
@@ -120,22 +107,13 @@ test("the OpenAPI draft has a path for each file", () => {
 });
 
 for (const tool of TOOLS) {
-  test(`in ${tool} the collection runs with the saved values as its environment, and sends the session that the browser had`, async () => {
+  test(`in ${tool} the collection runs with nothing set, and sends the session that the browser had`, async () => {
     const { text } = postmanOf(RECORDING);
-    const set = {
-      QADADDY_COOKIE:
-        valuesIn(valuesOf(RECORDING)?.text ?? "{}").QADADDY_COOKIE ?? "",
-    };
 
-    const { sent, failures, isPassed } = await ran(
-      text,
-      tool,
-      [
-        { status: 200, body: { status: "none" } },
-        ...Array.from({ length: 5 }, () => ({ status: 200, body: "1" })),
-      ],
-      { set }
-    );
+    const { sent, failures, isPassed } = await ran(text, tool, [
+      { status: 200, body: { status: "none" } },
+      ...Array.from({ length: 5 }, () => ({ status: 200, body: "1" })),
+    ]);
 
     assert.deepEqual(failures, []);
     assert.equal(isPassed, true);

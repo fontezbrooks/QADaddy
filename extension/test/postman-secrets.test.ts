@@ -1,4 +1,5 @@
-// No found secret is in the collection or in what is said about it, also when the recording still has them.
+// The collection holds the recorded secrets, as the scripts do, but no found secret is in what is said about it: the notes that the panel
+// shows and that the command prints on stderr, and the description of the file, which repeats them.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -6,18 +7,19 @@ import { test } from "node:test";
 import { fromHar, postmanOf, toHar } from "../lib/recording.ts";
 import type { Entry } from "../lib/types.ts";
 import {
+  get,
   harEntry,
   loadApiKeyEntries,
   loadCsrfEntries,
+  parse,
   recordedKey,
   recordedToken,
 } from "./helpers.ts";
-import { collectionOf, variablesIn } from "./postman-shared.ts";
-import { API, FORM, post, recordingOf } from "./redact-shared.ts";
+import { collectionOf } from "./postman-shared.ts";
+import { API, post, recordingOf } from "./redact-shared.ts";
 
 // Made up, and made so that no scanner takes one for a real secret.
 const TOKEN = "marker-token-1a2b3c4d5e";
-const PASSWORD = 'marker "pass" wörd';
 
 /** Each way that a value can stand in the file or in a message. */
 const formsOf = (value: string): string[] => {
@@ -34,57 +36,27 @@ const formsOf = (value: string): string[] => {
 };
 const holds = (text: string, secret: string): boolean =>
   formsOf(secret).some((form) => text.includes(form));
-/** The collection of a recording that has its secrets, in which none of `secrets` may stand, nor in its notes. */
-const clean = (entries: Entry[], secrets: string[]) => {
-  const recorded = toHar(recordingOf(entries), {
-    version: "0.1.0",
-    redact: false,
-  }).text;
+/** The collection of a recording that has its secrets, whose notes and description hold none of `secrets`. */
+const said = (entries: Entry[], secrets: string[]) => {
   const made = collectionOf(entries);
+  const description = String(get(made.file, "info", "description"));
   for (const secret of secrets) {
-    assert.ok(holds(recorded, secret), "the search finds it where it is");
-    assert.ok(!holds(made.text, secret), `${secret} is in the collection`);
     assert.ok(!holds(made.notes.join("\n"), secret), `${secret} is in a note`);
+    assert.ok(!holds(description, secret), `${secret} is in the description`);
   }
   return made;
 };
 
-test("each secret that the scripts read from the environment is a variable with that name and no value", () => {
-  const { file } = clean(
-    [
-      post("/login", { email: "jane@example.com", password: PASSWORD }),
-      post("/form", `password=${encodeURIComponent(PASSWORD)}&x=1`, {
-        type: FORM,
-      }),
-      harEntry({
-        url: `${API}/me?api_key=${TOKEN}`,
-        headers: {
-          Authorization: `Bearer ${TOKEN}-2`,
-          Cookie: "sid=marker-cookie-9",
-        },
-      }),
-    ],
-    [PASSWORD, TOKEN, `${TOKEN}-2`, "marker-cookie-9"]
-  );
+test("the demo chains with a password, a CSRF token and an API key hold the recorded password, and say none of their secrets", () => {
+  const csrf = said(loadCsrfEntries(), ["demo-password", recordedToken()]);
+  const key = said(loadApiKeyEntries(), ["demo-password", recordedKey()]);
 
-  assert.deepEqual(variablesIn(file), {
-    BASE_URL: API,
-    QADADDY_AUTHORIZATION: "",
-    QADADDY_COOKIE: "",
-    QADADDY_EMAIL: "jane@example.com",
-    QADADDY_PASSWORD: "",
-    QADADDY_API_KEY: "",
-    qadaddy_open: "",
-  });
+  assert.ok(holds(csrf.text, "demo-password"));
+  assert.ok(holds(key.text, "demo-password"));
 });
 
-test("the demo chains with a password, a CSRF token and an API key give a file without them", () => {
-  clean(loadCsrfEntries(), ["demo-password", recordedToken()]);
-  clean(loadApiKeyEntries(), ["demo-password", recordedKey()]);
-});
-
-test("a secret in a path, in the name of a header, a field or a parameter is not in the file, and the notes name the step", () => {
-  const { notes, items } = clean(
+test("a secret in a path, in the name of a header, a field or a parameter is sent as recorded, and no note shows it", () => {
+  const { items } = said(
     [
       harEntry({
         url: `${API}/me`,
@@ -104,21 +76,14 @@ test("a secret in a path, in the name of a header, a field or a parameter is not
   );
 
   assert.equal(items.length, 5);
-  for (const step of [2, 4, 5]) {
-    assert.ok(
-      notes.some((note) =>
-        note.startsWith(`Step ${step} sends a stand-in for a secret`)
-      ),
-      `step ${step}`
-    );
-  }
-  assert.ok(
-    notes.some((note) => /^Step 3: The header .* is not sent/u.test(note))
+  assert.equal(
+    get(items[1], "request", "url"),
+    `{{BASE_URL}}/invites/${TOKEN}/pages`
   );
 });
 
-test("a secret in the text of a call that is left out or in an answer is in no note, name or description", () => {
-  clean(
+test("a secret in the address of a call that is left out is hidden in its note, which still names the call", () => {
+  const { notes } = said(
     [
       harEntry({
         url: `${API}/me`,
@@ -141,26 +106,139 @@ test("a secret in the text of a call that is left out or in an answer is in no n
     ],
     [TOKEN]
   );
+
+  assert.ok(
+    notes.some((note) =>
+      note.startsWith("2. Left out: POST /page/{recorded value} (")
+    ),
+    notes.join("\n")
+  );
 });
 
-test("a secret that only a call of another address shows is found too", () => {
+test("a secret that only a call of another address shows is hidden too", () => {
   const entries = [
     harEntry({
       url: "https://other.test/me",
       headers: { Authorization: `Bearer ${TOKEN}` },
       second: 1,
     }),
-    harEntry({ url: `${API}/log/${TOKEN}/x`, second: 2 }),
+    harEntry({ url: `${API}/rooms`, second: 2 }),
+    harEntry({
+      method: "POST",
+      url: `${API}/log/${TOKEN}/x`,
+      headers: { "Next-Action": "abc" },
+      body: "[]",
+      second: 3,
+    }),
   ];
-  const { text } = postmanOf({ ...recordingOf(entries), origins: [API] });
+  const { notes } = postmanOf({ ...recordingOf(entries), origins: [API] });
 
-  assert.ok(!holds(text, TOKEN));
+  assert.ok(
+    notes.some((note) =>
+      note.startsWith("2. Left out: POST /log/{recorded value}/x (")
+    ),
+    notes.join("\n")
+  );
 });
 
-test("a recording that was cleaned and one with its secrets give the same file", () => {
+test("a file saved with its secrets gives the collection of the recording that the panel has, byte for byte", () => {
   const recording = recordingOf(loadCsrfEntries());
-  const open = (redact: boolean) =>
-    postmanOf(fromHar(toHar(recording, { version: "0.1.0", redact }).text));
+  const saved = fromHar(
+    toHar(recording, { version: "0.1.0", redact: false }).text
+  );
 
-  assert.deepEqual(open(true), open(false));
+  assert.equal(postmanOf(saved).text, postmanOf(recording).text);
+  assert.ok(parse(postmanOf(saved).text));
+});
+
+/** A Server Action that sends the token in its path and its header: the collection leaves it out and names it. */
+const action = (second: number): Entry =>
+  harEntry({
+    method: "POST",
+    url: `${API}/page/${TOKEN}`,
+    headers: { "Next-Action": "abc", Authorization: `Bearer ${TOKEN}` },
+    body: "[]",
+    second,
+  });
+
+/** The message of the Error that postmanOf throws for these calls, or "" when it throws none. */
+const failureOf = (entries: Entry[]): string => {
+  try {
+    postmanOf(recordingOf(entries));
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return "";
+};
+
+test("when no call can be sent, the message that says why hides the secrets too (Codex P1 on PR 104)", () => {
+  const message = failureOf([action(1)]);
+
+  assert.match(message, /POST \/page\/\{recorded value\}/u);
+  assert.ok(!holds(message, TOKEN), message);
+});
+
+test("a secret that stays only in a path makes the collection one that holds secrets (Codex P2 on PR 104)", () => {
+  const { hasSecrets, text } = postmanOf(
+    recordingOf([
+      action(1),
+      harEntry({ url: `${API}/invites/${TOKEN}/pages`, second: 2 }),
+    ])
+  );
+
+  assert.ok(text.includes(TOKEN));
+  assert.equal(hasSecrets, true);
+});
+
+test("a short secret of digits is hidden where it is a whole part of an address, as the clean-up replaces it (Codex P2 on PR 104)", () => {
+  const digits = "73914852";
+  const { notes } = said(
+    [
+      harEntry({ url: `${API}/rooms`, second: 1 }),
+      harEntry({
+        method: "POST",
+        url: `${API}/page/${digits}/x${digits}`,
+        headers: { "Next-Action": "abc", Authorization: `Bearer ${digits}` },
+        body: "[]",
+        second: 2,
+      }),
+    ],
+    []
+  );
+
+  assert.ok(
+    notes.some((note) =>
+      note.startsWith(`2. Left out: POST /page/{recorded value}/x${digits} (`)
+    ),
+    notes.join("\n")
+  );
+});
+
+test("a short password that a path names is hidden in the notes, and makes the collection one that holds secrets (Codex P2 on PR 104)", () => {
+  const short = "hunter";
+  const { notes } = said(
+    [
+      harEntry({ url: `${API}/rooms`, second: 1 }),
+      harEntry({
+        method: "POST",
+        url: `${API}/page/password=${short}`,
+        headers: { "Next-Action": "abc" },
+        body: "[]",
+        second: 2,
+      }),
+    ],
+    []
+  );
+  const kept = postmanOf(
+    recordingOf([harEntry({ url: `${API}/x/password=${short}` })])
+  );
+
+  assert.ok(
+    notes.some((note) =>
+      note.startsWith("2. Left out: POST /page/password={recorded value} (")
+    ),
+    notes.join("\n")
+  );
+  assert.ok(kept.text.includes(short));
+  assert.equal(kept.hasSecrets, true);
 });

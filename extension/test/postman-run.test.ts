@@ -111,14 +111,16 @@ for (const tool of TOOLS) {
 
   // ---------- an empty variable ----------
 
-  test(`${tool}: an empty secret stops the run before its first request, and the message names each one`, async () => {
+  test(`${tool}: a secret that the person empties stops the run before its first request, and the message names each one`, async () => {
     const { text } = collectionOf([
       call(0, "GET", "/start"),
       LOGIN,
       harEntry({ url: `${API}/me?api_key=marker-key-1`, second: 3 }),
     ]);
 
-    const { sent, failures } = await ran(text, tool, [], {});
+    const { sent, failures } = await ran(text, tool, [], {
+      set: { QADADDY_PASSWORD: "", QADADDY_API_KEY: "" },
+    });
 
     assert.deepEqual(sent, []);
     assert.equal(failures.length, 1);
@@ -134,7 +136,10 @@ for (const tool of TOOLS) {
       post("/login", { password: "marker-password" }, { second: 9 }),
     ]);
 
-    const byHand = await ran(text, tool, [], { only: [2, 3] });
+    const byHand = await ran(text, tool, [], {
+      only: [2, 3],
+      set: { QADADDY_PASSWORD: "" },
+    });
     const homeless = await ran(text, tool, [], {
       only: [2],
       set: { rooms1_data_id: "x", BASE_URL: "" },
@@ -363,7 +368,10 @@ for (const tool of TOOLS) {
         headers: { "X-XSRF-TOKEN": "marker-csrf-123456" },
       }),
     ]);
-    assert.equal(variablesIn(fromCookie.file).QADADDY_X_XSRF_TOKEN, "");
+    assert.equal(
+      variablesIn(fromCookie.file).QADADDY_X_XSRF_TOKEN,
+      "marker-csrf-123456"
+    );
 
     const { sent } = await onSite(
       tool,

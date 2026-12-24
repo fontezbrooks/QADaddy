@@ -474,6 +474,58 @@ const replacerOf = (forms: Forms, use: (secret: string) => void): Convert => {
     });
 };
 
+const HIDDEN = "{recorded value}";
+const nothing = (): void => undefined;
+type Secrets = ReadonlyMap<string | number, Secret>;
+/** Hides each secret that the clean-up looks for inside a longer text, in each way it can be written. */
+const inLongerText = (secrets: Secrets): Convert =>
+  replacerOf(
+    new Map(
+      [...secrets].flatMap(([value, { isTyped }]) =>
+        isLong(value, isTyped)
+          ? ENCODINGS.map(
+              (
+                encode
+              ): [form: string, secret: { value: string; text: string }] => [
+                encode(value),
+                { value, text: HIDDEN },
+              ]
+            )
+          : []
+      )
+    ),
+    nothing
+  );
+/**
+ * Hides a shorter secret where it is a whole part of an address or a name, behind "/", "?", "&" or "=", also in the JSON of a file: there the clean-up replaces it too,
+ * an id-like one such as a number by its value, and a password by the name in front of it. Elsewhere a short one could be an ordinary word.
+ */
+const asWholePart = (secrets: Secrets): Convert => {
+  const short = [...secrets]
+    .filter(
+      ([value, { isTyped }]) => String(value) !== "" && !isLong(value, isTyped)
+    )
+    .map(([value]) => escapePattern(encodePercent(String(value))))
+    .toSorted((a, b) => b.length - a.length);
+  if (short.length === 0) {
+    return same;
+  }
+  const whole = new RegExp(
+    String.raw`(?<=[/?&=])(?:${short.join("|")})(?=$|[\s/?&=;).,"])`,
+    "gu"
+  );
+  return (text) => text.replaceAll(whole, HIDDEN);
+};
+/**
+ * Hides each of `secrets` (as removeSecrets finds them) in a text that QADaddy shows, such as a note about a collection that holds the recorded
+ * values, wherever the clean-up would have put a stand-in.
+ */
+export const secretHider = (secrets: Secrets): Convert => {
+  const inText = inLongerText(secrets);
+  const inParts = asWholePart(secrets);
+  return (text) => inParts(inText(text));
+};
+
 /** The visit that puts a stand-in in the place of each secret. `use` is told each secret it replaced. */
 const replacing = (
   standIns: Map<string | number, StandIn>,

@@ -205,7 +205,21 @@ export interface Expected {
   status: number;
   wanted: Wanted[];
   newest: Wanted[];
+  /** For the request that signs in: the message when it is refused, before and after its status. Names, never a value. */
+  refused?: { head: string; advice: string } | undefined;
 }
+
+/** A refused sign-in fails with its message and ends the run: no later request has a session. Last, so that no other next request wins. */
+const refusing = (refused: Expected["refused"]): string[] =>
+  refused === undefined
+    ? []
+    : [
+        "if (status === 401 || status === 403) {",
+        `  const refused = ${json(`${refused.head} `)} + status + ${json(`. ${refused.advice}`)};`,
+        "  pm.test(refused, () => { throw new Error(refused); });",
+        "  pm.execution.setNextRequest(null);",
+        "}",
+      ];
 
 /** Keeps each value that a later request sends, and ends the chain when one is not there. */
 const finding = (wanted: Wanted[], next: string | null): string[] => [
@@ -224,7 +238,7 @@ const finding = (wanted: Wanted[], next: string | null): string[] => [
 
 /** The script after a request of the chain. A redirect, a 304 and a call without an answer were recorded under other conditions, so there a success will do too. */
 export const afterScript = (
-  { status, wanted, newest }: Expected,
+  { status, wanted, newest, refused }: Expected,
   next: string | null
 ): string[] => {
   const canDiffer = status < 200 || (status >= 300 && status < 400);
@@ -246,6 +260,7 @@ export const afterScript = (
     ...(wanted.length === 0
       ? [`if (!isRight) { pm.execution.setNextRequest(${json(next)}); }`]
       : finding(wanted, next)),
+    ...refusing(refused),
   ]);
 };
 

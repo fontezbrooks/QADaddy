@@ -25,7 +25,7 @@ That is the first call that sends a password and got an answer below 400. Withou
 The sign-in (step 1) was refused with 401. The recorded password may have changed: set QADADDY_PASSWORD, or record again.
 ```
 
-The TypeScript and bash scripts, the Playwright test, the load test and the refusal test say it in these words, and the browser test in the check of that call. A sign-in that sends no password ends with `Record again from the sign-in page.` instead. Another status, such as 400 or 429, is told as before.
+The TypeScript and bash scripts, the Playwright test, the load test and the refusal test say it in these words, the browser test in the check of that call, and the collection for Postman and Bruno in the test of that request. A sign-in that sends no password ends with `Record again from the sign-in page.` instead. Another status, such as 400 or 429, is told as before.
 
 Plain `node` runs the TypeScript script: no flag and nothing to install. Keep the `.mts` ending. Node then reads the file as a module in every folder, while a `.ts` file fails next to a `package.json` that says `"type": "commonjs"`. Do not use `npx ts-node`: it fetches TypeScript 7, which ts-node 10 does not work with, and fails before the script starts (`Cannot read properties of undefined (reading 'fileExists')`).
 
@@ -328,33 +328,35 @@ It has the calls of the [TypeScript script](#as-a-script-typescript-or-bash) in 
 **In Postman:**
 
 1. Choose **Import** and the file.
-2. Open the collection and its **Variables**. Give each one that begins with `QADADDY_` its value. Postman keeps a value on your computer until you share it, so do not choose **Share** for a password. The session cookie and the other values that the panel recorded are in `<host>.postman_environment.json`, which **Save Postman values** downloads: import it as an environment and choose it, and they need no typing. It also holds the address of each origin, so that each cookie goes only to the origin it was recorded from; to send the collection to another server, change `BASE_URL` in the environment.
+2. Its **Variables** hold the recorded password, session cookie and tokens, as the scripts do, so they need no typing. Change one to use another account; a variable of an environment wins over it too. To send the collection to another server, change `BASE_URL`. A recorded value with two braces in a row, or a brace at its start or end, is left out and named, and needs its value from you. A file that an older version saved with its secrets taken out gives empty variables: give each one that begins with `QADADDY_` its value. Postman keeps a value on your computer until you share it, so do not choose **Share** for a collection that holds a password.
 3. Choose **Run** on the collection. Run all requests from the first one on, not a single one: a request without its id is not sent and says so.
 4. When a second run fails because the first one left you signed in, open **Cookies** and add the domain to the allowlist. The collection may then delete the old cookies itself.
 
 **In Bruno:**
 
 1. Choose **Import collection** and the file. Bruno turns the scripts into its own.
-2. Open the settings of the collection, then **Vars**, and fill in the same values. Bruno writes them into the files of the collection. When these go into git, use an environment with a secret variable of the same name instead.
+2. The settings of the collection, under **Vars**, hold the same values. Bruno writes them into the files of the collection, so do not put those files into git. To use other values, make an environment with a secret variable of the same name.
 3. Choose **Run** on the collection. When Bruno asks for a mode, **Safe Mode** is enough.
 
-**In a terminal,** with the password from the environment:
+**In a terminal,** with the recorded values, and no other file:
+
+```sh
+npx newman run rooms.postman_collection.json
+```
+
+Or with another password, which wins over the recorded one:
 
 ```sh
 npx newman run rooms.postman_collection.json --env-var "QADADDY_PASSWORD=$QADADDY_PASSWORD"
 ```
 
-Or with the values that the panel saved, in a file named after the host of the site:
-
-```sh
-npx newman run rooms.postman_collection.json -e localhost-3000.postman_environment.json
-```
+**When the sign-in is refused** with 401 or 403, that request fails with `The sign-in (step 1) was refused with 401. The recorded password may have changed: set QADADDY_PASSWORD, or record again.`, and nothing after it is sent. The step that signs in is the one that the panel names.
 
 **What it checks:** the recorded status of each answer, and each value that a later request sends. When one is missing, that request fails with the name of the field, and nothing after it is sent. It does not check the other fields. Use the [Playwright test](#as-a-playwright-test) for that.
 
 **When the TypeScript script or a test is the better choice:** for a run on every push, for a check of the fields, for two sites on one host, and when nobody on the team uses Postman or Bruno.
 
-**Before you share the file:** the secrets that QADaddy finds are never in it. Everything else that was sent is: names, email addresses, texts, ids and the address of the site. A signed-in Postman also uploads what you import to its own servers. Record with a test account, and read the file first.
+**Before you share the file:** do not. It holds the recorded password, cookies and tokens, as the scripts do, and the panel says so when it exports it. Everything else that was sent is in it too: names, email addresses, texts, ids and the address of the site. A signed-in Postman also uploads what you import to its own servers. Record with a test account, and read the file first.
 
 **What it cannot do** is in [docs/limits.md](limits.md). [All the rules](../extension/README.md#the-collection).
 

@@ -12,6 +12,7 @@ import {
   SIGNED_OUT,
   call,
   click,
+  fill,
   open,
   password,
   recordingOf,
@@ -89,6 +90,18 @@ test("a clicks test without the path of the session is as before: it says that i
   assert.equal(note, SIGNED_OUT);
   assert.ok(text.includes(`// ${SIGNED_OUT}\n`));
   assert.ok(!text.includes("storageState"), text);
+});
+
+test("a clicks test of a recording made after the sign-in that types another secret, such as an API key, still starts with the saved session", () => {
+  const { text, note } = clicksTest(
+    [withCookie],
+    [open(1), fill(2, "api_key", "made-up-key-1"), click(5, "Save")],
+    SESSION
+  );
+
+  assert.match(text, /QADADDY_API_KEY/u);
+  checkLoads(text, "repeats the recorded clicks");
+  assert.equal(note, "");
 });
 
 test("a clicks test that types the password signs in by itself and does not load the session", () => {

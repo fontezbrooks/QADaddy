@@ -2,6 +2,7 @@
 // them its path, and only for a recording that has no sign-in that the test can replay.
 
 import { isSecret } from "./browser-code.ts";
+import { PASSWORD_FIELD } from "./plan-fields.ts";
 import { cookieNote } from "./plan.ts";
 import type { Action, Link, Step } from "./types.ts";
 
@@ -15,13 +16,17 @@ export const sessionLines = (path: string | undefined): string[] =>
         "",
       ];
 
+// A password typed into the page: a sign-in. Another secret, such as an API key on a page of settings, is none.
+const isPassword = (action: Action): boolean =>
+  isSecret(action) && PASSWORD_FIELD.test(action.secret ?? "");
+
 // The session is older than the recording: a cookie or a token was sent that no answer had given, and no password was typed.
 export const isSignedInBefore = (
   steps: Step[],
   links: Link[],
   actions: Action[]
 ): boolean => {
-  if (actions.some(isSecret)) {
+  if (actions.some(isPassword)) {
     return false;
   }
   const isLinked = (index: number, at: number): boolean =>

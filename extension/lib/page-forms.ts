@@ -7,10 +7,10 @@ import { addressOf, pageForms } from "./page-inputs.ts";
 import type { PageForm } from "./page-inputs.ts";
 import type { FormFinder, FoundForms, Link, Step } from "./types.ts";
 
-/** The path and query of an address. */
-const pathOf = (url: string): string => {
+/** The path and query of an address, or its path alone when the secrets are left out: a query value may be one. */
+const pageOf = (url: string, redact: boolean): string => {
   const { pathname, search } = new URL(url);
-  return `${pathname}${search}`;
+  return redact ? pathname : `${pathname}${search}`;
 };
 
 // The finder of `form` at `place`: its address, and the names of the fields of `sender` that it has.
@@ -32,18 +32,20 @@ const finderOf = (
 
 /**
  * The finders of the forms of the page load `index` that the steps of `links` read, in the order of the page, with the recorded path and
- * query of the page. Undefined for a step that is no page load, or when no later step reads one of its forms.
+ * query of the page. With `redact`, the query of the page is left out, so that no value of it is in a script without its secrets.
+ * Undefined for a step that is no page load, or when no later step reads one of its forms.
  */
 export const foundForms = (
   steps: Step[],
   links: Link[],
-  index: number
+  index: number,
+  redact = false
 ): FoundForms | undefined => {
   const step = steps[index];
   if (step?.isPageLoad !== true) {
     return undefined;
   }
-  const page = pathOf(step.url);
+  const page = pageOf(step.url, redact);
   const forms = pageForms(step.responseBody);
   const finders = new Map<number, FormFinder>();
   for (const { fromStep, fromPath, toStep } of links) {
@@ -73,8 +75,9 @@ export const foundForms = (
 export const formsOf = (
   steps: Step[],
   links: Link[],
-  index: number
+  index: number,
+  redact: boolean
 ): { forms?: FoundForms } => {
-  const forms = foundForms(steps, links, index);
+  const forms = foundForms(steps, links, index, redact);
   return forms === undefined ? {} : { forms };
 };

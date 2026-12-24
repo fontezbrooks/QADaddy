@@ -131,7 +131,7 @@ export interface FormFinder {
   action: string;
   names: string[];
 }
-/** The finders of the forms of a page load that later steps read, with the recorded path and query of the page. */
+/** The finders of the forms of a page load that later steps read, with the recorded path and query of the page (the path alone without the secrets). */
 export interface FoundForms {
   page: string;
   forms: FormFinder[];

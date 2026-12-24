@@ -225,3 +225,93 @@ for (const [what, around] of Object.entries(MARKERS)) {
     assert.deepEqual(JSON.parse(given), formsOf(recording));
   });
 }
+
+// ---------- with the secrets left out ----------
+
+const PAGE_SECRET = "made-up-page-secret-7d1e";
+
+/** A form sign-in whose page address holds a secret, with a form that has no action of its own, so it posts to that address. */
+const secretPageRecording = (): Recording => {
+  const html = `<form action="/news"><input name="t" value="x"></form><form method="post"><input type="hidden" name="form_token" value="${TOKEN}"><input name="password" type="password"></form>`;
+  return recordingOf([
+    harEntry({
+      url: `${SITE}/login?access_token=${PAGE_SECRET}&next=%2F`,
+      resourceType: "document",
+      response: html,
+      mimeType: "text/html",
+    }),
+    harEntry({
+      method: "POST",
+      url: `${SITE}/login?access_token=${PAGE_SECRET}&next=%2F`,
+      resourceType: "document",
+      type: "application/x-www-form-urlencoded",
+      body: `form_token=${TOKEN}&password=${PASSWORD}`,
+      status: 303,
+      second: 1,
+      responseHeaders: {
+        Location: "/",
+        "Set-Cookie": "sid=made-up-session; Path=/",
+      },
+      mimeType: "x-unknown",
+      text: "",
+    }),
+  ]);
+};
+
+const REDACTED: Record<string, (recording: Recording) => string[]> = {
+  TypeScript: (recording) => {
+    const { steps, activeLinks } = chainOf(recording);
+    return [generateTypeScript(steps, activeLinks, { redact: true })];
+  },
+  bash: (recording) => {
+    const { steps, activeLinks } = chainOf(recording);
+    return [generateBash(steps, activeLinks, { redact: true })];
+  },
+  Playwright: (recording) => {
+    const { steps, activeLinks } = chainOf(recording);
+    return [generatePlaywright(steps, activeLinks, { redact: true })];
+  },
+  "load test": (recording) => {
+    const { steps, activeLinks } = chainOf(recording);
+    return [generateK6(steps, activeLinks, { redact: true })];
+  },
+  "refusal test": (recording) => [
+    refusalTest(recording, { redact: true }).text,
+  ],
+  collection: (recording) => collectionScripts(postmanOf(recording).text),
+};
+
+test("with the secrets left out, the plan finds the form by the path of its page, without the query", () => {
+  const { steps, activeLinks } = chainOf(secretPageRecording());
+
+  assert.deepEqual(buildPlan(steps, activeLinks, true).steps[0]?.forms, {
+    page: "/login",
+    forms: [{ place: 2, action: "/login", names: ["form_token", "password"] }],
+  });
+});
+
+test("with the secrets kept, the plan finds the form by its page with the query, as before", () => {
+  const { steps, activeLinks } = chainOf(secretPageRecording());
+  const page = `/login?access_token=${PAGE_SECRET}&next=%2F`;
+
+  assert.deepEqual(buildPlan(steps, activeLinks, false).steps[0]?.forms, {
+    page,
+    forms: [{ place: 2, action: page, names: ["form_token", "password"] }],
+  });
+});
+
+for (const [output, textsOf] of Object.entries(REDACTED)) {
+  test(`with the secrets left out, the ${output} finds the sign-in form without the secret of its page address`, () => {
+    const texts = textsOf(secretPageRecording());
+
+    assert.deepEqual(
+      texts.filter((text) => text.includes(PAGE_SECRET)).length,
+      0,
+      "the secret of the page address is in the output"
+    );
+    assert.ok(
+      texts.some((text) => text.includes('"page":"/login"')),
+      "the output has no finder"
+    );
+  });
+}

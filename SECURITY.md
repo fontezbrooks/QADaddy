@@ -16,7 +16,7 @@ These must stay true after every change. People and automatic reviews check agai
 
 - Everything from outside is untrusted: recordings and their file names, the pages that are recorded, and the answers of servers.
 - Commands get their arguments as a list, not as one line for a shell.
-- `qadaddy run` writes its tests, their settings and the file for an AI tool only into `.qadaddy/`, and `qadaddy ci` writes only `.github/workflows/qadaddy.yml`. With `--visual`, Playwright also writes pictures into the folder `<recording>-pictures` next to the recording, and replaces one only with `--update-snapshots`. With `--accessibility --accept-problems`, and only then, the test writes the known problems into the file `<recording>-accessibility.json` next to the recording. Neither the name of a recording nor the address of a page leads to another place, and a file that the tool did not make is never removed or written over: one in the place of the known problems that holds something else ends the run before it starts.
+- `qadaddy run` writes its tests, their settings and the file for an AI tool only into `.qadaddy/`, `qadaddy ci` writes only `.github/workflows/qadaddy.yml`, and `qadaddy sign-in` writes only `.qadaddy/session.json`, `.qadaddy/.gitignore` and one line `.qadaddy/` at the end of the `.gitignore` of the folder. With `--visual`, Playwright also writes pictures into the folder `<recording>-pictures` next to the recording, and replaces one only with `--update-snapshots`. With `--accessibility --accept-problems`, and only then, the test writes the known problems into the file `<recording>-accessibility.json` next to the recording. Neither the name of a recording nor the address of a page leads to another place, and a file that the tool did not make is never removed or written over: one in the place of the known problems that holds something else ends the run before it starts, and `qadaddy sign-in` ends before its browser opens when `.qadaddy`, `.qadaddy/.gitignore` or `.qadaddy/session.json` is a link or something else that it did not make, or when the `.gitignore` that it would add its line to is a link. It replaces only a session that it saved: a file that reads as the `storageState` of Playwright.
 - The panel shows recorded text as text, never as HTML.
 
 ### Data
@@ -24,6 +24,7 @@ These must stay true after every change. People and automatic reviews check agai
 - Secrets stay out of the code, the history, logs and error messages. A secret that got out is replaced, not only deleted.
 - The panel and the commands send a recording to nobody. Only a script or test that the user starts sends the recorded calls.
 - The check of certificates stays on, in the tool and in every script that it writes.
+- `.qadaddy/session.json`, the session that `qadaddy sign-in` saves, can act as the user on the site until the session ends. It is written for its owner only (mode 600), git ignores its folder, and no command prints a value of it. `qadaddy run` sends a cookie of it only to an address whose host the cookie is for, and only in place of the recorded cookie.
 
 ### Build and dependencies
 

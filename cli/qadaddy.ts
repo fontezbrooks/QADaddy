@@ -12,7 +12,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { constants } from "node:os";
 import nodePath from "node:path";
 import { parseArgs } from "node:util";
@@ -36,7 +35,7 @@ import {
 } from "../extension/lib/recording.ts";
 import { SAME_ACCOUNT } from "../extension/lib/refusal-test.ts";
 import type { RefusalTest } from "../extension/lib/refusal-test.ts";
-import type { PlannedBase, Recording } from "../extension/lib/types.ts";
+import type { Recording } from "../extension/lib/types.ts";
 import { checkAxe, checkKnownProblems, knownFrom } from "./accessibility.ts";
 import { cleanUpNotes } from "./calls.ts";
 import { explainCertificate } from "./certificate.ts";
@@ -47,15 +46,32 @@ import { MADE as MADE_FAILURE } from "./failure-text.ts";
 import { writeFailures } from "./failure.ts";
 import { pictureRun } from "./pictures.ts";
 import type { PictureRun } from "./pictures.ts";
+import {
+  checkBrowser,
+  chromiumOf,
+  findPlaywright,
+  projectRequire,
+} from "./playwright.ts";
 import { printMocks, printOpenApi, printPostman } from "./print.ts";
 import { fromFile, sayLines } from "./read.ts";
 import { BOX, makeBox } from "./sealed.ts";
 import type { Box } from "./sealed.ts";
+import {
+  FOLDER,
+  SESSION,
+  SESSION_REFUSED,
+  checkSessionPlace,
+  ignoreInGit,
+  usedSession,
+  writeSession,
+} from "./session.ts";
+import type { Address } from "./session.ts";
+import { firstPage, shownAddresses, signIn, usesSession } from "./sign-in.ts";
 import { runTwice } from "./twice.ts";
 import type { Ended } from "./twice.ts";
 
 const USAGE =
-  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals|mocks|postman] [--visual] [--accessibility], or qadaddy generate <file...> --format openapi, or qadaddy run [--browser [--visual] [--accessibility [--accept-problems]]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>";
+  "Usage: qadaddy generate <file> [--format playwright|typescript|bash|k6|browser|refusals|mocks|postman] [--visual] [--accessibility], or qadaddy generate <file...> --format openapi, or qadaddy run [--browser [--visual] [--accessibility [--accept-problems]]|--refusals|--twice] <file...> [-- <Playwright options>], or qadaddy ci <file...>, or qadaddy sign-in <file>";
 const HELP = `${USAGE}
 
   run               sends the recorded calls as API tests
@@ -82,12 +98,15 @@ const HELP = `${USAGE}
                     an empty variable that you fill in. Other recorded values are in it, so read it before you share it.
   ci                writes a workflow for GitHub Actions that runs the recordings on each push and once a day. It sends nothing,
                     and it never writes over a file. Each run makes real records, so use a test system only.
+  sign-in           opens a browser at the first page of the recording. Sign in there in any way the site offers, then close the window:
+                    the session is saved in .qadaddy/session.json, and .qadaddy/ is added to .gitignore. run then sends its cookies as
+                    QADADDY_COOKIE where a recording has no sign-in that it can replay. A QADADDY_COOKIE that is set wins. The file can act
+                    as you, so keep it to yourself. It ends with 0 when the session is saved, and with 2 when it is not.
 
 A run ends with 0 when all tests pass, 1 when one fails, and 2 when the command itself is wrong.`;
 // Playwright ends with 1 when a test fails
 const FAILED = 1;
 const WRONG_CALL = 2;
-const FOLDER = ".qadaddy";
 const CONFIG = "playwright.config.mjs";
 const RESULTS = "results";
 // The first words of each file `run` writes. Only a file that starts with them is removed or written over.
@@ -105,7 +124,6 @@ interface Extras {
   isVisual?: boolean;
   accessibility?: Accessibility | undefined;
 }
-type Address = Pick<PlannedBase, "name" | "origin">;
 /** `needed` are the variables that the script cannot do without. */
 type Script = { text: string; needed: string[] } | BrowserTest | RefusalTest;
 /** A file of a run and the name of the test that it becomes. */
@@ -116,13 +134,14 @@ interface NamedFile {
 type Read = Script & { addresses: Address[]; recording: Recording };
 type Test = NamedFile & Read;
 
-// The addresses that a script sends to, as { name, origin }: the variable that can change one, and the recorded one.
+// The addresses that a script sends to, as { name, origin, cookie }: the variable that can change one, the recorded one, and the variable of
+// the recorded cookie, which is null for an address that keeps the cookies its sign-in gets.
 const addressesOf = (recording: Recording): Address[] => {
   const { steps, activeLinks } = chainOf(recording);
   const { bases, sent } = buildPlan(steps, activeLinks, true);
   return bases
     .filter(({ name }) => sent.some(({ base }) => base === name))
-    .map(({ name, origin }) => ({ name, origin }));
+    .map(({ name, origin, cookie }) => ({ name, origin, cookie }));
 };
 
 // { text, needed }: the script, and the variables it cannot do without. As in the panel, a variable has the recorded value as its default,
@@ -311,64 +330,10 @@ const nameTests = (files: string[]): NamedFile[] =>
     return { file, name };
   });
 
-const projectRequire = createRequire(
-  nodePath.join(process.cwd(), "package.json")
-);
-
-const findPlaywright = (): string => {
-  try {
-    return projectRequire.resolve("@playwright/test/cli");
-  } catch {
-    throw new Error(
-      "@playwright/test is not installed here. Run: npm install -D @playwright/test"
-    );
-  }
-};
-
-/** What is used of Playwright itself. It is the one of the project, so its own types are not here. */
-interface Playwright {
-  chromium: {
-    executablePath: () => string;
-    launch: () => Promise<{ close: () => Promise<void> }>;
-  };
-}
-
-/** Whether Playwright has no browser to start. Only a start tells for sure. What else is wrong with it, Playwright says itself. */
-const lacksBrowser = async (isHeaded: boolean): Promise<boolean> => {
-  const { chromium }: Playwright = projectRequire("@playwright/test");
-  // another program than the one without a window
-  if (isHeaded) {
-    return !existsSync(chromium.executablePath());
-  }
-  try {
-    const browser = await chromium.launch();
-    await browser.close();
-    return false;
-  } catch (error) {
-    return messageOf(error).includes("Executable doesn't exist");
-  }
-};
-
-const checkBrowser = async (options: string[]): Promise<void> => {
-  // another one than Chromium
-  if (options.some((option) => /^--browser(?:=|$)/u.test(option))) {
-    return;
-  }
-  if (
-    await lacksBrowser(
-      options.some((option) => /^--(?:headed|ui|debug)\b/u.test(option))
-    )
-  ) {
-    throw new Error(
-      "The browser of Playwright is not installed. Run: npx playwright install chromium"
-    );
-  }
-};
-
-const checkVariables = (tests: Test[]): void => {
+const checkVariables = (tests: Test[], env: NodeJS.ProcessEnv): void => {
   // GitHub Actions gives '' for a secret that is not set
   const missing = [...new Set(tests.flatMap(({ needed }) => needed))].filter(
-    (name) => !process.env[name]
+    (name) => !env[name]
   );
   if (missing.length > 0) {
     throw new Error(
@@ -676,7 +641,8 @@ const run = async (args: string[]): Promise<void> => {
   if (values.accessibility) {
     checkKnownProblems(files, values["accept-problems"]);
   }
-  checkVariables(tests);
+  const session = usedSession(tests, format === "browser");
+  checkVariables(tests, { ...process.env, ...session.env });
   const gaps = tests.flatMap((test) =>
     "noSignIn" in test ? untested(test) : []
   );
@@ -691,16 +657,24 @@ const run = async (args: string[]): Promise<void> => {
   for (const gap of gaps) {
     console.error(`qadaddy: ${gap}`);
   }
+  sayLines(session.lines);
   for (const { file, recording } of tests) {
     sayCleanUp(file, recording, format);
   }
-  const playOnly: PlayTests = (names, more, env) =>
-    play(
+  let isRefusalTold = false;
+  const playOnly: PlayTests = async (names, more, env) => {
+    const ended = await play(
       playwright,
       writeConfig(names, env !== undefined && BOX in env, visual?.projects),
       more,
-      env
+      { ...(env ?? process.env), ...session.env }
     );
+    if (ended.code === FAILED && session.isUsed && !isRefusalTold) {
+      isRefusalTold = true;
+      sayLines([SESSION_REFUSED]);
+    }
+    return ended;
+  };
   const playTests: PlayTests = async (names, more, env) => {
     const ended = await playOnly(names, more, env);
     // In the browser test the browser makes the calls, and it has its own list of whom to trust.
@@ -756,6 +730,45 @@ const ci = (args: string[]): void => {
   }
 };
 
+// ---------- sign-in ----------
+
+const SAVED = `Saved the session in ${SESSION}. It can act as you, so keep it to yourself: git ignores it. qadaddy run sends it where a recording has no sign-in that it can replay.`;
+
+/** Opens a window at the first page of the recording, and saves the session once the person signed in and closed it. Checks all first. */
+const signInCommand = async (args: string[]): Promise<void> => {
+  const { positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {},
+  });
+  const [file] = positionals;
+  if (file === undefined || positionals.length > 1) {
+    throw new Error(USAGE);
+  }
+  const { page, addresses } = fromFile(file, (recording) => {
+    const { steps, activeLinks } = chainOf(recording);
+    const { bases } = buildPlan(steps, activeLinks, true);
+    return {
+      addresses: addressesOf(recording),
+      page: firstPage(recording, bases, process.env),
+    };
+  });
+  checkSessionPlace();
+  findPlaywright();
+  await checkBrowser(["--headed"]);
+  ignoreInGit();
+  sayLines([
+    `Sign in at ${shownAddresses(page)} in the window that opens, in any way the site offers. Then close the window: the session is saved when it closes.`,
+    ...(usesSession(addresses)
+      ? []
+      : [
+          `${file}: The script of this recording sends no recorded cookie, so qadaddy run does not send the saved session for it.`,
+        ]),
+  ]);
+  writeSession(await signIn(chromiumOf(), page));
+  sayLines([SAVED]);
+};
+
 // ---------- start ----------
 
 /** Says in one line what is wrong. */
@@ -777,6 +790,8 @@ try {
     await run(args);
   } else if (command === "ci") {
     ci(args);
+  } else if (command === "sign-in") {
+    await signInCommand(args);
   } else {
     throw new Error(USAGE);
   }

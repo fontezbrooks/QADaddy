@@ -79,6 +79,10 @@ const server: Server = createServer((request, response) => {
 before(() => listening(server));
 after(() => closeServer(server));
 export const address = (): string => `http://127.0.0.1:${portOf(server)}`;
+/** What the API answers from now on, for a test that starts the tool itself. */
+export const answerWith = (answer: Api): void => {
+  api = answer;
+};
 
 /** A call to the API, recorded. */
 export const call = (
@@ -209,7 +213,7 @@ export const runAgainst = async (
     folder = playerProject(),
   }: RunOptions = {}
 ): Promise<Ran> => {
-  api = answer;
+  answerWith(answer);
   const names = Object.entries(recordings).map(([name, text]) =>
     write(folder, name, text)
   );

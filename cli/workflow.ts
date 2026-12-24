@@ -9,11 +9,15 @@ export interface Variable {
   name: string;
   from: string;
 }
-/** What one job runs, and the variables that its tests cannot do without. */
+/**
+ * What one job runs, and its variables: `secrets` the tests cannot do without, and `overrides` those that a recording holds, which a secret
+ * that is set on GitHub replaces.
+ */
 export interface Job {
   files: string[];
   addresses: Variable[];
   secrets: string[];
+  overrides: string[];
 }
 /** `folder` is the one of the project in the repository, or "" for its root. The paths of the files start there. */
 export interface Workflow {
@@ -46,9 +50,12 @@ const pathWord = (file: string): string =>
     .split("${{")
     .join("$''{{");
 
-/** The command of a job. GitHub gives '' for a value that is not set, and a test would send that. */
+/**
+ * The command of a job. GitHub gives '' for a value that is not set, and a test would send that. So it stops when one that the tests need
+ * is not set, and takes away one that only overrides, so that the test has the recorded value.
+ */
 const commandOf = (
-  { files, addresses, secrets }: Job,
+  { files, addresses, secrets, overrides }: Job,
   command: string
 ): string[] => {
   const variables = [
@@ -56,6 +63,7 @@ const commandOf = (
     ...secrets.map((name) => ({ name, from: name })),
   ];
   return [
+    ...overrides.map((name) => `[ -n "$${name}" ] || unset ${name}`),
     'missing=""',
     ...variables.map(
       ({ name, from }) => `[ -n "$${name}" ] || missing="$missing ${from}"`
@@ -100,7 +108,7 @@ const stepsOf = (
       ({ name: variable, from }) =>
         `    ${variable}: ${expression(`vars.${from}`)}`
     ),
-    ...job.secrets.map(
+    ...[...job.secrets, ...job.overrides].map(
       (secret) => `    ${secret}: ${expression(`secrets.${secret}`)}`
     ),
     `    PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${report}`,

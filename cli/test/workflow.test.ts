@@ -32,6 +32,7 @@ const API: Job = {
   files: ["recordings/rooms.har.json"],
   addresses: [{ name: "BASE_URL", from: "BASE_URL" }],
   secrets: ["QADADDY_PASSWORD"],
+  overrides: [],
 };
 const BROWSER: Job = { ...API, files: ["recordings/clicks.har.json"] };
 const VALUES = {
@@ -350,6 +351,86 @@ for (const job of ["api", "browser"]) {
     );
   }
 }
+
+// A recording that holds its secrets: the run takes the recorded values, and a secret that is set on GitHub wins.
+const KEPT: Job = { ...API, secrets: [], overrides: ["QADADDY_PASSWORD"] };
+
+for (const job of ["api", "browser"]) {
+  test(
+    `${job}: a secret that the recording holds is not asked for, and when GitHub gives '' for it the test does not get the variable at all`,
+    { skip: NO_YAML },
+    async () => {
+      const text = textOf({
+        api: KEPT,
+        browser: { ...KEPT, files: BROWSER.files },
+      });
+
+      const { code, stdout, args, variables } = await runAsGitHub(
+        runStepOf(text, job),
+        newFolder(),
+        {
+          "vars.BASE_URL": "https://test.example.com",
+          "runner.temp": "/tmp/runner",
+        }
+      );
+
+      assert.deepEqual([code, stdout], [0, ""]);
+      assert.ok(args?.includes("run"));
+      assert.deepEqual(variables, { BASE_URL: "https://test.example.com" });
+    }
+  );
+
+  test(
+    `${job}: a secret that the recording holds and that is set on GitHub wins, and the test gets it`,
+    { skip: NO_YAML },
+    async () => {
+      const text = textOf({
+        api: KEPT,
+        browser: { ...KEPT, files: BROWSER.files },
+      });
+
+      const { code, variables } = await runAsGitHub(
+        runStepOf(text, job),
+        newFolder(),
+        VALUES
+      );
+
+      assert.equal(code, 0);
+      assert.deepEqual(variables, {
+        BASE_URL: "https://test.example.com",
+        QADADDY_PASSWORD: "marker-password",
+      });
+      assert.equal(
+        runStepOf(text, job).env.QADADDY_PASSWORD,
+        expression("secrets.QADADDY_PASSWORD")
+      );
+    }
+  );
+}
+
+test(
+  "a secret that one recording needs and one that another holds: only the first stops the run, and only it is named",
+  { skip: NO_YAML },
+  async () => {
+    const text = textOf({
+      api: {
+        ...API,
+        secrets: ["QADADDY_PIN"],
+        overrides: ["QADADDY_PASSWORD"],
+      },
+    });
+
+    const { code, stdout, args } = await runAsGitHub(
+      runStepOf(text, "api"),
+      newFolder(),
+      { "vars.BASE_URL": "x", "secrets.QADADDY_PASSWORD": "marker-password" }
+    );
+
+    assert.deepEqual([code, args], [1, null]);
+    assert.match(stdout, /Not set on GitHub: QADADDY_PIN\. /u);
+    assert.doesNotMatch(stdout, /QADADDY_PASSWORD|marker-password/u);
+  }
+);
 
 test(
   "it names all values that are not set at once, by the names that they have on GitHub",

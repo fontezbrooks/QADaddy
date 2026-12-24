@@ -43,7 +43,6 @@ import type {
 } from "./browser-plan.ts";
 import { operationOf } from "./calls.ts";
 import {
-  cookieNote,
   escapeTemplate,
   inComment,
   label,
@@ -67,11 +66,11 @@ import {
   valueCheck,
 } from "./playwright.ts";
 import { ROW_S, recordVariables, withRecords } from "./records.ts";
+import { isSignedInBefore, sessionLines } from "./saved-session.ts";
 import type {
   Action,
   Entry,
   HowToRun,
-  Link,
   NamedRecord,
   PlannedBase,
   PlanPart,
@@ -510,6 +509,7 @@ export interface BrowserTest {
   needed: string[];
   addresses: Pick<PlannedBase, "name" | "origin">[];
   pictures: string[];
+  isSessionLoaded: boolean;
 }
 const noTest = (text: string): BrowserTest => ({
   text,
@@ -520,34 +520,8 @@ const noTest = (text: string): BrowserTest => ({
   needed: [],
   addresses: [],
   pictures: [],
+  isSessionLoaded: false,
 });
-
-// The session is older than the recording: a cookie or a token was sent that no answer had given, and no password was typed.
-const isSignedInBefore = (
-  steps: Step[],
-  links: Link[],
-  actions: Action[]
-): boolean => {
-  if (actions.some(isSecret)) {
-    return false;
-  }
-  const isLinked = (index: number, at: number): boolean =>
-    links.some(
-      (link) =>
-        link.toStep === index && link.where === "header" && link.at === at
-    );
-  return (
-    cookieNote(steps) !== "" ||
-    steps.some(
-      ({ headers, leftOut }, index) =>
-        !leftOut &&
-        headers.some(
-          ({ name }, at) =>
-            /^authorization$/iu.test(name) && !isLinked(index, at)
-        )
-    )
-  );
-};
 
 // "3 reads after a write, 1 write that began late"
 const countedReasons = (reasons: Reason[]): string => {
@@ -585,12 +559,23 @@ const introLines = (
   ].map((line) => `// ${line}`);
 };
 
+// A recording that started signed in starts with the saved session, when there is one, and else says that it starts signed out.
+const startOf = (
+  isSignedIn: boolean,
+  session: string | undefined
+): { loaded: string | undefined; note: string } => ({
+  loaded: isSignedIn ? session : undefined,
+  note: isSignedIn && session === undefined ? SIGNED_OUT : "",
+});
+
 /**
  * One @playwright/test test that repeats `actions` (as saved, with their secrets named) in a real browser, as `text`. `kept`
  * are the recorded entries of `steps`. `run` is how to run it, or null when there is no test, `note` what the panel should
  * say about it, `checked` the number of calls it checks, `calls` their places in `steps`, `needed` the variables it cannot run without, and `addresses` those that can change an address, with the recorded one, and `pictures` the names of its pictures. A typed secret has its recorded value as default, and a variable that is set wins; with `redact`, or when its value is not known,
  * each is read from the environment. `typedSecrets` are those that the calls can still hold.
  * `again` is the command line that made the test, when one did. With `accessibility` it also looks for accessibility problems.
+ * `session` is the path of the session that `qadaddy sign-in` saved: a recording that started signed in starts with it, and
+ * `isSessionLoaded` says so.
  */
 export const generateBrowserTest = ({
   actions: recorded,
@@ -604,12 +589,14 @@ export const generateBrowserTest = ({
   redact = true,
   isVisual = false,
   accessibility,
+  session,
 }: TestInput & {
   skipFields?: string[];
   again?: string | undefined;
   redact?: boolean;
   isVisual?: boolean;
   accessibility?: Accessibility | undefined;
+  session?: string | undefined;
 }): BrowserTest => {
   const done = recorded.filter((action) => !isOpen(action) && !isFrame(action));
   if (done.length === 0) {
@@ -715,7 +702,10 @@ export const generateBrowserTest = ({
     redact ||
     plan.secrets.some(({ value, optional }) => !optional && value === "");
 
-  const note = isSignedInBefore(steps, links, actions) ? SIGNED_OUT : "";
+  const { loaded, note } = startOf(
+    isSignedInBefore(steps, links, actions),
+    session
+  );
   const run = {
     file: runFile("browser"),
     intro: runIntro("browser", again),
@@ -737,6 +727,7 @@ export const generateBrowserTest = ({
     "// An element that is not there fails after 10 seconds, not at the end of the test.",
     "test.use({ actionTimeout: 10_000 });",
     "",
+    ...sessionLines(loaded),
     "test('repeats the recorded clicks', async ({ page }) => {",
     `  test.setTimeout(${START_S + ACTION_S * actions.length + slowSeconds + PICTURE_S * pictures.length + scans.seconds}_000);`,
     ...indent([
@@ -789,5 +780,6 @@ export const generateBrowserTest = ({
     needed: requiredNames(plan, isAsked),
     addresses: plan.bases.map(({ name, origin }) => ({ name, origin })),
     pictures: pictures.map(({ name }) => name),
+    isSessionLoaded: loaded !== undefined,
   };
 };

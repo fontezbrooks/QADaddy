@@ -241,7 +241,7 @@ test("a failed run that did not use the saved session says nothing of it", async
   assert.doesNotMatch(ran.stderr, /saved session/u);
 });
 
-test("run --browser does not read the saved session: the browser test sends no cookie variable", async () => {
+test("run --browser does not read the saved session for a clicks test that signs in by itself: it sends no cookie variable", async () => {
   const folder = makeProject();
   write(folder, ".qadaddy/session.json", "{");
   const { code, stderr } = await cli(

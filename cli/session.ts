@@ -89,6 +89,10 @@ export const readSession = (): SavedCookie[] | null => {
   }
 };
 
+/** The path of the saved session, for the tests of a run to load, or undefined when there is none. usedSession() checks the file. */
+export const sessionPath = (): string | undefined =>
+  existsSync(SESSION) ? SESSION : undefined;
+
 // As a browser does: a domain with a dot in front is also of its subdomains, one without is of that host only.
 const isFor = (domain: string, host: string): boolean =>
   domain.startsWith(".")
@@ -171,13 +175,18 @@ export const fromSession = (
 
 export const SESSION_REFUSED = `The tests sent the saved session of ${SESSION}. If the server refused it with 401 or 403, it has run out: sign in again with qadaddy sign-in.`;
 
-/** What the saved session gives the tests of a run. The browser test reads no cookie variable, so it gets nothing. */
+/**
+ * What the saved session gives the tests of a run, as variables. Throws when the file is not one that sign-in wrote. The browser test reads
+ * no cookie variable, so it gets none, and its file is read only when a test loads it as storageState.
+ */
 export const usedSession = (
-  tests: { file: string; addresses: Address[] }[],
+  tests: { file: string; addresses: Address[]; isSessionLoaded?: boolean }[],
   isBrowser: boolean
 ): FromSession & { isUsed: boolean } => {
-  const cookies = isBrowser ? null : readSession();
-  if (cookies === null) {
+  const isRead =
+    !isBrowser || tests.some(({ isSessionLoaded }) => isSessionLoaded);
+  const cookies = isRead ? readSession() : null;
+  if (cookies === null || isBrowser) {
     return { env: {}, lines: [], isUsed: false };
   }
   const given = fromSession(tests, cookies, process.env, Date.now());

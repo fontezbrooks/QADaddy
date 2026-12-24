@@ -300,11 +300,13 @@ export const browserTest = (
     again,
     isVisual = false,
     accessibility,
+    session,
   }: {
     redact?: boolean;
     again?: string | undefined;
     isVisual?: boolean | undefined;
     accessibility?: Accessibility | undefined;
+    session?: string | undefined;
   } = {}
 ): BrowserTest => {
   const { entries, actions, choices, typed, typedByName } = savedParts(
@@ -325,6 +327,7 @@ export const browserTest = (
     redact: redact || recording.isCleaned,
     isVisual,
     accessibility,
+    session,
   });
 };
 

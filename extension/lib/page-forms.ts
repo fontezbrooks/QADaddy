@@ -7,10 +7,16 @@ import { addressOf, pageForms } from "./page-inputs.ts";
 import type { PageForm } from "./page-inputs.ts";
 import type { FormFinder, FoundForms, Link, Step } from "./types.ts";
 
-/** The path and query of an address, or its path alone when the secrets are left out: a query value may be one. */
-const pageOf = (url: string, redact: boolean): string => {
+const QUERY = /\?[\s\S]*$/u;
+
+/** An address as a finder keeps it: without its query when the secrets are left out, as a value of the query may be one. */
+const kept = (address: string, redact: boolean): string =>
+  redact ? address.replace(QUERY, "") : address;
+
+/** The path and query of an address. */
+const pathOf = (url: string): string => {
   const { pathname, search } = new URL(url);
-  return redact ? pathname : `${pathname}${search}`;
+  return `${pathname}${search}`;
 };
 
 // The finder of `form` at `place`: its address, and the names of the fields of `sender` that it has.
@@ -18,21 +24,23 @@ const finderOf = (
   form: PageForm,
   place: number,
   page: string,
-  sender: Step
+  sender: Step,
+  redact: boolean
 ): FormFinder => {
   const sent = (formFields(sender)?.fields ?? [])
     .map(({ name }) => name)
     .filter((name) => Object.hasOwn(form.inputs, name));
   return {
     place,
-    action: addressOf(form.action, page),
+    action: kept(addressOf(form.action, page), redact),
     names: [...new Set(sent)],
   };
 };
 
 /**
  * The finders of the forms of the page load `index` that the steps of `links` read, in the order of the page, with the recorded path and
- * query of the page. With `redact`, the query of the page is left out, so that no value of it is in a script without its secrets.
+ * query of the page. With `redact`, the query of the page and of each address is left out, so that no value of it is in a script
+ * without its secrets.
  * Undefined for a step that is no page load, or when no later step reads one of its forms.
  */
 export const foundForms = (
@@ -45,7 +53,7 @@ export const foundForms = (
   if (step?.isPageLoad !== true) {
     return undefined;
   }
-  const page = pageOf(step.url, redact);
+  const page = kept(pathOf(step.url), redact);
   const forms = pageForms(step.responseBody);
   const finders = new Map<number, FormFinder>();
   for (const { fromStep, fromPath, toStep } of links) {
@@ -58,7 +66,8 @@ export const foundForms = (
           expected(forms[place], "the form of a link"),
           place,
           page,
-          expected(steps[toStep], "the step of a link")
+          expected(steps[toStep], "the step of a link"),
+          redact
         )
       );
     }

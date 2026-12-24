@@ -230,19 +230,27 @@ for (const [what, around] of Object.entries(MARKERS)) {
 
 const PAGE_SECRET = "made-up-page-secret-7d1e";
 
-/** A form sign-in whose page address holds a secret, with a form that has no action of its own, so it posts to that address. */
-const secretPageRecording = (): Recording => {
-  const html = `<form action="/news"><input name="t" value="x"></form><form method="post"><input type="hidden" name="form_token" value="${TOKEN}"><input name="password" type="password"></form>`;
+const SECRET_QUERY = `access_token=${PAGE_SECRET}&next=%2F`;
+
+/**
+ * A form sign-in that posts to an address with a secret in its query, then a call with its session. Without `action`, the page address
+ * holds it, and the form has no action of its own, so it posts to that address. With `action`, the form holds it in its own action, on
+ * a plain page.
+ */
+const secretPageRecording = (action?: string): Recording => {
+  const page = action === undefined ? `/login?${SECRET_QUERY}` : "/login";
+  const actionAttribute = action === undefined ? "" : ` action="${action}"`;
+  const html = `<form action="/news"><input name="t" value="x"></form><form method="post"${actionAttribute}><input type="hidden" name="form_token" value="${TOKEN}"><input name="password" type="password"></form>`;
   return recordingOf([
     harEntry({
-      url: `${SITE}/login?access_token=${PAGE_SECRET}&next=%2F`,
+      url: `${SITE}${page}`,
       resourceType: "document",
       response: html,
       mimeType: "text/html",
     }),
     harEntry({
       method: "POST",
-      url: `${SITE}/login?access_token=${PAGE_SECRET}&next=%2F`,
+      url: `${SITE}${action ?? page}`,
       resourceType: "document",
       type: "application/x-www-form-urlencoded",
       body: `form_token=${TOKEN}&password=${PASSWORD}`,
@@ -255,8 +263,21 @@ const secretPageRecording = (): Recording => {
       mimeType: "x-unknown",
       text: "",
     }),
+    harEntry({
+      url: `${SITE}/api/rooms`,
+      headers: { Cookie: "sid=made-up-session" },
+      response: { rooms: [] },
+      second: 2,
+    }),
   ]);
 };
+
+const SECRET_ACTION = `/session?${SECRET_QUERY}`;
+/** Where the secret is, and the recording that has it there. */
+const SECRET_PLACES: [where: string, recording: () => Recording][] = [
+  ["its page address", () => secretPageRecording()],
+  ["the action of its form", () => secretPageRecording(SECRET_ACTION)],
+];
 
 const REDACTED: Record<string, (recording: Recording) => string[]> = {
   TypeScript: (recording) => {
@@ -300,18 +321,40 @@ test("with the secrets kept, the plan finds the form by its page with the query,
   });
 });
 
-for (const [output, textsOf] of Object.entries(REDACTED)) {
-  test(`with the secrets left out, the ${output} finds the sign-in form without the secret of its page address`, () => {
-    const texts = textsOf(secretPageRecording());
+test("with the secrets left out, the plan finds a form with a secret in its own action by the path of that action", () => {
+  const { steps, activeLinks } = chainOf(secretPageRecording(SECRET_ACTION));
 
-    assert.deepEqual(
-      texts.filter((text) => text.includes(PAGE_SECRET)).length,
-      0,
-      "the secret of the page address is in the output"
-    );
-    assert.ok(
-      texts.some((text) => text.includes('"page":"/login"')),
-      "the output has no finder"
-    );
+  assert.deepEqual(buildPlan(steps, activeLinks, true).steps[0]?.forms, {
+    page: "/login",
+    forms: [
+      { place: 2, action: "/session", names: ["form_token", "password"] },
+    ],
   });
+});
+
+test("with the secrets kept, the plan finds a form by its own action with the query, as before", () => {
+  const { steps, activeLinks } = chainOf(secretPageRecording(SECRET_ACTION));
+
+  assert.deepEqual(
+    buildPlan(steps, activeLinks, false).steps[0]?.forms?.forms[0]?.action,
+    SECRET_ACTION
+  );
+});
+
+for (const [where, recording] of SECRET_PLACES) {
+  for (const [output, textsOf] of Object.entries(REDACTED)) {
+    test(`with the secrets left out, the ${output} finds the sign-in form without the secret in ${where}`, () => {
+      const texts = textsOf(recording());
+
+      assert.deepEqual(
+        texts.filter((text) => text.includes(PAGE_SECRET)).length,
+        0,
+        `the secret in ${where} is in the output`
+      );
+      assert.ok(
+        texts.some((text) => text.includes('"page":"/login"')),
+        "the output has no finder"
+      );
+    });
+  }
 }

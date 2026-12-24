@@ -1,12 +1,21 @@
 // The command names the step that signs in, as the panel does, in one line on stderr: stdout holds only the script. Without a sign-in it
-// prints the panel's note on the recorded cookie instead, when the script sends one, and nothing when it does not. A refused sign-in in
-// `qadaddy run` says why; `run` adds no line of its own, so what it prints on stderr stays as it was. All values are made up.
+// prints the panel's note on the recorded cookie instead, when the script sends one, and nothing when it does not. `qadaddy run` prints
+// the same line, once for each recording that signs in and before Playwright starts, but no cookie note: it has its own lines on a saved
+// session. No text of an answer is in it. A refused sign-in in `qadaddy run` says why. All values are made up.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CHAIN, asRecorded, call, harOf, runAgainst } from "./failing.ts";
-import { clicked, cli, makeProject, write } from "./tool.ts";
+import {
+  CHAIN,
+  TOKEN,
+  asRecorded,
+  call,
+  harOf,
+  runAgainst,
+  thirdIs,
+} from "./failing.ts";
+import { SECOND, clicked, cli, makeProject, write } from "./tool.ts";
 
 const FILE = "rooms.har.json";
 const LINE =
@@ -109,7 +118,104 @@ for (const format of ["mocks", "openapi"]) {
   });
 }
 
-test("run adds no line of its own, and a refused sign-in says why, with the variable and no value", async () => {
+test("run names the step that signs in once on stderr, before the line of the test that failed", async () => {
+  const ran = await runAgainst(
+    thirdIs({ status: 404, body: { error: "Room not found" } }),
+    { recordings: { [FILE]: KEPT } }
+  );
+
+  assert.equal(ran.code, 1);
+  const [first, second, ...rest] = ran.stderr.split("\n");
+  assert.equal(first, LINE, ran.stderr);
+  assert.match(second ?? "", /^qadaddy: rooms\.har\.json failed\. /u);
+  assert.deepEqual(rest, [""]);
+  assert.doesNotMatch(ran.stdout, /signs in:/u);
+});
+
+test("run of a recording that signs in and passes prints the line and nothing else on stderr", async () => {
+  const ran = await runAgainst(asRecorded(), { recordings: { [FILE]: KEPT } });
+
+  assert.equal(ran.code, 0, ran.stdout);
+  assert.equal(ran.stderr, `${LINE}\n`);
+});
+
+for (const args of [[], ["--twice"], ["--refusals"]]) {
+  test(`${["run", ...args].join(" ")} of two recordings names the sign-in of each once`, async () => {
+    const ran = await runAgainst(asRecorded(), {
+      recordings: { [FILE]: KEPT, "users.har.json": KEPT },
+      args,
+      env: SECOND,
+    });
+
+    for (const file of [FILE, "users.har.json"]) {
+      const line = LINE.replace(FILE, file);
+      assert.equal(
+        ran.stderr.split("\n").filter((one) => one === line).length,
+        1,
+        ran.stderr
+      );
+    }
+    assert.equal(ran.stderr.match(/signs in:/gu)?.length, 2, ran.stderr);
+  });
+}
+
+const NO_ROOMS = asRecorded(() => ({ body: { rooms: [] } }));
+for (const [name, text, api] of [
+  ["no sign-in and no cookie", NO_SIGN_IN, asRecorded()],
+  ["no sign-in and the cookie of the browser", AFTER_SIGN_IN, NO_ROOMS],
+] as const) {
+  test(`run of a recording with ${name} prints no sign-in line and no cookie note`, async () => {
+    const ran = await runAgainst(api, {
+      recordings: { [FILE]: text },
+    });
+
+    assert.equal(ran.code, 0, `${ran.stdout}${ran.stderr}`);
+    assert.equal(ran.stderr, "");
+  });
+}
+
+test("no text of an answer reaches the terminal next to the sign-in line", async () => {
+  const signedIn = {
+    body: {
+      token: "made-up-answer-token-5521",
+      user: { id: 7, name: "Made-up Answer Name" },
+    },
+  };
+  const answer = (failed?: string) =>
+    asRecorded(({ method, path: url }) => {
+      if (url === "/api/sign-in") {
+        return signedIn;
+      }
+      return failed !== undefined && method === "GET"
+        ? { status: 500, body: { error: failed } }
+        : undefined;
+    });
+
+  const passed = await runAgainst(answer(), { recordings: { [FILE]: KEPT } });
+  const failed = await runAgainst(answer("made-up-answer-error-8812"), {
+    recordings: { [FILE]: KEPT },
+  });
+
+  assert.equal(passed.code, 0, passed.stdout);
+  assert.equal(failed.code, 1, failed.stdout);
+  for (const ran of [passed, failed]) {
+    assert.ok(ran.stderr.startsWith(`${LINE}\n`), ran.stderr);
+    for (const text of [
+      "made-up-answer-token-5521",
+      "Made-up Answer Name",
+      "made-up-answer-error-8812",
+      TOKEN,
+      "recorded-pass-1",
+    ]) {
+      assert.ok(!ran.stderr.includes(text), `${text} in ${ran.stderr}`);
+    }
+  }
+  for (const text of ["made-up-answer-token-5521", "Made-up Answer Name"]) {
+    assert.ok(!passed.stdout.includes(text), passed.stdout);
+  }
+});
+
+test("a refused sign-in in run says why, with the variable and no value", async () => {
   const ran = await runAgainst(
     asRecorded(({ path }) =>
       path === "/api/sign-in"
@@ -123,7 +229,8 @@ test("run adds no line of its own, and a refused sign-in says why, with the vari
   );
 
   assert.equal(ran.code, 1);
-  assert.doesNotMatch(ran.stderr, /signs in:|That cookie runs out/u);
+  assert.equal(ran.stderr.match(/signs in:/gu)?.length, 1, ran.stderr);
+  assert.doesNotMatch(ran.stderr, /That cookie runs out/u);
   assert.ok(
     `${ran.stdout}${ran.stderr}`.includes(
       "The sign-in (step 1) was refused with 401. The recorded password may have changed: set QADADDY_PASSWORD, or record again."

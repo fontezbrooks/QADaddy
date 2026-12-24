@@ -18,6 +18,7 @@ import {
   CHAIN,
   LIVE_TOKEN,
   PASSWORD,
+  SIGNS_IN,
   TOKEN,
   asRecorded,
   call,
@@ -597,7 +598,10 @@ test("the lines on the terminal hold nothing of an answer", async () => {
   );
 
   hasNot(stderr, "n3w-T0k3n-kqp456wvu654");
-  assert.equal(stderr.split("\n").length, 2);
+  // the line that names the sign-in, and the line of the failure
+  const [signIn, ...rest] = stderr.split("\n");
+  assert.equal(`${signIn}\n`, SIGNS_IN);
+  assert.equal(rest.length, 2, stderr);
 });
 
 test("a test that was skipped gets no file", () => {

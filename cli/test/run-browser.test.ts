@@ -16,6 +16,7 @@ import {
   clicked,
   browserTextOf,
   SECOND,
+  signsIn,
 } from "./tool.ts";
 
 // ---------- run --browser ----------
@@ -40,7 +41,10 @@ test("run --browser writes one browser test per file and starts the Playwright o
       { cwd: folder, env: { QADADDY_PASSWORD: "x" } }
     );
 
-    assert.deepEqual([code, stderr], [0, ""]);
+    assert.deepEqual(
+      [code, stderr],
+      [0, `${signsIn(itemAt(files, 0))}${signsIn(itemAt(files, 1), false)}`]
+    );
     assert.deepEqual(get(parse(stdout), "args"), [
       "test",
       "--config",
@@ -231,8 +235,12 @@ test("a run that failed names an address whose certificate Node does not trust, 
         env: { QADADDY_PASSWORD: "x", FAKE_EXIT: "1", BASE_URL: site.base },
       }
     );
-    for (const { stderr } of [trusted, passed, inBrowser]) {
-      assert.equal(stderr, "");
+    for (const [{ stderr }, file] of [
+      [trusted, "a.har.json"],
+      [passed, "a.har.json"],
+      [inBrowser, "b.har.json"],
+    ] as const) {
+      assert.equal(stderr, signsIn(file));
     }
   } finally {
     await site.stop();
@@ -253,6 +261,6 @@ test("a run that failed for another reason says nothing about certificates: no a
       env: { QADADDY_PASSWORD: "x", FAKE_EXIT: "1", BASE_URL },
     });
 
-    assert.deepEqual([code, stderr], [1, ""], BASE_URL);
+    assert.deepEqual([code, stderr], [1, signsIn("a.har.json")], BASE_URL);
   }
 });

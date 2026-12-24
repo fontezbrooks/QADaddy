@@ -14,7 +14,7 @@ import {
   playerProject,
   runAgainst,
 } from "./failing.ts";
-import { clicked, cli, makeProject, write } from "./tool.ts";
+import { clicked, cli, makeProject, signsIn, write } from "./tool.ts";
 
 const FILE = "rooms.har.json";
 const RECORDED = "sid=made-up-recorded-1";
@@ -249,7 +249,7 @@ test("run --browser does not read the saved session: the browser test sends no c
     { cwd: folder }
   );
 
-  assert.deepEqual([code, stderr], [0, ""]);
+  assert.deepEqual([code, stderr], [0, signsIn(FILE, false)]);
 });
 
 test("a saved session that cannot be read stops the run with 2 and says why", async () => {

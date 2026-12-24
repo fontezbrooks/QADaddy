@@ -141,7 +141,10 @@ test("run writes one test per file and starts the Playwright of the project with
     { cwd: folder, env: PASSWORD_SET }
   );
 
-  assert.deepEqual([code, stderr], [0, ""]);
+  assert.deepEqual(
+    [code, stderr],
+    [0, files.map((file) => signsIn(file)).join("")]
+  );
   const started = parse(stdout);
   assert.deepEqual(get(started, "args"), [
     "test",

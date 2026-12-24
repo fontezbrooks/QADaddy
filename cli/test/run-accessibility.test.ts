@@ -60,7 +60,7 @@ test("run --browser --accessibility writes the test with scans, whose command na
       "--retries=2",
     ]);
 
-    assert.deepEqual([code, stderr], [0, ""]);
+    assert.deepEqual([code, stderr], [0, signsIn("recordings/rooms.har.json")]);
     assert.deepEqual(get(parse(stdout), "args"), [
       "test",
       "--config",
@@ -88,7 +88,7 @@ test("--visual and --accessibility go together", async () => {
     "rooms.har.json",
   ]);
 
-  assert.deepEqual([code, stderr], [0, ""]);
+  assert.deepEqual([code, stderr], [0, signsIn("rooms.har.json")]);
   assert.equal(
     writtenTest(folder, "rooms.spec.ts"),
     browserTextOf(
@@ -169,7 +169,10 @@ test("the tool itself writes no file beside the recording, and leaves the one th
       "b.har.json",
     ]);
 
-    assert.deepEqual([code, stderr], [0, ""]);
+    assert.deepEqual(
+      [code, stderr],
+      [0, `${signsIn("a.har.json")}${signsIn("b.har.json")}`]
+    );
   }
 
   assert.equal(
@@ -257,7 +260,7 @@ test("a file of known problems with a byte order mark, no problems, and any in p
 
     const { code, stderr } = await run(folder, [...CHECK, "rooms.har.json"]);
 
-    assert.deepEqual([code, stderr], [0, ""]);
+    assert.deepEqual([code, stderr], [0, signsIn("rooms.har.json")]);
   }
 });
 
@@ -327,7 +330,7 @@ test("a folder or a file that cannot be written to: one line and code 2 when pro
         `${name}/a.har.json`,
       ]);
 
-      assert.deepEqual([code, stderr], [0, ""]);
+      assert.deepEqual([code, stderr], [0, signsIn(`${name}/a.har.json`)]);
     }
   } finally {
     for (const place of closed) {

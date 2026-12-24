@@ -2,7 +2,9 @@
 
 import { readFileSync } from "node:fs";
 
-import { fromHar } from "../extension/lib/recording.ts";
+import { cookieNote } from "../extension/lib/codegen.ts";
+import { signInNote } from "../extension/lib/plan.ts";
+import { chainOf, fromHar } from "../extension/lib/recording.ts";
 import type { Recording } from "../extension/lib/types.ts";
 import { codeOf, messageOf } from "./errors.ts";
 
@@ -35,4 +37,23 @@ export const sayLines = (lines: string[]): void => {
       `qadaddy: ${line.replaceAll(/[\p{Cc}\u2028\u2029]+/gu, " ")}`
     );
   }
+};
+
+/**
+ * Says on stderr which step signs in, in the words of the panel. With `hasCookieNote`, also the panel's note on the cookie that the
+ * browser had, for a recording whose script sends it.
+ */
+export const saySignIn = (
+  file: string,
+  recording: Recording,
+  { hasCookieNote }: { hasCookieNote: boolean }
+): void => {
+  const { steps, activeLinks } = chainOf(recording);
+  const notes = [
+    signInNote(steps, activeLinks, recording.isCleaned),
+    hasCookieNote ? cookieNote(steps) : "",
+  ];
+  sayLines(
+    notes.filter((note) => note !== "").map((note) => `${file}: ${note}`)
+  );
 };

@@ -21,7 +21,7 @@ import {
 } from "../../extension/test/helpers.ts";
 import type { EntryMore } from "../../extension/test/helpers.ts";
 import { describeFailure } from "../failure.ts";
-import { cli, makeProject, write } from "./tool.ts";
+import { cli, makeProject, signsIn, write } from "./tool.ts";
 
 const PLAYER = fileURLToPath(new URL("player", import.meta.url));
 export const API = "http://localhost:3000";
@@ -113,6 +113,8 @@ export const CHAIN: Entry[] = [
   }),
 ];
 export const LIVE_TOKEN = "l1ve-T0ken-zyx987wvu654";
+/** The line that `run` says on stderr for a recording of CHAIN whose secrets were taken out, as `runAgainst` saves it by default. */
+export const SIGNS_IN = signsIn("rooms.har.json", true, "POST /api/sign-in");
 /** The API as it was recorded, with new values. `change` gives another answer to some calls. */
 export const asRecorded =
   (change?: (asked: Asked) => Answered | undefined): Api =>

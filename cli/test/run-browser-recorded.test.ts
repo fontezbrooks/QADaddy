@@ -38,7 +38,7 @@ test("run --browser of a file with its secrets starts Playwright with no QADADDY
     env: { QADADDY_PASSWORD: undefined },
   });
 
-  assert.deepEqual([code, stderr], [0, ""]);
+  assert.deepEqual([code, stderr], [0, signsIn("a.har.json", false)]);
   assert.ok(existsSync(path.join(folder, "launched.txt")));
   assert.match(
     readFileSync(path.join(folder, ".qadaddy/a.spec.ts"), "utf-8"),

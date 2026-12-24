@@ -337,6 +337,7 @@ const itemsOf = (ready: Ready[], whole: Whole) => {
           newest,
           refused: refusedOf(step, plan),
           ...(step.isPageLoad ? { isPage: true } : {}),
+          ...(step.forms === undefined ? {} : { forms: step.forms }),
         },
         next
       ),

@@ -131,6 +131,8 @@ The cookie is `better-auth.session_token`, HttpOnly and `SameSite=Lax`. A POST n
 
 `AUTH_ROTATE_SESSION=on` in the server's environment is a second setting for tests, off by default: `GET /api/csrf` then answers with a new session (a `Set-Cookie` with a new value, and that session's token) and deletes the one that asked, so the old cookie gets 401. `tests/rotation.spec.ts` sets it.
 
+`DEMO_EXTRA_FORM=1` in the server's environment, or `?extra-form=1` on the address, is a third: `/form-sign-in` then has a newsletter form above the sign-in form, with a hidden `form_token` that the sign-in refuses, as a site that adds a form later. A script recorded without it must still send the token of the sign-in form.
+
 After a successful sign-in the page moves to `/` with a client-side navigation, not a page load. Chrome does not give a DevTools extension a request that finishes while the page unloads, so with a page load the recorder would never see the sign-in call.
 
 ## CSRF token

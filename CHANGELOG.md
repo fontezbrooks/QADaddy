@@ -7,6 +7,8 @@ What each version of QADaddy brought, and what to do after an update. The comman
 
 ## 0.4.0
 
+Published on 25 December 2026.
+
 0.3.0 was not published on npm. If you come from 0.2.0, read the part of 0.3.0 below too: all of it is in 0.4.0.
 
 ### What to do after the update
